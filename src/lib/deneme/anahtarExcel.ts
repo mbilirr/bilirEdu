@@ -96,7 +96,7 @@ function headerOf(cells: string[]): { cols: Cols; subject: string | null; subjec
     else if (/^d karsil|^d kitap|^d kit|^d$|^d no|^d soru|^d grub|^d cevap/.test(c)) take('d');
     else if (/kazanim kod|^kod$|^kod no|^kazanim no|kazanim numara|cikti(si)? kod|^kazanim\b.*\bkodu?$/.test(c)) take('code');
     else if (/konu/.test(c)) take('konu');
-    else if (/^alt ders|^ders$|^ders adi|^brans/.test(c)) take('ders');
+    else if (/^alt ders|^ders$|^ders ?adi|^brans/.test(c)) take('ders');
     else if (/kazanim|ogrenme ciktisi|^cikti/.test(c) && !/\bid\b|kimlik|video|url/.test(c)) {
       if (cols.text < 0) take('text');
       else if (cols.text2 < 0) cols.text2 = i; // Kazanım-2 (Kazanım-1 boşsa kullanılır)
