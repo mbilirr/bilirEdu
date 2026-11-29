@@ -7,6 +7,9 @@
 //           Bildirim / SMS, Yönetim > Genel > Giriş güvenliği anahtarlarına uyar (varsayılan ikisi de açık).
 //   POST /api/giris { action: 'basari' }  (Authorization: Bearer <yeni oturum>)
 //        -> şifre doğruysa: kilit sürüyorsa { kilitli: true } (istemci oturumu kapatır), değilse sayaç sıfırlanır.
+//        Aşama 439: ayrıca { uyari: { hatali, hatalar[{t, ip}], yeniAdres, ip } } — önceki girişten bu yana hatalı
+//        denemeler ve "bu ağdan ilk kez giriş". Ağ açık saklanmaz: /24 (IPv6 /48) bloğunun gizli anahtarlı parmak izi
+//        (anahtar: GIRIS_IZ_ANAHTARI, girilmemişse SUPABASE_SERVICE_ROLE_KEY). SQL 439 kurulu değilse eski 339 yolu.
 // Güvenlik:
 //   * Veritabanına yalnız service_role yazar (sql/339). Aynı IP'den 10 dakikada en çok 200 kayıt.
 //   * Vercel'e TURNSTILE_SECRET_KEY girilirse (Cloudflare Turnstile gizli anahtarı) 'hata' isteği robot jetonu
@@ -19,6 +22,7 @@
 import { pushEnv, sendToUsers } from './push.js';
 import { dispatchSms } from './_sms.js';
 import { dondurulmusDisinda } from './_dondurma.js'; // Aşama 368
+import { createHmac } from 'node:crypto'; // Aşama 439
 
 const APP_URL = 'https://www.biliredu.com';
 
@@ -157,8 +161,41 @@ async function actionBasari(e, req) {
   const ur = await fetch(`${e.url}/auth/v1/user`, { headers: { apikey: e.anon || e.service, Authorization: `Bearer ${token}` } });
   const user = ur.ok ? await readJson(ur) : null;
   if (!user || !user.id) return { status: 401, json: { ok: false, error: 'Oturum geçersiz.' } };
-  const d = await rpc(e, 'giris_basari', { p_uid: user.id });
-  return { status: 200, json: { ok: true, kilitli: !!(d && d.kilitli), dakika: (d && d.dakika) || 0 } };
+  // Aşama 439: uyarılar (hatalı deneme, yeni ağ); işlev yoksa (SQL 439 kurulmadı) eski kilit denetimi
+  const ip = istemciIp(req);
+  let d;
+  try {
+    d = await rpc(e, 'giris_basari_uyari', { p_uid: user.id, p_iz: agIzi(e, ip), p_ip: ip || null });
+  } catch (err) {
+    if (!err || err.status !== 404) throw err;
+    d = await rpc(e, 'giris_basari', { p_uid: user.id });
+  }
+  const kilitli = !!(d && d.kilitli);
+  const uyari =
+    !kilitli && d && (Number(d.hatali) > 0 || d.yeni_adres)
+      ? { hatali: Number(d.hatali) || 0, hatalar: Array.isArray(d.hatalar) ? d.hatalar.slice(0, 3) : [], yeniAdres: !!d.yeni_adres, ip: ip || '' }
+      : null;
+  return { status: 200, json: { ok: true, kilitli, dakika: (d && d.dakika) || 0, ...(uyari ? { uyari } : {}) } };
+}
+
+// Aşama 439: ağ bloğu (IPv4 a.b.c.0/24, IPv6 ilk üç grup /48) — aynı evde / okulda yenilenen adres "yeni" sayılmaz
+function agBlogu(ip) {
+  const v = String(ip || '').trim().toLowerCase();
+  if (!v) return '';
+  const v4 = v.match(/^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}.0/24`;
+  if (v.includes(':')) {
+    const [bas] = v.split('::');
+    const g = bas.split(':').filter(Boolean);
+    return `${g.slice(0, 3).join(':')}::/48`;
+  }
+  return '';
+}
+function agIzi(e, ip) {
+  const blok = agBlogu(ip);
+  if (!blok) return null;
+  const anahtar = String(process.env.GIRIS_IZ_ANAHTARI || '').trim() || e.service;
+  return createHmac('sha256', anahtar).update(`biliredu-giris:${blok}`).digest('hex');
 }
 
 export const config = { maxDuration: 15 };

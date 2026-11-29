@@ -5,6 +5,9 @@
 // Kod dataService.ts'ten KELİMESİ KELİMESİNE taşındı (yalnız başlarına "export" eklendi, "this." / "DataService."
 // çağrıları doğrudan çağrı oldu); davranış aynı.
 // ============================================================================
+import { bildir } from '../lib/bildirim'; // Aşama 439
+import { girisUyarisiMetni, type GirisUyari } from '../lib/girisUyari'; // Aşama 439
+export type { GirisUyari };
 import { supabase } from '../lib/supabase';
 import { robotJetonu, robotKorumaAcik } from '../lib/robotKoruma'; // Aşama 309, 339
 import { appStorage } from './depo';
@@ -130,7 +133,9 @@ export function purgeSavedPasswords(): void {
 export interface GirisKilit {
   kilitli: boolean;
   dakika: number;
+  uyari?: GirisUyari | null; // Aşama 439
 }
+
 const KILIT_YOK: GirisKilit = { kilitli: false, dakika: 0 };
 
 // Aşama 342: metin hataMetinleri.ts'te (veritabanı kancasının hatası da aynı yazıyla gösterilir)
@@ -148,7 +153,8 @@ async function girisApi(govde: Record<string, unknown>, token?: string): Promise
     });
     if (!r.ok) return KILIT_YOK;
     const d = await r.json().catch(() => null);
-    return d && d.kilitli ? { kilitli: true, dakika: Number(d.dakika) || 15 } : KILIT_YOK;
+    if (d && d.kilitli) return { kilitli: true, dakika: Number(d.dakika) || 15 };
+    return d && d.uyari && typeof d.uyari === 'object' ? { ...KILIT_YOK, uyari: d.uyari as GirisUyari } : KILIT_YOK;
   } catch {
     return KILIT_YOK;
   } finally {
@@ -188,7 +194,17 @@ export async function girisKilidiniUygula(p: Promise<GirisKilit>): Promise<void>
       if (k.kilitli) {
         await supabase.auth.signOut({ scope: 'local' });
         if (typeof window !== 'undefined') window.location.reload();
+        return;
       }
+      if (k.uyari) girisUyarisiGoster(k.uyari); // Aşama 439
     })
     .catch(() => {});
+}
+
+// ============================================================================
+// Aşama 439: GİRİŞ UYARILARI — önceki girişten bu yana hatalı denemeler ve "bu ağdan ilk kez giriş".
+// Ortak bildirimle (lib/bildirim) gösterilir; okunacak kadar uzun kalır, fare üstündeyken durur.
+// ============================================================================
+function girisUyarisiGoster(u: GirisUyari): void {
+  for (const m of girisUyarisiMetni(u)) bildir({ ...m, sure: 20_000 });
 }
