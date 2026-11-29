@@ -210,3 +210,26 @@ export async function imageFileToLogo(file: File): Promise<string> {
     URL.revokeObjectURL(url);
   }
 }
+
+// ----------------------------------------------------------------------------- Aşama 437: kurumun resmî bilgileri
+// e-Okul biçiminde sınıf listesinin başlığı (T.C. / İL VALİLİĞİ / İlçe / Okul Müdürlüğü). sql/437 kurulu değilse boş döner.
+export interface KurumResmi {
+  resmiAd: string;
+  il: string;
+  ilce: string;
+  ad: string;
+}
+export async function kurumResmiOku(kurumId?: string | null): Promise<KurumResmi> {
+  const { data, error } = await supabase.rpc('kurum_resmi_bilgi', kurumId ? { p_kurum: kurumId } : {});
+  const d: any = error ? {} : data || {};
+  return { resmiAd: String(d.resmi_ad || ''), il: String(d.il || ''), ilce: String(d.ilce || ''), ad: String(d.ad || '') };
+}
+export async function kurumResmiKaydet(kurumId: string, b: { resmiAd: string; il: string; ilce: string }): Promise<void> {
+  const { error } = await supabase.rpc('kurum_resmi_bilgi_kaydet', { p_kurum: kurumId, p_resmi_ad: b.resmiAd, p_il: b.il, p_ilce: b.ilce });
+  if (error) {
+    if (error.code === 'PGRST202' || /kurum_resmi_bilgi/.test(error.message || '')) {
+      throw new Error("Resmî bilgiler için Supabase SQL Editor'de sql/437_kurum_resmi_bilgi.sql dosyasını çalıştırın.");
+    }
+    throw new Error(error.message || 'Kaydedilemedi.');
+  }
+}

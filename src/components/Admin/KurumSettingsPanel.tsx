@@ -15,6 +15,8 @@ import {
   setKurumModules,
   updateKurumIdentity,
   imageFileToLogo,
+  kurumResmiOku,
+  kurumResmiKaydet,
   type KurumRow,
 } from '../../lib/kurumSettings';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
@@ -154,6 +156,40 @@ export const KurumSettingsPanel: React.FC<{ kurumId?: string; part?: 'all' | 'ge
       setNotice({ tone: 'err', text: e?.message || 'Kaydedilemedi.' });
     } finally {
       setSavingId(false);
+    }
+  };
+
+  // ---- Aşama 437: resmî bilgiler (e-Okul biçiminde sınıf listesi başlığı)
+  const [resmi, setResmi] = useState({ resmiAd: '', il: '', ilce: '' });
+  const [resmiIlk, setResmiIlk] = useState({ resmiAd: '', il: '', ilce: '' });
+  const [resmiKayit, setResmiKayit] = useState(false);
+  useEffect(() => {
+    let canli = true;
+    if (!kurum?.id) return;
+    kurumResmiOku(kurum.id)
+      .then((r) => {
+        if (!canli) return;
+        const v = { resmiAd: r.resmiAd, il: r.il, ilce: r.ilce };
+        setResmi(v);
+        setResmiIlk(v);
+      })
+      .catch(() => {});
+    return () => {
+      canli = false;
+    };
+  }, [kurum?.id]);
+  const resmiDirty = resmi.resmiAd !== resmiIlk.resmiAd || resmi.il !== resmiIlk.il || resmi.ilce !== resmiIlk.ilce;
+  const saveResmi = async () => {
+    if (!kurum || !resmiDirty || resmiKayit) return;
+    setResmiKayit(true);
+    try {
+      await kurumResmiKaydet(kurum.id, { resmiAd: resmi.resmiAd.trim(), il: resmi.il.trim(), ilce: resmi.ilce.trim() });
+      setResmiIlk({ resmiAd: resmi.resmiAd.trim(), il: resmi.il.trim(), ilce: resmi.ilce.trim() });
+      setNotice({ tone: 'ok', text: 'Resmî bilgiler kaydedildi.' });
+    } catch (e: any) {
+      setNotice({ tone: 'err', text: e?.message || 'Kaydedilemedi.' });
+    } finally {
+      setResmiKayit(false);
     }
   };
 
@@ -386,6 +422,31 @@ export const KurumSettingsPanel: React.FC<{ kurumId?: string; part?: 'all' | 'ge
                 Saydam zeminli PNG önerilir.
                 <InfoTip text="Logo üst menüde ve karnelerde, kurum adı ayrıca e-posta başlıklarında görünür. Yüksek çözünürlüklü PNG (saydam zeminli) önerilir; boş kenarlar kendiliğinden kırpılır." />
               </p>
+              {/* Aşama 437: e-Okul biçiminde sınıf listesinin başlığı */}
+              <div className="border-t border-line pt-2.5 space-y-2" id="kurum-resmi">
+                <p className="ui-eyebrow flex items-center gap-1">
+                  Resmî bilgiler
+                  <InfoTip text="e-Okul biçiminde sınıf listesinin başlığında yazar: T.C. / İL VALİLİĞİ / İlçe / Okul Müdürlüğü." />
+                </p>
+                <input
+                  id="kurum-resmi-ad"
+                  value={resmi.resmiAd}
+                  maxLength={160}
+                  onChange={(e) => setResmi((r) => ({ ...r, resmiAd: e.target.value }))}
+                  className={CTRL}
+                  placeholder="Okulun resmî adı (ör. Özel Antalya İsabet Ortaokulu)"
+                  aria-label="Okulun resmî adı"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input id="kurum-resmi-il" value={resmi.il} maxLength={40} onChange={(e) => setResmi((r) => ({ ...r, il: e.target.value }))} className={CTRL} placeholder="İl" aria-label="İl" />
+                  <input id="kurum-resmi-ilce" value={resmi.ilce} maxLength={60} onChange={(e) => setResmi((r) => ({ ...r, ilce: e.target.value }))} className={CTRL} placeholder="İlçe" aria-label="İlçe" />
+                </div>
+                <div className="flex justify-end">
+                  <button type="button" className={cx(BTN, 'ui-btn-primary')} onClick={saveResmi} disabled={!resmiDirty || resmiKayit} id="kurum-resmi-kaydet">
+                    {resmiKayit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Kaydet
+                  </button>
+                </div>
+              </div>
             </section>
             )}
 

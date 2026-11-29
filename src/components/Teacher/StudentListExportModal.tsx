@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { Download, ListChecks } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, FileText, ListChecks } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { Student, ClassGroup } from '../../types';
 import { cleanParents, MAX_PARENTS } from '../../lib/parents';
-import { Modal } from '../ui/kit';
+import { Modal, Segmented } from '../ui/kit';
+import { dataService } from '../../services/dataService';
+import { kurumResmiOku } from '../../lib/kurumSettings'; // Aşama 437
+import { sinifOgretmenleri } from '../../services/dersService'; // Aşama 437
 import { dogumTarihiYaz } from '../../lib/dogumTarihi'; // Aşama 324
 import { SelectBox, inputCls } from './FormParts';
 
@@ -80,6 +83,20 @@ export const StudentListExportModal: React.FC<{
   const [separateSheets, setSeparateSheets] = useState(true);
   const [cols, setCols] = useState<ColKey[]>(DEFAULT_COLS);
   const [error, setError] = useState<string | null>(null);
+  // Aşama 437: e-Okul biçiminde sınıf listesi (PDF). Başlık Kurum Ayarları › Resmî bilgiler'den gelir, burada değiştirilebilir
+  const [bicim, setBicim] = useState<'excel' | 'eokul'>('excel');
+  const [baslik, setBaslik] = useState({ okul: '', il: '', ilce: '' });
+  const [hazirlaniyor, setHazirlaniyor] = useState(false);
+  useEffect(() => {
+    if (!open || bicim !== 'eokul') return;
+    let canli = true;
+    kurumResmiOku()
+      .then((r) => canli && setBaslik((b) => ({ okul: b.okul || r.resmiAd || r.ad || dataService.getMyKurum().kurumName || '', il: b.il || r.il, ilce: b.ilce || r.ilce })))
+      .catch(() => {});
+    return () => {
+      canli = false;
+    };
+  }, [open, bicim]);
 
   // Öğrencisi olan sınıflar (ad sırasıyla)
   const classOptions = useMemo(() => {
@@ -205,6 +222,41 @@ export const StudentListExportModal: React.FC<{
     }
   };
 
+  // Aşama 437: e-Okul biçiminde PDF — her sınıf ayrı sayfa; sınıf öğretmeni Sınıflar ve dersler kaydından
+  const handleEokul = async () => {
+    setError(null);
+    if (!scope) return setError('Lütfen sınıf seçiniz.');
+    if (!selected.length) return setError('Seçilen sınıfta öğrenci yok.');
+    if (!baslik.okul.trim() || !baslik.il.trim()) return setError('Okulun resmî adını ve ilini yazın (Kurum Ayarları › Resmî bilgiler).');
+    setHazirlaniyor(true);
+    try {
+      const kurumId = dataService.getMyKurumId();
+      const ogrtHarita = kurumId ? (await sinifOgretmenleri(kurumId).catch(() => ({ harita: {} as Record<string, string> }))).harita : {};
+      const ogrtAd = new Map(dataService.getTeachers().map((t) => [t.id, t.name] as const));
+      const cMap = new Map(classes.map((c) => [c.id, c] as const));
+      const hedef = scope === 'all' ? classOptions : classOptions.filter((c) => c.id === scope);
+      const siniflar = hedef
+        .map((c) => {
+          const g = cMap.get(c.id);
+          return {
+            seviye: g?.gradeLevel || '',
+            sube: g?.branch || '',
+            ad: c.name,
+            sinifOgretmeni: ogrtAd.get(ogrtHarita[c.id] || '') || '',
+            ogrenciler: students.filter((st) => st.classId === c.id).map((st) => ({ no: st.studentNumber || '', adSoyad: st.name || '', cinsiyet: st.gender })),
+          };
+        })
+        .filter((x) => x.ogrenciler.length);
+      const { eokulListePdf } = await import('../../lib/eokulListe');
+      const label = scope === 'all' ? 'Tum-Siniflar' : (classOptions.find((c) => c.id === scope)?.name || 'Sinif').replace(/[^\p{L}\p{N}]+/gu, '-');
+      await eokulListePdf({ okul: baslik.okul.trim(), il: baslik.il.trim(), ilce: baslik.ilce.trim() }, siniflar, `e-Okul-Sinif-Listesi-${label}.pdf`);
+    } catch (e: any) {
+      setError(e?.message || 'Liste oluşturulamadı.');
+    } finally {
+      setHazirlaniyor(false);
+    }
+  };
+
   return (
     <Modal
       open={open}
@@ -219,14 +271,34 @@ export const StudentListExportModal: React.FC<{
           <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary">
             Kapat
           </button>
-          <button type="button" onClick={handleDownload} disabled={!scope || !ordered.length} className="ui-btn ui-btn-primary" id="student-list-download">
-            <Download className="w-4 h-4" />
-            <span>Excel Olarak İndir</span>
-          </button>
+          {bicim === 'excel' ? (
+            <button type="button" onClick={handleDownload} disabled={!scope || !ordered.length} className="ui-btn ui-btn-primary" id="student-list-download">
+              <Download className="w-4 h-4" />
+              <span>Excel Olarak İndir</span>
+            </button>
+          ) : (
+            <button type="button" onClick={() => void handleEokul()} disabled={!scope || hazirlaniyor} className="ui-btn ui-btn-primary" id="student-list-eokul">
+              <FileText className="w-4 h-4" />
+              <span>{hazirlaniyor ? 'Hazırlanıyor…' : 'e-Okul PDF İndir'}</span>
+            </button>
+          )}
         </>
       }
     >
       <div className="space-y-4">
+        {/* Aşama 437: biçim */}
+        <Segmented
+          size="sm"
+          value={bicim}
+          onChange={(v) => {
+            setError(null);
+            setBicim(v);
+          }}
+          items={[
+            { value: 'excel', label: 'Excel (bilgileri seç)', id: 'liste-bicim-excel' },
+            { value: 'eokul', label: 'e-Okul biçimi (PDF)', id: 'liste-bicim-eokul' },
+          ]}
+        />
         <div>
           <label htmlFor="list-scope" className="ui-label">
             Sınıf *
@@ -240,7 +312,7 @@ export const StudentListExportModal: React.FC<{
               </option>
             ))}
           </SelectBox>
-          {scope === 'all' && (
+          {scope === 'all' && bicim === 'excel' && (
             <label className="mt-2 flex items-center gap-2 text-xs text-fg-2 cursor-pointer">
               <input type="checkbox" checked={separateSheets} onChange={(e) => setSeparateSheets(e.target.checked)} className="accent-brand" />
               Her sınıf Excel'de ayrı sayfada olsun (işaretli değilse tek liste)
@@ -248,7 +320,19 @@ export const StudentListExportModal: React.FC<{
           )}
         </div>
 
-        {(['ogrenci', 'veli'] as const).map((g) => (
+        {bicim === 'eokul' && (
+          <fieldset className="space-y-2" id="liste-eokul-baslik">
+            <legend className="ui-label">Liste başlığı (Kurum Ayarları › Resmî bilgiler)</legend>
+            <input value={baslik.okul} onChange={(e) => setBaslik((b) => ({ ...b, okul: e.target.value }))} className={inputCls} placeholder="Okulun resmî adı" aria-label="Okulun resmî adı" maxLength={160} />
+            <div className="grid grid-cols-2 gap-2">
+              <input value={baslik.il} onChange={(e) => setBaslik((b) => ({ ...b, il: e.target.value }))} className={inputCls} placeholder="İl" aria-label="İl" maxLength={40} />
+              <input value={baslik.ilce} onChange={(e) => setBaslik((b) => ({ ...b, ilce: e.target.value }))} className={inputCls} placeholder="İlçe" aria-label="İlçe" maxLength={60} />
+            </div>
+            <p className="text-xs text-muted">Her sınıf ayrı sayfa; okul numarası sırasıyla. Soyadı, ad soyadın son kelimesi alınır.</p>
+          </fieldset>
+        )}
+
+        {bicim === 'excel' && (['ogrenci', 'veli'] as const).map((g) => (
           <fieldset key={g} className="space-y-2">
             <legend className="ui-label">{g === 'ogrenci' ? 'Listede olacak öğrenci bilgileri' : 'Listede olacak veli bilgileri'}</legend>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
