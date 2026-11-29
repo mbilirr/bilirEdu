@@ -1023,6 +1023,7 @@ export default function App() {
                       onSelectStudentForHomework={() => {
                         setTeacherTab('homework');
                       }}
+                      onNavigate={selectTeacherTab} // Aşama 438: Zümreler kartlarından ilgili sayfaya
                     />
                   )}
 

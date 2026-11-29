@@ -6,7 +6,8 @@ import type { Tone } from '../ui/kit';
 // Öğretmen menüsü: üst menü, telefon alt menüsü ve hızlı arama aynı listeyi kullanır
 export interface TeacherNavItem {
   id: TeacherTabType;
-  title: string; // menüde görünen kısa ad
+  title: string; // menüde görünen ad
+  kisa: string; // Aşama 438: sol menüde simgenin altındaki kısa ad
   description: string; // hızlı aramada ve sayfa başlığında açıklama
   icon: ComponentType<{ className?: string }>;
   tone: Tone;
@@ -15,23 +16,24 @@ export interface TeacherNavItem {
 }
 
 export const TEACHER_NAV: TeacherNavItem[] = [
-  { id: 'home', title: 'Ana Sayfa', description: 'Bugünün özeti ve ajanda', icon: Home, tone: 'brand', keywords: 'bugün ajanda özet takvim' },
-  { id: 'students', title: 'Öğrenciler', description: 'Öğrenci ve sınıf yönetimi', icon: Users, tone: 'brand', keywords: 'sınıf öğrenci ekle excel veli' },
-  { id: 'homework', title: 'Ödevler', description: 'Ödev oluşturma ve kontrol', icon: BookOpen, tone: 'success', keywords: 'ödev kontrol teslim kazanım' },
-  { id: 'etuts', title: 'Etütler', description: 'Etüt ve birebir çalışma takibi', icon: CalendarDays, tone: 'info', keywords: 'etüt birebir takvim yoklama' },
-  { id: 'messages', title: 'Mesajlar', description: 'Öğrenci soruları ve mesajlaşma', icon: MessageSquare, tone: 'danger', keywords: 'mesaj soru cevap' },
-  { id: 'archive', title: 'Arşiv', description: 'Plan ve zümre evrakları', icon: FolderArchive, tone: 'warning', keywords: 'evrak belge plan zümre yıllık' },
+  { id: 'home', kisa: 'Ana sayfa', title: 'Ana Sayfa', description: 'Bugünün özeti ve ajanda', icon: Home, tone: 'brand', keywords: 'bugün ajanda özet takvim' },
+  { id: 'students', kisa: 'Kişiler', title: 'Kişiler', description: 'Öğrenciler, sınıflar, öğretmenler ve zümreler', icon: Users, tone: 'brand', keywords: 'sınıf öğrenci ekle excel veli öğretmen zümre kişiler' }, // Aşama 438: öğretmen ve öğrenciler tek sayfa
+  { id: 'homework', kisa: 'Ödev', title: 'Ödevler', description: 'Ödev oluşturma ve kontrol', icon: BookOpen, tone: 'success', keywords: 'ödev kontrol teslim kazanım' },
+  { id: 'etuts', kisa: 'Etüt', title: 'Etütler', description: 'Etüt ve birebir çalışma takibi', icon: CalendarDays, tone: 'info', keywords: 'etüt birebir takvim yoklama' },
+  { id: 'messages', kisa: 'Mesaj', title: 'Mesajlar', description: 'Öğrenci soruları ve mesajlaşma', icon: MessageSquare, tone: 'danger', keywords: 'mesaj soru cevap' },
+  { id: 'archive', kisa: 'Arşiv', title: 'Arşiv', description: 'Plan ve zümre evrakları', icon: FolderArchive, tone: 'warning', keywords: 'evrak belge plan zümre yıllık' },
   // Aşama 17 (rapor Ö13): not ve devamsızlık girişi menüye bağlandı · Aşama 220: adı "Dersler" (program + yoklama + notlar)
-  { id: 'grades', title: 'Dersler', description: 'Ders programı, yoklama ve notlar', icon: ClipboardCheck, tone: 'success', keywords: 'ders program yoklama saat not yazılı sınav puan devamsızlık' },
-  { id: 'question_tracking', title: 'Soru Takibi', description: 'Çözülen soru sayıları ve analiz', icon: HelpCircle, tone: 'info', keywords: 'soru sayısı analiz hedef grafik' },
+  { id: 'grades', kisa: 'Ders', title: 'Dersler', description: 'Ders programı, yoklama ve notlar', icon: ClipboardCheck, tone: 'success', keywords: 'ders program yoklama saat not yazılı sınav puan devamsızlık' },
+  { id: 'question_tracking', kisa: 'Soru', title: 'Soru Takibi', description: 'Çözülen soru sayıları ve analiz', icon: HelpCircle, tone: 'info', keywords: 'soru sayısı analiz hedef grafik' },
   // Aşama 47: yalnızca genel yönetici ve izinli kurum yöneticileri görür (dataService.canUseTab)
   // Aşama 242: yalnız "Akademik takvim" bölümü açık kurumda görünür (dataService.canUseTab)
-  { id: 'akademik_takvim', title: 'Akademik Takvim', description: 'Yıllık öğrenci ve veli etkinlikleri', icon: CalendarRange, tone: 'brand', keywords: 'akademik takvim etkinlik yıllık gezi veli sergi excel' },
+  { id: 'akademik_takvim', kisa: 'Takvim', title: 'Akademik Takvim', description: 'Yıllık öğrenci ve veli etkinlikleri', icon: CalendarRange, tone: 'brand', keywords: 'akademik takvim etkinlik yıllık gezi veli sergi excel' },
   // Aşama 380: yalnız "Oyunlar" bölümü açık kurumda görünür (dataService.canUseTab)
-  { id: 'oyunlar', title: 'Oyunlar', description: 'Kazanıma bağlı soru bankası ve sınıf oyunları', icon: Gamepad2, tone: 'info', keywords: 'oyun soru bankası kazanım quiz bulmaca yarışma' },
-  { id: 'deneme', title: 'Deneme Analizi', description: 'Optik sonuçları, puan ve kazanım analizi (5-8. sınıf)', icon: BarChart3, tone: 'brand', keywords: 'deneme lgs optik txt fmt karne net puan kazanım' },
+  { id: 'oyunlar', kisa: 'Oyun', title: 'Oyunlar', description: 'Kazanıma bağlı soru bankası ve sınıf oyunları', icon: Gamepad2, tone: 'info', keywords: 'oyun soru bankası kazanım quiz bulmaca yarışma' },
+  { id: 'deneme', kisa: 'Deneme', title: 'Deneme Analizi', description: 'Optik sonuçları, puan ve kazanım analizi (5-8. sınıf)', icon: BarChart3, tone: 'brand', keywords: 'deneme lgs optik txt fmt karne net puan kazanım' },
   {
     id: 'user_management',
+    kisa: 'Yönetim',
     title: 'Yönetim',
     description: 'Kullanıcılar, yetkiler ve veri yedeği',
     icon: ShieldCheck,

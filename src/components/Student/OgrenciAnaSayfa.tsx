@@ -583,16 +583,16 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   }, [student.id, can.deneme, denemeSurum]);
 
   // ================================================================ MENÜ (sol şerit)
-  const menu: AkMenuOge[] = [
+  const menu: AkMenuOge[] = [ // Aşama 438: kisa = simge altındaki ad
     { id: 'home', title: 'Ana sayfa', icon: Home, current: true, onClick: () => undefined },
-    ...(can.odev ? [{ id: 'homework', title: 'Ödevlerim', icon: BookOpen, badge: yeni.odev.length, onClick: () => go('homework') }] : []),
-    ...(can.etut ? [{ id: 'etuts', title: 'Etütlerim', icon: Calendar, badge: yeni.etut.length, onClick: () => go('etuts') }] : []),
-    ...(can.soru ? [{ id: 'questions', title: 'Soru sayım', icon: HelpCircle, onClick: () => go('questions') }] : []),
-    ...(can.ders ? [{ id: 'grades', title: 'Dersler ve devamsızlık', icon: Award, onClick: () => go('grades') }] : []),
-    ...(can.deneme ? [{ id: 'deneme', title: 'Deneme sonuçlarım', icon: BarChart3, onClick: () => go('deneme') }] : []),
-    ...(can.mesaj ? [{ id: 'messages', title: 'Öğretmene soru sor', icon: MessageSquare, badge: yeni.mesaj.length, onClick: () => go('messages') }] : []),
-    ...(serbestAcik ? [{ id: 'oyun', title: 'Oyunlar', icon: Gamepad2, onClick: () => setKendinAcik(true) }] : []), // Aşama 397
-    { id: 'bildirim', title: 'Bildirimler', icon: Bell, sep: true, badge: unreadNotifs, onClick: onOpenNotifications },
+    ...(can.odev ? [{ id: 'homework', title: 'Ödevlerim', kisa: 'Ödev', icon: BookOpen, badge: yeni.odev.length, onClick: () => go('homework') }] : []),
+    ...(can.etut ? [{ id: 'etuts', title: 'Etütlerim', kisa: 'Etüt', icon: Calendar, badge: yeni.etut.length, onClick: () => go('etuts') }] : []),
+    ...(can.soru ? [{ id: 'questions', title: 'Soru sayım', kisa: 'Soru', icon: HelpCircle, onClick: () => go('questions') }] : []),
+    ...(can.ders ? [{ id: 'grades', title: 'Dersler ve devamsızlık', kisa: 'Ders', icon: Award, onClick: () => go('grades') }] : []),
+    ...(can.deneme ? [{ id: 'deneme', title: 'Deneme sonuçlarım', kisa: 'Deneme', icon: BarChart3, onClick: () => go('deneme') }] : []),
+    ...(can.mesaj ? [{ id: 'messages', title: 'Öğretmene soru sor', kisa: 'Mesaj', icon: MessageSquare, badge: yeni.mesaj.length, onClick: () => go('messages') }] : []),
+    ...(serbestAcik ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => setKendinAcik(true) }] : []), // Aşama 397
+    { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifs, onClick: onOpenNotifications },
   ].map((m, i) => (i === 1 ? { ...m, sep: true } : m)); // ana sayfadan sonra ayraç
 
   // ================================================================ ÇİZİM

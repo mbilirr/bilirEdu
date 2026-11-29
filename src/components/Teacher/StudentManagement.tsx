@@ -4,6 +4,7 @@
 //   ogrenciler/useOgrenciYonetimi.tsx : bütün durum ve işlemler (davranış aynı), bağlamla parçalara verilir
 //   ogrenciler/OgrencilerUst.tsx      : başlık ve sekmeler (hep görünür)
 //   Öğrenciler / Sınıflar sekmeleri ve büyük pencereler ayrı parça: yalnız açılınca yüklenir
+//   Aşama 438: Kişiler sayfası — Öğretmenler (idare; Yönetim › Öğretmenler ile aynı bileşen) ve Zümreler sekmeleri, yalnız açılınca yüklenir
 //   (sayfa açıldıktan kısa süre sonra öğrenci/sınıf pencereleri arka planda hazırlanır, ilk açılış beklemez).
 // ============================================================================
 import React, { Suspense, useEffect } from 'react';
@@ -17,6 +18,8 @@ import { OgrenciPencereleri } from './ogrenciler/OgrenciPencereleri';
 const yukle = {
   liste: () => import('./ogrenciler/OgrenciListesiSekmesi'),
   siniflar: () => import('./ogrenciler/SiniflarSekmesi'),
+  ogretmenler: () => import('./ogrenciler/OgretmenlerSekmesi'),
+  zumreler: () => import('./ogrenciler/ZumrelerSekmesi'),
   ogrenciFormu: () => import('./ogrenciler/OgrenciFormPenceresi'),
   sinifFormu: () => import('./ogrenciler/SinifFormPenceresi'),
   sinifOgrencileri: () => import('./ogrenciler/SinifOgrencileriPenceresi'),
@@ -25,6 +28,8 @@ const yukle = {
 };
 const OgrenciListesiSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgrenciListesiSekmesi').default>>(yukle.liste, 'default');
 const SiniflarSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SiniflarSekmesi').default>>(yukle.siniflar, 'default');
+const OgretmenlerSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgretmenlerSekmesi').default>>(yukle.ogretmenler, 'default');
+const ZumrelerSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/ZumrelerSekmesi').default>>(yukle.zumreler, 'default');
 const OgrenciFormPenceresi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgrenciFormPenceresi').default>>(yukle.ogrenciFormu, 'default');
 const SinifFormPenceresi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SinifFormPenceresi').default>>(yukle.sinifFormu, 'default');
 const SinifOgrencileriPenceresi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SinifOgrencileriPenceresi').default>>(yukle.sinifOgrencileri, 'default');
@@ -49,7 +54,9 @@ export const StudentManagement: React.FC<StudentManagementProps> = (props) => {
       <div className="space-y-6">
         <OgrencilerUst />
 
-        <Suspense fallback={<IskeletListe satir={6} />}>{s.activeTab === 'students' ? <OgrenciListesiSekmesi /> : <SiniflarSekmesi />}</Suspense>
+        <Suspense fallback={<IskeletListe satir={6} />}>
+          {s.activeTab === 'students' ? <OgrenciListesiSekmesi /> : s.activeTab === 'classes' ? <SiniflarSekmesi /> : s.activeTab === 'teachers' ? <OgretmenlerSekmesi /> : <ZumrelerSekmesi onNavigate={props.onNavigate} />}
+        </Suspense>
 
         {/* her pencere kendi bekleme sınırında: biri yüklenirken açık olan öbürü kaybolmaz */}
         {s.isAddStudentOpen && <Suspense fallback={null}><OgrenciFormPenceresi /></Suspense>}

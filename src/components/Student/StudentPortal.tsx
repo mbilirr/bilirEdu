@@ -69,13 +69,13 @@ const STUDENT_TILES: Array<{ tab: StudentTabType; id: string; label: string; ico
 ];
 
 // Aşama 260: sol simge menü (ana sayfadaki menüyle aynı ad, simge ve sıra)
-const SOL_MENU: Array<{ tab: Exclude<StudentTabType, 'home'>; title: string; icon: React.ComponentType }> = [
-  { tab: 'homework', title: 'Ödevlerim', icon: BookOpen },
-  { tab: 'etuts', title: 'Etütlerim', icon: Calendar },
-  { tab: 'questions', title: 'Soru sayım', icon: HelpCircle },
-  { tab: 'grades', title: 'Dersler ve devamsızlık', icon: Award },
-  { tab: 'deneme', title: 'Deneme sonuçlarım', icon: BarChart3 },
-  { tab: 'messages', title: 'Öğretmene soru sor', icon: MessageSquare },
+const SOL_MENU: Array<{ tab: Exclude<StudentTabType, 'home'>; title: string; kisa: string; icon: React.ComponentType }> = [ // Aşama 438: kisa = simge altındaki ad
+  { tab: 'homework', title: 'Ödevlerim', kisa: 'Ödev', icon: BookOpen },
+  { tab: 'etuts', title: 'Etütlerim', kisa: 'Etüt', icon: Calendar },
+  { tab: 'questions', title: 'Soru sayım', kisa: 'Soru', icon: HelpCircle },
+  { tab: 'grades', title: 'Dersler ve devamsızlık', kisa: 'Ders', icon: Award },
+  { tab: 'deneme', title: 'Deneme sonuçlarım', kisa: 'Deneme', icon: BarChart3 },
+  { tab: 'messages', title: 'Öğretmene soru sor', kisa: 'Mesaj', icon: MessageSquare },
 ];
 
 // Aşama 165: sekme → öğrenci bölümü
@@ -449,6 +449,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     ...SOL_MENU.filter((m) => tabOpen(m.tab)).map((m, n) => ({
       id: m.tab,
       title: m.title,
+      kisa: m.kisa,
       icon: m.icon,
       current: activeTab === m.tab,
       sep: n === 0,
@@ -458,8 +459,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       },
     })),
     // Aşama 397: Kendin oyna (ana sayfada açılır; ana sayfadaki menüyle aynı sıra)
-    ...(oyunMenu ? [{ id: 'oyun', title: 'Oyunlar', icon: Gamepad2, onClick: () => { setOyunAcSinyal((n) => n + 1); setActiveTab('home'); } }] : []),
-    { id: 'bildirim', title: 'Bildirimler', icon: Bell, sep: true, badge: unreadNotifsCount, onClick: () => setIsNotificationModalOpen(true) },
+    ...(oyunMenu ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => { setOyunAcSinyal((n) => n + 1); setActiveTab('home'); } }] : []),
+    { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifsCount, onClick: () => setIsNotificationModalOpen(true) },
   ];
 
   return (

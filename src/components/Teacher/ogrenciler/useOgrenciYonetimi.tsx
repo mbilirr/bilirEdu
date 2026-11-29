@@ -23,6 +23,9 @@ import { useHistoryState } from '../../../lib/useHistoryState';
 import { useBildirimKanali } from '../../../lib/bildirim';
 import { StudentManagementProps, QuickClassOption } from './ortak';
 
+/** Aşama 438: Kişiler sayfasının sekmeleri */
+export type KisilerSekme = 'students' | 'classes' | 'teachers' | 'zumreler';
+
 export function useOgrenciYonetimi({
   students,
   classes,
@@ -51,7 +54,11 @@ export function useOgrenciYonetimi({
   );
   const canSendAnyCred = useMemo(() => students.some((s) => canSendCredentials(s, grantCredOn)), [students, grantCredOn]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useHistoryState<'students' | 'classes'>('students.tab', 'students'); // Aşama 52: geri tuşu
+  const [sekme, setActiveTab] = useHistoryState<KisilerSekme>('students.tab', 'students'); // Aşama 52: geri tuşu
+  // Aşama 438: Öğretmenler (idare) ve Zümreler (idare + zümre başkanı); yetkisi olmayan sekme kayıttan gelse de Öğrenciler açılır
+  const kisilerOgretmen = dataService.canKisilerOgretmen();
+  const zumrelerAcik = dataService.canZumreler();
+  const activeTab: KisilerSekme = (sekme === 'teachers' && !kisilerOgretmen) || (sekme === 'zumreler' && !zumrelerAcik) ? 'students' : sekme;
   const [expandedClassId, setExpandedClassId] = useState<string | null>(null); // Aşama 21: açık sınıf şeridi
   // Aşama 274: sınıf ayrıntısındaki öğrenci ızgarasının sırası (okul no / alfabetik); seçim bütün sınıflarda geçerli
   const [classDetailSort, setClassDetailSort] = useState<'no' | 'ad'>('no');
@@ -1295,6 +1302,8 @@ export function useOgrenciYonetimi({
     setIsBulkDeleteModalOpen,
     activeTab,
     setActiveTab,
+    kisilerOgretmen,
+    zumrelerAcik,
     expandedClassId,
     setExpandedClassId,
     classDetailSort,

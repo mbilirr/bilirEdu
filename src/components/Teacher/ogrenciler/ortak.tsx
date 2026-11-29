@@ -1,4 +1,5 @@
 // Öğrenciler sayfası: sayfanın ortak yardımcıları (Aşama 354a, StudentManagement.tsx bölündü)
+import type { TeacherTabType } from '../../../types'; // Aşama 438
 import React, { useState } from 'react';
 import { Student, ClassGroup } from '../../../types';
 import { lazyNamed } from '../../../lib/lazyLoad';
@@ -34,6 +35,8 @@ export interface StudentManagementProps {
   students: Student[];
   classes: ClassGroup[];
   onSelectStudentForHomework?: (student: Student) => void;
+  /** Aşama 438: Zümreler kartlarından ilgili sayfaya geçiş */
+  onNavigate?: (tab: TeacherTabType) => void;
 }
 
 /** Aşama 72: öğrenci bilgileri penceresindeki kutular küçük ve sıkı (pencere dikdörtgen kalır) */

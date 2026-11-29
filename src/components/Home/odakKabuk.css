@@ -34,18 +34,20 @@
 }
 .ak-odak :focus-visible { outline-color: var(--brand); }
 
-/* ---- Sol menü (açık şerit) ---- */
+/* ---- Sol menü (açık şerit) · Aşama 438: zemin ve renk simge kutusunda, ad altta ---- */
 .ak-odak .ak-rail { background: var(--surface); border-right: 1px solid var(--line); }
-.ak-odak .ak-rail-in { gap: calc(0.25 * var(--ak-rem)); }
-.ak-odak .ak-rail a, .ak-odak .ak-rail button { color: var(--muted); transition: transform .35s var(--spring), background-color .2s, color .2s; }
-.ak-odak .ak-rail [aria-current="page"] { background: var(--brand-soft); color: var(--brand-fg); box-shadow: none; }
+.ak-odak .ak-rail a, .ak-odak .ak-rail button { color: var(--muted); }
+.ak-odak .ak-rail .ikon { transition: transform .35s var(--spring), background-color .2s, color .2s; }
+.ak-odak .ak-rail [aria-current="page"] { color: var(--brand-fg); }
+.ak-odak .ak-rail [aria-current="page"] .ikon { background: var(--brand-soft); box-shadow: none; }
 .ak-odak .ak-rail .badge { background: var(--danger); box-shadow: 0 0 0 calc(0.125 * var(--ak-rem)) var(--surface); }
-.ak-odak .ak-rail .tip { color: #0f172a; background: rgb(255 255 255 / .86); border: 1px solid rgb(15 23 42 / .08); box-shadow: 0 calc(0.625 * var(--ak-rem)) calc(1.875 * var(--ak-rem)) calc(-0.625 * var(--ak-rem)) rgb(15 23 42 / .35); }
-.ak-odak .ak-rail .tip::before { border-left-color: rgb(15 23 42 / .08); border-bottom-color: rgb(15 23 42 / .08); }
-.ak-odak .ak-rail .sep { background: var(--line); margin: calc(0.5 * var(--ak-rem)) 0; }
+.ak-odak .ak-rail :focus-visible .ikon { outline-color: var(--brand); }
+.ak-odak .ak-rail .sep { background: var(--line); }
 @media (hover: hover) and (pointer: fine) {
-  .ak-odak .ak-rail a:hover, .ak-odak .ak-rail button:hover { background: var(--surface-2); color: var(--fg); }
-  .ak-odak .ak-rail [aria-current="page"]:hover { background: var(--brand-soft); color: var(--brand-fg); }
+  .ak-odak .ak-rail a:hover, .ak-odak .ak-rail button:hover { color: var(--fg); }
+  .ak-odak .ak-rail a:hover .ikon, .ak-odak .ak-rail button:hover .ikon { background: var(--surface-2); }
+  .ak-odak .ak-rail [aria-current="page"]:hover { color: var(--brand-fg); }
+  .ak-odak .ak-rail [aria-current="page"]:hover .ikon { background: var(--brand-soft); }
 }
 
 /* ---- İçerik alanı ---- */

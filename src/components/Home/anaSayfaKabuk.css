@@ -47,22 +47,27 @@
 .ak :focus-visible { outline: calc(0.125 * var(--ak-rem)) solid var(--copper); outline-offset: calc(0.125 * var(--ak-rem)); border-radius: calc(0.5 * var(--ak-rem)); }
 :where(.ak) button { font: inherit; color: inherit; cursor: pointer; }
 
-/* ---- Sol menü: yalnız simge; üzerine gelince ya da odaklanınca hayalet etiket ---- */
+/* ---- Sol menü: 44×44 simge kutusu + altında kısa ad (Aşama 438; hayalet etiket kaldırıldı) ---- */
 /* Aşama 250: şerit sütunu sayfanın sonuna kadar uzanır (renk kesilmez); simgeler içteki yapışkan katmanda ekranda kalır */
 .ak-rail { grid-column: 1; grid-row: 1; align-self: stretch; position: relative; z-index: 30; background: var(--ink-2); border-right: 1px solid var(--ink-line); }
-.ak-rail-in { position: sticky; top: var(--ak-top); height: calc(100dvh - var(--ak-top)); display: flex; flex-direction: column; align-items: center; gap: calc(0.375 * var(--ak-rem)); padding: calc(1 * var(--ak-rem)) 0; }
-.ak-rail a, .ak-rail button { position: relative; width: calc(2.75 * var(--ak-rem)); height: calc(2.75 * var(--ak-rem)); border-radius: calc(0.75 * var(--ak-rem)); border: 0; background: transparent; display: grid; place-items: center; color: var(--ink-muted); transition: background .15s, color .15s; }
+.ak-rail-in { position: sticky; top: var(--ak-top); height: calc(100dvh - var(--ak-top)); display: flex; flex-direction: column; align-items: center; gap: calc(0.125 * var(--ak-rem)); padding: calc(0.75 * var(--ak-rem)) 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.ak-rail-in::-webkit-scrollbar { display: none; }
+.ak-rail a, .ak-rail button { position: relative; flex: none; width: 100%; padding: calc(0.125 * var(--ak-rem)) calc(0.25 * var(--ak-rem)) calc(0.25 * var(--ak-rem)); border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: calc(0.125 * var(--ak-rem)); color: var(--ink-muted); }
+.ak-rail .ikon { position: relative; width: calc(2.75 * var(--ak-rem)); height: calc(2.75 * var(--ak-rem)); border-radius: calc(0.75 * var(--ak-rem)); display: grid; place-items: center; transition: transform .35s var(--spring), background-color .15s, color .15s, box-shadow .15s; }
+.ak-rail .ad { max-width: 100%; font-size: calc(0.6875 * var(--ak-rem)); line-height: 1.1; font-weight: 600; letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .15s; }
 .ak-rail svg { width: calc(1.25 * var(--ak-rem)); height: calc(1.25 * var(--ak-rem)); }
-.ak-rail [aria-current="page"] { background: rgb(255 255 255 / .08); color: #fff; box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
-.ak-rail .badge { position: absolute; top: calc(0.375 * var(--ak-rem)); right: calc(0.375 * var(--ak-rem)); min-width: calc(1 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--red); color: #fff; font-size: calc(0.625 * var(--ak-rem)); font-weight: 700; line-height: calc(1 * var(--ak-rem)); text-align: center; }
-.ak-rail .tip { position: absolute; left: calc(100% + calc(0.75 * var(--ak-rem))); top: 50%; transform: translate(calc(-0.375 * var(--ak-rem)), -50%) scale(.96); transform-origin: left center; opacity: 0; pointer-events: none; white-space: nowrap; padding: calc(0.4375 * var(--ak-rem)) calc(0.75 * var(--ak-rem)); border-radius: calc(0.625 * var(--ak-rem)); font-size: calc(0.75 * var(--ak-rem)); font-weight: 600; color: #0f241b; background: rgb(255 253 248 / .86); -webkit-backdrop-filter: blur(calc(0.75 * var(--ak-rem))) saturate(1.4); backdrop-filter: blur(calc(0.75 * var(--ak-rem))) saturate(1.4); border: 1px solid rgb(255 255 255 / .6); box-shadow: 0 calc(0.625 * var(--ak-rem)) calc(1.875 * var(--ak-rem)) calc(-0.625 * var(--ak-rem)) rgb(0 0 0 / .55); transition: opacity .16s var(--out), transform .28s var(--spring); z-index: 40; }
-.ak-rail .tip::before { content: ""; position: absolute; left: calc(-0.3125 * var(--ak-rem)); top: 50%; width: calc(0.5 * var(--ak-rem)); height: calc(0.5 * var(--ak-rem)); background: inherit; border-left: 1px solid rgb(255 255 255 / .6); border-bottom: 1px solid rgb(255 255 255 / .6); transform: translateY(-50%) rotate(45deg); }
-.ak-rail :focus-visible .tip, .ak-rail :focus-visible > .tip { opacity: 1; transform: translate(0, -50%) scale(1); }
+.ak-rail button:active .ikon { transform: scale(.94); }
+.ak-rail [aria-current="page"] { color: #fff; cursor: default; }
+.ak-rail [aria-current="page"] .ikon { background: rgb(255 255 255 / .08); box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
+.ak-rail .badge { position: absolute; top: calc(0.25 * var(--ak-rem)); right: calc(0.25 * var(--ak-rem)); min-width: calc(1 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--red); color: #fff; font-size: calc(0.625 * var(--ak-rem)); font-weight: 700; line-height: calc(1 * var(--ak-rem)); text-align: center; }
+.ak .ak-rail :focus-visible { outline: none; }
+.ak .ak-rail :focus-visible .ikon { outline: calc(0.125 * var(--ak-rem)) solid var(--copper); outline-offset: calc(0.125 * var(--ak-rem)); }
 @media (hover: hover) and (pointer: fine) {
-  .ak-rail a:hover, .ak-rail button:hover { background: rgb(255 255 255 / .05); color: #fff; }
-  .ak-rail a:hover .tip, .ak-rail button:hover .tip { opacity: 1; transform: translate(0, -50%) scale(1); }
+  .ak-rail a:hover, .ak-rail button:hover { color: #fff; }
+  .ak-rail a:hover .ikon, .ak-rail button:hover .ikon { background: rgb(255 255 255 / .05); }
 }
-.ak-rail .sep { width: calc(1.75 * var(--ak-rem)); height: 1px; background: var(--ink-line); margin: calc(0.375 * var(--ak-rem)) 0; }
+@media (prefers-reduced-motion: reduce) { .ak-rail .ikon, .ak-rail .ad { transition: none; } }
+.ak-rail .sep { flex: none; width: calc(1.75 * var(--ak-rem)); height: 1px; background: var(--ink-line); margin: calc(0.25 * var(--ak-rem)) 0; }
 
 /* ---- Koyu panel ---- */
 /* Aşama 250: koyu panel sütunu sayfanın sonuna kadar uzanır; içerik içteki yapışkan katmanda ekranda kalır, uzunsa kendi içinde kayar */

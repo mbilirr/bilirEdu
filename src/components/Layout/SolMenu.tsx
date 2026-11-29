@@ -7,7 +7,7 @@ import './solMenu.css';
 // ============================================================================
 // Aşama 260: SOL SİMGE MENÜ — her oturumun (öğretmen, idare, yönetici, öğrenci) her bölümünde aynı menü.
 // Ana sayfalar kendi kabuğunda (AnaSayfaKabuk) aynı öğelerle çizer; diğer bütün sayfalarda bu bileşen ekranın solunda
-// sabit durur. Yalnız simge; üzerine gelince ya da klavyeyle odaklanınca sağında yarı saydam cam etiket ("hayalet").
+// sabit durur. Aşama 438: simgenin altında kısa ad (Etüt, Ödev…); ad hep göründüğü için hayalet etiket kaldırıldı.
 // Öğeler tek kaynaktan gelir (ogretmenMenuOgeleri / öğrenci listesi): kapalı bölüm hiçbir yerde görünmez.
 // 900 px ve altında gizlenir; orada üst sıra (tablet) ve alt menü (telefon) çalışır.
 // ============================================================================
@@ -16,6 +16,7 @@ import './solMenu.css';
 export interface AkMenuOge {
   id: string;
   title: string;
+  kisa?: string; // Aşama 438: simgenin altındaki kısa ad (yoksa title)
   icon: React.ComponentType;
   badge?: number;
   current?: boolean;
@@ -37,6 +38,7 @@ export function ogretmenMenuOgeleri(
   return sirali.map((i, n) => ({
     id: i.id,
     title: i.title,
+    kisa: i.kisa,
     icon: i.icon as React.ComponentType,
     badge: i.id === 'messages' ? unreadMessages : undefined,
     current: i.id === aktif,
@@ -48,7 +50,7 @@ export function ogretmenMenuOgeleri(
   }));
 }
 
-/** Simge düğmeleri (rozet + hayalet etiket). Kabuk ve sol menü aynı çizimi kullanır */
+/** Simge düğmeleri (simge kutusu + rozet + altında kısa ad). Kabuk ve sol menü aynı çizimi kullanır */
 export const SolMenuDugmeleri: React.FC<{ ogeler: AkMenuOge[]; idOnEk?: string }> = ({ ogeler, idOnEk = 'sol-menu' }) => (
   <>
     {ogeler.map((m) => {
@@ -62,18 +64,21 @@ export const SolMenuDugmeleri: React.FC<{ ogeler: AkMenuOge[]; idOnEk?: string }
             id={`${idOnEk}-${m.id}`}
             aria-label={badge ? `${m.title} (${badge} yeni)` : m.title}
             aria-current={m.current ? 'page' : undefined}
+            title={m.kisa && m.kisa !== m.title ? m.title : undefined}
             onClick={() => {
               if (!m.current) m.onClick();
             }}
           >
-            <Icon />
-            {badge && (
-              <span className="badge tnum" aria-hidden="true">
-                {badge}
-              </span>
-            )}
-            <span className="tip" aria-hidden="true">
-              {m.title}
+            <span className="ikon">
+              <Icon />
+              {badge && (
+                <span className="badge tnum" aria-hidden="true">
+                  {badge}
+                </span>
+              )}
+            </span>
+            <span className="ad" aria-hidden="true">
+              {m.kisa || m.title}
             </span>
           </button>
         </React.Fragment>

@@ -750,6 +750,18 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public canOgretmenKarnesi(): boolean {
     return this.getAuthSession()?.role === 'teacher' && (this.isHeadAdmin() || this.isKurumAdmin());
   }
+  /**
+   * Aşama 438: Kişiler sayfasındaki Öğretmenler sekmesi (Yönetim › Öğretmenler ile AYNI bileşen ve kural): kurumunda
+   * idare (kurum yöneticisi, Müdür, Müdür Yrd.), Yönetim bölümü açık, bireysel hesap değil. Sistem sahibi Yönetim'i kullanır.
+   */
+  public canKisilerOgretmen(): boolean {
+    return this.getAuthSession()?.role === 'teacher' && this.isKurumAdmin() && this.canUseTab('user_management') && !this.isBireysel();
+  }
+  /** Aşama 438: Zümreler sekmesi (zumre_ozet ile aynı): kurumunda idare bütün zümreleri, zümre başkanı kendi zümresini görür */
+  public canZumreler(): boolean {
+    if (this.getAuthSession()?.role !== 'teacher' || this.isBireysel() || !this.myKurum.kurumId) return false;
+    return this.isKurumAdmin() || this.hasRole('zumre_baskani');
+  }
   /** Aşama 434: idare olarak bu alanda kayıt yapabilir mi (isKurumAdmin + görev alanı) */
   public idareYazar(alan: IdareAlan): boolean {
     return this.isKurumAdmin() && this.idareAlan(alan);
