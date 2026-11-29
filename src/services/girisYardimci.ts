@@ -206,5 +206,7 @@ export async function girisKilidiniUygula(p: Promise<GirisKilit>): Promise<void>
 // Ortak bildirimle (lib/bildirim) gösterilir; okunacak kadar uzun kalır, fare üstündeyken durur.
 // ============================================================================
 function girisUyarisiGoster(u: GirisUyari): void {
-  for (const m of girisUyarisiMetni(u)) bildir({ ...m, sure: 20_000 });
+  // Aşama 444: "yeni ağ" uyarısında bu cihazın adı da yazılır
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  for (const m of girisUyarisiMetni(u, ua)) bildir({ ...m, sure: 20_000 });
 }
