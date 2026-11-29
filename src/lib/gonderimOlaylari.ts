@@ -10,6 +10,8 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'question-target': ['Soru hedefi', 'odev'],
   'plan-sent': ['Haftalık plan', 'odev'],
   'plan-report': ['Plan raporu', 'odev'],
+  'plan-veli': ['Haftalık plan (veli)', 'odev'], // Aşama 441
+  'plan-report-veli': ['Plan sonucu (veli)', 'odev'], // Aşama 441
   'etut-created': ['Yeni etüt', 'etut'],
   'etut-assigned': ['Etüt atandı', 'etut'],
   'etut-changed': ['Etüt değişti', 'etut'],

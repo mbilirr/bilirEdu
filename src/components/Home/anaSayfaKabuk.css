@@ -45,7 +45,11 @@
 .ak, .ak *, .ak *::before, .ak *::after { box-sizing: border-box; }
 .ak .tnum { font-variant-numeric: tabular-nums; }
 .ak :focus-visible { outline: calc(0.125 * var(--ak-rem)) solid var(--copper); outline-offset: calc(0.125 * var(--ak-rem)); border-radius: calc(0.5 * var(--ak-rem)); }
-:where(.ak) button { font: inherit; color: inherit; cursor: pointer; }
+/* Aşama 441: sıfırlama temel katmanda. Katmansızken sitenin ortak düğmelerinin (ui-btn-primary vb.) yazı rengini eziyordu:
+   öğrenci ana sayfasındaki "Bildirimleri aç" düğmesinde yazı zeminle aynı renge dönüp görünmüyordu. */
+@layer base {
+  :where(.ak) button { font: inherit; color: inherit; cursor: pointer; }
+}
 
 /* ---- Sol menü: 44×44 simge kutusu + altında kısa ad (Aşama 438; hayalet etiket kaldırıldı) ---- */
 /* Aşama 250: şerit sütunu sayfanın sonuna kadar uzanır (renk kesilmez); simgeler içteki yapışkan katmanda ekranda kalır */

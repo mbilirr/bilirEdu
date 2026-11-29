@@ -11,7 +11,7 @@ const CHANNELS = {
   yoklama: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
   devamsizlik: { ogrenci: [], veli: ['email', 'sms'], ogretmen: ['email', 'push', 'sms'] }, // Aşama 223: gün sonu özeti · Aşama 231: ders sonu bildirimi · Aşama 232: sınır uyarısı · Aşama 391: öğretmen / idare (Ders yoklaması)
   odev: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: [] },
-  plan: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: ['email', 'sms', 'whatsapp'] },
+  plan: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['sms', 'whatsapp'], ogretmen: ['email', 'sms', 'whatsapp'] }, // Aşama 441: veli e-postası otomatik değil, öğretmen plan gönderirken işaretler
   soru: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: [] },
   deneme: { ogrenci: ['email', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: [] },
   mesaj: { ogrenci: ['push', 'whatsapp'], veli: ['whatsapp'], ogretmen: ['push', 'whatsapp'] },

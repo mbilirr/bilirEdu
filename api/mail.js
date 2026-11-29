@@ -68,7 +68,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay']); // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay']); // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -4702,6 +4702,9 @@ async function actionReminders(req, deadline) {
 //  * plan-get / plan-mark : giriş gerektirmeyen işaretleme sayfası (imzalı bağlantı).
 //  * Zamanlanmış görev: planın son görev günü saat 20:00'de öğretmene rapor (sınıfa verildiyse toplu karne).
 //    Öğrencilere e-posta gönderilmemiş gruplar için rapor gitmez.
+//  * Aşama 441: plan-veli : öğretmen "Velilere de e-posta" işaretlediyse plan her öğrencinin kayıtlı velilerine gider
+//    (yalnız kendi çocuğunun planı; işaretleme bağlantısı yok). Aynı grubun 20:00 raporu velilere de gider
+//    (öğrenci başına, yalnız kendi çocuğu). İşaretlenmezse veliye hiçbir şey gitmez (otomatik veli kopyası kapalı).
 // ============================================================================
 const PLAN_DAY_NAMES = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const PLAN_DAY_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -4876,6 +4879,7 @@ async function actionPlanGroup(caller, body, req) {
       teacher_auth_id: caller.authId,
       teacher_name: clean(caller.name).slice(0, 120),
       mail_students: !!body.mailStudents,
+      mail_parents: !!body.mailParents, // Aşama 441
     },
   });
   // Aşama 164: grup görev satırına yazılır (iki öğretmenin gönderimi birbirini ezmez)
@@ -4949,6 +4953,7 @@ async function actionPlanMail(caller, body, req, deadline) {
         toName: student.name,
         role: 'ogrenci',
         studentId: student.id || studentId,
+        noVeliCopy: true, // Aşama 441: veliye yalnız öğretmen işaretlerse (plan-veli)
         repeatLimit: 3,
         attachments,
         ...mail,
@@ -4965,6 +4970,95 @@ async function actionPlanMail(caller, body, req, deadline) {
     });
   }
   return { ok: true, markUrl, ...summary };
+}
+
+// ----------------------------------------------------------------------------- Aşama 441: plan velilere
+function planVeliMail(weekStart, items, student, teacherName, rapor) {
+  const block = planTableBlock(weekStart, items, rapor);
+  const done = items.filter((i) => i.done_at).length;
+  const { html, text } = layout({
+    heading: rapor ? `Haftalık plan sonucu: ${clean(student.name)}` : `Haftalık çalışma planı: ${clean(student.name)}`,
+    greeting: 'Değerli Velimiz,',
+    intro: rapor
+      ? `${clean(student.name)} öğrencimizin ${planWeekText(weekStart)} haftası çalışma planının son durumu aşağıdadır. "Yaptı" işaretlerini öğrenci kendisi koyar.`
+      : `${clean(teacherName)} öğretmen, ${clean(student.name)} öğrencimiz için ${planWeekText(weekStart)} haftasına gün gün çalışma planı hazırladı. Planı birlikte takip edebilirsiniz; haftanın son günü akşamı sonucu da size gönderilir.`,
+    rows: rapor ? [['Tamamlanan', `${done} / ${items.length} görev (%${pctOf(done, items.length)})`]] : [],
+    extraHtml: block.html,
+    extraText: block.text,
+    footer: 'Bu e-posta yalnız öğrencinin kayıtlı velisine gönderilmiştir.',
+  });
+  return {
+    subject: rapor
+      ? `[Veli] Plan sonucu: ${clean(student.name)} – ${done}/${items.length} görev`
+      : `[Veli] Haftalık çalışma planı: ${clean(student.name)} (${planWeekText(weekStart)})`,
+    html,
+    text,
+  };
+}
+// Bir gönderimin bütün öğrencileri için velilere e-posta öğeleri (yalnız kendi çocuğunun görevleri)
+async function planVeliItems(group, items, rapor) {
+  const byStudent = new Map();
+  for (const it of items) (byStudent.get(it.student_id) || byStudent.set(it.student_id, []).get(it.student_id)).push(it);
+  const ids = Array.from(byStudent.keys());
+  const [parents, students] = await Promise.all([studentParentsMap(ids), studentsByIds(ids, 'service')]);
+  const out = [];
+  let noParentEmail = 0;
+  for (const st of students) {
+    const list = sortPlanItems(byStudent.get(st.id) || []);
+    if (!list.length) continue;
+    const p = parents.get(String(st.id)) || { parents: [] };
+    const seen = new Set();
+    const mail = planVeliMail(group.week_start, list, st, group.teacher_name || 'Öğretmen', rapor);
+    for (const v of pickParents(p.parents, null)) {
+      const em = String((v && v.email) || '').trim().toLowerCase();
+      if (!isEmail(em) || seen.has(em)) continue;
+      seen.add(em);
+      out.push({
+        event: rapor ? 'plan-report-veli' : 'plan-veli',
+        refId: `${group.id}-${st.id}`,
+        refTitle: `${rapor ? 'Plan sonucu' : 'Haftalık plan'} ${group.week_start}`,
+        to: em,
+        toName: `${String((v && v.name) || '').trim() || 'Sayın Veli'} (${clean(st.name)} velisi)`.slice(0, 120),
+        role: 'veli',
+        studentId: st.id,
+        repeatLimit: 3,
+        ...mail,
+      });
+    }
+    if (!seen.size) noParentEmail++;
+  }
+  return { items: out, noParentEmail };
+}
+// Öğretmenin isteğiyle (gönderirken ya da sonradan) planı velilere gönderir
+async function actionPlanVeli(caller, body, req, deadline) {
+  const groupId = String(body.groupId || '');
+  if (!/^pg-[\w-]{8,64}$/.test(groupId)) throw new HttpError(400, 'Eksik bilgi.');
+  const groups = await rest(`study_plan_groups?select=*&id=eq.${encodeURIComponent(groupId)}`, { token: 'service' });
+  const group = groups && groups[0];
+  if (!group) throw new HttpError(404, 'Gönderim bulunamadı.');
+  if (group.teacher_auth_id !== caller.authId && !caller.isAdmin) throw new HttpError(403, 'Bu gönderimi yalnızca planı gönderen öğretmen kullanabilir.');
+  const all = await rest(
+    `study_plan_items?select=id,plan_id,student_id,day,subject,book,note,position,done_at&group_id=eq.${encodeURIComponent(groupId)}&sent_at=not.is.null&order=day.asc,position.asc&limit=5000`,
+    { token: 'service' },
+  );
+  if (!all || !all.length) throw new HttpError(409, 'Görevler geri çekilmiş ya da bu gönderimde değil; önce yeniden gönderin.');
+  // Öğretmen bu öğrencilerin planlarını hâlâ görebiliyor mu? (kendi oturumuyla)
+  const planIds = Array.from(new Set(all.map((i) => i.plan_id)));
+  const gorunen = new Set();
+  for (let i = 0; i < planIds.length; i += 60) {
+    const r = await rest(`study_plans?select=id&id=in.${inList(planIds.slice(i, i + 60))}`, { token: caller.token });
+    for (const x of r || []) gorunen.add(x.id);
+  }
+  const items = all.filter((i) => gorunen.has(i.plan_id));
+  if (!items.length) throw new HttpError(404, 'Bu öğrencilerin planı bulunamadı.');
+  const { items: mails, noParentEmail } = await planVeliItems({ ...group, teacher_name: caller.name || group.teacher_name }, items, false);
+  await rest(`study_plan_groups?id=eq.${encodeURIComponent(groupId)}`, { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { mail_parents: true } });
+  if (!mails.length) return { ok: true, sent: 0, failed: 0, skipped: 0, noParentEmail, errors: [] };
+  const sender = await resolveSender(caller);
+  const summary = await deliver(sender, caller, mails, deadline);
+  if (summary.sent > 0)
+    await rest(`study_plan_groups?id=eq.${encodeURIComponent(groupId)}`, { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { veli_mailed_at: new Date().toISOString() } });
+  return { ok: true, ...summary, noParentEmail };
 }
 
 // ----------------------------------------------------------------------------- Aşama 47: deneme karnesi
@@ -5807,7 +5901,8 @@ async function actionPlanReports(req, deadline) {
       planMap.set(it.plan_id, p);
     }
     const live = Array.from(planMap.values());
-    if (!live.length || !live.some((p) => p.mailed_at)) continue; // öğrenciye e-posta gitmediyse rapor yok
+    // öğrenciye e-posta gitmediyse rapor yok · Aşama 441: velilere gönderilen planın raporu her durumda gider
+    if (!live.length || (!live.some((p) => p.mailed_at) && !g.mail_parents)) continue;
     if (!items.length) continue;
     const lastDay = Math.max(...items.map((i) => Number(i.day) || 0));
     const lastDate = addDaysYmd(g.week_start, lastDay);
@@ -5840,6 +5935,15 @@ async function actionPlanReports(req, deadline) {
       deadline,
     );
     out.sent += summary.sent;
+    // Aşama 441: öğretmen işaretlediyse aynı rapor velilere (öğrenci başına, yalnız kendi çocuğu)
+    if (g.mail_parents && Date.now() < deadline) {
+      try {
+        const v = await planVeliItems({ ...g, teacher_name: owner.name }, items, true);
+        if (v.items.length) out.sent += (await deliver(sender, { authId: null, name: owner.name }, v.items, deadline)).sent;
+      } catch (err) {
+        console.error('[plan-report-veli]', err && err.message);
+      }
+    }
     if (!summary.sent && !summary.skipped && !summary.noEmail) {
       out.failed++;
       // Geçici hata: 3 denemeye kadar sonraki turda yeniden dene
@@ -5858,6 +5962,7 @@ async function actionPlanReports(req, deadline) {
 //  - Aynı adrese bağlı birden çok hesap (ör. iki kurumda öğretmen) varsa tek e-postada her hesap için ayrı bağlantı.
 //  - Yanıt her durumda aynıdır: hesabın var olup olmadığı dışarıdan anlaşılmaz.
 //  - Sınır: aynı adrese saatte 3, bütün sisteme 10 dakikada 40 e-posta (mail_log üzerinden).
+//  - Aşama 441: öğrenci de ister (tur: 'ogrenci'): numara ya da kayıtlı e-posta; bağlantı öğrencinin kayıtlı e-postasına.
 const SIFRE_EVENT = 'sifre-sifirla';
 const SIFRE_KIMLIK_RE = /^[A-Za-z0-9._%+@'-]{3,120}$/;
 const SIFRE_MAX_HESAP = 4;
@@ -5923,9 +6028,80 @@ function sifreMail(hesaplar, url) {
     }),
   };
 }
+// Aşama 441: ÖĞRENCİ — okul numarası ya da kayıtlı e-postası yazılır; bağlantı öğrencinin KAYITLI e-postasına
+// (student_contacts) gider. Numara iki kurumda aynıysa her hesap yalnız kendi adresine gider. Yanıt her durumda aynı.
+async function sifreOgrenciHesaplari(kimlik) {
+  const sel = 'id,name,student_number,auth_user_id,kurum_id,status,class_name';
+  let rows = [];
+  if (kimlik.includes('@')) {
+    const c = (await rest(`student_contacts?select=id,email&email=ilike.${encodeURIComponent(kimlik)}&limit=10`, { token: 'service' }).catch(() => [])) || [];
+    const ids = c.filter((x) => String(x.email || '').trim().toLowerCase() === kimlik).map((x) => String(x.id));
+    if (ids.length) rows = (await rest(`students?select=${sel}&id=in.${inList(ids)}`, { token: 'service' })) || [];
+  } else if (/^[0-9a-z._-]{1,30}$/.test(kimlik)) {
+    rows = (await rest(`students?select=${sel}&student_number=eq.${encodeURIComponent(kimlik)}&limit=10`, { token: 'service' })) || [];
+  }
+  rows = rows.filter((st) => st.auth_user_id && (!st.status || st.status === 'active'));
+  if (!rows.length) return [];
+  const cmap = await studentContactsMap(rows.map((st) => st.id));
+  return rows
+    .map((st) => ({ ...st, email: String((cmap.get(String(st.id)) || {}).email || '').trim().toLowerCase() }))
+    .filter((st) => isEmail(st.email) && !isInternalEmail(st.email))
+    .slice(0, SIFRE_MAX_HESAP);
+}
+async function actionSifreOgrenci(kimlik, req, deadline) {
+  const sonuc = { ok: true };
+  const kapali = await dondurma.dondurulmusKurumlar(okuServis);
+  const rows = (await sifreOgrenciHesaplari(kimlik)).filter((st) => !st.kurum_id || !kapali.has(String(st.kurum_id)));
+  const base = appUrl(req);
+  const e = env();
+  for (const st of rows) {
+    if (Date.now() > deadline) break;
+    try {
+      if (await sifreSinirAsildi(st.email)) continue;
+      const u = await authAdmin(`admin/users/${encodeURIComponent(st.auth_user_id)}`);
+      const loginEmail = u && u.email;
+      if (!loginEmail) continue;
+      const g = await authAdmin('admin/generate_link', { method: 'POST', body: { type: 'recovery', email: loginEmail } });
+      const hash = (g && (g.hashed_token || (g.properties && g.properties.hashed_token))) || '';
+      if (!hash) continue;
+      const brand = st.kurum_id ? await kurumBrandFor(String(st.kurum_id)).catch(() => null) : null;
+      const hesap = {
+        name: st.name,
+        username: `Öğrenci no ${clean(st.student_number)}`,
+        kurum: (brand && brand.name) || e.schoolName,
+        kurumId: st.kurum_id ? String(st.kurum_id) : null,
+        authId: st.auth_user_id,
+        link: `${base}/?sifre=${encodeURIComponent(hash)}`,
+      };
+      let sender = await kurumSender({ kurumId: hesap.kurumId, authId: null, email: '' });
+      if (sender) sender = { ...sender, fromName: sender.brandName || e.schoolName, replyTo: null };
+      else if (e.gmailUser && e.gmailPass) {
+        sender = { via: 'okul', user: e.gmailUser, pass: e.gmailPass, fromName: e.schoolName, replyTo: null };
+        if (brand && (brand.name || brand.logo)) sender = { ...sender, brandName: brand.name, brandLogo: brand.logo, brandKid: hesap.kurumId };
+      }
+      if (!sender) {
+        console.error('[sifre-sifirla] gönderen e-posta hesabı yok (GMAIL_USER / kurum e-postası)');
+        continue;
+      }
+      const m = sifreMail([hesap], base);
+      const item = { event: SIFRE_EVENT, refId: `${Date.now()}-${st.id}`, refTitle: 'Şifre yenileme', to: st.email, toName: st.name, role: 'ogrenci', studentId: st.id, noVeliCopy: true, ...m };
+      const r = await deliver(sender, { authId: null, name: e.schoolName }, [item], deadline);
+      if (r.failed) console.error('[sifre-sifirla] öğrenci e-postası gönderilemedi', (r.errors || []).join(' | '));
+    } catch (err) {
+      console.error('[sifre-sifirla] öğrenci bağlantısı üretilemedi', err && err.message);
+    }
+  }
+  return sonuc;
+}
+
 async function actionSifreSifirla(body, req, deadline) {
   const kimlik = String(body.kimlik || '').trim().toLowerCase();
   const sonuc = { ok: true };
+  if (body.tur === 'ogrenci') {
+    // Aşama 441: öğrenci (numara 1 hane de olabilir; e-posta en çok 120)
+    if (!kimlik || kimlik.length > 120 || isInternalEmail(kimlik)) return sonuc;
+    return actionSifreOgrenci(kimlik, req, deadline);
+  }
   if (!SIFRE_KIMLIK_RE.test(kimlik) || isInternalEmail(kimlik)) return sonuc;
   // Aşama 368: dondurulmuş kurumun hesabına yenileme bağlantısı gönderilmez (yanıt aynı: hesabın varlığı belli olmaz)
   const kapali = await dondurma.dondurulmusKurumlar(okuServis);
@@ -6291,6 +6467,9 @@ export default async function handler(req, res) {
         break;
       case 'plan-mail':
         result = await actionPlanMail(caller, body, req, deadline);
+        break;
+      case 'plan-veli': // Aşama 441
+        result = await actionPlanVeli(caller, body, req, deadline);
         break;
       case 'deneme-karne':
         result = await actionDenemeKarne(caller, body, req, deadline);

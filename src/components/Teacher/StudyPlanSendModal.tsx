@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Mail, MessageCircle, Send, Smartphone } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Mail, MessageCircle, Send, Smartphone, Users } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { Modal, cx } from '../ui/kit';
 import { InfoTip } from '../ui/Compact'; // Aşama 185
@@ -7,6 +7,7 @@ import {
   createPlanGroup,
   loadPlansFor,
   mailPlanToStudent,
+  mailPlanToParents,
   planItemOwnership,
   planWhatsappText,
   setPlanItemsSent,
@@ -94,6 +95,9 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
   const withEmail = useMemo(() => students.filter((s) => isEmail(s.email)).length, [students]);
   const [mail, setMail] = useState(false);
   const [wa, setWa] = useState(false);
+  // Aşama 441: veliye plan e-postası yalnız öğretmen işaretlerse (otomatik değil); sonradan "E-posta / WhatsApp ile gönder"den de
+  const [veli, setVeli] = useState(false);
+  const [veliSonuc, setVeliSonuc] = useState<{ sent: number; noParentEmail: number; error?: string } | null>(null);
   const [phase, setPhase] = useState<'form' | 'running' | 'done'>('form');
   const [progress, setProgress] = useState('');
   const [bar, setBar] = useState<{ done: number; total: number } | null>(null);
@@ -150,7 +154,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
         );
       }
       // 3) E-posta / WhatsApp: yalnız BENİM gönderilmiş görevlerim
-      if (mail || wa) {
+      if (mail || wa || veli) {
         setProgress('E-posta / WhatsApp hazırlanıyor…');
         setBar(null);
         const [fresh, mine] = await Promise.all([loadPlansFor(list0.map((s) => s.id), weekStart), planItemOwnership()]);
@@ -163,11 +167,11 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
         let groupId = '';
         let links: Record<string, string> = {};
         try {
-          const g = await createPlanGroup({ weekStart, studentIds: list0.map((s) => s.id), kind, classId, mailStudents: mail });
+          const g = await createPlanGroup({ weekStart, studentIds: list0.map((s) => s.id), kind, classId, mailStudents: mail, mailParents: veli });
           groupId = g.groupId;
           links = g.links;
         } catch (e: any) {
-          if (mail) throw e;
+          if (mail || veli) throw e;
           // Yalnız WhatsApp: işaretleme bağlantısı olmadan da mesaj hazırlanabilir
         }
         for (let i = 0; i < list.length; i++) {
@@ -201,6 +205,21 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
             },
             (done, total) => setBar({ done, total })
           );
+        }
+        // Aşama 441: velilere (öğrencinin e-postası olmasa da; veli adresi kayıttan sunucuda okunur)
+        if (veli && groupId) {
+          setProgress('Velilere e-posta gönderiliyor…');
+          setBar(null);
+          try {
+            const v = await mailPlanToParents(groupId);
+            setVeliSonuc(
+              v.ok
+                ? { sent: Number(v.sent) || 0, noParentEmail: Number(v.noParentEmail) || 0 }
+                : { sent: 0, noParentEmail: 0, error: v.error || (v.notConfigured ? 'E-posta hesabı ayarlanmamış.' : 'Velilere gönderilemedi.') }
+            );
+          } catch (e: any) {
+            setVeliSonuc({ sent: 0, noParentEmail: 0, error: e?.message || 'Velilere gönderilemedi.' });
+          }
         }
       }
       setPhase('done');
@@ -315,7 +334,20 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
               </span>
             </span>
           </label>
-          {!mail && <p className="text-xs text-muted">E-posta seçilmezse öğretmene otomatik rapor gönderilmez.</p>}
+          {/* Aşama 441: veliye plan e-postası yalnız işaretlenirse */}
+          <label className={cx('flex items-start gap-2.5 cursor-pointer rounded-xl border px-3 py-2.5', veli ? 'border-brand bg-brand-soft/40' : 'border-line')}>
+            <input type="checkbox" id="plan-send-veli" checked={veli} onChange={(e) => setVeli(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[var(--color-brand)]" />
+            <span className="text-sm">
+              <span className="font-semibold text-fg inline-flex items-center gap-1.5">
+                <Users className="w-4 h-4" /> Velilere de e-posta gönder
+              </span>
+              <span className="flex items-center gap-1 text-xs text-muted">
+                Plan şimdi, sonucu planın son günü 20:00'de veliye gider.
+                <InfoTip text="Her veliye yalnız kendi çocuğunun planı gider; kayıtlı veli e-postası olmayanlara gitmez. İşaretlemezseniz veliye hiçbir şey gitmez. Unutursanız sonra 'E-posta / WhatsApp ile gönder'den yalnız bu kutuyu işaretleyip gönderebilirsiniz." />
+              </span>
+            </span>
+          </label>
+          {!mail && !veli && <p className="text-xs text-muted">E-posta seçilmezse öğretmene otomatik rapor gönderilmez.</p>}
         </div>
       ) : (
         <div className="space-y-3" id="plan-send-result">
@@ -334,6 +366,11 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
               )}
             </div>
           )}
+          {veliSonuc?.error && (
+            <div role="alert" id="plan-send-veli-error" className="rounded-xl bg-danger-soft text-danger-fg px-3 py-2 text-xs font-semibold">
+              Veli e-postası: {veliSonuc.error}
+            </div>
+          )}
           {error && (
             <div role="alert" id="plan-send-error" className="rounded-xl bg-danger-soft text-danger-fg px-3 py-2 text-xs font-semibold">
               {error}
@@ -345,7 +382,8 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
               {transferred > 0 ? ` Görevler ${transferred} öğrencinin Soru Kaydet bölümüne de aktarıldı.` : ''}
               {transferredQ > 0 ? ` Plandaki ${transferredQ} soru, öğrencilerin gün gün soru hedeflerine eklendi.` : ''}
               {mail ? ` ${sentCount} öğrenciye e-posta gitti.` : ''}
-              {mail && sentCount > 0 ? ' Rapor, planın son görev günü 20:00\'de size gelecek.' : ''}
+              {(mail && sentCount > 0) || (veliSonuc && veliSonuc.sent > 0) ? ' Rapor, planın son görev günü 20:00\'de size gelecek.' : ''}
+              {veliSonuc && !veliSonuc.error ? ` ${veliSonuc.sent} veliye e-posta gitti${veliSonuc.noParentEmail ? `; ${veliSonuc.noParentEmail} öğrencinin kayıtlı veli e-postası yok` : ''}.` : ''}
             </div>
           )}
           <ul className="divide-y divide-line rounded-xl border border-line">

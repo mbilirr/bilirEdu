@@ -1048,15 +1048,17 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
   // Aşama 262: "Şifremi unuttum" — kullanıcı adı ya da kayıtlı e-posta yazılır; bağlantı sitemizin kendi e-postasıyla
   // (biliredu / kurum adıyla, Türkçe) hesabın kayıtlı adresine gider (api/mail.js sifre-sifirla). Supabase e-postası kullanılmaz.
   // Yanıt her durumda aynıdır (hesabın var olup olmadığı anlaşılmaz).
-  public async sendPasswordResetEmail(kimlik: string): Promise<void> {
+  // Aşama 441: öğrenci de ister (tur 'ogrenci'): okul numarası ya da kayıtlı e-posta; bağlantı öğrencinin kayıtlı e-postasına.
+  public async sendPasswordResetEmail(kimlik: string, tur: 'ogretmen' | 'ogrenci' = 'ogretmen'): Promise<void> {
     const clean = (kimlik || '').trim().toLowerCase();
-    if (clean.length < 3) throw new Error('Kullanıcı adınızı ya da kayıtlı e-posta adresinizi yazın.');
+    if (tur === 'ogrenci' ? clean.length < 1 : clean.length < 3)
+      throw new Error(tur === 'ogrenci' ? 'Okul numaranı ya da kayıtlı e-posta adresini yaz.' : 'Kullanıcı adınızı ya da kayıtlı e-posta adresinizi yazın.');
     let res: Response;
     try {
       res = await fetch('/api/mail', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sifre-sifirla', kimlik: clean }),
+        body: JSON.stringify({ action: 'sifre-sifirla', kimlik: clean, tur }),
       });
     } catch {
       throw new Error('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.');

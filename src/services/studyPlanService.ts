@@ -305,7 +305,8 @@ function fail(error: any, fallback: string): never {
       throw new Error('Bu planda başka öğretmenlerin de görevleri var; plan geri çekilemez. Yalnızca kendi görevlerinizi silebilirsiniz.');
     }
     throw new Error(
-      'Bu işlem için yetkiniz yok. Öğretmenler yalnızca kendi branşlarındaki derslerden görev verebilir ve yalnızca kendi ekledikleri görevleri değiştirebilir; kurumunuzun "Ödevler" bölümü kapalı da olabilir.'
+      // Aşama 441: olası nedenlerin hepsi (görev eklemede gerçek neden ayrıca bulunur: failPlan)
+      'Bu işlem için yetkiniz yok. Olası nedenler: sınıf size atanmamış, ders branşınızda değil, görev başka öğretmenin ya da kurumunuzun "Ödevler" bölümü kapalı.'
     );
   }
   if (code === '23505') throw new Error('Bu kayıt zaten var.');
@@ -322,6 +323,36 @@ function fail(error: any, fallback: string): never {
     );
   }
   throw new Error(`${fallback}${msg ? ` (${msg.slice(0, 120)})` : ''}`);
+}
+
+// ----------------------------------------------------------------------------- Aşama 441: yetki hatasının gerçek nedeni
+// Eskiden her yetki hatasında "yalnız branşınızdaki derslerden" yazıyordu; asıl neden çoğu zaman başka (ör. sınıf
+// size atanmamış). Veritabanındaki AYNI denetim (plan_yetki_neden) parça parça sorulur ve neden açıkça yazılır.
+const isYetkiHatasi = (e: any) => String(e?.code || '') === '42501' || /row-level security|permission denied/i.test(String(e?.message || ''));
+async function yetkiNedeni(studentIds: string[], subject: string | null): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('plan_yetki_neden', { p_student_ids: Array.from(new Set(studentIds)).slice(0, 500), p_subject: subject });
+    if (error || !data) return null;
+    const d = data as { bolum?: boolean; ders?: boolean; brans?: string; izinsiz?: Array<{ id: string; sinif: string }> };
+    if (d.bolum === false) return 'Haftalık plan (Ödevler) bölümü size kapalı. Kurum yöneticinize başvurun.';
+    if (d.ders === false) return `"${subject}" dersi branşınızda${d.brans ? ` (${d.brans})` : ''} değil; yalnız kendi branşınızdan görev verebilirsiniz.`;
+    const iz = Array.isArray(d.izinsiz) ? d.izinsiz : [];
+    if (iz.length) {
+      const siniflar = Array.from(new Set(iz.map((x) => x.sinif).filter(Boolean)));
+      return `${siniflar.length ? `${siniflar.join(', ')} sınıfında ` : ''}${iz.length} öğrencinin planına görev verme yetkiniz yok (sınıf size atanmamış). Kurum yöneticiniz Yönetim › Öğretmenler › Sınıflar ve dersler'den açabilir.`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+// Yetki hatasıysa nedeni bulup anlaşılır hata fırlatır; değilse eski çeviri
+async function failPlan(error: any, fallback: string, studentIds: string[], subject: string | null): Promise<never> {
+  if (isYetkiHatasi(error)) {
+    const neden = await yetkiNedeni(studentIds, subject);
+    if (neden) throw new Error(neden);
+  }
+  fail(error, fallback);
 }
 
 // ----------------------------------------------------------------------------- Öğretmen: plan
@@ -349,7 +380,7 @@ export async function ensurePlan(studentId: string, weekStart: string): Promise<
       const again = await supabase.from('study_plans').select('*').eq('id', id).maybeSingle();
       if (again.data) return headerFromRow(again.data);
     }
-    fail(ins.error, 'Plan oluşturulamadı.');
+    await failPlan(ins.error, 'Plan oluşturulamadı.', [studentId], null); // Aşama 441
   }
   return headerFromRow(ins.data);
 }
@@ -375,7 +406,7 @@ export async function addPlanItem(studentId: string, weekStart: string, draft: P
   const res = await withQuestionFallback((wc) =>
     supabase.from('study_plan_items').insert(wc ? withQuestionCount(row, draft.questionCount) : row).select('*').maybeSingle()
   );
-  if (res.error) fail(res.error, 'Görev kaydedilemedi.');
+  if (res.error) await failPlan(res.error, 'Görev kaydedilemedi.', [studentId], subject); // Aşama 441
   return itemFromRow(res.data || { ...row, question_count: draft.questionCount });
 }
 
@@ -606,7 +637,7 @@ export async function ensurePlans(studentIds: string[], weekStart: string): Prom
     if (ins.error) {
       // Aynı anda başka biri oluşturduysa tek tek dene
       if (String(ins.error.code) === '23505') for (const s of missing) await ensurePlan(s, weekStart);
-      else fail(ins.error, 'Plan oluşturulamadı.');
+      else await failPlan(ins.error, 'Plan oluşturulamadı.', missing, null); // Aşama 441
     }
   }
 }
@@ -647,7 +678,7 @@ export async function addPlanItemsBulk(
         .insert(wc ? rows.map((r) => withQuestionCount(r, draft.questionCount)) : rows)
         .select('*')
     );
-    if (res.error) fail(res.error, 'Görev kaydedilemedi.');
+    if (res.error) await failPlan(res.error, 'Görev kaydedilemedi.', part, subject); // Aşama 441
     out.push(...(res.data && res.data.length ? res.data : rows.map((r) => ({ ...r, question_count: draft.questionCount }))).map(itemFromRow));
   }
   return out;
@@ -1010,6 +1041,7 @@ export async function createPlanGroup(opts: {
   kind: PlanGroupKind;
   classId?: string;
   mailStudents: boolean;
+  mailParents?: boolean; // Aşama 441: velilere de (planın başında + son gün 20:00 sonucu)
 }): Promise<PlanGroupResult> {
   const r: MailResult = await callMail('plan-group', opts);
   if (!r.ok) {
@@ -1022,6 +1054,11 @@ export async function createPlanGroup(opts: {
 // Bir öğrenciye planı e-postayla gönderir (PDF eki isteğe bağlı, base64)
 export async function mailPlanToStudent(groupId: string, studentId: string, pdfBase64?: string): Promise<MailResult> {
   return callMail('plan-mail', { groupId, studentId, pdf: pdfBase64 || undefined });
+}
+// Aşama 441: gönderimdeki öğrencilerin kayıtlı velilerine planı e-postayla gönderir (yalnız kendi çocuğunun planı).
+// Grup "velilere de" olarak işaretlenir: planın son günü 20:00 sonucu da velilere gider.
+export async function mailPlanToParents(groupId: string): Promise<MailResult> {
+  return callMail('plan-veli', { groupId });
 }
 // WhatsApp mesaj metni ve bağlantısı (tıklayınca WhatsApp açılır, öğretmen gönderir)
 export function planWhatsappText(studentName: string, weekStart: string, items: PlanItem[], markUrl?: string): string {

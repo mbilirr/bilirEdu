@@ -11,6 +11,9 @@
 //  4. Sonraki girişlerde parmak izi okutulunca şifre çözülür ve normal giriş yapılır.
 //
 // Not: Şifre değişirse kayıtlı parmak izi girişi çalışmaz; kullanıcı bir kez şifreyle girip yeniden açar.
+// Aşama 441: Android'de anahtar oluşturulduktan HEMEN sonra (dokunuşsuz) istenen ikinci doğrulama reddediliyordu
+// ("Tekrar deneyin"; kayıt saklanmıyordu). Gizli değer kayıtta gelmezse ikinci doğrulama AYRI bir dokunuşla istenir
+// (BiometricIkinciAdim); reddedilirse bir kez kısa beklemeyle yeniden denenir. Anahtarın taşıma yolları kaydedilir.
 // PRF desteklemeyen eski tarayıcılarda özellik görünmez (güvenli olmayan yedek yöntem kullanılmaz).
 // ============================================================================
 
@@ -26,6 +29,15 @@ export interface BiometricProfile {
   iv: string; // base64url
   cipher: string; // base64url (şifrelenmiş şifre)
   createdAt: string;
+  transports?: string[]; // Aşama 441: anahtarın taşıma yolları (yoksa 'internal')
+}
+
+/** Aşama 441: anahtar oluşturuldu, gizli değer için ikinci doğrulama ayrı dokunuşla istenecek */
+export class BiometricIkinciAdim extends Error {
+  constructor(public readonly bekleyen: { credentialId: Uint8Array; salt: Uint8Array; transports: string[] }) {
+    super('Son adım: parmak izinizi bir kez daha doğrulayın.');
+    this.name = 'BiometricIkinciAdim';
+  }
 }
 
 const STORE_KEY = (role: BiometricRole) => `edu_biometric_login_${role}_v1`;
@@ -142,11 +154,12 @@ function saveProfile(p: BiometricProfile) {
 }
 
 // ---------------------------------------------------------------------------- PRF ile gizli değer alma
-async function getPrfSecret(credentialId: BufferSource, salt: BufferSource): Promise<ArrayBuffer> {
+async function getPrfSecret(credentialId: BufferSource, salt: BufferSource, transports?: string[]): Promise<ArrayBuffer> {
   const assertion: any = await navigator.credentials.get({
     publicKey: {
       challenge: randomBytes(32),
-      allowCredentials: [{ id: credentialId, type: 'public-key', transports: ['internal', 'hybrid'] as any }],
+      // Aşama 441: anahtarın kendi taşıma yolları (eskiden 'hybrid' de veriliyordu: Android başka cihaz arayabiliyordu)
+      allowCredentials: [{ id: credentialId, type: 'public-key', transports: (transports && transports.length ? transports : ['internal']) as any }],
       userVerification: 'required',
       timeout: 60000,
       extensions: { prf: { eval: { first: salt } } } as any,
@@ -200,16 +213,47 @@ export async function enableBiometricLogin(opts: {
     throw new Error('Bu cihaz veya tarayıcı güvenli parmak izi girişini desteklemiyor. Chrome, Edge veya Safari\'nin güncel sürümünü kullanın.');
   }
   const credentialId = new Uint8Array(credential.rawId);
+  let transports: string[] = ['internal'];
+  try {
+    const t = credential.response?.getTransports?.();
+    if (Array.isArray(t) && t.length) transports = t.filter((x: unknown) => typeof x === 'string');
+  } catch {
+    /* tarayıcı vermezse 'internal' */
+  }
 
-  // Bazı cihazlar gizli değeri kayıtta verir; vermezse bir doğrulama daha istenir
-  let secret: ArrayBuffer | undefined = ext.prf?.results?.first;
-  if (!secret) {
+  // Bazı cihazlar gizli değeri kayıtta verir; vermezse ikinci doğrulama AYRI dokunuşla (Aşama 441)
+  const secret: ArrayBuffer | undefined = ext.prf?.results?.first;
+  if (!secret) throw new BiometricIkinciAdim({ credentialId, salt, transports });
+  return kaydiYaz(opts, credentialId, salt, transports, secret);
+}
+
+/** Aşama 441: ikinci adım (kullanıcı "Doğrula"ya bastığında). Reddedilirse bir kez 1,5 sn sonra yeniden denenir. */
+export async function biometricKaydiTamamla(
+  bekleyen: { credentialId: Uint8Array; salt: Uint8Array; transports: string[] },
+  opts: { role: BiometricRole; identifier: string; name: string; password: string }
+): Promise<BiometricProfile> {
+  let secret: ArrayBuffer;
+  try {
+    secret = await getPrfSecret(bekleyen.credentialId, bekleyen.salt, bekleyen.transports);
+  } catch (e: any) {
+    if (String(e?.name) !== 'NotAllowedError') throw friendlyError(e, 'Parmak izi doğrulanamadı.');
+    await new Promise((r) => setTimeout(r, 1500)); // yeni anahtar cihazda hazır olsun
     try {
-      secret = await getPrfSecret(credentialId, salt);
-    } catch (e) {
-      throw friendlyError(e, 'Parmak izi doğrulanamadı.');
+      secret = await getPrfSecret(bekleyen.credentialId, bekleyen.salt, bekleyen.transports);
+    } catch (e2) {
+      throw friendlyError(e2, 'Parmak izi doğrulanamadı.');
     }
   }
+  return kaydiYaz(opts, bekleyen.credentialId, bekleyen.salt, bekleyen.transports, secret);
+}
+
+async function kaydiYaz(
+  opts: { role: BiometricRole; identifier: string; name: string; password: string },
+  credentialId: Uint8Array,
+  salt: Uint8Array,
+  transports: string[],
+  secret: ArrayBuffer
+): Promise<BiometricProfile> {
   const key = await deriveAesKey(secret, salt);
   const iv = randomBytes(12);
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(opts.password));
@@ -223,6 +267,7 @@ export async function enableBiometricLogin(opts: {
     iv: toB64u(iv),
     cipher: toB64u(cipher),
     createdAt: new Date().toISOString(),
+    transports,
   };
   saveProfile(profile);
   return profile;
@@ -234,7 +279,7 @@ export async function unlockBiometricLogin(role: BiometricRole): Promise<{ ident
   if (!p) throw new Error('Bu cihazda kayıtlı parmak izi girişi yok.');
   let secret: ArrayBuffer;
   try {
-    secret = await getPrfSecret(fromB64u(p.credentialId), fromB64u(p.salt));
+    secret = await getPrfSecret(fromB64u(p.credentialId), fromB64u(p.salt), p.transports);
   } catch (e) {
     throw friendlyError(e, 'Parmak izi doğrulanamadı.');
   }

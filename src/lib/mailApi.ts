@@ -19,6 +19,7 @@ export type MailAction =
   | 'teacher-account'
   | 'plan-group'
   | 'plan-mail'
+  | 'plan-veli' // Aşama 441
   | 'deneme-karne' // Aşama 47: deneme karnesi (PDF ekli) öğrenciye
   | 'karne-sms' // Aşama 101: karne linki SMS ile (öğrenci / veli)
   | 'karne-link-revoke' // Aşama 101: sınıfın karne linklerini iptal

@@ -72,7 +72,8 @@ export const POLICY_CATEGORIES: {
     id: 'plan',
     label: 'Haftalık plan',
     hint: 'Gönderilen plan, günlük plan hatırlatması, öğretmene plan raporu',
-    channels: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: ['email', 'sms', 'whatsapp'] },
+    // Aşama 441: veliye plan e-postası otomatik değil; öğretmen plan gönderirken "Velilere de e-posta" işaretler
+    channels: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['sms', 'whatsapp'], ogretmen: ['email', 'sms', 'whatsapp'] },
   },
   {
     id: 'soru',

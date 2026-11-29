@@ -10,6 +10,8 @@ import {
   getBiometricSupport,
   getBiometricProfile,
   removeBiometricProfile,
+  biometricKaydiTamamla,
+  BiometricIkinciAdim,
   enableBiometricLogin,
   unlockBiometricLogin,
   type BiometricProfile,
@@ -274,15 +276,30 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
 
   // --- ŞİFREMİ UNUTTUM ---
   // Aşama 262: öğretmen kullanıcı adını ya da kayıtlı e-postasını yazar; yenileme bağlantısı sitemizin kendi
-  // e-postasıyla hesabın kayıtlı adresine gider. Öğrencide şifreyi öğretmen / yönetici yeniler.
+  // e-postasıyla hesabın kayıtlı adresine gider.
+  // Aşama 441: öğrenci de okul numarasını (ya da kayıtlı e-postasını) yazar; bağlantı öğrencinin kayıtlı e-postasına gider.
   const handleForgotPassword = async () => {
     setError(null);
     setSuccessMsg(null);
 
     if (selectedRole === 'student') {
-      setSuccessMsg(
-        'Şifrenizi unuttuysanız öğretmeninize veya okul yöneticinize başvurunuz. Size yeni bir şifre belirleyeceklerdir.'
-      );
+      const no = loginUsername.trim().toLowerCase();
+      if (!no) {
+        setError('Önce okul numaranı yukarıdaki kutuya yaz, sonra "Şifremi unuttum"a bas.');
+        usernameInputRef.current?.focus();
+        return;
+      }
+      setIsLoading(true);
+      try {
+        await dataService.sendPasswordResetEmail(no, 'ogrenci');
+        setSuccessMsg(
+          'Hesabına kayıtlı bir e-posta adresi varsa şifre yenileme bağlantısı oraya gönderildi (1 saat geçerli). Gereksiz (spam) klasörüne de bak. E-posta gelmezse öğretmenine başvur.'
+        );
+      } catch (err: any) {
+        setError(err?.message || 'Şifre yenileme e-postası gönderilemedi.');
+      } finally {
+        setIsLoading(false);
+      }
       return;
     }
 
@@ -402,7 +419,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 ? 'E-posta veya şifre hatalı.'
                 : // Aşama 172: gerçek e-postayla açılmış hesap kullanıcı adıyla bulunamaz (giriş ekranında liste boş)
                   'Kullanıcı adı veya şifre hatalı. Hesabınız e-postayla açıldıysa e-posta adresinizi yazın.'
-              : 'Numara veya şifre hatalı. Şifrenizi bilmiyorsanız öğretmeninize başvurun.',
+              : 'Numara veya şifre hatalı. Şifreni unuttuysan "Şifremi unuttum"a bas.', // Aşama 441
         });
         passwordInputRef.current?.focus();
         return;
@@ -425,18 +442,28 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   };
 
   // --- PARMAK İZİ KAYDI (şifreyle girişten hemen sonra) ---
+  // Aşama 441: Android'de ikinci doğrulama ayrı dokunuşla (anahtar oluştu, gizli değer bekleniyor)
+  const [bioIkinci, setBioIkinci] = useState<BiometricIkinciAdim['bekleyen'] | null>(null);
   const handleEnableBiometric = async () => {
     if (!pendingBio) return;
     setError(null);
     setIsLoading(true);
     const { session, identifier, name, password } = pendingBio;
+    const opts = { role: session.role as 'teacher' | 'student', identifier, name, password };
     try {
-      await enableBiometricLogin({ role: session.role as 'teacher' | 'student', identifier, name, password });
+      if (bioIkinci) await biometricKaydiTamamla(bioIkinci, opts);
+      else await enableBiometricLogin(opts);
+      setBioIkinci(null);
       refreshBioProfiles();
       setPendingBio(null);
       setEnableBio(false);
       finishLogin(session);
     } catch (err: any) {
+      if (err instanceof BiometricIkinciAdim) {
+        setBioIkinci(err.bekleyen);
+        setSuccessMsg('Parmak izi anahtarı oluştu. Son adım: "Parmak izimi doğrula"ya basıp bir kez daha okutun.');
+        return;
+      }
       setError(`${err?.message || 'Parmak izi girişi açılamadı.'} İsterseniz "Şimdi değil" ile devam edebilirsiniz.`);
     } finally {
       setIsLoading(false);
@@ -444,6 +471,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   };
   const handleSkipBiometric = () => {
     if (!pendingBio) return;
+    setBioIkinci(null);
     const { session } = pendingBio;
     setPendingBio(null);
     setEnableBio(false);
@@ -460,12 +488,12 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
       const cred = await unlockBiometricLogin(role);
       const session = await authenticate(role, cred.identifier, cred.password);
       if (!session) {
-        // Şifre değişmiş: eski kayıt artık işe yaramaz
-        removeBiometricProfile(role);
-        refreshBioProfiles();
+        // Aşama 441: kayıt SİLİNMEZ (eskiden sessizce siliniyordu: "parmak izi kayboldu" şikâyeti). Şifre değiştiyse
+        // kişi şifresiyle girip kutuyu yeniden işaretler; yeni kayıt eskisinin yerine yazılır. Kaldırmak isterse düğmesi var.
         setLoginUsername(cred.identifier);
         setBioFallback(true);
-        setError('Şifreniz değiştiği için parmak izi girişi kapatıldı. Lütfen yeni şifrenizle girip "Parmak izi ile girişi aç" kutusunu yeniden işaretleyin.');
+        setError('Parmak izinde kayıtlı şifre tutmadı. Şifreniz değiştiyse şifrenizle girip "Parmak izi ile girişi aç" kutusunu yeniden işaretleyin; eski kayıt yenisiyle değişir.');
+        setTimeout(() => passwordInputRef.current?.focus(), 80);
         return;
       }
       finishLogin(session);
@@ -615,7 +643,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                   leftIcon={<Fingerprint className="w-4 h-4" />}
                   className="auth-cta flex-1"
                 >
-                  Parmak izimi kaydet
+                  {bioIkinci ? 'Parmak izimi doğrula' : 'Parmak izimi kaydet'}
                 </Button>
                 <Button type="button" variant="ghost" onClick={handleSkipBiometric} disabled={isLoading} className="auth-ghost sm:w-40">
                   Şimdi değil
