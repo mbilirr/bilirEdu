@@ -2,6 +2,12 @@
 import { ShowMoreBar } from '../../../lib/listPaging';
 import { ShieldCheck, Users, Crown, GraduationCap, Edit, Trash2, Ban, Play, AlertTriangle, Phone, Mail, School, Shield, BadgeCheck, Send, FileBarChart } from 'lucide-react';
 import { ogretmenKarnesiAc } from '../../../lib/ogretmenKarnesiAc'; // Aşama 436
+import { useCallback, useEffect, useState } from 'react';
+import { ShieldOff } from 'lucide-react';
+import { ikiAdimListesi } from '../../../lib/ikiAdim'; // Aşama 440
+import { ikiAdimSifirla } from '../../../lib/kurumGecis'; // Aşama 440
+import { bildir } from '../../../lib/bildirim';
+import { ConfirmDeleteModal } from '../../Common/ConfirmDeleteModal';
 import { canSendCredentials } from '../../../lib/grantCred';
 import { dataService } from '../../../services/dataService';
 import { ROLE_BY_CODE, sortRoles, type TeacherRole } from '../../../lib/teacherRoles';
@@ -9,7 +15,58 @@ import { birthDateLabel } from '../../../lib/teacherImport';
 import { profilResmi, ogretmenProfilRol } from '../../../lib/profilResmi';
 import { useKullaniciBaglam } from './useKullaniciYonetimi';
 
+// Aşama 440: iki adımlı doğrulaması açık öğretmenler (kurum yöneticisi / sistem sahibi görür) ve sıfırlama
+function useIkiAdimListesi(kurumLock: string | undefined, acik: boolean) {
+  const [liste, setListe] = useState<Set<string>>(() => new Set());
+  const yenile = useCallback(() => {
+    if (!acik) return;
+    void ikiAdimListesi(kurumLock && kurumLock !== 'merkez' ? kurumLock : null).then(setListe);
+  }, [kurumLock, acik]);
+  useEffect(() => {
+    yenile();
+    // sekmeye dönünce güncel (öğretmen bu arada açmış / kapatmış olabilir)
+    const don = () => document.visibilityState === 'visible' && yenile();
+    document.addEventListener('visibilitychange', don);
+    return () => document.removeEventListener('visibilitychange', don);
+  }, [yenile]);
+  return { liste, yenile };
+}
+
 export function KullaniciTablosu() {
+  const { kurumLock } = useKullaniciBaglam();
+  const ikiAdimYonetir = dataService.isHeadAdmin() || dataService.isKurumAdmin();
+  const ikiAdim = useIkiAdimListesi(kurumLock, ikiAdimYonetir);
+  const [sifirlanacak, setSifirlanacak] = useState<{ id: string; name: string } | null>(null);
+  const sifirla = async () => {
+    const t = sifirlanacak;
+    setSifirlanacak(null);
+    if (!t) return;
+    try {
+      await ikiAdimSifirla(t.id);
+      bildir({ tur: 'basari', baslik: `${t.name}: iki adımlı doğrulama sıfırlandı`, ayrinti: 'Şifresiyle girip isterse yeniden açar. İşlem geçmişine yazıldı.' });
+    } catch (e: any) {
+      bildir({ tur: 'hata', baslik: 'Sıfırlanamadı', ayrinti: e?.message || 'Biraz sonra yeniden deneyin.' });
+    }
+    ikiAdim.yenile();
+  };
+  return (
+    <>
+      <KullaniciTablosuIc ikiAdim={ikiAdim.liste} ikiAdimYonetir={ikiAdimYonetir} onSifirla={setSifirlanacak} />
+      <ConfirmDeleteModal
+        isOpen={!!sifirlanacak}
+        onClose={() => setSifirlanacak(null)}
+        onConfirm={() => void sifirla()}
+        title="İki adımlı doğrulama sıfırlansın mı?"
+        description="Öğretmenin kod uygulaması kaydı silinir; bir sonraki girişte yalnız şifre sorulur. Telefonunu kaybeden öğretmen için kullanın."
+        itemBadge={sifirlanacak?.name}
+        confirmButtonText="Sıfırla"
+        isDanger={false}
+      />
+    </>
+  );
+}
+
+function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: Set<string>; ikiAdimYonetir: boolean; onSifirla: (t: { id: string; name: string }) => void }) {
   const { currentAdmin, setYetkiTeacherId, setDeleteModalUser, setSuspendModalUser, setStuSendOne, grantCredOn, studentById, setNotifyTeacher, accessCounts, unvanlar, phoneOf, birthOf, stats, filteredUsers, pagedUsers, isHead, rowManageable, handleOpenEdit, handleOpenRoleModal, handleOpenAuthModal } = useKullaniciBaglam();
   return (
     <>
@@ -165,6 +222,11 @@ export function KullaniciTablosu() {
                             <span className="font-bold text-fg block truncate max-w-[150px]">
                               {u.branch || 'Genel Branş'}
                             </span>
+                            {ikiAdim.has(u.id) && (
+                              <span className="ui-chip ui-chip-success mt-1" title="Girişte şifreden sonra kod uygulamasının kodu sorulur">
+                                <ShieldCheck className="w-3 h-3" /> İki adımlı
+                              </span>
+                            )}
                             {(() => {
                               const c = accessCounts.get(u.auth_user_id || u.id);
                               if (!c || (c.classes === 0 && c.students === 0)) return null;
@@ -240,6 +302,19 @@ export function KullaniciTablosu() {
                               aria-label="Çalışma karnesi"
                             >
                               <FileBarChart className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {/* Aşama 440: iki adımlı doğrulamayı sıfırla (telefon kaybı; kurum yöneticisi / sistem sahibi) */}
+                          {u.role !== 'student' && ikiAdimYonetir && ikiAdim.has(u.id) && !isCurrentAdminSelf && (
+                            <button
+                              type="button"
+                              onClick={() => onSifirla({ id: u.id, name: u.name })}
+                              className="ui-btn ui-btn-secondary ui-btn-icon"
+                              title="İki adımlı doğrulamayı sıfırla"
+                              aria-label="İki adımlı doğrulamayı sıfırla"
+                            >
+                              <ShieldOff className="w-3.5 h-3.5" />
                             </button>
                           )}
 

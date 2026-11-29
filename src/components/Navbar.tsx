@@ -20,6 +20,7 @@ import { profilResmi, ogretmenProfilRol, type ProfilKisi, type ProfilRol } from 
 // Aşama 103: profil / şifre / avatar / e-posta pencereleri ana dosyada taşınmaz; açılınca indirilir
 const TeacherProfileEditModal = lazyNamed(() => import('./Teacher/TeacherProfileModals'), 'TeacherProfileEditModal');
 const TeacherPasswordModal = lazyNamed(() => import('./Teacher/TeacherProfileModals'), 'TeacherPasswordModal');
+const IkiAdimPenceresi = lazyNamed(() => import('./Teacher/IkiAdimPenceresi'), 'IkiAdimPenceresi'); // Aşama 440
 const TeacherApprovalModal = lazyNamed(() => import('./Teacher/TeacherApprovalModal'), 'TeacherApprovalModal');
 const SentCommunicationsModal = lazyNamed(() => import('./Teacher/SentCommunicationsModal'), 'SentCommunicationsModal');
 const MailSettingsModal = lazyNamed(() => import('./Teacher/MailSettingsModal'), 'MailSettingsModal');
@@ -108,6 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [ikiAdimAcik, setIkiAdimAcik] = useState(false); // Aşama 440
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [isSentCommunicationsOpen, setIsSentCommunicationsOpen] = useState(false);
   const [isMailSettingsOpen, setIsMailSettingsOpen] = useState(false);
@@ -341,6 +343,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <MenuItem icon={KeyRound} onClick={closeAnd(() => setIsChangePasswordOpen(true))}>
                           Şifre Değiştir
                         </MenuItem>
+                        {/* Aşama 440: kendi hesabında (sistem sahibi Yönetim'den; geçiş / gözü oturumunda yok) */}
+                        {!dataService.isHeadAdmin() && !readGecis() && (
+                          <MenuItem icon={ShieldCheck} onClick={closeAnd(() => setIkiAdimAcik(true))}>
+                            İki Adımlı Doğrulama
+                          </MenuItem>
+                        )}
                         <MenuItem icon={MailCheck} onClick={closeAnd(() => setIsMailSettingsOpen(true))}>
                           E-posta Ayarları
                         </MenuItem>
@@ -503,6 +511,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isAvatarModalOpen && <TeacherAvatarModal isOpen onClose={() => setIsAvatarModalOpen(false)} teacher={currentTeacher} />}
             {isEditProfileOpen && <TeacherProfileEditModal isOpen onClose={() => setIsEditProfileOpen(false)} teacher={currentTeacher} />}
             {isChangePasswordOpen && <TeacherPasswordModal isOpen onClose={() => setIsChangePasswordOpen(false)} teacher={currentTeacher} />}
+            {ikiAdimAcik && <IkiAdimPenceresi onClose={() => setIkiAdimAcik(false)} />}
             {isApprovalModalOpen && <TeacherApprovalModal isOpen onClose={() => setIsApprovalModalOpen(false)} />}
             {isSentCommunicationsOpen && <SentCommunicationsModal isOpen onClose={() => setIsSentCommunicationsOpen(false)} />}
             {isMailSettingsOpen && <MailSettingsModal open onClose={() => setIsMailSettingsOpen(false)} />}

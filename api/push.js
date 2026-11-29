@@ -1098,7 +1098,7 @@ async function getCaller(req) {
   if (!token) throw new HttpError(401, 'Oturum bulunamadı. Lütfen yeniden giriş yapın.');
   const user = await getAuthUser(token);
   if (!user || !user.id) throw new HttpError(401, 'Oturum süresi dolmuş. Lütfen yeniden giriş yapın.');
-  if (ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 294
+  if (await ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 294 · 440: geçiş / gözü oturumu veritabanı kuralıyla geçer
   // Aşama 368: kurumu dondurulmuş kişinin isteği kabul edilmez
   if ((user.email || '').toLowerCase() !== HEAD_ADMIN_EMAIL && (await dondurma.kisiDondurulmus(okuServis, user.id, token))) throw new HttpError(403, dondurma.DONDURMA_MESAJ);
   const t = await rest(`teachers?select=id,name,status,is_admin&auth_user_id=eq.${user.id}`, { token: 'service' });

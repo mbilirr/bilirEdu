@@ -687,3 +687,20 @@ export function hesapTercihYaz(v: string | null): void {
     /* depolama kapalı */
   }
 }
+
+// ============================================================================
+// Aşama 440: İKİ ADIMLI DOĞRULAMA — sunucunun ürettiği oturumlar ve sıfırlama
+// ============================================================================
+/** Sistem sahibinin kuruma geçiş ya da kullanıcı gözüyle bak oturumu mu (kod sorulmaz; veritabanı aynı kuralla tanır) */
+export function sunucuOturumuMu(): boolean {
+  const g = readGecis();
+  return !!g && (!!g.gozu || (!!g.active && !g.bagli));
+}
+
+/** Öğretmenin kod uygulaması kaydını siler (kurum yöneticisi kendi kurumunda, sistem sahibi herkes; yetkiyi veritabanı verir) */
+export async function ikiAdimSifirla(teacherId: string): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Oturum bulunamadı. Lütfen yeniden giriş yapın.');
+  await kurumApi(token, { action: 'ikiAdimSifirla', teacherId });
+}

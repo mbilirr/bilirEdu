@@ -7,10 +7,12 @@ import { KodKutusu } from '../ui/KodKutusu';
 // Aşama 294: İki adımlı giriş — açma / kapatma (yalnız sistem sahibi; Yönetim › Yedek ve bakım)
 // Aç: QR kodu kod uygulamasına okutulur, uygulamadaki ilk kod girilince açılır.
 // Kapat: güncel kod istenir (oturumu açık kalmış bilgisayardan başkası kapatamasın).
+// Aşama 440: öğretmenler profil menüsünden açar (gomulu: pencerenin içinde, kart çerçevesi yok). Telefon kaybında
+// kurum yöneticisi / sistem sahibi Kullanıcılar listesinden sıfırlar.
 // ============================================================================
 type Asama = 'okunuyor' | 'kapali' | 'kurulum' | 'acik' | 'kapatma';
 
-export const IkiAdimPanel: React.FC = () => {
+export const IkiAdimPanel: React.FC<{ gomulu?: boolean }> = ({ gomulu = false }) => {
   const [asama, setAsama] = useState<Asama>('okunuyor');
   const [kurulum, setKurulum] = useState<IkiAdimKurulum | null>(null);
   const [kod, setKod] = useState('');
@@ -88,8 +90,15 @@ export const IkiAdimPanel: React.FC = () => {
   const acik = asama === 'acik' || asama === 'kapatma';
 
   return (
-    <section id="iki-adim-panel" className="lg:col-span-2 bg-surface border border-line rounded-2xl p-5 shadow-lg space-y-3">
+    <section id="iki-adim-panel" className={gomulu ? 'space-y-3' : 'lg:col-span-2 bg-surface border border-line rounded-2xl p-5 shadow-lg space-y-3'}>
       <div className="flex flex-wrap items-center justify-between gap-3">
+        {gomulu ? (
+          // Aşama 440: pencere başlığı zaten "İki adımlı doğrulama"; burada yalnız durum ve açıklama
+          <div className="min-w-0 space-y-1">
+            {asama !== 'okunuyor' && <span className={`ui-chip ${acik ? 'ui-chip-success' : ''}`}>{acik ? 'Açık' : 'Kapalı'}</span>}
+            <p className="text-xs text-muted">Girişte şifreden sonra telefonunuzdaki kod uygulamasının 6 haneli kodu sorulur.</p>
+          </div>
+        ) : (
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-brand-soft border border-brand/25 text-brand-fg flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
@@ -102,6 +111,7 @@ export const IkiAdimPanel: React.FC = () => {
             <p className="text-xs text-muted">Sistem sahibi hesabı: şifreden sonra telefondaki kod uygulamasının 6 haneli kodu sorulur.</p>
           </div>
         </div>
+        )}
         {asama === 'okunuyor' && <Loader2 className="w-4 h-4 animate-spin text-muted" />}
         {asama === 'kapali' && (
           <button type="button" id="iki-adim-ac" className="ui-btn ui-btn-primary ui-btn-sm w-28 justify-center" disabled={mesgul} onClick={() => void baslat()}>
@@ -162,7 +172,9 @@ export const IkiAdimPanel: React.FC = () => {
               </button>
             </form>
             <p className="text-xs text-warning-fg">
-              Telefonunuzu kaybederseniz girişi Supabase üzerinden siz açarsınız (yolu KURULUM-294 dosyasında). Anahtarı güvenli bir yere not edin.
+              {gomulu
+                ? 'Telefonunuzu kaybederseniz kurum yöneticiniz iki adımlı doğrulamayı sıfırlar; sonra şifrenizle girip yeniden açarsınız.'
+                : 'Telefonunuzu kaybederseniz girişi Supabase üzerinden siz açarsınız (yolu KURULUM-294 dosyasında). Anahtarı güvenli bir yere not edin.'}
             </p>
           </div>
         </div>

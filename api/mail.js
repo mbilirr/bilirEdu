@@ -199,7 +199,7 @@ async function getCaller(req) {
   if (!token) throw new HttpError(401, 'Oturum bulunamadı. Lütfen yeniden giriş yapın.');
   const user = await getAuthUser(token);
   if (!user || !user.id) throw new HttpError(401, 'Oturum süresi dolmuş. Lütfen yeniden giriş yapın.');
-  if (ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 294
+  if (await ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 294 · 440: geçiş / gözü oturumu veritabanı kuralıyla geçer
   const role = user.app_metadata && user.app_metadata.role;
   const isHead = (user.email || '').toLowerCase() === HEAD_ADMIN_EMAIL; // Aşama 109: tek sabit
   // Aşama 368: kurumu dondurulmuş kişinin isteği (anahtarının süresi dolmadan da) kabul edilmez
@@ -5659,7 +5659,7 @@ async function getOgrenciCaller(req) {
   if (!token) throw new HttpError(401, 'Oturum bulunamadı. Lütfen yeniden giriş yapın.');
   const user = await getAuthUser(token);
   if (!user || !user.id) throw new HttpError(401, 'Oturum süresi dolmuş. Lütfen yeniden giriş yapın.');
-  if (ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ);
+  if (await ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 440: await
   // Aşama 387 (HIZ): dondurma denetimi ve öğrenci kaydı aynı anda okunur
   const [donmus, r] = await Promise.all([
     dondurma.kisiDondurulmus(okuServis, user.id, token),

@@ -21,6 +21,10 @@
 //   POST /api/kurum { action: 'bagla', kullanici, sifre } → başka kurumdaki KENDİ öğretmen hesabını bağlar (şifre doğrulanır)
 //   POST /api/kurum { action: 'bagliGir', authUserId }   → yalnız bağlı hesaba şifresiz oturum
 //   * 263: sistem sahibine ek olarak her onaylı öğretmen kullanır; öğretmenler arası bağ iki yönlüdür.
+// Aşama 440: İKİ ADIMLI DOĞRULAMAYI SIFIRLAMA (telefon kaybı)
+//   POST /api/kurum { action: 'ikiAdimSifirla', teacherId } → kurum yöneticisi kendi kurumunun öğretmeni, sistem sahibi herkes.
+//   * Yetki veritabanında, ÇAĞIRANIN oturumuyla sorulur (iki_adim_sifirla_yetki, sql/440; işlem geçmişine yazar);
+//     kod uygulaması kaydı Supabase'in resmi yönetim adresiyle (service_role) silinir.
 // Vercel ortam değişkenleri (mevcut): SUPABASE_URL (ya da VITE_SUPABASE_URL), SUPABASE_ANON_KEY (ya da VITE_...),
 // SUPABASE_SERVICE_ROLE_KEY. Yeni ayar gerekmez.
 // ============================================================================
@@ -516,6 +520,36 @@ async function bagliSahibeGir(e, body, owner, authUser, t) {
   };
 }
 
+// Aşama 440: iki adımlı doğrulamayı sıfırla. Önce yetki (çağıranın oturumuyla), sonra resmi yönetim adresiyle silme.
+async function actionIkiAdimSifirla(e, body, token) {
+  const teacherId = String(body.teacherId || '').trim();
+  if (!teacherId || teacherId.length > 120) throw new HttpError(400, 'Öğretmen seçilmedi.');
+  const yr = await fetch(`${e.url}/rest/v1/rpc/iki_adim_sifirla_yetki`, {
+    method: 'POST',
+    headers: { apikey: e.anon || e.service, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_teacher_id: teacherId }),
+  });
+  const yetki = await readJson(yr);
+  if (!yr.ok) {
+    if (yr.status === 404) throw new HttpError(501, "Önce Supabase'de 440 numaralı SQL'i çalıştırın.");
+    throw new HttpError(yr.status === 401 || yr.status === 403 ? 403 : 400, (yetki && yetki.message) || 'Sıfırlama yetkiniz yok.');
+  }
+  const uid = yetki && yetki.auth_user_id;
+  if (!uid || !UUID.test(String(uid))) throw new HttpError(400, 'Öğretmenin giriş hesabı bulunamadı.');
+  const lr = await fetch(`${e.url}/auth/v1/admin/users/${uid}/factors`, { headers: serviceHeaders(e) });
+  const liste = lr.ok ? await readJson(lr) : null;
+  if (!lr.ok) throw new HttpError(502, 'Kod uygulaması kayıtları okunamadı.');
+  const faktorler = Array.isArray(liste) ? liste : Array.isArray(liste && liste.factors) ? liste.factors : [];
+  let silinen = 0;
+  for (const f of faktorler) {
+    if (!f || !f.id) continue;
+    const dr = await fetch(`${e.url}/auth/v1/admin/users/${uid}/factors/${encodeURIComponent(f.id)}`, { method: 'DELETE', headers: serviceHeaders(e) });
+    if (!dr.ok) throw new HttpError(502, 'Kod uygulaması kaydı silinemedi. Biraz sonra yeniden deneyin.');
+    silinen += 1;
+  }
+  return { ok: true, silinen, ad: (yetki && yetki.ad) || '' };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Yalnızca POST.' });
@@ -531,7 +565,7 @@ export default async function handler(req, res) {
     const enterOnYukle = body.action === 'enter' ? enterOn(e, body) : null; // Aşama 372: aynı anda başlar, yetki geçerse kullanılır
     const user = await getAuthUser(e, token);
     if (!user || !user.id) throw new HttpError(401, 'Oturum süresi dolmuş. Lütfen yeniden giriş yapın.');
-    if (ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 294
+    if (await ikiAdimEksik(user, token)) throw new HttpError(403, IKI_ADIM_MESAJ); // Aşama 294 · 440: geçiş / gözü oturumu veritabanı kuralıyla geçer
     // Aşama 368: kurumu dondurulmuş kişi (sistem sahibinin geçiş / bakış oturumu hariç) bu işlemleri yapamaz
     if ((user.email || '').toLowerCase() !== HEAD_ADMIN_EMAIL && (await dondurma.kisiDondurulmus(okuFn(e), user.id, token))) throw new HttpError(403, dondurma.DONDURMA_MESAJ);
     // Aşama 263: bağlı hesap işlemleri her onaylı öğretmene açık (şifre doğrulamasıyla bağlanmış hesaplar arasında)
@@ -548,6 +582,8 @@ export default async function handler(req, res) {
       if (body.action === 'gozuBagla') return res.status(200).json(await actionBagla(e, body, owner, sid));
       return res.status(200).json(await actionGozuBagKaldir(e, body, owner, sid));
     }
+    // Aşama 440: kurum yöneticisi de kullanır (yetkiyi veritabanı verir)
+    if (body.action === 'ikiAdimSifirla') return res.status(200).json(await actionIkiAdimSifirla(e, body, token));
     if ((user.email || '').toLowerCase() !== HEAD_ADMIN_EMAIL) throw new HttpError(403, 'Bu işlemi yalnızca genel yönetici yapabilir.');
     if (body.action === 'enter') return res.status(200).json(await actionEnter(e, body, enterOnYukle));
     if (arama) {

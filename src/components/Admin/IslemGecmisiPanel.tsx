@@ -34,7 +34,7 @@ const IKON: Record<GecmisTur, { icon: React.ComponentType<{ className?: string }
   yoklama: { icon: ClipboardCheck, tone: 'info', ad: 'Yoklama' },
   ders_yoklama: { icon: CalendarCheck, tone: 'warning', ad: 'Ders yoklaması' },
   ogrenci: { icon: UserRound, tone: 'success', ad: 'Öğrenci bilgisi' },
-  sifre: { icon: KeyRound, tone: 'danger', ad: 'Şifre görme' }, // Aşama 345
+  sifre: { icon: KeyRound, tone: 'danger', ad: 'Şifre ve güvenlik' }, // Aşama 345 · 440: iki adımlı doğrulama sıfırlama da burada
 };
 
 const gunAnahtari = (iso: string) => {

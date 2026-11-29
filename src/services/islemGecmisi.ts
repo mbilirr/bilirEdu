@@ -110,6 +110,7 @@ export function gecmisMetni(s: GecmisSatir): string {
     return `Yoklama değişti: ${ok(durum(a.eski), durum(a.yeni))} (${ne})`;
   }
   if (s.tur === 'sifre') {
+    if (a.ne === 'iki_adim') return 'İki adımlı doğrulama sıfırlandı (kod uygulaması kaydı silindi)'; // Aşama 440
     if (a.ne === 'liste') return `Giriş bilgileri listesi açıldı (${sayi(a.sayi)} kişinin ilk şifresi)`;
     return a.hesap === 'teacher' ? 'Öğretmenin ilk giriş şifresi görüntülendi' : 'İlk giriş şifresi görüntülendi';
   }

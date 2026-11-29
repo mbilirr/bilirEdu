@@ -1,20 +1,25 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { sunucuOturumuMu } from './kurumGecis'; // Aşama 440
 
 // ============================================================================
-// İKİ ADIMLI GİRİŞ (Aşama 294) — yalnız sistem sahibi
+// İKİ ADIMLI GİRİŞ (Aşama 294) — Aşama 440: öğretmenler de açar (profil menüsü); sistem sahibi Yönetim'den
 // Şifreden sonra telefondaki kod uygulamasının (Google Authenticator, Microsoft Authenticator, 1Password…)
 // ürettiği 6 haneli kod istenir. Supabase'in kendi çok adımlı doğrulaması kullanılır; dış servis yoktur.
 //  - Açma / kapatma: Yönetim › Yedek ve bakım › İki adımlı giriş.
 //  - Denetim ekranda değil veritabanında: kod girilmemiş oturumu veritabanı sistem sahibi saymaz (SQL 294),
 //    sunucu işlevleri reddeder (api/_ikiAdim.js). Buradaki ekran yalnız kodu sorar.
-//  - Açık değilse giriş bugünkü gibidir; öğretmen ve öğrenci girişine hiç dokunulmaz.
+//  - Açık değilse giriş bugünkü gibidir.
+//  - Aşama 440: kodsuz oturumu veritabanı bütün tablolarda reddeder (sql/440). Sistem sahibinin kuruma geçiş /
+//    kullanıcı gözüyle bak oturumlarında kod sorulmaz (sunucu üretir; yetkiyi sahibin kendi kodu verir).
+//    Telefon kaybında kurum yöneticisi (kendi kurumu) ve sistem sahibi Kullanıcılar listesinden sıfırlar.
 // ============================================================================
 
 export type IkiAdimDurum = 'bilinmiyor' | 'gerekmez' | 'gerekli';
 
 /** Bu oturum kod bekliyor mu? (yerel: oturum bilgisinden okunur, istek atılmaz) */
 async function durumOku(): Promise<IkiAdimDurum> {
+  if (sunucuOturumuMu()) return 'gerekmez'; // Aşama 440: geçiş / gözü oturumu
   try {
     const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (error || !data) return 'gerekmez';
@@ -137,4 +142,11 @@ export async function ikiAdimKapat(kod: string): Promise<void> {
     const { error: e3 } = await supabase.auth.mfa.unenroll({ factorId: f.id });
     if (e3) throw new Error(hataMetni(e3, 'Kapatılamadı.'));
   }
+}
+
+/** Aşama 440: kurumda iki adımı açık öğretmenlerin kimlikleri (kurum yöneticisi / sistem sahibi; SQL yoksa boş) */
+export async function ikiAdimListesi(kurumId?: string | null): Promise<Set<string>> {
+  const { data, error } = await supabase.rpc('iki_adim_listesi', kurumId ? { p_kurum: kurumId } : {});
+  if (error || !Array.isArray(data)) return new Set();
+  return new Set((data as unknown[]).map(String));
 }
