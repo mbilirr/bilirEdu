@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { InfoTip } from '../ui/Compact'; // Aşama 187
 import { ShieldCheck, Save, Loader2, Lock, AlertTriangle, Info } from 'lucide-react';
 import type { Teacher } from '../../types';
@@ -22,6 +22,10 @@ import {
   saveTeacherYetkiler,
   fetchTeacherRoles,
   fetchTeacherSections,
+  ALAN_DEFS,
+  fetchIdareAlan,
+  saveIdareAlan,
+  type IdareAlan,
   type TeacherRole,
   type SectionAccess,
   type SectionMode,
@@ -123,6 +127,47 @@ const SegRow: React.FC<{
   );
 };
 
+// Aşama 434: görev alanı satırı (Açık / Kapalı). Kapalı alanda kişi kayıt yapamaz, görmeye devam eder.
+const AlanRow: React.FC<{ alan: IdareAlan; label: string; hint: string; kapali: boolean; disabled?: boolean; onChange: (kapali: boolean) => void }> = ({
+  alan,
+  label,
+  hint,
+  kapali,
+  disabled,
+  onChange,
+}) => (
+  <li className="flex items-center gap-2 px-2.5 py-1.5" data-alan={alan}>
+    <span className="flex-1 min-w-0">
+      <span className="block text-xs font-semibold text-fg truncate">{label}</span>
+      <span className={cx('block text-xs truncate', kapali ? 'text-danger-fg' : 'text-muted')} title={hint}>
+        {kapali ? 'Kapalı · yalnız görür' : hint}
+      </span>
+    </span>
+    <span className="inline-flex rounded-lg border border-line-strong overflow-hidden shrink-0 divide-x divide-line-strong" role="group" aria-label={label}>
+      {([false, true] as const).map((k) => {
+        const on = kapali === k;
+        return (
+          <button
+            key={String(k)}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onChange(k)}
+            className={cx(
+              SEG,
+              'disabled:cursor-not-allowed',
+              on ? (k ? 'bg-danger-soft text-danger-fg' : 'bg-success-soft text-success-fg') : 'bg-surface text-muted hover:bg-surface-2 disabled:opacity-60'
+            )}
+            data-alan-mode={k ? 'kapali' : 'acik'}
+          >
+            {k ? 'Kapalı' : 'Açık'}
+          </button>
+        );
+      })}
+    </span>
+  </li>
+);
+
 export const YetkilerModal: React.FC<{
   teacher: Teacher;
   roles: TeacherRole[];
@@ -148,12 +193,41 @@ export const YetkilerModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Aşama 434: Müdür Yardımcısının görev alanları (veritabanında yalnız kapalılar; açılınca bir kez okunur)
+  // undefined = okunuyor, null = 434 SQL'i kurulu değil (bölüm gösterilmez)
+  const [alanIlk, setAlanIlk] = useState<IdareAlan[] | null | undefined>(undefined);
+  const [alanKapali, setAlanKapali] = useState<IdareAlan[]>([]);
+  useEffect(() => {
+    let iptal = false;
+    if (!teacher.kurumId) {
+      setAlanIlk(null);
+      return;
+    }
+    fetchIdareAlan(teacher.id)
+      .then((k) => {
+        if (iptal) return;
+        setAlanIlk(k);
+        setAlanKapali(k || []);
+      })
+      .catch(() => !iptal && setAlanIlk(null));
+    return () => {
+      iptal = true;
+    };
+  }, [teacher.id, teacher.kurumId]);
+
   const hasBranch = !!(teacher.branch || '').trim();
   const idare = isIdare(sel, teacher.isAdmin);
+  // Aşama 434: görev alanı yalnız Müdür Yardımcısında (Müdür / kurum yöneticisi hesabında bütün işler açık); yalnız Müdür,
+  // kurum yöneticisi hesabı ve genel yönetici değiştirir (idare_alan_kaydet ile aynı)
+  const alanHedef = sel.includes('mudur_yardimcisi') && !sel.includes('mudur') && !teacher.isAdmin && alanIlk !== null;
+  const alanVerir =
+    dataService.isHeadAdmin() || dataService.isKurumGecis() || dataService.isCurrentUserAdmin() || dataService.hasRole('mudur');
+  const alanChanged =
+    alanHedef && alanVerir && Array.isArray(alanIlk) && [...alanKapali].sort().join(',') !== [...alanIlk].sort().join(',');
   const rolesChanged = sortRoles(sel).join(',') !== sortRoles(roles).join(',');
   const accessChanged = Object.keys(initialModes).some((k) => modes[k] !== initialModes[k]);
-  const changed = rolesChanged || accessChanged;
-  const permCount = PERM_DEFS.filter((d) => modes[PERM_PREFIX + d.key] !== 'role').length;
+  const changed = rolesChanged || accessChanged || alanChanged;
+  const permCount = alanHedef ? alanKapali.length : PERM_DEFS.filter((d) => modes[PERM_PREFIX + d.key] !== 'role').length;
   const secCount = SECTION_DEFS.filter((d) => modes[d.key] !== 'role').length;
 
   const toggleRole = (code: TeacherRole) => {
@@ -197,6 +271,12 @@ export const YetkilerModal: React.FC<{
           if (usesPerms || !/sql\/143/.test(e?.message || '')) throw e;
           savedAccess = await saveTeacherSections(teacher.id, { allow, deny });
         }
+      }
+      // Aşama 434: rol kaydından SONRA (yeni Müdür Yardımcısına aynı kayıtta alan verilebilsin)
+      if (alanChanged) {
+        const k = await saveIdareAlan(teacher.id, alanKapali);
+        setAlanIlk(k);
+        setAlanKapali(k);
       }
       onSaved({ roles: savedRoles as TeacherRole[], access: savedAccess });
     } catch (e: any) {
@@ -330,7 +410,41 @@ export const YetkilerModal: React.FC<{
           </>
         )}
 
-        {tab === 'islem' && (
+        {tab === 'islem' && alanHedef && (
+          <>
+            {/* Aşama 434: Müdür Yardımcısında kişiye özel işlem izni yerine görev alanları */}
+            <p className="ui-eyebrow">Görev alanları</p>
+            <ul className="rounded-lg border border-line divide-y divide-line" role="group" aria-label="Görev alanları" id="yetkiler-alanlar">
+              {ALAN_DEFS.map((d) => (
+                <AlanRow
+                  key={d.key}
+                  alan={d.key}
+                  label={d.label}
+                  hint={d.hint}
+                  kapali={alanKapali.includes(d.key)}
+                  disabled={!alanVerir || alanIlk === undefined || saving}
+                  onChange={(k) => {
+                    setError(null);
+                    setAlanKapali((p) => (k ? [...p.filter((x) => x !== d.key), d.key] : p.filter((x) => x !== d.key)));
+                  }}
+                />
+              ))}
+            </ul>
+            {alanVerir ? (
+              <p className="flex items-start gap-1.5 rounded-lg bg-info-soft text-info-fg px-2.5 py-1.5 text-xs font-semibold" id="yetkiler-alan-note">
+                <Info className="w-3.5 h-3.5 shrink-0 mt-px" />
+                <span>Kapatılan alanda kişi kayıt yapamaz, yalnız görür. Kaydet'ten sonra kişinin ekranında 1–2 saniyede geçerli olur.</span>
+              </p>
+            ) : (
+              <p className="flex items-start gap-1.5 rounded-lg bg-warning-soft text-warning-fg px-2.5 py-1.5 text-xs font-semibold" id="yetkiler-alan-kilit">
+                <Lock className="w-3.5 h-3.5 shrink-0 mt-px" />
+                <span>Görev alanlarını yalnız Müdür ve kurum yöneticisi verir.</span>
+              </p>
+            )}
+          </>
+        )}
+
+        {tab === 'islem' && !alanHedef && (
           <>
             {idare ? (
               <p className="flex items-start gap-1.5 rounded-lg bg-info-soft text-info-fg px-2.5 py-1.5 text-xs font-semibold" id="yetkiler-idare-note">

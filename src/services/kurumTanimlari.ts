@@ -69,6 +69,8 @@ export interface MyKurumState {
   grantMove: boolean | null;
   /** Aşama 258: 'bireysel' = tek öğretmenli koçluk hesabı (my_kurum.kurum_tur; 258 SQL'i yoksa 'kurum') */
   tur: KurumTur;
+  /** Aşama 434: oturumdaki Müdür Yardımcısının KAPALI görev alanları (my_kurum.alan_kapali; veritabanındaki idare_alan_kapali ile aynı) */
+  alanKapali: string[];
 }
 export const EMPTY_KURUM_STATE: MyKurumState = {
   loaded: false,
@@ -88,6 +90,7 @@ export const EMPTY_KURUM_STATE: MyKurumState = {
   grantCred: null,
   grantMove: null,
   tur: 'kurum',
+  alanKapali: [],
 };
 export const MY_KURUM_KEY = 'edu_my_kurum_v1';
 // Aşama 243 / 257: PORTAL SEÇİMİ. Kurumda birden çok görevi olan kişi (ör. Öğretmen + Rehberlik, Öğretmen + Ölçme,
@@ -161,10 +164,11 @@ export function kurumStateFrom(d: any, logo: string): MyKurumState {
     grantCred: typeof d.grant_cred === 'boolean' ? d.grant_cred : null, // Aşama 158 (my_kurum_state)
     grantMove: typeof d.grant_move === 'boolean' ? d.grant_move : null, // Aşama 161 (my_kurum_state)
     tur: d.kurum_tur === 'bireysel' ? 'bireysel' : 'kurum', // Aşama 258
+    alanKapali: Array.isArray(d.alan_kapali) ? d.alan_kapali.map(String) : [], // Aşama 434 (434 SQL'i yoksa boş = hepsi açık)
   };
 }
 
 /** Görünürlüğü belirleyen kurum bilgileri (rol, bölüm izni, modül, rol anahtarı, yönetici) */
 export function kurumAccessKey(k: MyKurumState): string {
-  return JSON.stringify([k.head, k.kurumId, k.kurumAdmin, k.rolesEnabled, [...(k.roles || [])].sort(), k.sections, k.modules, k.grantedClassIds, k.roleSettings, k.tur]);
+  return JSON.stringify([k.head, k.kurumId, k.kurumAdmin, k.rolesEnabled, [...(k.roles || [])].sort(), k.sections, k.modules, k.grantedClassIds, k.roleSettings, k.tur, k.alanKapali || []]); // Aşama 434: alan değişince ekran güncellenir
 }

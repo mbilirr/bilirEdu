@@ -34,7 +34,8 @@ export function KullaniciDuzenlePenceresi() {
           baslikSag={
             <>
                 {/* Aşama 377: girdiği ve gördüğü sınıflar, sınıf öğretmenliği (ders programıyla aynı kayıt) */}
-                {editModalUser.role !== 'student' && !!editModalUser.kurumId && editModalUser.kurumId === dataService.getMyKurumId() && (
+                {/* Aşama 434: Ders programı görev alanı kapalı Müdür Yardımcısında çizilmez (ogretmen_siniflari_kaydet ile aynı) */}
+                {editModalUser.role !== 'student' && !!editModalUser.kurumId && editModalUser.kurumId === dataService.getMyKurumId() && dataService.idareAlan('ders') && (
                   <button
                     type="button"
                     onClick={() => setSinifDersUser(editModalUser)}

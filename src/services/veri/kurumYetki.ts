@@ -16,6 +16,7 @@ import {
   TeacherTabType,
 } from '../../types';
 import { supabase } from '../../lib/supabase';
+import type { IdareAlan } from '../../lib/teacherRoles'; // Aşama 434
 import { subjectsForBranch, sameSubjectName } from '../../lib/subjects';
 import { setKurumBrand } from '../../lib/kurumBrand';
 import { sunucuSaatiAyarla } from '../../lib/trSaat';
@@ -733,6 +734,18 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public isKurumAdmin(): boolean {
     return this.myKurum.supported && !this.isHeadAdmin() && this.myKurum.kurumAdmin;
   }
+  /**
+   * Aşama 434: idare görev alanı bu kişiye açık mı. Liste veritabanının hesapladığı kapalı alanlardır (my_kurum.alan_kapali =
+   * idare_alan_kapali): yalnız kısıtlanmış Müdür Yardımcısında dolu gelir; herkes için (kurum yön., Müdür, öteki roller) true.
+   * Kayıt yapan bütün ekran kuralları idare dalında bunu da sorar; veritabanı aynı kuralla kaydı reddeder (TAM SENKRON).
+   */
+  public idareAlan(alan: IdareAlan): boolean {
+    return !(this.myKurum.alanKapali || []).includes(alan);
+  }
+  /** Aşama 434: idare olarak bu alanda kayıt yapabilir mi (isKurumAdmin + görev alanı) */
+  public idareYazar(alan: IdareAlan): boolean {
+    return this.isKurumAdmin() && this.idareAlan(alan);
+  }
   /** Aşama 259: sistem sahibi kendi panelinde mi (yönetim merkezi: ders sekmeleri kapalı) */
   public yonetimMerkezi(): boolean {
     return this.isHeadAdmin() && !this.isKurumGecis();
@@ -885,7 +898,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   }
   /** Veli duyurusu (e-posta / SMS) gönderebilir mi — rol yetkileri açıkken yönetici, Rehberlik, Ölçme Değerlendirme */
   public canSendParentAnnouncements(): boolean {
-    if (!this.rolesActive() || this.isKurumAdmin()) return true;
+    if (!this.rolesActive() || this.idareYazar('iletisim')) return true; // Aşama 434: duyuru_ok ile aynı
     return this.permOr('duyuru', () => this.roleWideView()); // Aşama 143: duyuru_ok ile aynı
   }
   /**
@@ -895,7 +908,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public canSendKarne(): boolean {
     if (this.isHeadAdmin()) return true;
     if (!this.myKurum.kurumId || this.myKurum.modules?.deneme !== true) return false;
-    return this.permOr('karne_gonder', () => this.isKurumAdmin() || this.roleWideView());
+    return this.permOr('karne_gonder', () => this.idareYazar('sinav') || this.roleWideView()); // Aşama 434
   }
   /** Mesajlar › Etüt Notları sekmesi açık mı (Ölçme Değerlendirme gibi etütle ilgisi olmayan roller görmez) */
   public canSeeEtutNotesTab(): boolean {
@@ -927,7 +940,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (this.isHeadAdmin()) return true;
     const mod = this.myKurum.modules?.deneme === true;
     // Aşama 143: kişiye özel "Deneme yükleme / düzenleme" izni (deneme_can_manage ile aynı)
-    return mod && (this.isKurumAdmin() || this.permOr('deneme_yonet', () => this.hasRole('olcme_degerlendirme')));
+    return mod && (this.idareYazar('sinav') || this.permOr('deneme_yonet', () => this.hasRole('olcme_degerlendirme'))); // Aşama 434
   }
   /**
    * Aşama 102: Deneme Analizi'nde yalnızca öğrenci / sınıf karnesini ve puan sıralamasını gören öğretmen
@@ -947,7 +960,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     // Aşama 143: kişiye özel "Öğrenci düzenleme" izni (kurum_student_editor ile aynı)
     // Aşama 270: rol yetkileri KAPALI kurumda da kişiye "Öğrenci düzenleme" Açık verilmişse geçerlidir (SQL 270 ile aynı)
     const kisiIzni = !this.rolesActive() && !!this.myKurum.kurumId && (this.myKurum.sections?.allow || []).includes('izin:ogrenci_duzenle');
-    return (this.isKurumAdmin() || kisiIzni || this.permOr('ogrenci_duzenle', () => this.roleWideView())) && this.canUseModule('manage_students');
+    return (this.idareYazar('ogrenci') || kisiIzni || this.permOr('ogrenci_duzenle', () => this.roleWideView())) && this.canUseModule('manage_students'); // Aşama 434
   }
   /** Bu öğrenci silinebilir mi (yönetici; müdür izin verdiyse Rehberlik / Ölçme Değerlendirme) */
   public canDeleteStudent(student?: Student | null): boolean {
@@ -1112,7 +1125,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   }
   /** Aşama 242: takvimi yükleyip düzenleyebilir mi (kurum yöneticisi: Müdür, Müdür Yrd.) */
   public canManageAkademikTakvim(): boolean {
-    return this.akademikTakvimAcik() && this.isKurumAdmin();
+    return this.akademikTakvimAcik() && this.idareYazar('takvim'); // Aşama 434: akademik_takvim_yetki ile aynı
   }
 
   // Aşama 47: Deneme Analizi yalnızca genel yöneticiye ve bölümü açılmış kurumun YÖNETİCİLERİNE açıktır
@@ -1140,13 +1153,13 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
       'ogrenci_ekle_sil',
       () => (this.hasRole('rehberlik') && rs.rehberlik_ogrenci_ekle === true) || (this.hasRole('olcme_degerlendirme') && rs.olcme_ogrenci_ekle === true)
     );
-    return (this.isKurumAdmin() || roleAdder) && this.canUseModule('manage_students');
+    return (this.idareYazar('ogrenci') || roleAdder) && this.canUseModule('manage_students'); // Aşama 434: kurum_student_adder ile aynı
   }
 
   public canManageClasses(): boolean {
     if (!this.myKurum.supported) return this.isCurrentUserAdmin();
     // Aşama 82: rol yetkileri açıkken sınıf ekle / sil / düzenle yalnızca Müdür / Müdür Yardımcısı
-    if (this.rolesActive()) return this.isKurumAdmin() && this.canUseModule('manage_students');
+    if (this.rolesActive()) return this.idareYazar('ogrenci') && this.canUseModule('manage_students'); // Aşama 434: zz434_sinif_alan_*
     return this.canManageStudents();
   }
 

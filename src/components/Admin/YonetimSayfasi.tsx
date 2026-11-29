@@ -197,7 +197,12 @@ export const YonetimSayfasi: React.FC<{
     { value: 'gecmis', label: 'İşlem geçmişi', id: 'yonetim-alt-gecmis' }, // Aşama 307
   ];
   const BIREYSEL_SEKMELER: KurumSekme[] = ['genel', 'ogrenci', 'bolumler', 'yil'];
-  const altSekmeler = bireysel ? tumAltSekmeler.filter((x) => BIREYSEL_SEKMELER.includes(x.value)) : tumAltSekmeler;
+  // Aşama 434: Ders programı sekmesi yalnız kayıt işleri içerir; Ders programı ve Devamsızlık görev alanları ikisi de kapalı
+  // Müdür Yardımcısında çizilmez (program ve yoklama Dersler sayfasında görünmeye devam eder)
+  const dersSekmesi = isHead || dataService.idareAlan('ders') || dataService.idareAlan('devam');
+  const altSekmeler = (bireysel ? tumAltSekmeler.filter((x) => BIREYSEL_SEKMELER.includes(x.value)) : tumAltSekmeler).filter(
+    (x) => x.value !== 'dersler' || dersSekmesi
+  );
   // Kayıtlı / kısayoldan gelen sekme bu hesapta yoksa Öğrenciler açılır
   const altAktif: KurumSekme = altSekmeler.some((x) => x.value === alt) ? alt : 'ogrenci';
 

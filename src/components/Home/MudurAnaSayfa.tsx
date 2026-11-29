@@ -152,7 +152,7 @@ export const MudurAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
       odev: dataService.canUseTab('homework'),
       deneme: dataService.canUseTab('deneme'),
       // tatil günlerini veritabanı yalnız kurum yöneticisine yazdırır (ders_tatil_ekle)
-      tatilYaz: dataService.isKurumAdmin(),
+      tatilYaz: dataService.idareYazar('ders'), // Aşama 434: Ders programı görev alanı
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tick],

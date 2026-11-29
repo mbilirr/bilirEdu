@@ -1011,7 +1011,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
   /** Başka öğretmene etüt verebilir mi (veritabanı da denetler, sql/111): genel yönetici, idare, Rehberlik */
   public canAssignEtutToOthers(): boolean {
     if (this.getAuthSession()?.role !== 'teacher') return false;
-    if (this.isHeadAdmin() || this.isCurrentUserAdmin() || this.isKurumAdmin()) return true;
+    if (this.isHeadAdmin() || this.isCurrentUserAdmin() || this.idareYazar('iletisim')) return true; // Aşama 434: etut_assign_guard ile aynı
     // Aşama 143: kişiye özel "Başka öğretmen adına etüt" izni (etut_teacher_options ile aynı)
     return this.rolesActive() && this.permOr('etut_ata', () => this.hasRole('rehberlik'));
   }

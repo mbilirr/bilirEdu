@@ -331,13 +331,34 @@ Deno.serve(async (req: Request) => {
     };
     /** Kurum idaresi: is_admin işaretli kurum yöneticisi VEYA veritabanındaki is_kurum_admin() (unvanla Müdür / Yrd.) */
     const callerIsKurumIdare = async (): Promise<boolean> => callerIsKurumAdmin || (await userRpc('is_kurum_admin'));
+    // Aşama 434: Müdür Yardımcısının "Öğrenci işleri" görev alanı (idare_ogrenci_acik). 434 SQL'i kurulu değilse ya da
+    // okunamazsa AÇIK sayılır (eski davranış bozulmaz). Yalnız öğrenci hesaplarında kullanılır; öğretmen işleri değişmez.
+    let ogrenciAlaniP: Promise<boolean> | null = null;
+    const ogrenciAlani = (): Promise<boolean> =>
+      (ogrenciAlaniP ??= (async () => {
+        const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
+        if (!kurumSupported || callerIsHead || !callerKurumId || !anonKey) return true;
+        try {
+          const userClient = createClient(supabaseUrl, anonKey, {
+            global: { headers: { Authorization: `Bearer ${token}` } },
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { data, error } = await userClient.rpc('idare_ogrenci_acik');
+          return error ? true : data !== false;
+        } catch {
+          return true;
+        }
+      })());
+    /** Aşama 434: öğrenci hesabında idare dalı = kurum yöneticisi hesabı VEYA (unvanla idare VE Öğrenci işleri alanı açık) */
+    const callerIsOgrenciIdare = async (): Promise<boolean> =>
+      callerIsKurumAdmin || ((await userRpc('is_kurum_admin')) && (await ogrenciAlani()));
 
     // Öğretmen yalnızca yetkili olduğu sınıftaki veya kendisine atanmış öğrenciyi yönetebilir
     // Aşama 149: op 'delete' → öğrenci silmede "Öğrenci ekleme / silme" izni (kurum_student_adder) de kabul edilir.
     const assertCanManage = async (type: AccountType, row: Record<string, any>, op: 'manage' | 'delete' = 'manage') => {
       if (callerIsAdmin) return;
       const studentDeleter = type === 'student' && op === 'delete' && kurumSupported && (await userRpc('kurum_student_adder'));
-      if ((await callerIsKurumIdare()) || studentDeleter) {
+      if ((type === 'student' ? await callerIsOgrenciIdare() : await callerIsKurumIdare()) || studentDeleter) { // Aşama 434
         const sameKurum = !!row.kurum_id && String(row.kurum_id) === callerKurumId;
         if (type === 'teacher') {
           if (callerModules.manage_teachers !== true) throw new HttpError(403, 'Kurumunuza öğretmen yönetimi izni verilmemiş.');
@@ -380,7 +401,7 @@ Deno.serve(async (req: Request) => {
     // izni) kendi kurumunun öğrencisine; genel yönetici anahtarı açtıysa (kurumlar.grant_cred) kuruma AÇILAN sınıfların
     // öğrencilerine YALNIZ ŞİFRE verebilir. Silme / askıya alma bu kuraldan geçmez (assertCanManage aynen).
     const callerIsStudentEditor = async (): Promise<boolean> =>
-      (await callerIsKurumIdare()) || (await userRpc('kurum_student_editor'));
+      (await callerIsOgrenciIdare()) || (await userRpc('kurum_student_editor')); // Aşama 434
     // Aşama 158: anahtar ve sınıf izni istek başına BİR kez okunur (toplu işlemde öğrenci başına 2 sorgu yerine)
     let grantCredOnP: Promise<boolean> | null = null;
     const grantCredOn = (): Promise<boolean> =>

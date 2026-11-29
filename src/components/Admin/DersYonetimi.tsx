@@ -103,7 +103,13 @@ export const DersYonetimi: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
 
   const n = siniflar.length;
   const d = durum;
-  const adimlar: Array<{ value: Bolum; id: string; no: number | null; ad: string; ozet: string; tamam: boolean }> = [
+  // Aşama 434: Müdür Yardımcısının görev alanları (kayıt işleri). Ders programı kapalıysa ilk üç adım, Devamsızlık kapalıysa
+  // İzinler adımı çizilmez; veritabanı da aynı kuralla kaydı reddeder. Kapalı alan yazısı yok (tasarım kuralı 15.2).
+  const dersAlani = dataService.idareAlan('ders');
+  const devamAlani = dataService.idareAlan('devam');
+  type Adim = { value: Bolum; id: string; no: number | null; ad: string; ozet: string; tamam: boolean };
+  const adimlar: Adim[] = (
+    [
     { value: 'saatler', id: 'ders-yonetim-saatler', no: 1, ad: 'Ders saatleri', ozet: d ? d.saatOzet : '…', tamam: !!d?.saatKayitli },
     {
       value: 'ogretmenler',
@@ -129,13 +135,15 @@ export const DersYonetimi: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
       ozet: !d ? '…' : d.bugunIzinli === null ? 'Gün boyu izin / rapor' : d.bugunIzinli ? `Bugün ${d.bugunIzinli} öğrenci izinli` : 'Bugün izinli yok',
       tamam: false,
     },
-  ];
+    ] as Adim[]
+  ).filter((a) => (a.value === 'izinler' ? devamAlani : dersAlani));
+  const aktif: Bolum = adimlar.some((a) => a.value === bolum) ? bolum : adimlar[0]?.value || 'saatler';
 
   return (
     <div className="space-y-3" id="ders-yonetimi">
       <div role="tablist" aria-label="Ders programı bölümleri" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {adimlar.map((a) => {
-          const acik = bolum === a.value;
+          const acik = aktif === a.value;
           return (
             <button
               key={a.value}
@@ -172,15 +180,21 @@ export const DersYonetimi: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
         })}
       </div>
       <Suspense fallback={<PageLoading />}>
-        {bolum === 'saatler' && (
+        {aktif === 'saatler' && dersAlani && (
           <div className="space-y-3">
             <DersSaatleriPanel kurumId={kurumId} />
-            <DersTakvimPanel kurumId={kurumId} />
+            <DersTakvimPanel kurumId={kurumId} devam={devamAlani} />
           </div>
         )}
-        {bolum === 'ogretmenler' && <SinifOgretmenleriPanel kurumId={kurumId} classes={classes} />}
-        {bolum === 'program' && <ProgramPanel kurumId={kurumId} classes={classes} />}
-        {bolum === 'izinler' && <DersIzinPanel kurumId={kurumId} classes={classes} />}
+        {aktif === 'ogretmenler' && dersAlani && <SinifOgretmenleriPanel kurumId={kurumId} classes={classes} />}
+        {aktif === 'program' && dersAlani && <ProgramPanel kurumId={kurumId} classes={classes} />}
+        {aktif === 'izinler' && devamAlani && (
+          <div className="space-y-3">
+            <DersIzinPanel kurumId={kurumId} classes={classes} />
+            {/* Aşama 434: Ders programı alanı kapalıyken veli bildirimi ve devamsızlık sınırı burada */}
+            {!dersAlani && <DersTakvimPanel kurumId={kurumId} tatil={false} />}
+          </div>
+        )}
       </Suspense>
     </div>
   );

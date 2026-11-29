@@ -20,7 +20,7 @@ export interface RoleDef {
 
 export const ROLE_DEFS: RoleDef[] = [
   { code: 'mudur', label: 'Müdür', short: 'Müdür', chip: 'danger', description: 'Kurumun tamamını yönetir. Yalnızca genel yönetici verebilir.' },
-  { code: 'mudur_yardimcisi', label: 'Müdür Yardımcısı', short: 'Müdür Yrd.', chip: 'warning', description: 'Müdürle aynı yetkiler; Müdür rolünü veremez.' },
+  { code: 'mudur_yardimcisi', label: 'Müdür Yardımcısı', short: 'Müdür Yrd.', chip: 'warning', description: 'Müdürle aynı yetkiler; Müdür rolünü veremez. Müdür görev alanlarını sınırlayabilir.' }, // Aşama 434
   { code: 'rehberlik', label: 'Rehberlik', short: 'Rehberlik', chip: 'info', description: 'Tüm öğrenciler, etüt notları; ödev ve etüt verir.' },
   { code: 'olcme_degerlendirme', label: 'Ölçme Değerlendirme', short: 'Ölçme Değ.', chip: 'success', description: 'Öğrenci düzenleme (ekleme / silme müdür izin verirse), deneme okuma ve analiz, veli duyuruları.' },
   { code: 'zumre_baskani', label: 'Zümre Başkanı', short: 'Zümre Bşk.', chip: 'brand', description: 'Kendi zümresinin çalışmalarını görür, zümre evrakını düzenler. Öğretmen rolüyle verilir.' },
@@ -40,6 +40,9 @@ export const roleLabel = (code: string) => {
   // Aşama 143: kişiye özel işlem izni (izin:karne_gonder, izin:karne_gonder~ = rolden'e döndü)
   const p = /^izin:([a-z_]+)(~?)$/.exec(code);
   if (p) return `${permLabel(p[1])}${p[2] ? ' (rolden)' : ''}`;
+  // Aşama 434: görev alanı kayıtları (alan+ders açıldı / alan-ders kapandı)
+  const g = /^alan([+-])([a-z]+)$/.exec(code);
+  if (g) return `${alanLabel(g[2])} görev alanı ${g[1] === '+' ? 'açık' : 'kapalı'}`;
   return (ROLE_BY_CODE as Record<string, RoleDef>)[code]?.label || code;
 };
 
@@ -79,6 +82,43 @@ export const PERM_DEFS: Array<{ key: PermKey; label: string; hint: string }> = [
   { key: 'etut_ata', label: 'Başkası adına etüt verme', hint: 'Etütte kurumun diğer öğretmenlerini seçebilir' },
 ];
 export const permLabel = (key: string) => PERM_DEFS.find((d) => d.key === key)?.label || key;
+
+// ----------------------------------------------------------------------------- Aşama 434: idare GÖREV ALANLARI
+// Müdür, her Müdür Yardımcısına hangi işleri yürüteceğini seçer. Veritabanında yalnız KAPALI alanlar tutulur
+// (idare_gorev_alani, sql/434); kayıt yoksa hepsi açıktır. Kapalı alanda kişi kayıt yapamaz, görmeye devam eder.
+// Kural veritabanında (idare_alan) ve ekranda (dataService.idareAlan) aynıdır; yalnız Müdür Yardımcısında uygulanır.
+export type IdareAlan = 'ogrenci' | 'ders' | 'devam' | 'sinav' | 'takvim' | 'iletisim';
+export const ALAN_DEFS: Array<{ key: IdareAlan; label: string; hint: string }> = [
+  { key: 'ogrenci', label: 'Öğrenci işleri', hint: 'Öğrenci ekle/düzenle/sil, sınıf aç, giriş bilgisi' },
+  { key: 'ders', label: 'Ders programı', hint: 'Ders saatleri, program, vekil, tatil' },
+  { key: 'devam', label: 'Devamsızlık', hint: 'Gün boyu izin, devamsızlık sınırı ve uyarı ayarları' },
+  { key: 'sinav', label: 'Sınav', hint: 'Deneme yükleme, sınav karnesi gönderme' },
+  { key: 'takvim', label: 'Takvim', hint: 'Akademik takvim yükleme ve düzenleme' },
+  { key: 'iletisim', label: 'İletişim ve etüt', hint: 'Duyuru, başkası adına etüt' },
+];
+export const alanLabel = (key: string) => ALAN_DEFS.find((d) => d.key === key)?.label || key;
+const alanMissingMsg = 'Görev alanı tablosu bulunamadı. Supabase SQL Editor\'de sql/434_gorev_alanlari.sql dosyasını çalıştırın.';
+const isAlanMissing = (e: { message?: string; code?: string } | null) =>
+  !!e && (/idare_gorev_alani|idare_alan_kaydet|schema cache|does not exist/i.test(e.message || '') || e.code === '42P01' || e.code === 'PGRST202' || e.code === 'PGRST205');
+
+/** Bir kişinin KAPALI görev alanları (Yetkiler penceresi açılınca bir kez okunur). 434 SQL'i yoksa null. */
+export async function fetchIdareAlan(teacherId: string): Promise<IdareAlan[] | null> {
+  const { data, error } = await supabase.from('idare_gorev_alani').select('kapali').eq('teacher_id', teacherId).maybeSingle();
+  if (error) {
+    if (isAlanMissing(error)) return null;
+    throw new Error(error.message);
+  }
+  const k = (data as { kapali?: unknown } | null)?.kapali;
+  return Array.isArray(k) ? (k.map(String).filter((x) => ALAN_DEFS.some((d) => d.key === x)) as IdareAlan[]) : [];
+}
+
+/** Görev alanlarını kaydeder (yalnız Müdür, kurum yöneticisi hesabı, genel yönetici; veritabanı denetler) */
+export async function saveIdareAlan(teacherId: string, kapali: IdareAlan[]): Promise<IdareAlan[]> {
+  const { data, error } = await supabase.rpc('idare_alan_kaydet', { p_teacher_id: teacherId, p_kapali: kapali });
+  if (error) throw new Error(isAlanMissing(error) ? alanMissingMsg : error.message);
+  const k = (data as { kapali?: unknown } | null)?.kapali;
+  return Array.isArray(k) ? (k.map(String) as IdareAlan[]) : kapali;
+}
 export const isPermEntry = (x: string) => x.startsWith(PERM_PREFIX);
 /** İdare (kurum yöneticisi / Müdür / Müdür Yrd.): kişiye özel izin uygulanmaz, her işlem açıktır */
 export const isIdare = (roles: string[], isAdmin?: boolean) => !!isAdmin || roles.includes('mudur') || roles.includes('mudur_yardimcisi');

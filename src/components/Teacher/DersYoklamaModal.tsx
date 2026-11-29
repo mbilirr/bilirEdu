@@ -56,17 +56,19 @@ export const DersYoklamaModal: React.FC<{
   degistiRef.current = degisti;
   const benKaydettim = useRef(false);
   const [vekilIs, setVekilIs] = useState(false);
+  // Aşama 434: vekil atama Ders programı görev alanına bağlı (ders_vekil_ata ile aynı); alan kapalıysa vekil yalnız görünür
+  const vekilYazar = dataService.idareAlan('ders');
   const [gecmisAcik, setGecmisAcik] = useState(false);
 
   // İdare için vekil seçimi: kurumun onaylı öğretmenleri (dersin kendi öğretmenleri hariç)
   const vekilAdaylari = useMemo(() => {
-    if (!veri?.yonetici || !kurumId) return [];
+    if (!veri?.yonetici || !vekilYazar || !kurumId) return [];
     const dersinkiler = new Set(veri.teacherAdlari);
     return dataService
       .getAllTeachersInternal()
       .filter((t) => (t.kurumId || '') === kurumId && (t.status || 'approved') === 'approved' && !dersinkiler.has(t.name))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-  }, [veri, kurumId]);
+  }, [veri, kurumId, vekilYazar]);
 
   const vekilDegistir = async (teacherId: string) => {
     if (!hedef || vekilIs) return;
@@ -218,10 +220,10 @@ export const DersYoklamaModal: React.FC<{
               <Users className="w-3.5 h-3.5" aria-hidden="true" /> Ortak ders: {veri.teacherAdlari.join(', ')}
             </p>
           )}
-          {(veri.vekil || veri.yonetici) && (
+          {(veri.vekil || (veri.yonetici && vekilYazar)) && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              {veri.yonetici ? (
+              {veri.yonetici && vekilYazar ? (
                 <>
                   <label htmlFor="ders-yoklama-vekil" className="font-semibold text-fg-2">
                     Vekil öğretmen

@@ -60,7 +60,8 @@ const VELI_SECENEK: Array<{ value: VeliBildirim; label: string; id: string }> = 
   { value: 'ikisi', label: 'İkisi', id: 'veli-bildirim-ikisi' },
 ];
 
-export const DersTakvimPanel: React.FC<{ kurumId: string }> = ({ kurumId }) => {
+// Aşama 434: tatil = Ders programı görev alanı; veli bildirimi + devamsızlık sınırı = Devamsızlık görev alanı (varsayılan ikisi de açık)
+export const DersTakvimPanel: React.FC<{ kurumId: string; tatil?: boolean; devam?: boolean }> = ({ kurumId, tatil = true, devam = true }) => {
   const bugun = trBugun(); // Aşama 234: Türkiye günü (sunucu saati)
   const [liste, setListe] = useState<Tatil[] | null>(null);
   const [veli, setVeli] = useState<VeliBildirim | null>(null);
@@ -189,6 +190,7 @@ export const DersTakvimPanel: React.FC<{ kurumId: string }> = ({ kurumId }) => {
 
   return (
     <div className="space-y-3">
+      {tatil && (
       <Panel
         title="Tatil günleri"
         icon={CalendarOff}
@@ -256,7 +258,10 @@ export const DersTakvimPanel: React.FC<{ kurumId: string }> = ({ kurumId }) => {
           )}
         </div>
       </Panel>
+      )}
 
+      {devam && (
+      <>
       <Panel
         title="Veliye devamsızlık bildirimi"
         icon={BellRing}
@@ -334,7 +339,8 @@ export const DersTakvimPanel: React.FC<{ kurumId: string }> = ({ kurumId }) => {
           </div>
         )}
       </Panel>
-
+      </>
+      )}
     </div>
   );
 };
