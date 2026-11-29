@@ -4,7 +4,8 @@ import type { ClassGroup, Etut, GradeRecord, Homework, HomeworkSubmission, Stude
 import { dataService } from '../../services/dataService';
 import { Modal, Segmented, cx } from '../ui/kit';
 import { Yukleniyor } from '../ui/Durum'; // Aşama 305
-import { hasEtutAttendance } from '../../lib/etutTiming';
+import { etkinlikSay } from '../../lib/ogretmenEtkinlik'; // Aşama 436
+import { ogretmenKarnesiAc } from '../../lib/ogretmenKarnesiAc'; // Aşama 436
 import { odevTeslimGruplari } from '../../lib/odevTeslim';
 import { tabloYazdir, YazdirTablo } from '../../lib/tabloYazdir';
 import {
@@ -175,32 +176,7 @@ export const KurumRaporu: React.FC<Props> = ({ open, onClose, ilkBolum = 'yoklam
       Object.assign(r, { planli: o.planli, alinan: o.alinan, alinmayan: o.alinmayan, gec: o.gec });
       rows.set(o.teacherId, r);
     }
-    const sonMs = Date.parse(`${bit}T23:59:59`);
-    const basMs = Date.parse(`${bas}T00:00:00`);
-    for (const h of homeworks) {
-      const at = new Date(h.createdAt || h.assignedDate || 0).getTime();
-      if (!(at >= basMs && at <= sonMs)) continue;
-      const r = rows.get(dataService.homeworkOwner(h).id);
-      if (r) r.odev++;
-    }
-    const enGec = bit < bugun ? bit : bugun;
-    for (const e of etuts) {
-      if (e.date < bas || e.date > enGec) continue;
-      const ids = new Set<string>([...(e.teacherIds || []), ...(e.teacherId ? [e.teacherId] : [])]);
-      const alindi = hasEtutAttendance(e);
-      ids.forEach((id) => {
-        const r = rows.get(id);
-        if (!r) return;
-        r.etut++;
-        if (!alindi) r.etutYok++;
-      });
-    }
-    for (const g of grades) {
-      const d = (g.date || '').slice(0, 10);
-      if (d < bas || d > bit) continue;
-      const r = rows.get(byAuth.get(g.createdBy || '') || '');
-      if (r) r.not++;
-    }
+    etkinlikSay(rows, byAuth, homeworks, etuts, grades, bas, bit, bugun); // Aşama 436: tek yer (öğretmen karnesiyle aynı hesap)
     return Array.from(rows.values())
       .filter((r) => r.planli + r.odev + r.etut + r.not > 0 || teachers.some((t) => t.id === r.id))
       .sort((a, b) => b.alinmayan - a.alinmayan || a.ad.localeCompare(b.ad, 'tr'));
@@ -474,6 +450,7 @@ export const KurumRaporu: React.FC<Props> = ({ open, onClose, ilkBolum = 'yoklam
               sayiDan={1}
               uyariSutun={[3, 7]}
               rows={ogretmenSatirlar.map((r) => [r.ad, r.planli, r.alinan, r.alinmayan, r.gec, r.odev, r.etut, r.etutYok, r.not])}
+              onIlk={(ri) => ogretmenKarnesiAc(ogretmenSatirlar[ri].id, ogretmenSatirlar[ri].ad)}
             />
           </>
         )}
@@ -509,7 +486,8 @@ export const KurumRaporu: React.FC<Props> = ({ open, onClose, ilkBolum = 'yoklam
 };
 
 // Sade tablo (ekran); uyarı sütunlarında sıfırdan büyük sayı kırmızı
-const RaporTablo: React.FC<{ head: string[]; rows: Array<Array<string | number>>; sayiDan?: number; uyariSutun?: number[] }> = ({ head, rows, sayiDan = 99, uyariSutun = [] }) => (
+// Aşama 436: onIlk verilirse ilk sütun bağlantı olur (öğretmen adı → çalışma karnesi)
+const RaporTablo: React.FC<{ head: string[]; rows: Array<Array<string | number>>; sayiDan?: number; uyariSutun?: number[]; onIlk?: (ri: number) => void }> = ({ head, rows, sayiDan = 99, uyariSutun = [], onIlk }) => (
   <div className="overflow-x-auto rounded-xl border border-line">
     <table className="w-full border-collapse text-xs">
       <thead>
@@ -534,7 +512,13 @@ const RaporTablo: React.FC<{ head: string[]; rows: Array<Array<string | number>>
                   uyariSutun.includes(i) && Number(c) > 0 ? 'font-bold text-danger-fg' : i >= sayiDan && Number(c) === 0 ? 'text-subtle' : ''
                 )}
               >
-                {c}
+                {i === 0 && onIlk ? (
+                  <button type="button" className="ui-link font-semibold text-left" onClick={() => onIlk(ri)} title="Çalışma karnesi">
+                    {c}
+                  </button>
+                ) : (
+                  c
+                )}
               </td>
             ))}
           </tr>

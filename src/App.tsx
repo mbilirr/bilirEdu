@@ -23,6 +23,7 @@ import { useVeriSecici } from './lib/useDataVersion'; // Aşama 349b
 import { sayfaKonulari } from './lib/sayfaKonulari'; // Aşama 349b
 import { dataService, type VeriKonusu } from './services/dataService';
 import { lazyNamed, PageLoading, prefetchModules } from './lib/lazyLoad';
+import { OgretmenKarnesiHost } from './components/Teacher/OgretmenKarnesiHost'; // Aşama 436
 import { appConfirm } from './lib/appDialog'; // Aşama 343
 // Aşama 103: nadiren açılan pencereler ana dosyada taşınmaz
 import { supabase } from './lib/supabase';
@@ -781,6 +782,7 @@ export default function App() {
       <NetworkSyncStatusBanner />
       <GeriAlCubugu /> {/* Aşama 306 */}
       <BildirimKatmani /> {/* Aşama 348 */}
+      {authSession.role === 'teacher' && <OgretmenKarnesiHost />} {/* Aşama 436 */}
       <OturumUyarisi bitis={oturumBitis} onDevam={() => devamRef.current()} onCikis={handleLogout} onSure={() => oturumDenetleRef.current()} />
       {/* Top Main Navbar */}
       <Navbar

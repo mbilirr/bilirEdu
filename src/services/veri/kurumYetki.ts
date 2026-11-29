@@ -746,6 +746,10 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public canOgrenci360(): boolean {
     return this.getAuthSession()?.role === 'teacher' && (this.isHeadAdmin() || this.isKurumAdmin() || this.hasRole('rehberlik'));
   }
+  /** Aşama 436: başka öğretmenin çalışma karnesi (ogretmen_karnesi ile aynı: genel yönetici, idare). Kendi karnesi herkese açık. */
+  public canOgretmenKarnesi(): boolean {
+    return this.getAuthSession()?.role === 'teacher' && (this.isHeadAdmin() || this.isKurumAdmin());
+  }
   /** Aşama 434: idare olarak bu alanda kayıt yapabilir mi (isKurumAdmin + görev alanı) */
   public idareYazar(alan: IdareAlan): boolean {
     return this.isKurumAdmin() && this.idareAlan(alan);

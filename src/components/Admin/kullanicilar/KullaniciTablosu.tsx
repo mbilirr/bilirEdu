@@ -1,6 +1,7 @@
 // Kullanıcı yönetimi › kullanıcı tablosu (Aşama 354d: ayrı parça)
 import { ShowMoreBar } from '../../../lib/listPaging';
-import { ShieldCheck, Users, Crown, GraduationCap, Edit, Trash2, Ban, Play, AlertTriangle, Phone, Mail, School, Shield, BadgeCheck, Send } from 'lucide-react';
+import { ShieldCheck, Users, Crown, GraduationCap, Edit, Trash2, Ban, Play, AlertTriangle, Phone, Mail, School, Shield, BadgeCheck, Send, FileBarChart } from 'lucide-react';
+import { ogretmenKarnesiAc } from '../../../lib/ogretmenKarnesiAc'; // Aşama 436
 import { canSendCredentials } from '../../../lib/grantCred';
 import { dataService } from '../../../services/dataService';
 import { ROLE_BY_CODE, sortRoles, type TeacherRole } from '../../../lib/teacherRoles';
@@ -226,6 +227,19 @@ export function KullaniciTablosu() {
                               title="Öğretmen / Yönetici yetkisi"
                             >
                               <Shield className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {/* Aşama 436: öğretmen çalışma karnesi (genel yönetici, idare) */}
+                          {u.role !== 'student' && !!u.kurumId && dataService.canOgretmenKarnesi() && (
+                            <button
+                              type="button"
+                              onClick={() => ogretmenKarnesiAc(u.id, u.name)}
+                              className="ui-btn ui-btn-secondary ui-btn-icon"
+                              title="Çalışma karnesi"
+                              aria-label="Çalışma karnesi"
+                            >
+                              <FileBarChart className="w-3.5 h-3.5" />
                             </button>
                           )}
 

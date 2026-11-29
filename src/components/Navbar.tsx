@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, Suspense } from 'react';
 import { LogOut, HeartHandshake, ClipboardCheck, CalendarClock, ShieldCheck, ChevronDown, UserCog, KeyRound, Crown, Repeat, Mail, Camera, Search, Settings2,
-  MailCheck, GraduationCap, Building2, Check, ListChecks, Link2, Keyboard,
+  MailCheck, GraduationCap, Building2, Check, ListChecks, Link2, Keyboard, FileBarChart,
 } from 'lucide-react';
+import { ogretmenKarnesiAc } from '../lib/ogretmenKarnesiAc'; // Aşama 436
 import { UserRole, Student, Teacher, AuthSession, TeacherTabType } from '../types';
 import { lazyNamed } from '../lib/lazyLoad';
 import { SyncStatusIndicator } from './Common/SyncStatusIndicator';
@@ -343,6 +344,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <MenuItem icon={MailCheck} onClick={closeAnd(() => setIsMailSettingsOpen(true))}>
                           E-posta Ayarları
                         </MenuItem>
+                        {/* Aşama 436: kendi çalışma karnesi (kurum öğretmeni) */}
+                        {currentTeacher?.kurumId && (
+                          <MenuItem icon={FileBarChart} onClick={closeAnd(() => ogretmenKarnesiAc(currentTeacher.id, currentTeacher.name))}>
+                            Çalışma Karnem
+                          </MenuItem>
+                        )}
                         <MenuItem icon={Mail} onClick={closeAnd(() => setIsSentCommunicationsOpen(true))}>
                           Giden E-postalar
                         </MenuItem>
