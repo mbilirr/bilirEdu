@@ -7,6 +7,8 @@ import { cx } from '../../ui/kit';
 
  // Aşama 161
 // Aşama 124: Excel pencereleri (ve xlsx kütüphanesi) yalnız açılınca indirilir
+// Aşama 435: öğrenci 360° karnesi (yalnız açılınca yüklenir)
+export const Ogrenci360Pencere = lazyNamed(() => import('./Ogrenci360Pencere'), 'Ogrenci360Pencere');
 export const ExcelStudentUploadModal = lazyNamed(() => import('../ExcelStudentUploadModal'), 'ExcelStudentUploadModal');
 
 export const ExcelStudentUpdateModal = lazyNamed(() => import('../ExcelStudentUpdateModal'), 'ExcelStudentUpdateModal');

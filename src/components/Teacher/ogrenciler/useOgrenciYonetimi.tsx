@@ -36,6 +36,7 @@ export function useOgrenciYonetimi({
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   // Aşama 142: seçilenlerden giriş bilgisi gönderilebilenler (öğrenciye şifre verebilen; kendi kurumu)
   const [credSendList, setCredSendList] = useState<Student[] | null>(null); // pencere açıkken liste sabit kalır
+  const [karne360, setKarne360] = useState<Array<{ id: string; name: string }> | null>(null); // Aşama 435
   const grantCredOn = useMyGrantCred(); // Aşama 149: genel yöneticinin açtığı sınıflar
   const grantMoveOn = useMyGrantMove(); // Aşama 161: açılan sınıflar arasında sınıf değiştirme
   const credSendStudents = useMemo(() => {
@@ -1257,11 +1258,14 @@ export function useOgrenciYonetimi({
         setPasswordTargetValue(dataService.generatePassword());
         setPasswordTargetError(null);
       },
+      karne: (st: Student) => setKarne360([{ id: st.id, name: st.name }]), // Aşama 435
     }),
     []
   );
   return {
     satirIslemleri,
+    karne360,
+    setKarne360,
     students,
     classes,
     onSelectStudentForHomework,
@@ -1478,6 +1482,7 @@ export type OgrenciSatirIslemleri = {
   sinifDegistir: (st: Student, sinifId: string) => void;
   sil: (st: Student) => void;
   sifre: (st: Student) => void;
+  karne: (st: Student) => void; // Aşama 435
 };
 export type MukerrerBilgi = ReturnType<typeof useOgrenciYonetimi>['duplicateStudentGroups']['dupMap'] extends Map<string, infer V> ? V : never;
 

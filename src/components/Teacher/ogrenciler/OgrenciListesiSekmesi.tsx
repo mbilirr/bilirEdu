@@ -1,12 +1,13 @@
 // Öğrenciler sayfası › Öğrenciler sekmesi (Aşama 354a: ayrı parça, yalnız gerekince yüklenir)
 import { ShowMoreBar } from '../../../lib/listPaging';
-import { Users, Search, Trash2, AlertTriangle, CheckSquare, ArrowUpDown, ShieldCheck, KeyRound } from 'lucide-react';
+import { Users, Search, Trash2, AlertTriangle, CheckSquare, ArrowUpDown, ShieldCheck, KeyRound, FileBarChart } from 'lucide-react';
+import { dataService } from '../../../services/dataService';
 import { formatClassDisplayName } from '../../../constants/schoolConstants';
 import { useOgrenciBaglam } from './useOgrenciYonetimi';
 import { OgrenciKarti, OgrenciTabloSatiri } from './OgrenciSatirlari';
 
 export function OgrenciListesiSekmesi() {
-  const { satirIslemleri, students, classes, searchTerm, setSearchTerm, selectedClassFilter, setSelectedClassFilter, gradeFilter, setGradeFilter, gradeOptions, gradeClasses, gradeStudentCount, sortOrder, setSortOrder, selectedStudentIds, setSelectedStudentIds, setCredSendList, grantMoveOn, credSendStudents, setIsBulkDeleteModalOpen, isAdmin, canAddStudents, genderFilter, setGenderFilter, duplicateStudentGroups, isStudentUnassigned, unassignedStudentsCount, filteredStudents, genderCounts, isPhoneList, quickClassOptions, grantedQuickOptions, classCountMap, pagedStudents, allFilteredSelected, someFilteredSelected, handleToggleSelectAll } = useOgrenciBaglam();
+  const { setKarne360, satirIslemleri, students, classes, searchTerm, setSearchTerm, selectedClassFilter, setSelectedClassFilter, gradeFilter, setGradeFilter, gradeOptions, gradeClasses, gradeStudentCount, sortOrder, setSortOrder, selectedStudentIds, setSelectedStudentIds, setCredSendList, grantMoveOn, credSendStudents, setIsBulkDeleteModalOpen, isAdmin, canAddStudents, genderFilter, setGenderFilter, duplicateStudentGroups, isStudentUnassigned, unassignedStudentsCount, filteredStudents, genderCounts, isPhoneList, quickClassOptions, grantedQuickOptions, classCountMap, pagedStudents, allFilteredSelected, someFilteredSelected, handleToggleSelectAll } = useOgrenciBaglam();
   return (
     <>
       <div className="space-y-4">
@@ -173,6 +174,19 @@ export function OgrenciListesiSekmesi() {
                 >
                   Temizle
                 </button>
+                {/* Aşama 435: seçilen öğrencilerin 360° karneleri (her öğrenci ayrı sayfa, tek PDF) */}
+                {dataService.canOgrenci360() && (
+                  <button
+                    type="button"
+                    id="ogrenci-360-toplu"
+                    onClick={() => setKarne360(students.filter((st) => selectedStudentIds.includes(st.id)).map((st) => ({ id: st.id, name: st.name })))}
+                    className="ui-btn ui-btn-secondary ui-btn-sm h-8 justify-center"
+                    title="Seçilen öğrencilerin 360° karnelerini yazdır / PDF"
+                  >
+                    <FileBarChart className="w-3.5 h-3.5" />
+                    <span>360° Karne ({selectedStudentIds.length})</span>
+                  </button>
+                )}
                 {credSendStudents.length > 0 && (
                   <button
                     type="button"

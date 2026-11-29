@@ -1,7 +1,7 @@
 // Öğrenciler sayfası › liste satırları (Aşama 354a). memo: bir öğrenci değişince yalnız o satır yeniden çizilir;
 // arama kutusuna yazmak, seçim ya da sayfadaki başka bir alan bütün satırları baştan çizdirmez.
 import { memo } from 'react';
-import { Edit2, Trash2, Key, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
+import { Edit2, Trash2, Key, AlertTriangle, CheckCircle2, Lock, FileBarChart } from 'lucide-react';
 import type { Student } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { profilResmi } from '../../../lib/profilResmi';
@@ -42,6 +42,12 @@ export const OgrenciKarti = memo(function OgrenciKarti({
             #{std.studentNumber} · {std.className || 'Sınıfı yok'}
           </p>
         </div>
+        {/* Aşama 435: 360° karne (idare ve rehberlik) */}
+        {dataService.canOgrenci360() && (
+          <button type="button" onClick={() => islem.karne(std)} className="ui-btn ui-btn-ghost ui-btn-icon" aria-label="360° karne" title="360° karne">
+            <FileBarChart className="w-4 h-4" />
+          </button>
+        )}
         {dataService.canManageStudent(std) && (
           <>
             <button
@@ -273,8 +279,15 @@ export const OgrenciTabloSatiri = memo(function OgrenciTabloSatiri({
       </td>
 
       <td className="px-6 py-4 text-right">
-        {dataService.canManageStudent(std) && (
         <div className="flex items-center justify-end space-x-1.5">
+        {/* Aşama 435: 360° karne (idare ve rehberlik) */}
+        {dataService.canOgrenci360() && (
+          <button type="button" onClick={() => islem.karne(std)} className="ui-btn ui-btn-secondary ui-btn-icon" title="360° karne" aria-label="360° karne">
+            <FileBarChart className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {dataService.canManageStudent(std) && (
+        <>
           <button
             type="button"
             onClick={() => islem.duzenle(std)}
@@ -293,8 +306,9 @@ export const OgrenciTabloSatiri = memo(function OgrenciTabloSatiri({
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           )}
-        </div>
+        </>
         )}
+        </div>
       </td>
     </tr>
   );

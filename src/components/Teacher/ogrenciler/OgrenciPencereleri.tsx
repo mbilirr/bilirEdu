@@ -6,13 +6,19 @@ import { dataService } from '../../../services/dataService';
 import { ConfirmDeleteModal } from '../../Common/ConfirmDeleteModal';
 import { inputCls } from '../FormParts';
 import { Modal, cx } from '../../ui/kit';
-import { ExcelStudentUploadModal, ExcelStudentUpdateModal, ExcelClassUploadModal, StudentListExportModal, CinsiyetDoldurModal, StudentWelcomeCredentialsModal, CredentialSendModal, StudentCredentialPickModal } from './ortak';
+import { ExcelStudentUploadModal, ExcelStudentUpdateModal, ExcelClassUploadModal, StudentListExportModal, CinsiyetDoldurModal, StudentWelcomeCredentialsModal, CredentialSendModal, StudentCredentialPickModal, Ogrenci360Pencere } from './ortak';
 import { useOgrenciBaglam } from './useOgrenciYonetimi';
 
 export function OgrenciPencereleri() {
-  const { students, classes, selectedClassFilter, gradeFilter, selectedStudentIds, credSendList, setCredSendList, credPickOpen, setCredPickOpen, credPickStudents, isBulkDeleteModalOpen, setIsBulkDeleteModalOpen, isExcelModalOpen, setIsExcelModalOpen, isExcelUpdateOpen, setIsExcelUpdateOpen, isListExportOpen, setIsListExportOpen, isExcelClassModalOpen, setIsExcelClassModalOpen, everExcelOpen, everExcelUpdateOpen, everExcelClassOpen, studentToDelete, setStudentToDelete, classToDelete, setClassToDelete, credentialsResult, setCredentialsResult, passwordTarget, setPasswordTarget, passwordTargetValue, setPasswordTargetValue, passwordTargetError, isSettingPassword, setStudentSuccessFeedback, isGenderFillOpen, setIsGenderFillOpen, handleConfirmBulkDelete, handleConfirmSetPassword } = useOgrenciBaglam();
+  const { karne360, setKarne360, students, classes, selectedClassFilter, gradeFilter, selectedStudentIds, credSendList, setCredSendList, credPickOpen, setCredPickOpen, credPickStudents, isBulkDeleteModalOpen, setIsBulkDeleteModalOpen, isExcelModalOpen, setIsExcelModalOpen, isExcelUpdateOpen, setIsExcelUpdateOpen, isListExportOpen, setIsListExportOpen, isExcelClassModalOpen, setIsExcelClassModalOpen, everExcelOpen, everExcelUpdateOpen, everExcelClassOpen, studentToDelete, setStudentToDelete, classToDelete, setClassToDelete, credentialsResult, setCredentialsResult, passwordTarget, setPasswordTarget, passwordTargetValue, setPasswordTargetValue, passwordTargetError, isSettingPassword, setStudentSuccessFeedback, isGenderFillOpen, setIsGenderFillOpen, handleConfirmBulkDelete, handleConfirmSetPassword } = useOgrenciBaglam();
   return (
     <>
+      {/* Aşama 435: öğrenci 360° karnesi (tek ya da seçilenler) */}
+      {karne360 && karne360.length > 0 && (
+        <Suspense fallback={null}>
+          <Ogrenci360Pencere ogrenciler={karne360} onClose={() => setKarne360(null)} />
+        </Suspense>
+      )}
       {everExcelOpen && (
         <Suspense fallback={null}>
           <ExcelStudentUploadModal
