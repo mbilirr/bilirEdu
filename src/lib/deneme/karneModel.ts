@@ -1225,83 +1225,40 @@ export function etutOzeti(etutler: KarneEtut[] | undefined, sonDenemeTarihi: str
 /** Tek sayfaya sığsın diye karnede en çok bu kadar etüt satırı yazılır (en yeniler) */
 export const KARNE_ETUT_SATIR = 5;
 
+/** Aşama 442: veliye "Evde nasıl destek olabilirsiniz?" önerileri (kısa, uygulanabilir) */
+export const VELI_IPUCLARI = [
+  'Her gün aynı saatte, kısa ve düzenli çalışmasını destekleyin; çalışma ortamını sessiz tutun.',
+  'Denemeden sonra puandan çok, yanlış yaptığı sorulara birlikte bakın.',
+  '"Birlikte çalışalım" bölümündeki konulara haftada birkaç kez kısa tekrar yeter.',
+  'Uyku ve dinlenme düzenine dikkat edin; küçük başarıları da takdir edin.',
+];
+
+/** Aşama 442: veli karnesi tek sayfa, sabit yerleşim (veliSayfaPdf.ts çizer). Ekran önizlemesi aynı veriyi kullanır. */
 export function veliKarneBlocks(d: VeliKarneData, opts: { studentName: string; className: string; note: string; teacherName: string; etutler?: KarneEtut[] }): PdfBlock[] {
-  const r = d.last;
-  const side: Array<[string, string]> = [
-    ['Sınıf sırası', d.rank ? `${d.rank.cls} / ${d.rank.clsCount}` : '-'],
-    ['Okul sırası', d.rank ? `${d.rank.overall} / ${d.rank.overallCount}` : '-'],
-  ];
-  if (d.lgs) side.push([`LGS ${d.lgs.year} dilimi`, d.lgs.text]);
-  const summary: string[] = [d.sentence];
-  if (d.exams.length > 1 && d.avgScore !== null) summary.push(`Seçilen ${d.exams.length} denemedeki ortalama puanı ${fmtScore(d.avgScore)}.`);
-  if (d.clsAvg !== null || d.kurumAvg !== null)
-    summary.push(`Son denemede sınıf ortalaması ${fmtScore(d.clsAvg)}, okul ortalaması ${fmtScore(d.kurumAvg)} puan.`);
-  if (d.target !== null && typeof r.score === 'number')
-    summary.push(r.score >= d.target ? `Hedef puanı (${fmtScore(d.target)}) son denemede aşıldı.` : `Hedef puan ${fmtScore(d.target)}; hedefe ${fmtScore(d.target - r.score)} puan kaldı.`);
-  if (d.lgs) summary.push(`Bu puan ${d.lgs.year} LGS'de Türkiye genelinde yaklaşık ${d.lgs.text} dilimine karşılık gelir (tahmini).`);
-  const series: Array<{ name: string; values: Array<number | null> }> = [{ name: 'Puanı', values: d.trend.map((t) => t.score) }];
-  if (d.trend.some((t) => t.clsAvg !== null)) series.push({ name: 'Sınıf ortalaması', values: d.trend.map((t) => t.clsAvg) });
-  if (d.target !== null) series.push({ name: 'Hedef', values: d.trend.map(() => d.target) });
-  const note = opts.note.trim();
-  // Aşama 424: öğrencinin etütleri (yoksa bölüm çıkmaz)
   const et = etutOzeti(opts.etutler, d.lastExam.examDate);
-  const etutBlok: PdfBlock[] = et
-    ? [
-        {
-          kind: 'callout',
-          title: 'Aldığı etütler',
-          tone: 'info',
-          lines: [
-            et.cumle,
-            ...et.list.slice(-KARNE_ETUT_SATIR).map((e) => ({
-              label: `${dateTr(e.tarih)}${e.saat ? ` ${e.saat}` : ''} · ${e.ders}:`,
-              text: `${e.konu || '-'} (${ETUT_DURUM_YAZI[e.durum] || e.durum})`,
-              tone: e.durum === 'absent' ? ('danger' as const) : e.durum === 'present' || e.durum === 'late' ? ('success' as const) : undefined,
-            })),
-          ],
-        },
-      ]
-    : [];
+  const adlar = denemeKisaAdlari(d.trend.map((x) => x.exam));
   return [
     {
-      kind: 'hero',
-      eyebrow: 'Veli bilgilendirme karnesi',
-      title: opts.studentName,
-      sub: opts.className,
-      chips: [d.lastExam.name, dateTr(d.lastExam.examDate)],
-      score: fmtScore(r.score),
-      scoreLabel: 'Son puan',
-      side,
-    },
-    { kind: 'callout', title: 'Kısaca', tone: 'info', lines: summary },
-    { kind: 'line', title: `Son ${d.trend.length} denemedeki puanı`, labels: d.trend.map((t) => examShort(t.exam)), series },
-    {
-      kind: 'callout',
-      title: 'Güçlü olduğu konular',
-      tone: 'success',
-      lines: d.strong.length ? d.strong.map((t) => ({ label: `${t.subject.name}:`, text: `${t.name} (başarı %${t.rate})`, tone: 'success' as const })) : ['Henüz yeterli soru sorulmadı; sonraki denemelerle belirginleşecek.'],
-    },
-    {
-      kind: 'callout',
-      title: 'Birlikte çalışılması gereken konular',
-      tone: 'warning',
-      lines: d.improve.length ? d.improve.map((t) => ({ label: `${t.subject.name}:`, text: `${t.name} (başarı %${t.rate}). ${t.hint}.`, tone: 'warning' as const })) : ['Belirgin bir eksik konu görünmüyor. Düzenli tekrar ve deneme çözümüyle devam.'],
-    },
-    ...etutBlok,
-    {
-      kind: 'callout',
-      title: `Öğretmenin notu${opts.teacherName ? ` (${opts.teacherName})` : ''}`,
-      tone: 'muted',
-      lines: note ? note.split(/\n+/).slice(0, 6) : ['.................................................................................................................................', '.................................................................................................................................'],
-    },
-    {
-      kind: 'callout',
-      title: 'Evde nasıl destek olabilirsiniz?',
-      tone: 'muted',
-      // tek sayfaya sığması için kısa tutulur
-      lines: [
-        'Her gün aynı saatte kısa ve düzenli çalışmasını destekleyin. Denemeden sonra puandan çok yanlış yaptığı sorulara birlikte bakın; uyku düzenine dikkat edin ve küçük başarıları da takdir edin.',
-      ],
+      kind: 'veliSayfa',
+      data: {
+        d,
+        studentName: opts.studentName,
+        className: opts.className,
+        note: opts.note,
+        teacherName: opts.teacherName,
+        etut: et
+          ? {
+              cumle: et.cumle,
+              satirlar: et.list.slice(-KARNE_ETUT_SATIR).map((e) => ({
+                sol: `${dateTr(e.tarih)}${e.saat ? ` ${e.saat}` : ''} · ${e.ders}${e.konu ? ` · ${e.konu}` : ''}`,
+                sag: ETUT_DURUM_YAZI[e.durum] || e.durum,
+                ton: e.durum === 'absent' ? ('bad' as const) : e.durum === 'present' || e.durum === 'late' ? ('ok' as const) : ('muted' as const),
+              })),
+            }
+          : null,
+        ipuclari: VELI_IPUCLARI,
+        denemeAdlari: adlar,
+      },
     },
   ];
 }

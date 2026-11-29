@@ -439,7 +439,10 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
       if (n <= 8 || i === n - 1 || i === 0) {
         T.ink(c.vurgu);
         const up = d.sinifOrt === null || d.puan >= d.sinifOrt;
-        T.text(fmt1(d.puan), X(i), up ? Y(d.puan) - 2 : Y(d.puan) + 3.6, { align: 'center' });
+        // Aşama 442: ilk / son noktanın yazısı eksen sayılarının ve kartın dışına taşmasın
+        const yw = doc.getTextWidth(c.t(fmt1(d.puan)));
+        const yx = Math.min(Math.max(X(i), L + yw / 2 + 0.6), c.M + chW - 2 - yw / 2);
+        T.text(fmt1(d.puan), yx, up ? Y(d.puan) - 2 : Y(d.puan) + 3.6, { align: 'center' });
       }
     });
     T.font(5.6);
@@ -447,9 +450,13 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     const every = n > 8 ? Math.ceil(n / 8) : 1;
     D.forEach((d, i) => {
       if (i % every && i !== n - 1) return;
-      T.text(T.fit(d.kisa, ((Rr - L) / Math.max(1, n - 1)) * every - 1), X(i), Bt + 4, { align: 'center' });
+      // Aşama 442: ad ve tarih kartın içinde kalır (ilk / son etiket kenara yaslanır)
+      const ad = T.fit(d.kisa, ((Rr - L) / Math.max(1, n - 1)) * every - 1);
+      const aw = Math.max(doc.getTextWidth(ad), doc.getTextWidth(c.t(d.tarih)));
+      const ax = Math.min(Math.max(X(i), c.M + 2 + aw / 2), c.M + chW - 2 - aw / 2);
+      T.text(ad, ax, Bt + 4, { align: 'center' });
       T.ink(SOFT);
-      T.text(d.tarih, X(i), Bt + 6.6, { align: 'center' });
+      T.text(d.tarih, ax, Bt + 6.6, { align: 'center' });
       T.ink(MUTED);
     });
   } else {

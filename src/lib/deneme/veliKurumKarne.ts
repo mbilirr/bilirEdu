@@ -11,7 +11,9 @@ import { LGS_SCORING, round2, type ExamSubject, subjectsOfExams } from './lgs';
 import { LEVEL_INFO, levelOf } from './analiz';
 import { isBadKonu } from './kazanimBank';
 import { LGS_YEARS, isLgsExam, lgsPercentileFor, lgsPercentiles, type LgsPercentile } from './lgsYuzdelik';
-import { NO_TOPIC, kazanimTracking, studySuggestions, type KazRow, type KazSubject } from './kazanimKarne';
+import { NO_TOPIC, kazanimTracking, suggestedQuestionCount, type KazRow, type KazSubject } from './kazanimKarne';
+import { oturumaGirdi } from './lgs';
+import { dersRengi, kisaAd } from './tekSayfaKarne';
 
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -31,6 +33,87 @@ export interface VeliTopic {
   name: string;
   rate: number;
   hint: string;
+  /** Aşama 442: kanıt — kapsamdaki denemelerde bu konudan sorulan / doğru yapılan soru */
+  d: number;
+  total: number;
+}
+/** Aşama 442: son denemede ders ders sonuç (veli karnesindeki renkli çubuklar) */
+export interface VeliDers {
+  key: string;
+  ad: string;
+  color: [number, number, number];
+  soru: number;
+  d: number;
+  y: number;
+  b: number;
+  net: number;
+  sinifNet: number | null;
+  kurumNet: number | null;
+}
+// Aşama 442: veliye konu verirken en az bu kadar soru (tek soruya dayanan %0 / %100 yanıltır)
+export const VELI_GUCLU_SORU = 3;
+export const VELI_ZAYIF_SORU = 2;
+
+/**
+ * Aşama 442: veliye görünen konular. Kazanımlar velinin GÖRDÜĞÜ ada (konu başlığı) göre birleştirilir; böylece
+ * aynı ad ("Okuma") hem güçlü hem zayıf listesine düşemez (eskiden başlığı aynı iki ayrı kazanım iki listeye
+ * ayrı düşüyordu). Güçlü: en az 3 soru, genel %70+ ve son sorulduğu denemede %60+. Zayıf: en az 2 soru, genel %50 altı.
+ */
+// Aşama 442: bir başlık derste bu kadar farklı kazanımı kapsıyorsa (ör. Türkçe "Okuma" öğrenme alanı) konu değil
+// alan adıdır; veliye başlık yerine kazanımın kendisi (kısaltılmış) yazılır. Eskiden Türkçede hep "Okuma" yazıyordu.
+export const GENIS_BASLIK_KAZANIM = 3;
+const kazanimAdi = (r: Pick<KazRow, 'text' | 'label'>, max = 60) => {
+  const x = (r.text || r.label || '').replace(/^[A-ZÇĞİÖŞÜ]{1,4}\.?\d+(\.[A-Z]?\d+)*\.?\s*/u, '').replace(/\.\s*$/, '').trim();
+  return x.length > max ? `${x.slice(0, max - 1).trim()}…` : x;
+};
+
+export function veliKonulari(tracking: KazSubject[], lastExamId: string): { strong: VeliTopic[]; improve: VeliTopic[] } {
+  type G = { subject: ExamSubject; name: string; d: number; total: number; lost: number; sonD: number; sonT: number };
+  const gr = new Map<string, G>();
+  for (const st of tracking) {
+    // başlık → kapsadığı farklı kazanım sayısı (yalnız sorulmuş olanlar)
+    const kapsam = new Map<string, Set<string>>();
+    for (const r of st.rows) {
+      if (r.label === NO_TOPIC || !r.total) continue;
+      const b = plainKazanim(r, 60).toLocaleLowerCase('tr-TR');
+      (kapsam.get(b) || kapsam.set(b, new Set()).get(b)!).add(r.key);
+    }
+    for (const r of st.rows) {
+      if (r.label === NO_TOPIC || !r.total) continue;
+      const baslik = plainKazanim(r, 60);
+      const genis = (kapsam.get(baslik.toLocaleLowerCase('tr-TR'))?.size || 0) >= GENIS_BASLIK_KAZANIM && !!(r.text || '').trim();
+      const name = genis ? kazanimAdi(r) || baslik : baslik;
+      const k = `${st.subject.key}|${name.toLocaleLowerCase('tr-TR')}`;
+      const g = gr.get(k) || { subject: st.subject, name, d: 0, total: 0, lost: 0, sonD: 0, sonT: 0 };
+      g.d += r.d;
+      g.total += r.total;
+      g.lost += r.lostPoints;
+      const son = r.per[lastExamId];
+      if (son) {
+        g.sonD += son.d;
+        g.sonT += son.total;
+      }
+      gr.set(k, g);
+    }
+  }
+  const list = Array.from(gr.values()).map((g) => ({ ...g, rate: Math.round((g.d / g.total) * 100), sonRate: g.sonT ? Math.round((g.sonD / g.sonT) * 100) : null }));
+  const kanit = (g: { d: number; total: number }) => `${g.total} soruda ${g.d} doğru`;
+  const strong = list
+    .filter((g) => g.total >= VELI_GUCLU_SORU && g.rate >= 70 && (g.sonRate === null || g.sonRate >= 60))
+    .sort((a, b) => b.rate - a.rate || b.total - a.total)
+    .map((g) => ({ subject: g.subject, name: g.name, rate: g.rate, hint: kanit(g), d: g.d, total: g.total }));
+  const improve = list
+    .filter((g) => g.total >= VELI_ZAYIF_SORU && g.rate < 50)
+    .sort((a, b) => b.lost - a.lost || a.rate - b.rate)
+    .map((g) => ({
+      subject: g.subject,
+      name: g.name,
+      rate: g.rate,
+      hint: `${kanit(g)} · haftada yaklaşık ${suggestedQuestionCount(g.rate, g.subject.coef)} soru önerilir`,
+      d: g.d,
+      total: g.total,
+    }));
+  return { strong, improve };
 }
 
 export interface VeliKarneData {
@@ -48,6 +131,7 @@ export interface VeliKarneData {
   trend: Array<{ exam: DenemeExam; score: number | null; clsAvg: number | null }>; // son 5 deneme
   strong: VeliTopic[];
   improve: VeliTopic[];
+  dersler: VeliDers[]; // Aşama 442: son denemede ders ders
   target: number | null;
   sentence: string; // tek cümlelik özet
 }
@@ -77,19 +161,29 @@ export function veliKarneData(examsAll: DenemeExam[], results: DenemeResult[], t
   const clsOf = (e: DenemeExam, r: DenemeResult) => (r.classId ? (e.summary.classes || {})[r.classId]?.avgScore ?? null : null);
   const subs = subjects.filter((s) => exams.some((e) => e.subjects.some((x) => x.key === s.key)));
   const tracking: KazSubject[] = kazanimTracking(exams, results, subs);
-  // Güçlü konular: kazanılmış, en az 2 soru sorulmuş, başarısı en yüksek olanlar
-  const strongAll: VeliTopic[] = [];
-  for (const st of tracking)
-    for (const r of st.rows)
-      if (r.status === 'kazanildi' && r.questions >= 2 && r.label !== NO_TOPIC)
-        strongAll.push({ subject: st.subject, name: plainKazanim(r), rate: r.rate, hint: `${r.questions} soruda ${r.d} doğru` });
-  strongAll.sort((a, b) => b.rate - a.rate);
-  const sug = studySuggestions(tracking, 8).map((s) => ({
-    subject: s.subject,
-    name: plainKazanim(s.row),
-    rate: s.row.lastRate ?? s.row.rate,
-    hint: `Haftada yaklaşık ${s.questions} soru çözmesi önerilir`,
-  }));
+  // Aşama 442: konular velinin gördüğü ada göre birleştirilir (çelişki yok), kanıt sayısıyla
+  const konular = veliKonulari(tracking, lastExam.id);
+  // Aşama 442: son denemede ders ders net, sınıf ve okul ortalaması (girmediği oturumun dersi yazılmaz)
+  const sinifOz = last.classId ? (lastExam.summary.classes || {})[last.classId] : undefined;
+  const dersler: VeliDers[] = lastExam.subjects
+    .filter((s) => oturumaGirdi(last, s) && last.stats.subjects?.[s.key])
+    .map((s, i) => {
+      const st = last.stats.subjects[s.key];
+      const sn = sinifOz?.avgNet?.[s.key];
+      const kn = lastExam.summary.avgNet?.[s.key];
+      return {
+        key: s.key,
+        ad: kisaAd(s),
+        color: dersRengi(s.key, i),
+        soru: s.count,
+        d: st.d,
+        y: st.y,
+        b: st.b,
+        net: st.net,
+        sinifNet: typeof sn === 'number' ? sn : null,
+        kurumNet: typeof kn === 'number' ? kn : null,
+      };
+    });
   const lgsYear = LGS_YEARS.find((c) => !c.estimate);
   const lgs = isLgsExam(lastExam) && lgsYear ? lgsPercentileFor(last.score, lgsYear) : null;
   const change = prev && typeof prev.score === 'number' && typeof last.score === 'number' ? round2(last.score - prev.score) : null;
@@ -111,8 +205,9 @@ export function veliKarneData(examsAll: DenemeExam[], results: DenemeResult[], t
     lgs,
     lgsAll: isLgsExam(lastExam) ? lgsPercentiles(last.score) : [],
     trend: exams.slice(-5).map((e) => ({ exam: e, score: rByExam.get(e.id)!.score, clsAvg: clsOf(e, rByExam.get(e.id)!) })),
-    strong: pickDiverse(strongAll, 3),
-    improve: pickDiverse(sug, 3),
+    strong: pickDiverse(konular.strong, 3),
+    improve: pickDiverse(konular.improve, 3),
+    dersler,
     target,
     sentence: `${parts.join(', ')}.`,
   };

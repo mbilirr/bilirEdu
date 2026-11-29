@@ -2,7 +2,7 @@ import React from 'react';
 import { CalendarClock, CheckCircle2, Heart, Lightbulb, MessageSquareText, Sparkles, Target, Trophy } from 'lucide-react';
 import { cx } from '../ui/kit';
 import { fmtNet, fmtScore } from '../../lib/deneme/lgs';
-import { ETUT_DURUM_YAZI, KARNE_ETUT_SATIR, dateRange, dateTr, denemeEtiketleri, etutOzeti } from '../../lib/deneme/karneModel';
+import { ETUT_DURUM_YAZI, KARNE_ETUT_SATIR, VELI_IPUCLARI, dateRange, dateTr, denemeEtiketleri, etutOzeti } from '../../lib/deneme/karneModel';
 import type { KarneEtut } from '../../services/denemeService';
 import { LGS_PERCENTILE_NOTE } from '../../lib/deneme/lgsYuzdelik';
 import { LGS_BANDS, TIER_INFO, priorityAdvice, type KurumOzet, type PriorityKarne, type PriorityTier, type VeliKarneData } from '../../lib/deneme/veliKurumKarne';
@@ -109,16 +109,16 @@ export const VeliKarneView: React.FC<{
         <KonuListesi
           baslik={
             <>
-              <CheckCircle2 className="h-4 w-4 text-success-fg" /> Güçlü olduğu konular
+              <CheckCircle2 className="h-4 w-4 text-success-fg" /> Güçlü yönleri
             </>
           }
-          bos="Henüz yeterli soru sorulmadı; sonraki denemelerle belirginleşecek."
+          bos="Henüz %70 üzerinde başarılı olduğu bir konu yok; düzenli çalışmayla bu bölüm dolacak."
           list={d.strong}
         />
         <KonuListesi
           baslik={
             <>
-              <Lightbulb className="h-4 w-4 text-warning-fg" /> Birlikte çalışılması gereken konular
+              <Lightbulb className="h-4 w-4 text-warning-fg" /> Birlikte çalışalım
             </>
           }
           bos="Belirgin bir eksik konu görünmüyor."
@@ -187,10 +187,11 @@ export const VeliKarneView: React.FC<{
         }
         aciklama="Karnede yer alır"
       >
+        {/* Aşama 442: PDF ile aynı öneriler (tek kaynak) */}
         <ul className="list-disc space-y-0.5 pl-5 text-xs text-fg-2">
-          <li>Her gün aynı saatte, kısa ve düzenli çalışmasını destekleyin; çalışma ortamını sessiz tutun.</li>
-          <li>Deneme sonrasında puandan çok yanlış yaptığı sorulara birlikte bakın.</li>
-          <li>Uyku ve dinlenme düzenine dikkat edin; başarıları küçük de olsa takdir edin.</li>
+          {VELI_IPUCLARI.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
         </ul>
       </KBolum>
       {d.lgs && <p className="text-xs text-muted">{LGS_PERCENTILE_NOTE}</p>}

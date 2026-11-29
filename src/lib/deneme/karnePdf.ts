@@ -5,6 +5,7 @@
 // ============================================================================
 import { getKurumBrand } from '../kurumBrand';
 import type { TekSayfaData } from './tekSayfaKarne';
+import type { VeliSayfaData } from './veliSayfaPdf'; // Aşama 442
 import type { BirlesikDers } from './kazanimBirlesik';
 import { drawGelisimPano, drawIsiNokta, drawKazanimKart, type GelisimPanoData, type IsiNoktaData, type PdfCtx } from './karnePdfB'; // Aşama 141
 import { kurumRenkHazirla, seritRenk } from '../kurumRenk';
@@ -85,6 +86,8 @@ export type PdfBlock =
   | { kind: 'rates'; title?: string; items: Array<{ label: string; sub?: string; rate: number; marker?: number | null; tone: PdfTone; right?: string }> }
   // Aşama 135: tek sayfa deneme sonuç karnesi — kendi sayfasına sabit yerleşimle çizilir (kurum başlığı ve alt yazı kendi içinde)
   | { kind: 'tekSayfa'; data: TekSayfaData }
+  // Aşama 442: veli bilgilendirme karnesi — kendi sayfasına sabit yerleşimle çizilir
+  | { kind: 'veliSayfa'; data: VeliSayfaData }
   // Aşama 141: birleştirilmiş karne B tasarımı (karnePdfB.ts çizer)
   | { kind: 'kazanimKart'; dersler: BirlesikDers[]; n: number }
   | { kind: 'gelisimPano'; data: GelisimPanoData }
@@ -123,6 +126,7 @@ export async function buildKarnePdf(blocks: PdfBlock[], footerLabel: string, ori
 export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portrait' | 'landscape' = 'portrait') {
   // Aşama 135: tek sayfa karnenin çizicisi yalnız o tür istenince yüklenir
   const hasTek = parts.some((p) => p.blocks.some((b) => b.kind === 'tekSayfa'));
+  const hasVeli = parts.some((p) => p.blocks.some((b) => b.kind === 'veliSayfa')); // Aşama 442
   // Aşama 135: karne şeritleri kurum logosunun CANLI renkleriyle (mavi/mor değil; logo yoksa eski mavi)
   const kRenk = await kurumRenkHazirla(getKurumBrand().logo);
   const renk = kRenk ? seritRenk(kRenk) : null;
@@ -135,16 +139,17 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
   // 3'ten çok dizi (ör. sınıflar) kurum renginin koyudan açığa tonlarıyla ayrılır (ekrandaki gibi)
   const diziRenk = (i: number, n = 1, renkler?: Array<[number, number, number]>): [number, number, number] =>
     renkler?.[i] || (n > 3 ? tintB(vurgu, 1 - (0.7 * i) / Math.max(1, n - 1)) : i === 0 ? vurgu : B_GRI[(i - 1) % B_GRI.length]);
-  const [{ jsPDF }, autoTableMod, fonts, analytics, tekMod] = await Promise.all([
+  const [{ jsPDF }, autoTableMod, fonts, analytics, tekMod, veliMod] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
     import('../pdfFonts'),
     import('../../utils/questionAnalytics'),
     hasTek ? import('./tekSayfaPdf') : Promise.resolve(null),
+    hasVeli ? import('./veliSayfaPdf') : Promise.resolve(null),
   ]);
   const autoTable = autoTableMod.default;
   // Aşama 135: tek sayfa karne yoğun çizim içerir; dosya küçük kalsın diye sıkıştırılır (diğer karneler eskisi gibi)
-  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: hasTek });
+  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: hasTek || hasVeli });
   const fontOk = fonts.registerTurkishPdfFont(doc);
   const F = fontOk ? fonts.PDF_FONT : 'helvetica';
   const t = (s: unknown) => (fontOk ? analytics.cleanForPdfFont(s) : String(s ?? '').replace(/[^\x20-\x7E]/g, ''));
@@ -233,6 +238,14 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
         if (tekMod) tekMod.drawTekSayfa(doc, F, t, b.data, getKurumBrand(), parts[pi].footer, kRenk);
         ownPages.add(doc.getNumberOfPages());
         y = H; // sonraki blok (varsa) yeni sayfadan başlar
+        continue;
+      }
+      // ------------------------------------------------------------------- Aşama 442: veli karnesi (tek sayfa)
+      if (b.kind === 'veliSayfa') {
+        if (!wasFresh) doc.addPage();
+        if (veliMod) veliMod.drawVeliSayfa(doc, F, t, b.data, getKurumBrand(), parts[pi].footer, kRenk);
+        ownPages.add(doc.getNumberOfPages());
+        y = H;
         continue;
       }
       // ------------------------------------------------------------------- Aşama 141: B tasarımı blokları
@@ -643,15 +656,19 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
         const prepared = b.lines.map((ln) => {
           if (typeof ln === 'string') {
             doc.setFont(F, 'normal');
-            return { label: '', labelW: 0, lines: doc.splitTextToSize(t(ln), innerW) as string[], tone: undefined as PdfTone | undefined };
+            return { label: '', labelLines: [] as string[], labelW: 0, lines: doc.splitTextToSize(t(ln), innerW) as string[], tone: undefined as PdfTone | undefined };
           }
           doc.setFont(F, 'bold');
+          // Aşama 442: etiket en çok 40 mm; daha uzunsa (ör. "T.C. İnkılap Tarihi ve Atatürkçülük:") kendi sütununda
+          // alt satıra geçer. Eskiden tek satır yazılıp yanındaki metnin üstüne biniyordu.
           const label = t(ln.label);
           const labelW = Math.min(40, doc.getTextWidth(label) + 3);
+          const labelLines = doc.splitTextToSize(label, labelW - 2) as string[];
           doc.setFont(F, 'normal');
-          return { label, labelW, lines: doc.splitTextToSize(t(ln.text), innerW - labelW) as string[], tone: ln.tone };
+          return { label, labelLines, labelW, lines: doc.splitTextToSize(t(ln.text), innerW - labelW) as string[], tone: ln.tone };
         });
-        const bodyH = prepared.reduce((a, p) => a + p.lines.length * 3.5 + 0.8, 0);
+        const satir = (p: (typeof prepared)[number]) => Math.max(p.lines.length, p.labelLines.length);
+        const bodyH = prepared.reduce((a, p) => a + satir(p) * 3.5 + 0.8, 0);
         const h = pad + 5 + bodyH + pad - 1;
         ensure(h + 3);
         // Aşama 272: B not kutusu — açık zemin, ince gri çerçeve, solda tonun renginde şerit
@@ -673,12 +690,12 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
             const c = p.tone ? TONE_TEXT[p.tone] : txt;
             doc.setFont(F, 'bold');
             doc.setTextColor(c[0], c[1], c[2]);
-            doc.text(p.label, M + pad, yy);
+            doc.text(p.labelLines, M + pad, yy);
           }
           doc.setFont(F, 'normal');
           doc.setTextColor(B_FG2[0], B_FG2[1], B_FG2[2]);
           doc.text(p.lines, M + pad + p.labelW, yy);
-          yy += p.lines.length * 3.5 + 0.8;
+          yy += satir(p) * 3.5 + 0.8;
         }
         y += h + 4;
         continue;
