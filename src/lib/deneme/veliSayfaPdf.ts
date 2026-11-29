@@ -382,9 +382,13 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
   // ================================================================== 5. Güçlü yönleri | Birlikte çalışalım
   const kw = (CW - 4) / 2;
   // Aşama 442: konu adı iki satıra kadar (Türkçede kazanımın kendisi yazılır, uzun olabilir)
+  // Aşama 443: satırlar BİR KEZ, çizilecek yazı boyutuyla bölünür ve saklanır (eskiden yükseklik o an seçili küçük
+  // yazıyla yeniden ölçülüyor, iki satırlık addan sonraki konu yukarı kayıp üst üste biniyordu)
+  const SATIR = 3.3;
   font(7.6, true);
-  const adSat = (k: (typeof d.strong)[number]) => satirlar(k.name, kw - 24, 2).length;
-  const ogeH1 = (k: (typeof d.strong)[number]) => 7.6 + adSat(k) * 3.3;
+  const adlar = new Map<(typeof d.strong)[number], string[]>();
+  for (const k of [...d.strong, ...d.improve]) adlar.set(k, satirlar(k.name, kw - 24, 2));
+  const ogeH1 = (k: (typeof d.strong)[number]) => 8.4 + (adlar.get(k)?.length || 1) * SATIR;
   const sutunH = (l: typeof d.strong) => l.reduce((a, k) => a + ogeH1(k), 0);
   const kh = 12 + Math.max(10, sutunH(d.strong), sutunH(d.improve));
   const konuKart = (x: number, tit: string, renk: RGB, soft: RGB, list: typeof d.strong, bos: string) => {
@@ -412,11 +416,11 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
       doc.text(rz, x + kw - 5 - rw / 2, oy + 0.2, { align: 'center' });
       font(7.6, true);
       ink(FG);
-      const al = satirlar(k.name, kw - 24, 2);
-      doc.text(al, x + 5, oy + 3.6);
+      const al = adlar.get(k) || [k.name];
+      doc.text(al, x + 5, oy + 3.6, { lineHeightFactor: SATIR / (7.6 * 0.3528) });
       font(6.2);
       ink(FG2);
-      doc.text(fit(k.hint, kw - 10), x + 5, oy + 3.6 + al.length * 3.3);
+      doc.text(fit(k.hint, kw - 10), x + 5, oy + 3.6 + al.length * SATIR);
       oy += ogeH1(k);
     });
   };
@@ -429,7 +433,7 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
     const sat = v.etut.satirlar.slice(-4);
     font(7);
     const cl = satirlar(v.etut.cumle, CW - 10, 2);
-    const eh = 10 + cl.length * 3.7 + sat.length * 4;
+    const eh = 13.5 + cl.length * 3.7 + sat.length * 4; // Aşama 443: son satır kutunun çizgisine değmesin
     kart(M, y, CW, eh);
     baslik('Aldığı etütler', M + 5, y + 6.2, KOYU, VURGU2);
     font(7);
