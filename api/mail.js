@@ -1339,6 +1339,27 @@ function veliCopy(it, parent, studentName) {
 // ----------------------------------------------------------------------------- Aşama 73: SMS
 // Bildirim izinlerinde SMS açık olan bilgi, ilgili kişinin cep telefonuna kısa bir cümle + site bağlantısı olarak gider.
 // Öğrenci: öğrenci kaydındaki telefon · Veli: kayıttaki velilerin cep telefonları · Öğretmen: öğretmen kaydındaki telefon.
+// Aşama 449: öğretmen telefonu teachers'ta değil, korumalı teacher_contacts'ta (sql/144). Eskiden teachers.phone okunuyordu;
+// sütun olmadığı için sorgu hata veriyor, hata yutuluyor ve izinle açılan öğretmen SMS'leri (akademik takvim, etüt,
+// yoklama…) hiç gitmiyordu. E-posta → öğretmen kaydı → telefon. Aynı e-posta birden çok kayıtta ise ilk dolu telefon.
+async function ogretmenTelefonlari(emails) {
+  const out = new Map();
+  for (let i = 0; i < emails.length; i += 50) {
+    try {
+      const ogretmen = (await rest(`teachers?select=id,email&email=in.${inList(emails.slice(i, i + 50))}`, { token: 'service' })) || [];
+      const idEmail = new Map(ogretmen.filter((t) => t && t.id && t.email).map((t) => [String(t.id), String(t.email).toLowerCase()]));
+      if (!idEmail.size) continue;
+      const tel = (await rest(`teacher_contacts?select=teacher_id,phone&teacher_id=in.${inList([...idEmail.keys()])}`, { token: 'service' })) || [];
+      for (const r of tel) {
+        const em = idEmail.get(String(r.teacher_id));
+        if (em && r.phone && !out.get(em)) out.set(em, String(r.phone));
+      }
+    } catch (err) {
+      console.error('[sms] öğretmen telefonu okunamadı', err && err.message); // bu öbekteki öğretmenlere SMS gitmez
+    }
+  }
+  return out;
+}
 async function sendPolicySms(items, policy) {
   const pm = await policyMod();
   const sm = await smsMod();
@@ -1366,15 +1387,7 @@ async function sendPolicySms(items, policy) {
   const url = appUrl(null);
   const students = await studentParentsMap(want.filter((w) => w.it.studentId).map((w) => w.it.studentId));
   const teacherEmails = [...new Set(want.filter((w) => w.toTeacher).map((w) => w.it.to.trim().toLowerCase()))];
-  const teacherPhone = new Map();
-  for (let i = 0; i < teacherEmails.length; i += 50) {
-    try {
-      const rows = await rest(`teachers?select=email,phone&email=in.${inList(teacherEmails.slice(i, i + 50))}`, { token: 'service' });
-      for (const r of rows || []) if (r.email) teacherPhone.set(String(r.email).toLowerCase(), r.phone || '');
-    } catch {
-      // öğretmen telefonu okunamazsa öğretmene SMS gitmez
-    }
-  }
+  const teacherPhone = await ogretmenTelefonlari(teacherEmails);
   const jobs = [];
   for (const w of want) {
     const it = w.it;
