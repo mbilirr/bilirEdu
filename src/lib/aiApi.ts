@@ -397,3 +397,25 @@ export async function aiCall(
   }
   return r;
 }
+
+/** Aşama 431: Haftam › Ek öneri — bir derse soru / etkinlik / deney. Yalnız planın o dersi gider (öğrenci bilgisi yok). */
+export interface AiHaftamOneri {
+  tur: 'soru' | 'etkinlik' | 'deney';
+  baslik: string;
+  metin: string;
+  cevap: string;
+}
+export function aiHaftamOneri(input: {
+  provider: AiProvider;
+  tur: 'soru' | 'etkinlik' | 'deney';
+  grade: string;
+  ders: string;
+  dersAd: string;
+  cikti?: string;
+  hedef?: string;
+  kavramlar?: string[];
+  materyaller?: string[];
+  avoid?: string[];
+}): Promise<AiResult> {
+  return post({ action: 'haftamOneri', ...input });
+}

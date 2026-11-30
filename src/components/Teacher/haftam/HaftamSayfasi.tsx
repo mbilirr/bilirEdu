@@ -14,7 +14,7 @@ import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { dataService } from '../../../services/dataService';
 import type { DersPlani } from '../../../lib/dersPlani/okuyucu';
-import { haftamBenim, haftamDagitim, haftamPlanGetir, haftamPlanlari, type HaftamBenim, type HaftamDagitim, type HaftamPlanSatir } from '../../../services/haftamService';
+import { haftamAcilacakOku, haftamBenim, haftamDagitim, haftamPlanGetir, haftamPlanlari, type HaftamBenim, type HaftamDagitim, type HaftamPlanSatir } from '../../../services/haftamService';
 import { Planlarim } from './Planlarim';
 import './haftam.css';
 
@@ -24,7 +24,7 @@ const PlanYukle = lazyNamed<React.ComponentProps<typeof import('./PlanYukle').Pl
 const TopluYukle = lazyNamed<React.ComponentProps<typeof import('./TopluYukle').TopluYukle>>(() => import('./TopluYukle'), 'TopluYukle');
 
 /** Canlı dinlenen tablolar (modül düzeyinde sabit) */
-const CANLI_TABLOLAR = ['haftalik_ders_plani', 'sinif_ders_ogretmen', 'ders_yoklama_oturum'] as const;
+const CANLI_TABLOLAR = ['haftalik_ders_plani', 'sinif_ders_ogretmen', 'ders_yoklama_oturum', 'haftam_ders_notu', 'haftam_ek'] as const; // 431: notlar
 
 export const HaftamSayfasi: React.FC = () => {
   const surum = useTabloSurumu(CANLI_TABLOLAR);
@@ -83,6 +83,14 @@ export const HaftamSayfasi: React.FC = () => {
   useEffect(() => {
     if (acik && planlar && !planlar.some((k) => k.id === acik.id)) setAcik(null);
   }, [acik, planlar]);
+  // Aşama 431: ana sayfadaki "Haftaya başla" ile gelindiyse o plan açılır (tek seferlik)
+  const ilkAcilis = useRef(true);
+  useEffect(() => {
+    if (!planlar || !ilkAcilis.current) return;
+    ilkAcilis.current = false;
+    const id = haftamAcilacakOku();
+    if (id && planlar.some((k) => k.id === id)) setAcik({ id, derste: false });
+  }, [planlar]);
   const ac = (id: string, derste = false) => {
     setAcik({ id, derste });
     window.scrollTo({ top: 0 });

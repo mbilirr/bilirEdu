@@ -12,7 +12,8 @@ import { BTN, EVRE_TON, Kutu, Not } from './parcalar';
 
 const mmss = (s: number) => `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, '0')}`;
 
-export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void }> = ({ ders, sube, onClose }) => {
+/** onBitti (Aşama 431): "Dersi bitir" ders sonu notunu açar; verilmezse pencere kapanır */
+export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void; onBitti?: () => void }> = ({ ders, sube, onClose, onBitti }) => {
   const dizi = useMemo(() => adimDizisi(ders), [ders]);
   const [k, setK] = useState(0);
   const [tahta, setTahta] = useState(false);
@@ -80,7 +81,7 @@ export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void }>
             {k + 1} / {dizi.length} · ← → ilerle · T tahta
           </span>
           {son ? (
-            <button type="button" className={cx(BTN, 'ui-btn-primary w-32 max-sm:ml-auto')} onClick={onClose}>
+            <button type="button" className={cx(BTN, 'ui-btn-primary w-32 max-sm:ml-auto')} onClick={onBitti || onClose}>
               <Check className="w-3.5 h-3.5" />
               Dersi bitir
             </button>

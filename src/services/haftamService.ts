@@ -144,3 +144,78 @@ export async function haftamPlanSil(id: string): Promise<void> {
   const { error } = await supabase.rpc('haftam_plan_sil', { p_id: id });
   if (error) throw hata(error, 'Plan kaldırılamadı.');
 }
+
+// ----------------------------------------------------------------------------- Aşama 431: ders sonu notu, kendi notlarım, ana sayfa
+const KURULU_DEGIL_431 = "Ders sonu notu için veritabanı kurulu değil. Supabase SQL Editor'de sql/431_haftam_ders_notu.sql dosyasını çalıştırın.";
+function hata431(e: { code?: string; message?: string } | null, yedek: string): Error {
+  if (e && (e.code === 'PGRST202' || e.code === '42883' || e.code === '42P01' || e.code === 'PGRST205') && /haftam_(ders_notu|ek|not_|bu_hafta)/.test(e.message || ''))
+    return new Error(KURULU_DEGIL_431);
+  return new Error(e?.message || yedek);
+}
+export type DersKaldi = 'tamam' | 'yarim' | 'kapanis_yok';
+export interface HaftamDersNotu {
+  id: string;
+  plan_id: string;
+  class_id: string;
+  ders_no: number;
+  tarih: string;
+  ogretmen: string;
+  kaldi: DersKaldi;
+  notu: string;
+  zorlananlar: string[];
+  updated_at: string;
+}
+export interface HaftamEk {
+  id: string;
+  plan_id: string;
+  ders_no: number;
+  tur: 'soru' | 'etkinlik' | 'deney' | 'not';
+  baslik: string;
+  metin: string;
+  cevap: string;
+  kaynak: 'elle' | 'yapay_zeka';
+}
+/** Bir planın ders sonu notları (öğretmen yalnız kendininkini okur; RLS) */
+export async function haftamNotlari(planId: string, ogretmen: string): Promise<HaftamDersNotu[]> {
+  const { data, error } = await supabase
+    .from('haftam_ders_notu')
+    .select('id,plan_id,class_id,ders_no,tarih,ogretmen,kaldi,notu,zorlananlar,updated_at')
+    .eq('plan_id', planId)
+    .eq('ogretmen', ogretmen)
+    .order('ders_no')
+    .limit(500);
+  if (error) {
+    if (hata431(error, '').message === KURULU_DEGIL_431) return []; // 431 kurulmadan sayfa yine çalışır
+    throw hata431(error, 'Ders notları okunamadı.');
+  }
+  return (data || []) as HaftamDersNotu[];
+}
+export async function haftamNotKaydet(g: { plan_id: string; class_id: string; ders_no: number; kaldi: DersKaldi; notu: string; zorlananlar: string[] }): Promise<void> {
+  const { error } = await supabase.rpc('haftam_not_kaydet', { p: g });
+  if (error) throw hata431(error, 'Ders notu kaydedilemedi.');
+}
+export async function haftamEkler(planId: string, ogretmen: string): Promise<HaftamEk[]> {
+  const { data, error } = await supabase
+    .from('haftam_ek')
+    .select('id,plan_id,ders_no,tur,baslik,metin,cevap,kaynak')
+    .eq('plan_id', planId)
+    .eq('ogretmen', ogretmen)
+    .order('created_at')
+    .limit(300);
+  if (error) {
+    if (hata431(error, '').message === KURULU_DEGIL_431) return [];
+    throw hata431(error, 'Notlarınız okunamadı.');
+  }
+  return (data || []) as HaftamEk[];
+}
+export async function haftamEkEkle(planId: string, dersNo: number, satirlar: Array<Pick<HaftamEk, 'tur' | 'baslik' | 'metin' | 'cevap' | 'kaynak'>>): Promise<number> {
+  const { data, error } = await supabase.rpc('haftam_ek_ekle', { p_plan: planId, p_ders_no: dersNo, p_satirlar: satirlar });
+  if (error) throw hata431(error, 'Not eklenemedi.');
+  return Number(data) || 0;
+}
+export async function haftamEkSil(id: string): Promise<void> {
+  const { error } = await supabase.rpc('haftam_ek_sil', { p_id: id });
+  if (error) throw hata431(error, 'Not kaldırılamadı.');
+}
+// Ana sayfa "Bu hafta" satırı ve plana gitme: services/haftamAnaSayfa.ts (ana sayfaya okuyucu kodu inmesin diye ayrı)
+export { haftamAcilacak, haftamAcilacakOku, haftamBuHafta, type HaftamBuHaftaSatir } from './haftamAnaSayfa';
