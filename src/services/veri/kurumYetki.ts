@@ -948,10 +948,10 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (roles.includes('mudur') || roles.includes('mudur_yardimcisi')) return true; // Aşama 337: idare bütün bölümleri açar (role_section_ok ile aynı)
     const allowed = new Set<TeacherTabType>();
     const add = (...tabs: TeacherTabType[]) => tabs.forEach((t) => allowed.add(t));
-    if (roles.includes('rehberlik')) add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar');
+    if (roles.includes('rehberlik')) add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam'); // 430: haftam_bolum_ok ile aynı
     if (roles.includes('olcme_degerlendirme')) add('home', 'students', 'messages', 'archive', 'deneme', 'akademik_takvim');
     if (roles.includes('ogretmen') || roles.includes('zumre_baskani'))
-      add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar'); // 242: takvim okunur · 380: oyunlar
+      add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam'); // 242: takvim okunur · 380: oyunlar · 430: haftam
     if (roles.includes('etut_ogretmeni')) add('etuts');
     return allowed.has(tab);
   }
@@ -1111,6 +1111,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (tab === 'deneme') return this.canUseDeneme();
     if (tab === 'akademik_takvim') return this.akademikTakvimSayfasi(); // Aşama 242 · 337: ayrı sayfa yalnız idare, Rehberlik, Ölçme
     if (tab === 'oyunlar') return this.oyunAcik(); // Aşama 380: yalnız bölümü açılan kurumda
+    if (tab === 'haftam') return this.haftamAcik(); // Aşama 430: yalnız bölümü açılan kurumda
     return mod ? this.canUseModule(mod) : true;
   }
 
@@ -1128,7 +1129,14 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
    */
   public oyunAcik(): boolean {
     return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.modules?.oyun === true;
+  }  /**
+   * Aşama 430: Haftam yalnız kurum içinde ve genel yöneticinin bölümü AÇTIĞI kurumda çalışır (varsayılan kapalı).
+   * Veritabanı da aynı kuralı uygular (sql/430: haftam_acik / haftam_bolum_ok).
+   */
+  public haftamAcik(): boolean {
+    return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.modules?.haftam === true;
   }
+
   /** Aşama 380: bankadaki bütün soruları düzenleyip silebilen kişi (kurum yöneticisi, Müdür, Müdür Yrd.; veritabanında ders_yonetici).
    *  Öteki öğretmenler yalnız kendi yazdıkları soruyu düzenler. */
   public oyunTumunuYonetir(): boolean {

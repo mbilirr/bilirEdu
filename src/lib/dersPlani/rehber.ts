@@ -1,0 +1,117 @@
+// ============================================================================
+// Aşama 430: Haftam — okunan ders planından öğretmen rehberi çıkarır (saf işlevler, kural tabanlı; yapay zekâ yok, öğrenci verisi yok).
+// Plan kalıbı ezberlenmez: yalnız okuyucunun (okuyucu.ts) ortak alanları kullanılır; alan yoksa ilgili kutu çizilmez.
+// ============================================================================
+import type { Ders, DersPlani, Evre, Kaynak, Oneri } from './okuyucu';
+import { katla } from './okuyucu';
+
+/** Dersin süresi (evrelerin son dakikası; yoksa 40) */
+export const dersSuresi = (d: Ders) => Math.max(40, ...d.evreler.map((e) => e.bit || 0));
+
+/** Sınıfa ilk söz: girişteki ilk soru, yoksa ilk alıntı */
+export function ilkSoru(d: Ders): string {
+  const ilk = d.evreler[0];
+  if (!ilk) return '';
+  for (const a of ilk.adimlar) if (a.sor[0]) return a.sor[0];
+  for (const a of ilk.adimlar) if (a.alinti[0]) return a.alinti[0];
+  return '';
+}
+
+/** Kilit kontrol sorusu (ders sonunda herkes cevaplayabilmeli): kapanıştaki çıkış kartı cümlesi, yoksa son soru, yoksa ölçme aracı */
+export function kilitSoru(d: Ders): { metin: string; kaynak: 'cikis' | 'soru' | 'olcme' } | null {
+  const son = d.evreler[d.evreler.length - 1];
+  if (son) {
+    for (const a of son.adimlar) if (a.alinti[0] && /cikis|tamamla|karti/.test(katla(a.metin))) return { metin: a.alinti[0], kaynak: 'cikis' };
+    for (const a of [...son.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru' };
+  }
+  for (const e of [...d.evreler].reverse()) for (const a of [...e.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru' };
+  return d.olcme ? { metin: d.olcme, kaynak: 'olcme' } : null;
+}
+
+const YANILGI = /yanilg|karistir|sanilma|sanisi|sanir|yanlis anla/;
+/** Yanılgılar: "Yanılgı" önerileri + ders sonrası notundaki yanılgı cümlesi (tekrarsız) */
+export function yanilgilar(d: Ders): string[] {
+  const out = d.oneriler.filter((o) => YANILGI.test(katla(o.tur)) || YANILGI.test(katla(o.metin))).map((o) => o.metin);
+  for (const c of (d.sonrasi.ogretmen || '').split(/(?<=[.;])\s+/)) if (YANILGI.test(katla(c)) && !out.includes(c)) out.push(c.trim());
+  return out;
+}
+
+/** Öneriler yanılgı dışındakiler (zaman, B planı, hazırlık…) */
+export const digerOneriler = (d: Ders): Oneri[] => d.oneriler.filter((o) => !(YANILGI.test(katla(o.tur))));
+
+/** Ders kitabı sayfaları: adımlardaki sayfa + "kitap" satırındaki sayılar */
+export function kitapSayfalari(d: Ders): number[] {
+  const s = new Set<number>();
+  for (const e of d.evreler) for (const a of e.adimlar) for (const p of a.sayfa) s.add(Number(p));
+  const m = (d.kitap || '').match(/\b\d{1,3}\b/g) || [];
+  if (/sayfa|s\./i.test(d.kitap || '')) for (const p of m) if (Number(p) > 6) s.add(Number(p)); // sınıf düzeyi (6.) sayılmaz
+  return [...s].filter((n) => n > 0 && n < 500).sort((a, b) => a - b);
+}
+export const sayfaYazi = (p: number[]) => {
+  if (!p.length) return '';
+  const parca: string[] = [];
+  let bas = p[0], onceki = p[0];
+  for (const n of [...p.slice(1), NaN]) {
+    if (n === onceki + 1) { onceki = n; continue; }
+    parca.push(bas === onceki ? `${bas}` : `${bas}–${onceki}`);
+    bas = onceki = n;
+  }
+  return parca.join(', ');
+};
+
+/** Destekleme / zenginleştirme (hangi evrede yazılmışsa) */
+export function destekZengin(d: Ders): { destek: string; zengin: string; evre: string } {
+  for (const e of d.evreler) if (e.destekleme || e.zenginlestirme) return { destek: e.destekleme, zengin: e.zenginlestirme, evre: e.ad };
+  return { destek: '', zengin: '', evre: '' };
+}
+
+/** Dersin kaynakları + (yoksa) dersin ait olduğu çıktının plan düzeyindeki kaynakları */
+export function dersKaynaklari(p: DersPlani, d: Ders): Kaynak[] {
+  const ayni = new Set<string>();
+  return [...d.kaynaklar, ...p.kaynaklar].filter((k) => (ayni.has(k.url) ? false : (ayni.add(k.url), true)));
+}
+
+/** Ders hangi öğrenme çıktısına ait: bileşen kodundan (FB.6.2.3.a), yoksa ders sayısı sırasından */
+export function dersinCiktisi(p: DersPlani, d: Ders): string {
+  for (const b of d.bilesenler) {
+    const c = p.ciktilar.find((x) => b.startsWith(x.kod));
+    if (c) return c.kod;
+  }
+  let say = 0;
+  for (const c of p.ciktilar) {
+    say += c.dersSayisi || 0;
+    if (d.no <= say) return c.kod;
+  }
+  return p.ciktilar[0]?.kod || '';
+}
+
+/** Adım listesi (derste modu): her evrenin adımları sırayla, evre bilgisiyle */
+export function adimDizisi(d: Ders) {
+  const out: Array<{ evre: Evre; i: number; n: number; adim: Evre['adimlar'][number] }> = [];
+  for (const e of d.evreler) e.adimlar.forEach((a, i) => out.push({ evre: e, i, n: e.adimlar.length, adim: a }));
+  return out;
+}
+
+/** Hazırlık listesi: ders öncesi öğretmen cümleleri + materyaller (tekrarsız) */
+export function hazirlik(d: Ders): string[] {
+  // "83. sayfadaki" gibi sayıdan sonraki nokta cümle sonu sayılmaz
+  return (d.oncesi.ogretmen || '').split(/(?<=[^\d\s]\.)\s+(?=[A-ZÇĞİÖŞÜ0-9])|;\s+/).map((x) => x.trim()).filter(Boolean).map((x) => x.charAt(0).toLocaleUpperCase('tr-TR') + x.slice(1));
+}
+
+/** Öğrenme çıktısının kısa adı: "Eşeyli ve eşeysiz üremeyi karşılaştırabilme" → "Eşeyli ve eşeysiz üreme" */
+export function ciktiKisaAd(ad: string): string {
+  let t = (ad || '').trim().replace(/\s+\S+(abilme|ebilme|ma|me)$/i, '');
+  // "… açıklayarak", "… inceleyerek" gibi zarf-fiiller ve "kavramlarını" sona kalırsa düşer
+  for (let i = 0; i < 3; i++) t = t.replace(/\s+\S+(arak|erek)$/i, '').replace(/\s+kavram(lar)?[ıi]n[ıi]$/i, '').replace(/\s+ile ilgili$/i, '');
+  t = t.replace(/(\S{3,})(y[ıiuü]|n[ıiuü])$/i, '$1');
+  return t || ad;
+}
+
+/** Adım metni: kutuda ayrıca gösterilen soru metnin içinde tekrar edilmez ("…" ile kısalır) */
+export function adimMetni(a: { metin: string; sor: string[] }): string {
+  let m = a.metin;
+  for (const s of a.sor) m = m.replace(new RegExp(`[“"]\\s*${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[”"]`), '“…”');
+  // yalnız sorudan ibaret adım: "“…” diye sorun." yerine sade yönerge
+  if (a.sor.length && m.replace(/“…”/g, '').replace(/[^\p{L}]+/gu, ' ').trim().split(' ').length <= 3) return 'Sınıfa sorun:';
+  return m;
+}

@@ -1,4 +1,4 @@
-import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2 } from 'lucide-react';
+import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { TeacherTabType } from '../../types';
 import type { Tone } from '../ui/kit';
@@ -17,6 +17,8 @@ export interface TeacherNavItem {
 
 export const TEACHER_NAV: TeacherNavItem[] = [
   { id: 'home', kisa: 'Ana sayfa', title: 'Ana Sayfa', description: 'Bugünün özeti ve ajanda', icon: Home, tone: 'brand', keywords: 'bugün ajanda özet takvim' },
+  // Aşama 430: yalnız "Haftam" bölümü açık kurumda görünür (dataService.canUseTab)
+  { id: 'haftam', kisa: 'Haftam', title: 'Haftam', description: 'Haftalık ders planı: ders ders, adım adım', icon: CalendarCheck, tone: 'brand', keywords: 'hafta haftalık ders planı plan kazanım etkinlik tahta zümre' },
   { id: 'students', kisa: 'Kişiler', title: 'Kişiler', description: 'Öğrenciler, sınıflar, öğretmenler ve zümreler', icon: Users, tone: 'brand', keywords: 'sınıf öğrenci ekle excel veli öğretmen zümre kişiler' }, // Aşama 438: öğretmen ve öğrenciler tek sayfa
   { id: 'homework', kisa: 'Ödev', title: 'Ödevler', description: 'Ödev oluşturma ve kontrol', icon: BookOpen, tone: 'success', keywords: 'ödev kontrol teslim kazanım' },
   { id: 'etuts', kisa: 'Etüt', title: 'Etütler', description: 'Etüt ve birebir çalışma takibi', icon: CalendarDays, tone: 'info', keywords: 'etüt birebir takvim yoklama' },

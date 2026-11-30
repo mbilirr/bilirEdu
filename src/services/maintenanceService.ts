@@ -129,6 +129,8 @@ const BACKUP_TABLES: BackupTableDef[] = [
   { table: 'oyun_oyunlari', sheet: 'Oyunlar' },
   { table: 'oyun_denemeleri', sheet: 'Oyun Sonuçları', columns: 'id,oyun_id,kurum_id,student_id,ogrenci_ad,durum,puan,dogru,toplam,baslangic,bitis_at' },
   { table: 'oyun_cevaplari', sheet: 'Oyun Cevapları' },
+  // Aşama 430: haftalık ders planları; planın tamamı (jsonb, Excel hücresine sığmaz) alınmaz: kaynağı zümrenin Word dosyası
+  { table: 'haftalik_ders_plani', sheet: 'Haftalık Ders Planları', columns: 'id,kurum_id,kaynak,ders,sinif_duzeyi,hafta_bas,hafta_bit,yukleyen_ad,dosya_adi,ozet,created_at,updated_at' },
 ];
 
 // Excel'de bir sayfa en çok bu kadar satır alır (dosya şişip açılmaz olmasın); tamamı .json dosyasındadır

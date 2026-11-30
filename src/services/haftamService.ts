@@ -1,0 +1,146 @@
+// ============================================================================
+// Aşama 430: Haftam — haftalık ders planı (sql/430). Okuma ve yazma yalnız bu dosyadan.
+//  • Liste yalnız küçük özet sütunlarını okur (plan başına ~0,3 KB); tam plan karta dokununca iner.
+//  • Kim neyi görür veritabanında hesaplanır (ders ataması + düzey); ekran ayrıca süzmez, yalnız gösterir.
+//  • Yazma işlevleri yetkiyi kendileri denetler; tabloya doğrudan yazma izni yoktur.
+// ============================================================================
+import { supabase } from '../lib/supabase';
+import type { DersPlani } from '../lib/dersPlani/okuyucu';
+import type { PlanOzetVeri } from '../lib/dersPlani/hafta';
+
+const KURULU_DEGIL = "Haftam için veritabanı kurulu değil. Supabase SQL Editor'de sql/430_haftam_ders_plani.sql dosyasını çalıştırın.";
+const kuruluDegil = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || e.code === '42P01' || e.code === 'PGRST205' || /haftam_|haftalik_ders_plani/.test(e.message || ''));
+function hata(e: { code?: string; message?: string } | null, yedek: string): Error {
+  if (kuruluDegil(e) && !/^[A-ZÇĞİÖŞÜ]/.test(e?.message || '')) return new Error(KURULU_DEGIL);
+  return new Error(e?.message || yedek);
+}
+
+export type PlanKaynak = 'idare' | 'kisisel';
+export interface HaftamPlanSatir {
+  id: string;
+  kaynak: PlanKaynak;
+  ders: string;
+  ders_anahtar: string;
+  sinif_duzeyi: number;
+  hafta_bas: string;
+  hafta_bit: string;
+  yukleyen: string;
+  yukleyen_ad: string;
+  dosya_adi: string;
+  ozet: PlanOzetVeri;
+  updated_at: string;
+}
+export interface HaftamDersim {
+  ders: string;
+  anahtar: string;
+  duzey: number;
+  siniflar: Array<{ id: string; ad: string }>;
+}
+export interface HaftamBenim {
+  yil_bas: string;
+  bugun: string;
+  dersler: HaftamDersim[];
+}
+export interface HaftamAtama {
+  ders: string;
+  anahtar: string;
+  duzey: number;
+  ogretmenler: Array<{ id: string; ad: string }>;
+}
+export interface HaftamDagitim {
+  yil_bas: string;
+  bugun: string;
+  yazar: boolean;
+  atamalar: HaftamAtama[];
+}
+export interface SubeIlerleme {
+  id: string;
+  ad: string;
+  islenen: number;
+  son: string | null;
+  program: Array<{ gun: number; sira: number; bas: string | null }>;
+}
+export interface PlanGirdi {
+  ders: string;
+  sinif_duzeyi: number;
+  hafta_bas: string;
+  hafta_bit: string;
+  dosya_adi: string;
+  ozet: PlanOzetVeri;
+  plan: DersPlani;
+}
+
+const SUTUN = 'id,kaynak,ders,ders_anahtar,sinif_duzeyi,hafta_bas,hafta_bit,yukleyen,yukleyen_ad,dosya_adi,ozet,updated_at';
+
+/** Görebildiği planların özeti (idare: kurumun hepsi; öğretmen: dersine/düzeyine gelenler + kendi planları) */
+export async function haftamPlanlari(): Promise<HaftamPlanSatir[]> {
+  const out: HaftamPlanSatir[] = [];
+  for (let bas = 0; bas < 20000; bas += 1000) {
+    const { data, error } = await supabase.from('haftalik_ders_plani').select(SUTUN).order('hafta_bas').order('id').range(bas, bas + 999);
+    if (error) throw hata(error, 'Planlar okunamadı.');
+    out.push(...((data || []) as unknown as HaftamPlanSatir[]));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+/** Tam plan (yalnız açılınca) */
+export async function haftamPlanGetir(id: string): Promise<DersPlani> {
+  const { data, error } = await supabase.from('haftalik_ders_plani').select('plan').eq('id', id).maybeSingle();
+  if (error) throw hata(error, 'Plan okunamadı.');
+  if (!data) throw new Error('Plan bulunamadı ya da artık size açık değil.');
+  return (data as { plan: DersPlani }).plan;
+}
+
+export async function haftamBenim(): Promise<HaftamBenim | null> {
+  const { data, error } = await supabase.rpc('haftam_benim');
+  if (error) throw hata(error, 'Haftam bilgisi okunamadı.');
+  return (data as HaftamBenim | null) || null;
+}
+
+export async function haftamDagitim(): Promise<HaftamDagitim | null> {
+  const { data, error } = await supabase.rpc('haftam_dagitim');
+  if (error) throw hata(error, 'Dağıtım bilgisi okunamadı.');
+  return (data as HaftamDagitim | null) || null;
+}
+
+export async function haftamIlerleme(ders: string, duzey: number, bas: string, bit: string): Promise<SubeIlerleme[]> {
+  const { data, error } = await supabase.rpc('haftam_ilerleme', { p_ders: ders, p_duzey: duzey, p_bas: bas, p_bit: bit });
+  if (error) throw hata(error, 'Şube ilerlemesi okunamadı.');
+  return (data as SubeIlerleme[] | null) || [];
+}
+
+/** Öğretmenin kendi planı (yalnız kendi dersi ve düzeyi; veritabanı denetler) */
+export async function haftamKendiPlanim(g: PlanGirdi): Promise<{ id: string; degisti: boolean }> {
+  const { data, error } = await supabase.rpc('haftam_plan_kaydet', { p: { ...g, kaynak: 'kisisel' } });
+  if (error) throw hata(error, 'Plan kaydedilemedi.');
+  return data as { id: string; degisti: boolean };
+}
+
+/**
+ * İdare: toplu gönderim. Büyük istek tek seferde gitmesin diye 8'erli gruplar (her plan ≤ 60 KB).
+ * Hatalı plan atlanır, nedeni döner; diğerleri kaydedilir.
+ */
+export async function haftamTopluGonder(
+  satirlar: PlanGirdi[],
+  ilerle?: (biten: number) => void
+): Promise<{ eklendi: number; degisti: number; hatalar: Array<{ dosya: string; mesaj: string }> }> {
+  const sonuc = { eklendi: 0, degisti: 0, hatalar: [] as Array<{ dosya: string; mesaj: string }> };
+  for (let i = 0; i < satirlar.length; i += 8) {
+    const grup = satirlar.slice(i, i + 8);
+    const { data, error } = await supabase.rpc('haftam_plan_toplu', { p_satirlar: grup });
+    if (error) throw hata(error, 'Planlar gönderilemedi.');
+    const d = data as typeof sonuc;
+    sonuc.eklendi += d.eklendi || 0;
+    sonuc.degisti += d.degisti || 0;
+    sonuc.hatalar.push(...(d.hatalar || []));
+    ilerle?.(Math.min(satirlar.length, i + grup.length));
+  }
+  return sonuc;
+}
+
+export async function haftamPlanSil(id: string): Promise<void> {
+  const { error } = await supabase.rpc('haftam_plan_sil', { p_id: id });
+  if (error) throw hata(error, 'Plan kaldırılamadı.');
+}
