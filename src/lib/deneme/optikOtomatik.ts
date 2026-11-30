@@ -81,8 +81,19 @@ export function otomatikAlanlar(text: string, subjects: ExamSubject[], grade = '
   };
 
   // --- baş kısmın sonu: rakam ya da A-E dışı harf taşıyan son belirgin sütun (ad, numara, sınıf)
+  // Aşama 446: cevap bölgesinden SONRAKİ sütunlar (cinsiyet E/K, oturum 1/2, sınav no) baş sayılmaz; yoksa baş satırın
+  // sonuna kadar uzar ve çözümleme hiç yapılamazdı. Cevap bölgesi = art arda en az 8 dolu, yalnız A-E taşıyan sütun.
+  const cevapSutunu = (c: number) => cols[c].fill >= n * 0.2 && (cols[c].digit + cols[c].other) <= cols[c].fill * 0.05;
+  let cevapBas = len;
+  for (let c = 0, seri = 0; c < len; c++) {
+    seri = cevapSutunu(c) ? seri + 1 : 0;
+    if (seri >= 8) {
+      cevapBas = c - seri + 1;
+      break;
+    }
+  }
   let headEnd = -1;
-  for (let c = 0; c < len; c++) if ((cols[c].digit + cols[c].other) / n >= 0.05) headEnd = c;
+  for (let c = 0; c < cevapBas; c++) if ((cols[c].digit + cols[c].other) / n >= 0.05) headEnd = c;
   if (headEnd < 0 || headEnd >= len - 5) return null;
 
   // --- sınıf: çoğu satırda aynı tek rakam (1-12), hemen arkasında harfli (şube) sütun

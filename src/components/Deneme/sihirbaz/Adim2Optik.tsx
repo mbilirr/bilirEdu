@@ -10,7 +10,7 @@ import { filled, OTO, OTO_AD } from './ortak';
 import { useSihirbazBaglam } from './useSihirbaz';
 
 export function Adim2Optik() {
-  const { grade, subjects, step, formats, formatId, setFormatId, fields, setFields, setFmtText, sequential, setSequential, formatName, setFormatName, formatMsg, setFormatMsg, txtFiles, setTxtFiles, txtRef, usesEditor, parsed, allRows, parseErrors, fixHints, keySugs, applyShift, editorFile, sampleLine, sinifUyumsuz, onTxt, setFileFmt, otoDuzenle, applyKeyFix, pickFormat, doSaveFormat, doDeleteFormat } = useSihirbazBaglam();
+  const { grade, subjects, step, formats, formatId, setFormatId, fields, setFields, setFmtText, sequential, setSequential, formatName, setFormatName, formatMsg, setFormatMsg, txtFiles, setTxtFiles, txtRef, usesEditor, parsed, allRows, parseErrors, fixHints, keySugs, applyShift, editorFile, sampleLine, sinifUyumsuz, onTxt, setFileFmt, otoDuzenle, otoTani, otoTaniDosya, applyKeyFix, pickFormat, doSaveFormat, doDeleteFormat } = useSihirbazBaglam();
   return (
     <>
       {step === 2 && (
@@ -70,9 +70,12 @@ export function Adim2Optik() {
               sequential={sequential}
               onSequentialChange={setSequential}
               sampleLine={editorFile ? sampleLine || '' : undefined}
+              onOtomatik={otoTaniDosya ? otoTani : undefined}
               onChange={(f, text, fileName) => {
                 if (text === undefined) {
                   setFields(f);
+                  // Aşama 446: elle düzenleme başladı → FMT'siz okunan dosyalar bu formata bağlanır (önizleme ve okunan satırlar aynı alanlardan; tam senkron)
+                  if (txtFiles.some((x) => x.fmt === OTO)) setTxtFiles((cur) => cur.map((x) => (x.fmt === OTO ? { ...x, fmt: '', fmtName: undefined } : x)));
                   return;
                 }
                 // Aşama 90: FMT yüklendi. Oturumu karışık bloklar (sözelde "FEN", sayısalda "SOSYAL") düzeltilir

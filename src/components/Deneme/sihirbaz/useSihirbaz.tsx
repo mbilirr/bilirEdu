@@ -259,6 +259,31 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     setFormatMsg('Dosyadan çözülen alanlar aşağıda. "İlk satırda okunan" sütununu kontrol edin; sonraki denemeler için "Formatı kaydet" deyin.');
   };
 
+  /** Aşama 446: format düzenleyicisindeki "Otomatik tanı" — ilk TXT'den sütunları çözüp düzenleyiciye alır.
+   *  Dosya düzenleyicinin formatına bağlanır; ekrandaki önizleme ve okunan satırlar aynı alanlardan gelir (tam senkron). */
+  const otoTaniDosya = txtFiles.find((x) => usesEditor(x) && x.text) || txtFiles.find((x) => !x.rows && x.text);
+  const otoTani = () => {
+    const f = otoTaniDosya;
+    if (!f?.text) return;
+    const r = otomatikAlanlar(f.text, subjects, grade);
+    if (!r) {
+      setFormatMsg(`${f.name}: sütunlar çözülemedi. Başlangıç değerlerini elle girin ya da FMT yükleyin.`);
+      return;
+    }
+    if (formatId) setTxtFiles((cur) => cur.map((x) => (x.fmt === '' && x.name !== f.name ? { ...x, fmt: formatId } : x)));
+    setFields(r.fields);
+    setSequential(false);
+    setFmtText('');
+    setFormatId('');
+    setFormatName(`${f.name.replace(/\.[^.]+$/, '').slice(0, 100)} (otomatik)`);
+    setTxtFiles((cur) => cur.map((x) => (x.name === f.name ? { ...x, fmt: '', fmtName: undefined } : x)));
+    setFormatMsg(
+      r.guvenli
+        ? `${f.name}: sütunlar çözüldü. "İlk satırda okunan" sütununu kontrol edip "Formatı kaydet" deyin.`
+        : `${f.name}: sütunlar çözüldü ama emin olunamadı. ${r.notlar.join(' ')} Değerleri kontrol edin.`
+    );
+  };
+
   /** Aşama 90: anahtarla bulunan ders düzeltmesini uygular (format ya da kayıtlı satırlar) */
   const applyKeyFix = async (i: number) => {
     const f = txtFiles[i];
@@ -1035,6 +1060,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     onTxt,
     setFileFmt,
     otoDuzenle,
+    otoTani,
+    otoTaniDosya,
     applyKeyFix,
     pickFormat,
     doSaveFormat,
