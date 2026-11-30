@@ -6,7 +6,7 @@
 // Sunucudaki kopya: api/_notifyPolicy.js — kategori / kanal listesi iki dosyada AYNI tutulmalıdır.
 // ============================================================================
 
-export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun'; // Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun
+export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim'; // Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
 export type PolicyRecipient = 'ogrenci' | 'veli' | 'ogretmen';
 export type PolicyChannel = 'email' | 'push' | 'sms' | 'whatsapp';
 
@@ -112,6 +112,13 @@ export const POLICY_CATEGORIES: {
     label: 'Oyunlar',
     hint: 'Öğretmen sınıfa yeni oyun hazırlayınca öğrencinin telefonuna bildirim',
     channels: { ogrenci: ['push'], veli: [], ogretmen: [] },
+  },
+  // Aşama 409: sınıf öğretmenine tekrar arama günü (08:30) ve idare / rehberliğe yönlendirilen veli notu
+  {
+    id: 'veli_iletisim',
+    label: 'Veli iletişimi',
+    hint: 'Sınıf öğretmenine tekrar arama günü sabah hatırlatması (08:30) ve idare / rehberliğe yönlendirilen veli notu bildirimi; bildirimde öğrenci adı ve not yazmaz',
+    channels: { ogrenci: [], veli: [], ogretmen: ['push'] },
   },
 ];
 

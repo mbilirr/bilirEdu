@@ -110,7 +110,16 @@ const etutKonuToken = (() => {
   }
 })();
 const EtutKonuPage = lazyNamed(() => import('./components/Public/EtutKonuPage'), 'EtutKonuPage');
-const isPublicPage = !!(attendanceToken || planToken || oyunToken || etutKonuToken);
+// Aşama 410: veli toplantısı randevu bağlantısı (…/?randevu=…) giriş gerektirmeyen sayfayı açar
+const randevuToken = (() => {
+  try {
+    return attendanceToken || planToken || oyunToken || etutKonuToken ? null : new URLSearchParams(window.location.search).get('randevu');
+  } catch {
+    return null;
+  }
+})();
+const VeliRandevuPage = lazyNamed(() => import('./components/Public/VeliRandevuPage'), 'VeliRandevuPage');
+const isPublicPage = !!(attendanceToken || planToken || oyunToken || etutKonuToken || randevuToken);
 
 // Aşama 124: uygulama dosyaları (/assets) cihazda tutulsun diye servis çalışanı açılışta (boşta) kaydedilir.
 // Bildirim izni İSTEMEZ; yalnız kayıt. Sayfanın kendisi (index.html) her zaman sunucudan gelir.
@@ -148,6 +157,10 @@ const ciz = () =>
       ) : etutKonuToken ? (
         <Suspense fallback={null}>
           <EtutKonuPage token={etutKonuToken} />
+        </Suspense>
+      ) : randevuToken ? (
+        <Suspense fallback={null}>
+          <VeliRandevuPage token={randevuToken} />
         </Suspense>
       ) : (
         <App />

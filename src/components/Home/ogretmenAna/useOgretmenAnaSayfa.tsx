@@ -17,6 +17,13 @@ import { givenNamesOf } from '../../../lib/greeting';
 import { setQuickFocus } from '../../../lib/quickFocus';
 import { akSelam } from '../AnaSayfaKabuk';
 import { DersYoklamaModal, EtutAttendanceModal, Go, Props, trSirala, gunFark, sure, ymdYerel, dersUyar, hhmm, etutBas, ogrSayi, gunYazi } from './ortak';
+import { useVeliOzet } from '../../Teacher/veli/useVeliOzet'; // Aşama 409
+import { ayAdi as veliAyAdi, aySonunaGun, veliGorunumIste } from '../../../lib/veliArama'; // Aşama 409
+import { saatYazi, type Toplanti } from '../../../lib/veliRandevu'; // Aşama 412
+import { veliToplantilar } from '../../../services/veliIletisimService'; // Aşama 412
+import { useTabloSurumu } from '../../../lib/tabloSurumu'; // Aşama 412
+
+const VELI_RANDEVU_TABLOLARI = ['veli_randevu'] as const;
 
 export function useOgretmenAnaSayfa({
   currentTeacher,
@@ -54,6 +61,7 @@ export function useOgretmenAnaSayfa({
       odevVer: dataService.canGiveHomework(),
       etutPlan: dataService.canPlanEtut(),
       ogrEkle: dataService.canUseTab('students') && dataService.canManageStudents(),
+      veli: dataService.canUseTab('veli_iletisim'), // Aşama 409
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tick],
@@ -295,6 +303,22 @@ export function useOgretmenAnaSayfa({
     };
   }, [menu]);
 
+  // Aşama 409: aylık veli araması özeti (Veli sayfasıyla aynı kaynak; bölüm kapalıysa istek yok)
+  const { ozet: veliOzet } = useVeliOzet(!!can.veli);
+  // Aşama 412: toplantı günü "Masam" satırı (yalnız bölüm açıkken; küçük tek istek, toplantı ekranlarıyla aynı sinyal)
+  const veliRandevuSurum = useTabloSurumu(VELI_RANDEVU_TABLOLARI, !!can.veli);
+  const [veliToplanti, setVeliToplanti] = useState<Toplanti[]>([]);
+  useEffect(() => {
+    if (!can.veli) return setVeliToplanti([]);
+    let iptal = false;
+    void veliToplantilar()
+      .then((l) => !iptal && setVeliToplanti(l))
+      .catch(() => undefined);
+    return () => {
+      iptal = true;
+    };
+  }, [can.veli, veliRandevuSurum]);
+
   // ================================================================ SİZİ BEKLEYENLER
   type Is = { k: string; uyari: boolean; baslik: string; alt: string; yas: number; btn: string; on: () => void };
   const isler = useMemo(() => {
@@ -358,10 +382,46 @@ export function useOgretmenAnaSayfa({
         on: () => go('messages'),
       });
     }
+    // Aşama 412: bugün veli toplantısı → masa
+    const bugunToplanti = veliOzet ? veliToplanti.find((t) => t.durum === 'acik' && t.tarih === veliOzet.bugun) : undefined;
+    if (bugunToplanti)
+      l.push({
+        k: `v|m|${bugunToplanti.id}`,
+        uyari: false,
+        baslik: 'Veli toplantısı bugün',
+        alt: `${bugunToplanti.ad} · ${saatYazi(bugunToplanti.bas_saat)}–${saatYazi(bugunToplanti.bit_saat)}`,
+        yas: 0,
+        btn: 'Masam',
+        on: () => {
+          veliGorunumIste('masa');
+          go('veli_iletisim');
+        },
+      });
+    // Aşama 409: sınıf öğretmeninin veli aramaları — bugün tekrar aranacaklar; ayın son 7 günü aranmayanlar
+    const vo = veliOzet?.ogretmen;
+    if (veliOzet && vo) {
+      const veliAc = () => {
+        veliGorunumIste('sinifim');
+        go('veli_iletisim');
+      };
+      if (vo.bugun_tekrar > 0)
+        l.push({ k: 'v|t', uyari: true, baslik: `${vo.bugun_tekrar} veli araması`, alt: `Bugün tekrar aranacak · ${vo.siniflar}`, yas: 0, btn: 'Ara', on: veliAc });
+      const kalan = aySonunaGun(veliOzet.bugun);
+      if (kalan <= 6 && vo.aranmadi > 0)
+        l.push({
+          k: 'v|a',
+          uyari: false,
+          baslik: `${veliAyAdi(veliOzet.ay)}: ${vo.aranmadi} veli aranmadı`,
+          alt: `${vo.siniflar} · ${kalan === 0 ? 'ayın son günü' : `ay sonuna ${kalan} gün`}`,
+          yas: 0,
+          btn: 'Aç',
+          on: veliAc,
+        });
+    }
     return l.sort((a, b) => Number(a.uyari) - Number(b.uyari) || b.yas - a.yas);
-  }, [can, bekleyen, bugun, bugunTatil, simdiSira, saatOf, benimEtut, simdi, yerelBugun, students.length, benimOdev, odevDurum, okunmamis, go]);
+  }, [veliOzet, veliToplanti, can, bekleyen, bugun, bugunTatil, simdiSira, saatOf, benimEtut, simdi, yerelBugun, students.length, benimOdev, odevDurum, okunmamis, go]);
   const [tumIsler, setTumIsler] = useState(false);
-  const isKarti = can.ders || can.etut || can.odev || can.mesaj;
+  const isKarti = can.ders || can.etut || can.odev || can.mesaj || !!veliOzet?.ogretmen || veliToplanti.length > 0; // 409: veli araması · 412: toplantı
 
   // ================================================================ ŞİMDİ KARTI
   type Kart = {

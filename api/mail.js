@@ -68,7 +68,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay']); // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti']); // Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -3342,6 +3342,229 @@ function readEtutKonuToken(token) {
   if (!(Number(data.x) > Date.now() / 1000)) throw new HttpError(410, 'Bu bağlantının süresi dolmuş.');
   return { grup: data.g, ogretmenId: data.t };
 }
+// ----------------------------------------------------------------------------- Aşama 410: veli toplantısı randevu bağlantısı
+// Bağlantı davet kimliğinden imzalanır (veritabanında kod saklanmaz): ?randevu=<kimlik 22>.<imza 22>. Davet iptal edilince,
+// toplantı iptal edilince, kurum dondurulunca ya da bölüm kapanınca çalışmaz (kararı veritabanı verir). Veliye giden
+// yanıtta başka öğrencinin adı yoktur; dolu saatte yalnız "Bu saat doldu, başka saat seçin." yazılır.
+function randevuKey(base) {
+  return crypto.createHash('sha256').update(`veli-randevu:${base || linkBases()[0]}`).digest();
+}
+function randevuImza(idB64, base) {
+  return b64u(crypto.createHmac('sha256', randevuKey(base)).update(idB64).digest()).slice(0, 22);
+}
+function randevuToken(davetId) {
+  const id = b64u(Buffer.from(String(davetId).replace(/-/g, ''), 'hex'));
+  return `${id}.${randevuImza(id)}`;
+}
+function randevuOku(token) {
+  const bad = 'Bağlantı geçersiz. Bağlantıyı mesajdan eksiksiz açtığınızdan emin olun.';
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{22}$/.test(token)) throw new HttpError(400, bad);
+  const [id, sig] = token.split('.');
+  const a = Buffer.from(sig);
+  const dogru = linkBases().some((base) => {
+    const b = Buffer.from(randevuImza(id, base));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  });
+  if (!dogru) throw new HttpError(400, bad);
+  const hex = Buffer.from(id.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('hex');
+  if (hex.length !== 32) throw new HttpError(400, bad);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+const RANDEVU_HATA = {
+  gecersiz: [410, 'Bu bağlantı artık geçerli değil. Yeni bağlantı için okulla iletişime geçin.'],
+  iptal: [410, 'Bu veli toplantısı iptal edildi.'],
+  kapali: [410, 'Okulunuzun randevu sayfası şu an kapalı.'],
+};
+async function actionRandevuGet(body) {
+  const id = randevuOku(body.token);
+  const r = await rest('rpc/veli_randevu_sayfa', { token: 'service', method: 'POST', body: { p_davet: id } });
+  if (!r || r.hata) {
+    const [k, m] = RANDEVU_HATA[(r && r.hata) || 'gecersiz'] || RANDEVU_HATA.gecersiz;
+    throw new HttpError(k, m);
+  }
+  return { ok: true, ...r };
+}
+async function actionRandevuSave(body) {
+  const id = randevuOku(body.token);
+  const saat = Number(body.saat);
+  if (!Number.isInteger(saat) || saat < 0 || saat > 23) throw new HttpError(400, 'Saat seçin.');
+  let r;
+  try {
+    r = await rest('rpc/veli_randevu_al', { token: 'service', method: 'POST', body: { p_davet: id, p_saat: saat } });
+  } catch (err) {
+    const m = String((err && err.message) || '');
+    if (/DOLU/.test(m)) throw new HttpError(409, 'Bu saat doldu, başka saat seçin.', { code: 'dolu' });
+    if (/KAPANDI/.test(m)) throw new HttpError(409, 'Randevular kapandı. Saat değişikliği için okulu arayın.', { code: 'kapandi' });
+    if (/KAPALI/.test(m)) throw new HttpError(409, 'Bu saat henüz açılmadı, başka saat seçin.', { code: 'kapali' });
+    if (/GECERSIZ/.test(m)) throw new HttpError(410, RANDEVU_HATA.gecersiz[1]);
+    throw err;
+  }
+  return { ok: true, ...r };
+}
+/**
+ * Aşama 411: seçilen velilere davet ya da hatırlatma — e-posta ve / veya SMS (WhatsApp istemcide, öğretmenin kendi
+ * telefonunda). Hedefleri ve yetkiyi veritabanı çağıranın oturumuyla verir (veli_gonderim_hedefleri: yalnız seçilen
+ * veliler; hatırlatmada yalnız randevusu olanlar). Tekrar önleme: davet aynı gönderim kimliğinde, hatırlatma aynı gün
+ * aynı kanaldan bir kez (mail_log ONCE_EVENTS · sms_log dedupe_key). Gidenler veli başına veli_toplanti_gonderim'e yazılır.
+ * Metinde öğrenci adı ve puan yok. SMS Türkçe karaktersiz ve tek parça; hatırlatma SMS'i bağlantısız (hazır metin).
+ */
+async function actionRandevuGonder(caller, body, req, deadline) {
+  const toplanti = String(body.toplanti || '');
+  const tur = body.tur === 'hatirlatma' ? 'hatirlatma' : body.tur === 'davet' ? 'davet' : '';
+  const sendId = String(body.sendId || '');
+  const kn = body.kanallar && typeof body.kanallar === 'object' ? body.kanallar : { eposta: true };
+  const wantMail = !!kn.eposta;
+  const wantSms = !!kn.sms;
+  if (!isUuid(toplanti) || !tur) throw new HttpError(400, 'Toplantı ve gönderim türü eksik.');
+  if (!wantMail && !wantSms) throw new HttpError(400, 'Gönderim yolu seçin.');
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(sendId)) throw new HttpError(400, 'Gönderim kimliği eksik. Sayfayı yenileyip tekrar deneyin.');
+  const secim = (Array.isArray(body.secim) ? body.secim : [])
+    .slice(0, 2000)
+    .map((x) => ({ student_id: String((x && x.student_id) || ''), veliler: arr(x && x.veliler).map(Number).filter((n) => n >= 0 && n <= 2) }))
+    .filter((x) => x.student_id && x.veliler.length);
+  if (!secim.length) throw new HttpError(400, 'Veli seçin.');
+  let hedefler;
+  try {
+    hedefler = await rest('rpc/veli_gonderim_hedefleri', { token: caller.token, method: 'POST', body: { p_toplanti: toplanti, p_secim: secim, p_tur: tur } });
+  } catch (err) {
+    const m = String((err && err.message) || '').replace(/^Veritabanı isteği başarısız \(\d+\): /, '');
+    throw new HttpError(err && err.status === 404 ? 503 : 400, m || 'Gönderim hazırlanamadı.');
+  }
+  const vm = await veliMod();
+  if (!vm || !vm.randevuHatirlatmaSms) throw new HttpError(503, "Sunucu dosyası eksik (api/_veli.js). Dosyayı GitHub'da api klasörüne yükleyin.");
+  const sm = wantSms ? await smsMod() : null;
+  if (wantSms && (!sm || !sm.smsConfigured())) throw new HttpError(503, 'SMS sağlayıcı bilgileri Vercel ayarlarında eksik; SMS gönderilemez.');
+  const hat = tur === 'hatirlatma';
+  const base = appUrl(req);
+  const gun = vm.toplantiGunuTr;
+  const bugun = istanbulToday();
+  const ev = hat ? 'veli-randevu-hatirlatma' : 'veli-randevu-davet';
+  const refOf = (davet, sira) => `${davet}|${sira}|${hat ? bugun : sendId}`;
+  const items = [];
+  const jobs = [];
+  const kim = new Map(); // ref → { davet_id, sira }
+  let epostasiz = 0;
+  let telsiz = 0;
+  for (const h of Array.isArray(hedefler) ? hedefler : []) {
+    const url = `${base}/?randevu=${randevuToken(h.davet_id)}`;
+    for (const v of arr(h.veliler)) {
+      const ref = refOf(h.davet_id, Number(v.sira));
+      kim.set(ref, { davet_id: h.davet_id, sira: Number(v.sira) });
+      const bugunGitti = arr(v.bugun);
+      if (wantMail && !bugunGitti.includes('eposta')) {
+        const em = String((v && v.email) || '').trim().toLowerCase();
+        if (!isEmail(em)) epostasiz++;
+        else {
+          const metin = hat ? vm.randevuHatirlatmaMetni(h.tarih, h.saat) : vm.randevuDavetMetni(h.tarih);
+          const { html, text } = layout({
+            heading: hat ? 'Veli toplantısı hatırlatması' : 'Veli toplantısı randevusu',
+            intro: metin,
+            rows: hat ? [['Tarih', gun(h.tarih)], ['Saat', `${vm.saatYaziTr(h.saat)} – ${vm.saatYaziTr(Number(h.saat) + 1)}`]] : [['Tarih', gun(h.tarih)]],
+            buttonLabel: hat ? 'Randevuyu gör' : 'Saat seç',
+            url,
+            footer: 'Bu e-posta, veli olarak kayıtlı e-posta adresinize okulunuz tarafından gönderilmiştir.',
+          });
+          items.push({ event: ev, refId: ref, refTitle: 'Veli toplantısı', to: em, toName: clean(v.ad || v.yakinlik || 'Veli').slice(0, 120), role: 'veli', studentId: h.student_id, subject: hat ? 'Veli toplantısı randevu hatırlatması' : 'Veli toplantısı randevusu', html, text });
+        }
+      }
+      if (wantSms && !bugunGitti.includes('sms')) {
+        const ph = sm.normPhone(v && v.tel);
+        if (!ph) telsiz++;
+        else jobs.push({ event: ev, refId: ref, once: true, role: 'veli', phone: ph, text: hat ? vm.randevuHatirlatmaSms(h.tarih, h.saat) : vm.randevuDavetSms(h.tarih, url, h.kapanis_at) });
+      }
+    }
+  }
+  // SMS (önce; hata olsa da e-posta devam eder)
+  const basla = encodeURIComponent(new Date(Date.now() - 2000).toISOString()); // kayıt: yalnız bu çağrıda gidenler
+  let smsRes = null;
+  if (wantSms) {
+    const e = sm.smsEnv();
+    const r = jobs.length ? await sm.dispatchSms(rest, jobs) : { sent: 0, dry: 0, failed: 0, skipped: 0, limited: 0, errors: [] };
+    smsRes = { live: e.live, alici: jobs.length, sent: r.sent, dry: r.dry, failed: r.failed, skipped: r.skipped, limited: r.limited, errors: (r.errors || []).slice(0, 3), telsiz };
+  }
+  let mailRes = { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] };
+  if (items.length) {
+    const sender = await resolveSender(caller, { kisisel: true });
+    mailRes = await deliver(sender, caller, items, deadline);
+  }
+  // gidenler veli başına kaydedilir (e-posta: mail_log "sent"; SMS: yalnız gerçek gönderim "sent")
+  try {
+    const refs = [...kim.keys()];
+    const yaz = [];
+    for (let i = 0; i < refs.length; i += 50) {
+      const part = inList(refs.slice(i, i + 50));
+      if (items.length)
+        for (const r of (await rest(`mail_log?select=ref_id&status=eq.sent&event=eq.${ev}&created_at=gte.${basla}&ref_id=in.${part}`, { token: 'service' })) || []) yaz.push([r.ref_id, 'eposta']);
+      if (jobs.length)
+        for (const r of (await rest(`sms_log?select=ref_id&status=eq.sent&event=eq.${ev}&created_at=gte.${basla}&ref_id=in.${part}`, { token: 'service' })) || []) yaz.push([r.ref_id, 'sms']);
+    }
+    for (const [ref, kanal] of yaz) {
+      const k = kim.get(ref);
+      if (!k) continue;
+      await rest('veli_toplanti_gonderim', {
+        token: 'service',
+        method: 'POST',
+        body: { davet_id: k.davet_id, kurum_id: caller.kurumId || null, veli_sira: k.sira, tur, kanal, gonderen: caller.authId || null, gonderen_ad: clean(caller.name || '').slice(0, 120) },
+        prefer: 'return=minimal',
+      }).catch(() => {}); // aynı gün ikinci hatırlatma kaydı benzersizlikten döner; önceki turda yazılmış davet de zararsız
+    }
+  } catch (err) {
+    console.error('[mail] veli gönderim kaydı yazılamadı', err && err.message);
+  }
+  return { ok: true, ...mailRes, epostasiz, sms: smsRes };
+}
+
+/** Aşama 412: öğretmen "Toplantı bitti" → idareye e-posta (sayılar; not metni yok). Bir kez (ONCE_EVENTS). */
+async function actionVeliToplantiBitti(caller, body, deadline) {
+  const id = String(body.bittiId || '');
+  if (!isUuid(id)) throw new HttpError(400, 'Geçersiz kayıt.');
+  const b = await rest('rpc/veli_bitti_bilgi', { token: 'service', method: 'POST', body: { p_bitti: id } });
+  if (!b || b.ogretmen_id !== caller.authId) throw new HttpError(404, 'Kayıt bulunamadı.');
+  if (!b.acik) return { ok: true, sent: 0, skipped: 0 };
+  const vm = await veliMod();
+  const gun = vm && vm.toplantiGunuTr ? vm.toplantiGunuTr(b.tarih) : String(b.tarih);
+  const items = [];
+  for (const a of arr(b.alicilar)) {
+    if (!a || !isEmail(a.email)) continue;
+    const { html, text } = layout({
+      heading: 'Veli toplantısı: masa kapandı',
+      greeting: `Sayın ${clean(a.ad) || 'Yönetici'},`,
+      intro: `${clean(b.ogretmen_ad) || 'Öğretmen'} ${gun} tarihli "${clean(b.toplanti)}" toplantısında masasını kapattı.`,
+      rows: [
+        ['Görüşülen veli', String(Number(b.gelen) || 0)],
+        ['Yazılan not', String(Number(b.not_sayisi) || 0)],
+        ['İdare / rehberliğe aktarılan', String(Number(b.aktarilan) || 0)],
+      ],
+      buttonLabel: 'Toplantıyı aç',
+      url: `${MAIN_APP_URL}/#/teacher/veli_iletisim`,
+      footer: 'Not metinleri e-postaya konmaz; biliredu Veli İletişimi sayfasında okunur.',
+    });
+    items.push({ event: 'veli-toplanti-bitti', refId: id, refTitle: 'Veli toplantısı', to: a.email, toName: clean(a.ad).slice(0, 120), role: 'ogretmen', subject: `Veli toplantısı: ${clean(b.ogretmen_ad)} masasını kapattı`, html, text });
+  }
+  if (!items.length) return { ok: true, sent: 0, skipped: 0 };
+  const sender = await kurumSender({ kurumId: b.kurum_id, name: caller.name, email: caller.email });
+  return { ok: true, ...(await deliver(sender, caller, items, deadline)) };
+}
+
+/** Öğretmen / idare: seçilen öğrencilerin randevu bağlantıları (yetkiyi veritabanı çağıranın oturumuyla denetler) */
+async function actionRandevuLinkler(caller, body, req) {
+  const toplanti = String(body.toplanti || '');
+  const ogrenciler = Array.isArray(body.ogrenciler) ? body.ogrenciler.map(String).filter(Boolean).slice(0, 2000) : [];
+  if (!isUuid(toplanti) || !ogrenciler.length) throw new HttpError(400, 'Toplantı ve öğrenci seçin.');
+  let rows;
+  try {
+    rows = await rest('rpc/veli_davet_hazirla', { token: caller.token, method: 'POST', body: { p_toplanti: toplanti, p_ogrenciler: ogrenciler } });
+  } catch (err) {
+    const m = String((err && err.message) || '').replace(/^Veritabanı isteği başarısız \(\d+\): /, '');
+    throw new HttpError(err && err.status === 404 ? 503 : 400, m || 'Bağlantı hazırlanamadı.');
+  }
+  const base = appUrl(req);
+  return {
+    ok: true,
+    linkler: (Array.isArray(rows) ? rows : []).map((r) => ({ student_id: r.student_id, davet_id: r.davet_id, url: `${base}/?randevu=${randevuToken(r.davet_id)}` })),
+  };
+}
+
 async function actionEtutKonuTara(req, deadline) {
   const out = { grup: 0, sent: 0, failed: 0, skipped: 0 };
   const list = await etutRpc('etut_konu_tara', {});
@@ -6418,6 +6641,11 @@ export default async function handler(req, res) {
       const r = body.action === 'etut-konu-get' ? await actionEtutKonuGet(body) : await actionEtutKonuSave(body, req, deadline);
       return res.status(200).json(r);
     }
+    // Aşama 410: veli toplantısı randevu sayfası (giriş gerektirmez; imzalı bağlantı denetlenir)
+    if (body.action === 'veli-randevu-get' || body.action === 'veli-randevu-save') {
+      if (!env().service) throw new HttpError(503, 'Sunucu ayarları eksik.');
+      return res.status(200).json(body.action === 'veli-randevu-get' ? await actionRandevuGet(body) : await actionRandevuSave(body));
+    }
     // Aşama 262: şifremi unuttum (giriş gerektirmez; yanıt her durumda aynı)
     if (body.action === 'sifre-sifirla') {
       if (!env().service) throw new HttpError(503, 'Sunucu ayarları eksik.');
@@ -6437,6 +6665,15 @@ export default async function handler(req, res) {
         break;
       case 'test':
         result = await actionTest(caller, body, req);
+        break;
+      case 'veli-randevu-linkler': // Aşama 410
+        result = await actionRandevuLinkler(caller, body, req);
+        break;
+      case 'veli-randevu-gonder': // Aşama 411
+        result = await actionRandevuGonder(caller, body, req, deadline);
+        break;
+      case 'veli-toplanti-bitti': // Aşama 412
+        result = await actionVeliToplantiBitti(caller, body, deadline);
         break;
       case 'kurum-durum-bildir': // Aşama 368
         result = await actionKurumDurumBildir(caller, body, req, deadline);

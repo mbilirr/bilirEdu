@@ -897,6 +897,53 @@ async function dersHatirlatElle(caller, body, deadline) {
   return { ok: false, ...r, error: 'Bildirim gönderilemedi.' };
 }
 
+// Aşama 409: VELİ İLETİŞİMİ — tekrar arama günü (08:30'dan sonra, öğretmene günde bir bildirim) ve yeni yönlendirme
+// (idare / rehberlik). Taramalar kaydı işaretler (iki kez gitmez); dondurulmuş ve bölümü kapalı kurum SQL'de atlanır.
+// Bildirimde öğrenci adı ve not yok. "Bildirim izinleri › Veli iletişimi" kapalıysa gitmez. SQL 409 yoksa sessizce geçer.
+const VELI_SAAT = 8 * 60 + 30;
+async function veliTara(fn) {
+  try {
+    const r = await rest(`rpc/${fn}`, { token: 'service', method: 'POST', body: {} });
+    return Array.isArray(r) ? r : [];
+  } catch (err) {
+    if (dersYok(err)) return [];
+    throw err;
+  }
+}
+async function tickVeli(now, deadline) {
+  let out = EMPTY;
+  const url = '/#/teacher/veli_iletisim';
+  if (now.minutes >= VELI_SAAT) {
+    for (const r of await veliTara('veli_tekrar_hatirlat_tara')) {
+      if (deadline && Date.now() > deadline) break;
+      if (!r || !r.auth_id) continue;
+      out = addOut(
+        out,
+        await sendToUsers(
+          [r.auth_id],
+          { title: 'Bugün aranacak veliler', body: `${Number(r.adet) || 1} velinin tekrar arama günü bugün.`, url, tag: `veli-tekrar-${now.date}` },
+          { dedupe: `veli-tekrar:${now.date}`, deadline, policy: ['veli_iletisim', 'ogretmen'] }
+        )
+      );
+    }
+  }
+  for (const r of await veliTara('veli_yonlendirme_bildir_tara')) {
+    if (deadline && Date.now() > deadline) break;
+    const alicilar = Array.isArray(r && r.alicilar) ? r.alicilar.filter(Boolean) : [];
+    if (!alicilar.length) continue;
+    const n = Number(r.adet) || 1;
+    out = addOut(
+      out,
+      await sendToUsers(
+        alicilar,
+        { title: 'Yeni veli notu', body: `Size ${n} veli görüşme notu yönlendirildi.`, url, tag: 'veli-yonlendirme' },
+        { deadline, policy: ['veli_iletisim', 'ogretmen'] }
+      )
+    );
+  }
+  return out;
+}
+
 export async function runPushTick(deadline) {
   const now = istanbulNow();
   const result = { ok: true, date: now.date, configured: pushConfigured(), sent: 0, failed: 0, removed: 0, errors: [] };
@@ -909,6 +956,7 @@ export async function runPushTick(deadline) {
     ['plan', tickPlanDaily],
     ['soru', tickQuestionDaily],
     ['ders', tickDersYoklama], // Aşama 230
+    ['veli', tickVeli], // Aşama 409
   ];
   for (const [name, fn] of jobs) {
     if (Date.now() > deadline) break;
@@ -954,6 +1002,29 @@ export async function notifyHomeworkCreated(caller, body, deadline) {
       tag: `hw-${hw.id}`,
     },
     { dedupe: `hw-new:${hw.id}`, deadline, policy: ['odev', 'ogrenci'] }
+  );
+}
+
+// Aşama 412: öğretmen "Toplantı bitti" dedi → idareye (kurum yöneticisi, müdür, iletişim alanı açık müdür yrd.) telefon
+// bildirimi. Bilgiyi veritabanı verir (veli_bitti_bilgi); yalnız bitirme kaydının sahibi tetikler; bir kez (dedupe).
+// Bildirimde öğrenci adı ve not yok; dondurulmuş / bölümü kapalı kurumda gitmez.
+export async function notifyVeliToplantiBitti(caller, body, deadline) {
+  if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca öğretmen.');
+  const id = String(body.bittiId || '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, 'Geçersiz kayıt.');
+  const b = await rest('rpc/veli_bitti_bilgi', { token: 'service', method: 'POST', body: { p_bitti: id } });
+  if (!b || b.ogretmen_id !== caller.authId) throw new HttpError(404, 'Kayıt bulunamadı.');
+  if (!b.acik) return { users: 0, sent: 0 };
+  const alicilar = arr(b.alicilar).map((x) => x && x.auth_id).filter(Boolean);
+  return sendToUsers(
+    alicilar,
+    {
+      title: `Veli toplantısı: ${clip(b.ogretmen_ad || 'Öğretmen', 40)} masasını kapattı`,
+      body: `${Number(b.gelen) || 0} veliyle görüştü · ${Number(b.aktarilan) || 0} not aktarıldı`,
+      url: '/#/teacher/veli_iletisim',
+      tag: `veli-bitti-${id}`,
+    },
+    { dedupe: `veli-bitti:${id}`, deadline, policy: ['veli_iletisim', 'ogretmen'] }
   );
 }
 
@@ -1254,6 +1325,9 @@ export default async function handler(req, res) {
             break;
           case 'oyun-yeni': // Aşama 385
             result = await notifyOyunYeni(caller, body, deadline);
+            break;
+          case 'veli-toplanti-bitti': // Aşama 412
+            result = await notifyVeliToplantiBitti(caller, body, deadline);
             break;
           default:
             throw new HttpError(400, 'Bilinmeyen bildirim türü.');

@@ -30,13 +30,17 @@ const HEDEFLER: Array<{ hedef: YonlendirmeHedefi; ad: string }> = [
   { hedef: 'rehberlik', ad: 'Rehberliğe yönlendir' },
 ];
 
-const KayitSatiri: React.FC<{ k: AramaKaydi; onDuzelt?: () => void }> = ({ k, onDuzelt }) => (
+/** Aşama 409: idarenin sınıf penceresi de kullanır (ogretmenGoster: kaydı yazan öğretmen) */
+export const KayitSatiri: React.FC<{ k: AramaKaydi; onDuzelt?: () => void; ogretmenGoster?: boolean }> = ({ k, onDuzelt, ogretmenGoster }) => (
   <li className="py-2.5 border-t border-line first:border-t-0">
     <div className="flex items-center gap-2 flex-wrap">
       <span className={k.durum === 'gorusuldu' ? 'ui-chip ui-chip-success' : 'ui-chip ui-chip-warning'}>
         {k.durum === 'gorusuldu' ? `Görüşüldü · ${k.gorusulen}` : `Görüşülemedi${k.tekrar_tarihi ? ` · tekrar ${gunYazi(k.tekrar_tarihi)}` : ''}`}
       </span>
-      <span className="text-2xs text-muted tabular-nums">{kayitZamani(k.created_at)}</span>
+      <span className="text-2xs text-muted tabular-nums">
+        {kayitZamani(k.created_at)}
+        {ogretmenGoster && k.ogretmen_ad ? ` · ${k.ogretmen_ad}` : ''}
+      </span>
       {onDuzelt && (
         <button type="button" className="ui-link ml-auto" onClick={onDuzelt}>
           Düzelt

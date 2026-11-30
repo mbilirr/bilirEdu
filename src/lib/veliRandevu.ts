@@ -1,0 +1,176 @@
+// ============================================================================
+// Aşama 410: veli toplantısı randevusu — saf hesaplar (ekran ve test). Karar her zaman veritabanındadır
+// (sql/410 veli_saat_acik / veli_randevu_al); buradaki kopya yalnız ekranı çizmek ve testte iki kuralı eşlemek içindir.
+// ============================================================================
+
+export interface ToplantiSinif {
+  id: string;
+  ad: string;
+  /** davet / hatırlatma gönderebilir mi (idare ya da sınıf öğretmeni) */
+  gonderir: boolean;
+}
+export interface Toplanti {
+  id: string;
+  ad: string;
+  tarih: string;
+  bas_saat: number;
+  bit_saat: number;
+  kapasite: number;
+  kapanis_at: string;
+  kapandi: boolean;
+  durum: 'acik' | 'iptal';
+  olusturan_ad: string;
+  siniflar: ToplantiSinif[];
+}
+export interface SaatDurum {
+  saat: number;
+  dolu: number;
+  kapasite: number;
+  acik: boolean;
+}
+export interface RandevuOgrenci {
+  id: string;
+  ad: string;
+  no: string;
+  davet_id: string | null;
+  saat: number | null;
+  saat_secildi_at: string | null;
+  davet_at: string | null;
+  iptal: boolean;
+}
+export interface RandevuTablosu {
+  gonderir: boolean;
+  saatler: SaatDurum[];
+  ogrenciler: RandevuOgrenci[];
+}
+/** Veli sayfası (girişsiz): isim yok, yalnız boş yer sayıları */
+export interface VeliRandevuSayfa {
+  kurum: string;
+  toplanti: string;
+  tarih: string;
+  kapanis_at: string;
+  kapandi: boolean;
+  ogrenci: string;
+  sinif: string;
+  saat: number | null;
+  saatler: Array<{ saat: number; bos: number; acik: boolean }>;
+}
+
+/** sql/410 veli_saat_acik ile aynı: ilk saat açık; önceki saatte son 1 yer kalınca sonraki açılır; dolu saat kapalı */
+export function saatAcik(dolu: number[], kapasite: number, i: number): boolean {
+  const d = dolu[i] || 0;
+  return d < kapasite && (i === 0 || (dolu[i - 1] || 0) >= kapasite - 1 || d > 0);
+}
+
+export const saatYazi = (s: number) => `${String(s).padStart(2, '0')}:00`;
+export const saatAraligi = (s: number) => `${saatYazi(s)} – ${saatYazi(s + 1)}`;
+
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const GUNLER = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+/** "12 Aralık Cumartesi" */
+export function toplantiGunu(ymd: string): string {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  return `${d} ${AYLAR[m - 1]} ${GUNLER[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`;
+}
+/** Kapanış Türkiye saatiyle: "11 Aralık Cuma 19:00" */
+export function kapanisYazi(iso: string): string {
+  const t = new Date(iso);
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t);
+  const g = (k: string) => p.find((x) => x.type === k)?.value || '';
+  return `${toplantiGunu(`${g('year')}-${g('month')}-${g('day')}`)} ${g('hour')}:${g('minute')}`;
+}
+/** Ad baş harfleri: "Ahmet Can Yılmaz" → "A.C.Y." (pano dar) */
+export const basHarf = (ad: string) =>
+  ad
+    .trim()
+    .split(/\s+/)
+    .map((p) => `${p.charAt(0).toLocaleUpperCase('tr')}.`)
+    .join('');
+
+// ---------------------------------------------------------------------------- Aşama 411: gönderim metinleri
+// Sunucudaki kopyası api/_veli.js (tests/veliArama.test.ts ikisini birlikte sınar).
+/** Saatin okunuşuna göre ek: 09:00'da, 10:00'da, 11:00'de, 13:00'te, 20:00'de */
+export function saatEki(saat: number): string {
+  const h = saat % 24;
+  if (h % 10 === 0) return h === 20 ? 'de' : 'da';
+  return ({ 1: 'de', 2: 'de', 3: 'te', 4: 'te', 5: 'te', 6: 'da', 7: 'de', 8: 'de', 9: 'da' } as Record<number, string>)[h % 10];
+}
+/** Mustafa'nın hazır hatırlatma metni (öğrenci adı ve puan yok) */
+export const randevuHatirlatmaMetni = (tarih: string, saat: number) =>
+  `Değerli velimiz, ${toplantiGunu(tarih)} günü saat ${saatYazi(saat)}'${saatEki(saat)} aldığınız veli toplantısı randevusunu hatırlatmak isteriz.`;
+export const randevuDavetMetni = (tarih: string) =>
+  `Değerli velimiz, ${toplantiGunu(tarih)} günü yapılacak veli toplantımız için randevu saatinizi aşağıdaki bağlantıdan seçebilirsiniz.`;
+/** WhatsApp mesajı (öğretmenin kendi WhatsApp'ında açılır): metin + bağlantı */
+export const whatsappMesaji = (metin: string, url: string, kapanis?: string) => `${metin}\n${url}${kapanis ? `\nSon gün: ${kapanis}` : ''}`;
+/** WhatsApp bağlantısı: Türkiye numarası +90'a çevrilir; numara çözülemezse numarasız (kişi seçilir) */
+export function whatsappUrl(tel: string, mesaj: string): string {
+  let r = tel.replace(/\D/g, '');
+  if (r.length === 11 && r.startsWith('0')) r = `90${r.slice(1)}`;
+  else if (r.length === 10 && r.startsWith('5')) r = `90${r}`;
+  const ok = r.length >= 11 && r.length <= 15;
+  return `https://api.whatsapp.com/send?${ok ? `phone=${r}&` : ''}text=${encodeURIComponent(mesaj)}`;
+}
+
+export interface GonderimVelisi {
+  sira: number;
+  yakinlik: string;
+  ad: string;
+  tel: string;
+  /** e-postası kayıtlı mı (adres ekrana gelmez) */
+  eposta: boolean;
+}
+export interface GonderimOgrenci {
+  id: string;
+  ad: string;
+  no: string;
+  davet_id: string | null;
+  saat: number | null;
+  veliler: GonderimVelisi[];
+  gonderimler: Array<{ veli_sira: number; tur: 'davet' | 'hatirlatma'; kanal: 'eposta' | 'whatsapp'; durum: string; at: string }>;
+}
+/** Velinin son davet / hatırlatma zamanı (yoksa null) */
+export function sonGonderim(o: GonderimOgrenci, sira: number, tur: 'davet' | 'hatirlatma'): string | null {
+  const g = o.gonderimler.find((x) => x.veli_sira === sira && x.tur === tur && x.durum === 'gonderildi');
+  return g ? g.at : null;
+}
+
+// ---------------------------------------------------------------------------- Aşama 412: öğretmen masası
+export interface MasaOgrenci {
+  id: string;
+  ad: string;
+  no: string;
+  class_id: string;
+  saat: number | null;
+  veliler: string[];
+  /** yalnız bu öğretmenin notu (başkasınınki hiç gelmez) */
+  not: import('./veliArama').AramaKaydi | null;
+}
+export interface Masa {
+  acik: boolean;
+  bitti_at: string | null;
+  siniflar: Array<{ id: string; ad: string }>;
+  ogrenciler: MasaOgrenci[];
+}
+export interface ToplantiDurum {
+  siniflar: Array<{ id: string; ad: string; ogrenci: number; randevulu: number; gelen: number }>;
+  ogretmenler: Array<{ ad: string; gorusme: number; bitti_at: string | null }>;
+}
+/** Masa sekmesi: toplantı günü ve ertesi gün (Türkiye saati) */
+export const masaGunu = (t: Toplanti, bugun: string) => t.durum === 'acik' && bugun >= t.tarih && bugun <= gunSonra(t.tarih, 1);
+function gunSonra(ymd: string, n: number) {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------- Aşama 411: SMS önizlemesi (sunucu: api/_veli.js)
+const TR_ASCII: Record<string, string> = { ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U', â: 'a', Â: 'A', î: 'i', Î: 'I', û: 'u', Û: 'U' };
+export const asciiTr = (s: string) => s.replace(/[çÇğĞıİöÖşŞüÜâÂîÎûÛ]/g, (c) => TR_ASCII[c]);
+/** "11 Aralık 19:00" (Türkiye saati) */
+export function kapanisKisa(iso: string): string {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso));
+  const g = (k: string) => p.find((x) => x.type === k)?.value || '';
+  return `${Number(g('day'))} ${AYLAR[Number(g('month')) - 1]} ${g('hour')}:${g('minute')}`;
+}
+export const randevuDavetSms = (tarih: string, url: string, kapanisIso: string) =>
+  asciiTr(`Veli toplantisi ${toplantiGunu(tarih)}. Saat secin: ${url} Son gun ${kapanisKisa(kapanisIso)}`);
+export const randevuHatirlatmaSms = (tarih: string, saat: number) => asciiTr(randevuHatirlatmaMetni(tarih, saat));

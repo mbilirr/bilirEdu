@@ -28,6 +28,10 @@ export interface AramaKaydi {
   updated_at: string;
   duzeltilir: boolean;
   yonlendirme: Array<{ hedef: YonlendirmeHedefi; goruldu: boolean }>;
+  /** Aşama 409: idare / rehberlik görünümünde kaydı yazan öğretmen */
+  ogretmen_ad?: string;
+  /** Aşama 412: 'arama' | 'toplanti' */
+  kaynak?: 'arama' | 'toplanti';
 }
 export interface AramaOgrenci {
   id: string;
@@ -155,4 +159,76 @@ export function gorusulenSecenekleri(veliler: VeliKisi[]): string[] {
     if (t && !out.some((x) => x.toLocaleLowerCase('tr') === t.toLocaleLowerCase('tr'))) out.push(t);
   }
   return [...out, 'Diğer'];
+}
+
+// ---------------------------------------------------------------------------- Aşama 409: özet, okul geneli, yönlendirilenler
+/** veli_ozet(): ana sayfalar ve sayfa başlığı için tek kaynak (sql/409). Bölümü olmayan alan null gelir. */
+export interface VeliOzet {
+  ay: string;
+  bugun: string;
+  ogretmen: { siniflar: string; toplam: number; gorusuldu: number; gorusulemedi: number; aranmadi: number; bugun_tekrar: number } | null;
+  idare: { toplam: number; gorusuldu: number; sinif: number; geride: Array<{ ad: string; oran: number }> } | null;
+  gelen: {
+    yeni: number;
+    son: number;
+    liste: Array<{ id: string; hedef: YonlendirmeHedefi; ogrenci: string; sinif: string; ogretmen: string; created_at: string }>;
+  } | null;
+  hedefler: YonlendirmeHedefi[];
+}
+export interface OkulSinifi {
+  class_id: string;
+  ad: string;
+  ogretmen_ad: string;
+  toplam: number;
+  gorusuldu: number;
+  gorusulemedi: number;
+  aranmadi: number;
+  yonlendirilen: number;
+}
+export interface SinifKaydiOgrenci {
+  id: string;
+  ad: string;
+  no: string;
+  durum: SatirDurumu;
+  kayitlar: AramaKaydi[];
+}
+export interface Yonlendirilen {
+  id: string;
+  hedef: YonlendirmeHedefi;
+  goruldu: boolean;
+  goruldu_at: string | null;
+  goren_ad: string;
+  created_at: string;
+  ogrenci: { id: string; ad: string; no: string; sinif: string };
+  gorusme: AramaKaydi;
+}
+
+/** Sayfanın alt görünümleri: kendi sınıfı · okul geneli (idare) · size yönlendirilenler (idare + rehberlik) */
+export type VeliGorunum = 'sinifim' | 'okul' | 'gelen';
+export function veliGorunumleri(o: VeliOzet | null): VeliGorunum[] {
+  if (!o) return [];
+  return [o.ogretmen && 'sinifim', o.idare && 'okul', o.hedefler?.length && 'gelen'].filter(Boolean) as VeliGorunum[];
+}
+/** Ana sayfadan "Aç" ile gelinince açılacak görünüm (tek seferlik) */
+const GORUNUM_ANAHTAR = 'veli-gorunum';
+export function veliGorunumIste(g: VeliGorunum | 'masa'): void {
+  try {
+    sessionStorage.setItem(GORUNUM_ANAHTAR, g);
+  } catch {}
+}
+export function veliGorunumAl(): VeliGorunum | 'masa' | null {
+  try {
+    const g = sessionStorage.getItem(GORUNUM_ANAHTAR);
+    sessionStorage.removeItem(GORUNUM_ANAHTAR);
+    return g === 'sinifim' || g === 'okul' || g === 'gelen' || g === 'masa' ? g : null;
+  } catch {
+    return null;
+  }
+}
+/** Yüzde (0–100, tam sayı); toplam 0 ise 0 */
+export const oran = (n: number, toplam: number) => (toplam > 0 ? Math.round((100 * n) / toplam) : 0);
+/** "Gamze Aksoy" → "G. Aksoy" (dar sütun) */
+export function kisaAd(ad: string): string {
+  const p = ad.trim().split(/\s+/);
+  return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : ad.trim();
 }

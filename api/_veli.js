@@ -392,3 +392,49 @@ ${!o.kartlar.length ? `<section class="kart"><p class="bos">Okulunuz bu sayfada 
 export function onizlemeBotu(ua) {
   return /bot\b|crawler|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|skype|linkedin|embedly|curl|wget|python|node-fetch|headless/i.test(String(ua || ''));
 }
+
+// ---------------------------------------------------------------------------- Aşama 411: veli toplantısı metinleri
+// Ekrandaki kopyası src/lib/veliRandevu.ts (tests/veliArama.test.ts ikisini birlikte sınar).
+const AYLAR_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const GUNLER_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+/** "2026-12-12" → "12 Aralık Cumartesi" */
+export function toplantiGunuTr(ymd) {
+  const [y, m, d] = String(ymd || '').slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return `${d} ${AYLAR_TR[m - 1]} ${GUNLER_TR[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`;
+}
+/** Saatin okunuşuna göre ek: 09:00'da, 10:00'da, 11:00'de, 13:00'te, 20:00'de */
+export function saatEki(saat) {
+  const h = Number(saat) % 24;
+  if (h % 10 === 0) return h === 20 ? 'de' : 'da'; // sıfır, on → da · yirmi → de
+  return { 1: 'de', 2: 'de', 3: 'te', 4: 'te', 5: 'te', 6: 'da', 7: 'de', 8: 'de', 9: 'da' }[h % 10];
+}
+export const saatYaziTr = (saat) => `${String(Number(saat)).padStart(2, '0')}:00`;
+/** Mustafa'nın hazır metni (öğrenci adı ve puan yok) */
+export function randevuHatirlatmaMetni(tarih, saat) {
+  return `Değerli velimiz, ${toplantiGunuTr(tarih)} günü saat ${saatYaziTr(saat)}'${saatEki(saat)} aldığınız veli toplantısı randevusunu hatırlatmak isteriz.`;
+}
+export function randevuDavetMetni(tarih) {
+  return `Değerli velimiz, ${toplantiGunuTr(tarih)} günü yapılacak veli toplantımız için randevu saatinizi aşağıdaki bağlantıdan seçebilirsiniz.`;
+}
+/** Türkçe karakterleri sadeleştirir (SMS tek parça kalsın: 160 karakter) */
+export function asciiTr(s) {
+  return String(s || '').replace(/[çÇğĞıİöÖşŞüÜâÂîÎûÛ]/g, (c) => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U', â: 'a', Â: 'A', î: 'i', Î: 'I', û: 'u', Û: 'U' })[c]);
+}
+/** Kapanış Türkiye saatiyle kısa: "11 Aralık 19:00" */
+export function kapanisKisaTr(iso) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(iso))
+      .map((x) => [x.type, x.value])
+  );
+  return `${Number(p.day)} ${AYLAR_TR[Number(p.month) - 1]} ${p.hour}:${p.minute}`;
+}
+/** SMS daveti (öğrenci adı yok, Türkçe karaktersiz, bağlantılı; tek SMS) */
+export function randevuDavetSms(tarih, url, kapanisIso) {
+  return asciiTr(`Veli toplantisi ${toplantiGunuTr(tarih)}. Saat secin: ${url} Son gun ${kapanisKisaTr(kapanisIso)}`);
+}
+/** SMS hatırlatması: Mustafa'nın hazır metni, Türkçe karaktersiz (bağlantısız; tek SMS) */
+export function randevuHatirlatmaSms(tarih, saat) {
+  return asciiTr(randevuHatirlatmaMetni(tarih, saat));
+}

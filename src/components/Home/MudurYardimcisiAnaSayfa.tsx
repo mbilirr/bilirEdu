@@ -38,6 +38,7 @@ import { HaftaSeridi, sayiOzeti, type HaftaGun, type HaftaOlay, type HaftaTur } 
 import { useAkademikKayitlar } from '../Teacher/HaftaninFaaliyetleri';
 import { AktEtkinlikPencere, takvimdeGoster } from './AktEtkinlikPencere';
 import { akMesaj } from '../../lib/bildirim'; // Aşama 348
+import { VeliIletisimKarti } from './VeliKartlari'; // Aşama 409
 
 // ============================================================================
 // Aşama 247: MÜDÜR YARDIMCISI ANA SAYFASI (taslak: mudur-yardimcisi-v3.html, Odak renkleri)
@@ -1069,6 +1070,9 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
           )}
         </div>
       )}
+
+      {/* Aşama 409: aylık veli araması özeti (iletişim görev alanı açıksa; veritabanı da aynı kuralı uygular) */}
+      <VeliIletisimKarti go={git} />
 
       {/* ===== OKULUN HAFTASI (Aşama 404: ortak şerit) ===== */}
       {haftaGoster && <HaftaSeridi kart="my" id="my-h-okh" baslik="Okulun Haftası" ozet={haftaOzet} turler={haftaTurleri} gunler={haftaGunleri} bugun={bugun} />}

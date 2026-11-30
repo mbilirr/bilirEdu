@@ -13,6 +13,10 @@ import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { trBugun } from '../../../lib/trSaat';
 import { ogrenci360Oku } from '../../../services/ogrenci360Service';
 import { donemAraligi, ozet360, type Donem360, type Ozet360 } from '../../../lib/ogrenci360';
+import { lazyNamed } from '../../../lib/lazyLoad';
+
+// Aşama 413: veli görüşmeleri kartı (yalnız Veli iletişimi bölümü açıkken; ayrı parça)
+const VeliGorusmeleriKarti = lazyNamed(() => import('../veli/VeliGorusmeleriKarti'), 'VeliGorusmeleriKarti');
 
 const BTN = 'ui-btn ui-btn-sm ui-btn-secondary h-8 w-28 justify-center';
 const DONEMLER: Array<{ value: Donem360; label: string }> = [
@@ -442,6 +446,9 @@ export const Ogrenci360Pencere: React.FC<{ ogrenciler: Array<{ id: string; name:
             <>
               <Dikkat liste={ozet.dikkat} />
               {ozet.kartlar.length === 0 ? <Bos yazi="Bu karne için açık bölüm yok." /> : <Kartlar o={ozet} donemYazi={donemYazi} />}
+              <React.Suspense fallback={null}>
+                <VeliGorusmeleriKarti studentId={ozet.ogrenci.id} bas={ozet.bas} bit={ozet.bit} />
+              </React.Suspense>
             </>
           )}
         </div>

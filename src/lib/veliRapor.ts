@@ -1,0 +1,173 @@
+// ============================================================================
+// Aşama 413: veli toplantısı raporu — PDF (jspdf + autotable, Türkçe yazı tipi) ve Excel.
+//  İçerik sunucudan gelir ve rolüne göre süzülmüştür (sql/413): idare bütün sınıflar + öğretmen tablosu + bütün notlar;
+//  öğretmen kendi sınıfları + yalnız kendi notları; gelmeyenler yalnız idare / sınıf öğretmenine.
+//  Kütüphaneler yalnız indirme anında iner (tembel).
+// ============================================================================
+import { saatYazi, toplantiGunu } from './veliRandevu';
+
+export interface RaporOzet {
+  toplanti: { ad: string; tarih: string; bas_saat: number; bit_saat: number; kapasite: number; durum: string };
+  idare: boolean;
+  siniflar: Array<{ id: string; ad: string; ogrenci: number; davet: number; randevu: number; gelen: number; saatler: number[]; gelmeyen: Array<{ ad: string; no: string; saat: number }> | null }>;
+  ogretmenler: Array<{ ad: string; gorusme: number; notlu: number; aktarilan: number; bitti_at: string | null }> | null;
+}
+export interface RaporNot {
+  ogrenci: string;
+  no: string;
+  sinif: string;
+  ogretmen: string;
+  gorusulen: string;
+  notu: string;
+  zaman: string;
+  aktarilan: Array<'idare' | 'rehberlik'>;
+}
+
+const yuzde = (n: number, t: number) => (t > 0 ? `%${Math.round((100 * n) / t)}` : '—');
+const AKTAR = { idare: 'İdare', rehberlik: 'Rehberlik' } as const;
+const saatTR = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '';
+
+/** Rapor tabloları (PDF ve Excel aynı veriden) */
+export function raporTablolari(o: RaporOzet, notlar: RaporNot[]) {
+  const saatler = Array.from({ length: o.toplanti.bit_saat - o.toplanti.bas_saat }, (_, i) => o.toplanti.bas_saat + i);
+  const top = o.siniflar.reduce((a, c) => ({ ogrenci: a.ogrenci + c.ogrenci, davet: a.davet + c.davet, randevu: a.randevu + c.randevu, gelen: a.gelen + c.gelen }), { ogrenci: 0, davet: 0, randevu: 0, gelen: 0 });
+  return {
+    baslik: `${o.toplanti.ad} · ${toplantiGunu(o.toplanti.tarih)}`,
+    ozet: [
+      ['Davet edilen', String(top.davet)],
+      ['Randevu alan', `${top.randevu} (${yuzde(top.randevu, top.davet)})`],
+      ['Gelen veli', `${top.gelen} (${yuzde(top.gelen, top.randevu)})`],
+      ['Sınıf', String(o.siniflar.length)],
+    ],
+    sinifBaslik: ['Sınıf', 'Öğrenci', 'Davet', 'Randevu', 'Gelen', 'Gelen %', ...saatler.map(saatYazi)],
+    sinifSatir: [
+      ...o.siniflar.map((c) => [c.ad, c.ogrenci, c.davet, c.randevu, c.gelen, yuzde(c.gelen, c.randevu), ...saatler.map((_, i) => c.saatler?.[i] ?? 0)].map(String)),
+      ['Toplam', top.ogrenci, top.davet, top.randevu, top.gelen, yuzde(top.gelen, top.randevu), ...saatler.map((_, i) => o.siniflar.reduce((n, c) => n + (c.saatler?.[i] ?? 0), 0))].map(String),
+    ],
+    ogretmenBaslik: ['Öğretmen', 'Görüşme', 'Not', 'Aktarılan', 'Masa'],
+    ogretmenSatir: (o.ogretmenler || []).map((t) => [t.ad, String(t.gorusme), String(t.notlu), String(t.aktarilan), t.bitti_at ? `Bitti ${saatTR(t.bitti_at)}` : 'Açık']),
+    gelmeyenBaslik: ['Sınıf', 'No', 'Öğrenci', 'Randevu'],
+    gelmeyenSatir: o.siniflar.flatMap((c) => (c.gelmeyen || []).map((g) => [c.ad, g.no, g.ad, saatYazi(g.saat)])),
+    notBaslik: ['Sınıf', 'Öğrenci', 'Öğretmen', 'Kiminle', 'Not', 'Aktarılan'],
+    notSatir: notlar.map((n) => [n.sinif, `${n.ogrenci}${n.no ? ` (${n.no})` : ''}`, n.ogretmen, n.gorusulen, n.notu || '—', n.aktarilan.map((h) => AKTAR[h]).join(', ')]),
+  };
+}
+
+const dosyaKoku = (o: RaporOzet) => `veli-toplantisi-${o.toplanti.tarih}`;
+
+export async function raporPdf(o: RaporOzet, notlar: RaporNot[], kurumAd: string, dosyaAdi = `${dosyaKoku(o)}.pdf`): Promise<ArrayBuffer | void> {
+  const [a, b, c] = await Promise.all([import('jspdf'), import('jspdf-autotable'), import('./pdfFonts')]);
+  const doc = new a.jsPDF({ unit: 'pt', format: 'a4' });
+  const autoTable = b.default;
+  const F = c.registerTurkishPdfFont(doc) ? c.PDF_FONT : 'helvetica';
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 32;
+  const t = raporTablolari(o, notlar);
+  const stil = { font: F, fontSize: 8.5, textColor: 20, lineColor: 210, lineWidth: 0.5, cellPadding: 4, overflow: 'linebreak' as const };
+  const bas = { font: F, fontStyle: 'bold' as const, fillColor: [238, 241, 247] as [number, number, number], textColor: 20 };
+  let y = 44;
+  doc.setFont(F, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(90);
+  doc.text(kurumAd || 'biliredu', M, y);
+  y += 18;
+  doc.setFont(F, 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15);
+  doc.text(t.baslik, M, y);
+  y += 10;
+  autoTable(doc, { startY: y + 6, margin: { left: M, right: M }, body: t.ozet, theme: 'plain', styles: { ...stil, fontSize: 10 }, columnStyles: { 0: { cellWidth: 120, textColor: 90 }, 1: { fontStyle: 'bold' } } });
+  const sonra = (bosluk = 18) => ((doc as any).lastAutoTable?.finalY || y) + bosluk;
+  const baslik = (yazi: string, yy: number) => {
+    if (yy > H - 80) {
+      doc.addPage();
+      yy = 48;
+    }
+    doc.setFont(F, 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(15);
+    doc.text(yazi, M, yy);
+    return yy + 6;
+  };
+  y = baslik('Sınıflar ve saatler', sonra());
+  autoTable(doc, { startY: y, margin: { left: M, right: M }, head: [t.sinifBaslik], body: t.sinifSatir, theme: 'grid', styles: stil, headStyles: bas, didParseCell: (d: any) => {
+      if (d.section === 'body' && d.row.index === t.sinifSatir.length - 1) d.cell.styles.fontStyle = 'bold';
+    } });
+  if (t.ogretmenSatir.length) {
+    y = baslik('Öğretmenler', sonra());
+    autoTable(doc, { startY: y, margin: { left: M, right: M }, head: [t.ogretmenBaslik], body: t.ogretmenSatir, theme: 'grid', styles: stil, headStyles: bas });
+  }
+  if (t.gelmeyenSatir.length) {
+    y = baslik('Randevu alıp gelmeyenler', sonra());
+    autoTable(doc, { startY: y, margin: { left: M, right: M }, head: [t.gelmeyenBaslik], body: t.gelmeyenSatir, theme: 'grid', styles: stil, headStyles: bas });
+  }
+  y = baslik(o.idare ? 'Görüşme notları' : 'Görüşme notlarım', sonra());
+  if (t.notSatir.length)
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M },
+      head: [t.notBaslik],
+      body: t.notSatir,
+      theme: 'grid',
+      styles: stil,
+      headStyles: bas,
+      columnStyles: { 0: { cellWidth: 40 }, 1: { cellWidth: 92 }, 2: { cellWidth: 72 }, 3: { cellWidth: 50 }, 5: { cellWidth: 56 } },
+    });
+  else {
+    doc.setFont(F, 'normal');
+    doc.setFontSize(9);
+    doc.text('Not yok.', M, y + 12);
+  }
+  const n = doc.getNumberOfPages();
+  for (let p = 1; p <= n; p++) {
+    doc.setPage(p);
+    doc.setFont(F, 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(120);
+    doc.text(`${t.baslik} · ${p} / ${n}`, W / 2, H - 18, { align: 'center' });
+  }
+  if (!dosyaAdi) return doc.output('arraybuffer');
+  doc.save(dosyaAdi);
+}
+
+export async function raporExcel(o: RaporOzet, notlar: RaporNot[]): Promise<void> {
+  const XLSX = await import('xlsx');
+  const t = raporTablolari(o, notlar);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[t.baslik], [], ...t.ozet, [], t.sinifBaslik, ...t.sinifSatir]), 'Özet');
+  if (t.ogretmenSatir.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.ogretmenBaslik, ...t.ogretmenSatir]), 'Öğretmenler');
+  if (t.gelmeyenSatir.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.gelmeyenBaslik, ...t.gelmeyenSatir]), 'Gelmeyenler');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.notBaslik, ...t.notSatir]), 'Notlar');
+  XLSX.writeFile(wb, `${dosyaKoku(o)}.xlsx`);
+}
+
+/** Rehberlik / idare: kendisine yönlendirilen notların PDF'i (ekrandaki liste; sunucu zaten süzmüş) */
+export async function yonlendirilenPdf(
+  satirlar: Array<{ ogrenci: string; sinif: string; kaynak: string; ogretmen: string; gorusulen: string; notu: string; zaman: string }>,
+  kurumAd: string
+): Promise<void> {
+  const [a, b, c] = await Promise.all([import('jspdf'), import('jspdf-autotable'), import('./pdfFonts')]);
+  const doc = new a.jsPDF({ unit: 'pt', format: 'a4' });
+  const F = c.registerTurkishPdfFont(doc) ? c.PDF_FONT : 'helvetica';
+  doc.setFont(F, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(90);
+  doc.text(kurumAd || 'biliredu', 32, 44);
+  doc.setFont(F, 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15);
+  doc.text('Size yönlendirilen veli notları', 32, 62);
+  b.default(doc, {
+    startY: 76,
+    margin: { left: 32, right: 32 },
+    head: [['Tarih', 'Öğrenci', 'Kaynak', 'Öğretmen', 'Kiminle', 'Not']],
+    body: satirlar.map((s) => [s.zaman, `${s.ogrenci} · ${s.sinif}`, s.kaynak, s.ogretmen, s.gorusulen, s.notu || '—']),
+    theme: 'grid',
+    styles: { font: F, fontSize: 8.5, textColor: 20, lineColor: 210, lineWidth: 0.5, cellPadding: 4, overflow: 'linebreak' },
+    headStyles: { font: F, fontStyle: 'bold', fillColor: [238, 241, 247], textColor: 20 },
+    columnStyles: { 0: { cellWidth: 62 }, 1: { cellWidth: 96 }, 2: { cellWidth: 56 }, 3: { cellWidth: 70 }, 4: { cellWidth: 50 } },
+  });
+  doc.save('yonlendirilen-veli-notlari.pdf');
+}

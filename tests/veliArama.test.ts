@@ -93,3 +93,103 @@ test('kiminle görüşüldü seçenekleri: kayıtlı veliler önce, tekrar yok, 
     ['Dede', 'anne', 'Baba', 'Bakıcı', 'Vasi', 'Diğer']
   );
 });
+
+// Aşama 409: görünümler, oran, kısa ad
+import { kisaAd, oran, veliGorunumleri, type VeliOzet } from '../src/lib/veliArama';
+test('409: görünümler özetten, oran ve kısa ad', () => {
+  const bos: VeliOzet = { ay: '2026-11-01', bugun: BUGUN, ogretmen: null, idare: null, gelen: null, hedefler: [] };
+  assert.deepEqual(veliGorunumleri(null), []);
+  assert.deepEqual(veliGorunumleri(bos), []);
+  const ogr = { siniflar: '8/A', toplam: 2, gorusuldu: 1, gorusulemedi: 0, aranmadi: 1, bugun_tekrar: 0 };
+  assert.deepEqual(veliGorunumleri({ ...bos, ogretmen: ogr }), ['sinifim']);
+  assert.deepEqual(veliGorunumleri({ ...bos, hedefler: ['rehberlik'], gelen: { yeni: 0, son: 0, liste: [] } }), ['gelen']);
+  assert.deepEqual(veliGorunumleri({ ...bos, ogretmen: ogr, idare: { toplam: 3, gorusuldu: 1, sinif: 1, geride: [] }, hedefler: ['idare'] }), ['sinifim', 'okul', 'gelen']);
+  assert.equal(oran(1, 3), 33);
+  assert.equal(oran(0, 0), 0);
+  assert.equal(kisaAd('Gamze Aksoy'), 'G. Aksoy');
+  assert.equal(kisaAd('Ayşe Nur Demir'), 'A. Nur Demir');
+  assert.equal(kisaAd('Tek'), 'Tek');
+});
+
+// Aşama 410: saat kuralı (sql/410 veli_saat_acik ile aynı) ve yazı yardımcıları
+import { basHarf, saatAcik, saatAraligi, toplantiGunu } from '../src/lib/veliRandevu';
+test('410: saat açılma kuralı', () => {
+  const ac = (d: number[]) => d.map((_, i) => saatAcik(d, 10, i));
+  assert.deepEqual(ac([0, 0, 0, 0]), [true, false, false, false], 'başta yalnız ilk saat');
+  assert.deepEqual(ac([8, 0, 0, 0]), [true, false, false, false], '8 doluyken sonraki kapalı');
+  assert.deepEqual(ac([9, 0, 0, 0]), [true, true, false, false], 'son 1 yer kalınca sonraki açılır');
+  assert.deepEqual(ac([10, 0, 0, 0]), [false, true, false, false], 'dolu saat seçilemez');
+  assert.deepEqual(ac([7, 2, 0, 0]), [true, true, false, false], 'içinde randevu olan saat kapanmaz (iptal sonrası)');
+  assert.deepEqual(ac([10, 10, 10, 10]), [false, false, false, false], 'hepsi dolu');
+  assert.deepEqual(ac([10, 9, 0, 0]), [false, true, true, false]);
+  assert.equal(saatAraligi(9), '09:00 – 10:00');
+  assert.equal(toplantiGunu('2026-12-12'), '12 Aralık Cumartesi');
+  assert.equal(basHarf('Ahmet Can Yılmaz'), 'A.C.Y.');
+  assert.equal(basHarf('ilknur ışık'), 'İ.I.');
+});
+
+// Aşama 411: hatırlatma metni ekranda ve sunucuda aynı; saat eki
+import * as sunucu from '../api/_veli.js';
+import { randevuDavetMetni, randevuHatirlatmaMetni, saatEki, whatsappUrl } from '../src/lib/veliRandevu';
+test('411: saat eki ve hazır metin (ekran = sunucu)', () => {
+  assert.deepEqual([9, 10, 11, 12, 13, 14, 16, 19, 20, 8].map(saatEki), ['da', 'da', 'de', 'de', 'te', 'te', 'da', 'da', 'de', 'de']);
+  for (let h = 6; h <= 22; h++) {
+    assert.equal(saatEki(h), sunucu.saatEki(h), `saat ${h}`);
+    assert.equal(randevuHatirlatmaMetni('2026-12-12', h), sunucu.randevuHatirlatmaMetni('2026-12-12', h));
+  }
+  assert.equal(randevuDavetMetni('2026-12-12'), sunucu.randevuDavetMetni('2026-12-12'));
+  assert.equal(
+    randevuHatirlatmaMetni('2026-12-12', 10),
+    "Değerli velimiz, 12 Aralık Cumartesi günü saat 10:00'da aldığınız veli toplantısı randevusunu hatırlatmak isteriz."
+  );
+  assert.ok(!/Ahmet|puan/i.test(randevuHatirlatmaMetni('2026-12-12', 9)));
+  assert.match(whatsappUrl('0532 111 22 18', 'a b'), /^https:\/\/api\.whatsapp\.com\/send\?phone=905321112218&text=a%20b$/);
+  assert.match(whatsappUrl('', 'x'), /send\?text=x$/);
+});
+
+// Aşama 411: SMS metinleri tek parça (en çok 160 karakter, Türkçe karaktersiz, öğrenci adı yok)
+test('411: SMS metinleri 160 karakteri aşmaz', () => {
+  const url = 'https://www.biliredu.com/?randevu=J06OAlSTTwyYexonY2PGOQ.ARFe6XGD6C7WWi0RDtv5FG';
+  const gunler = ['2026-12-12', '2027-08-28', '2027-01-06', '2027-02-25', '2027-11-24'];
+  for (const g of gunler) {
+    const d = sunucu.randevuDavetSms(g, url, '2026-12-11T16:00:00Z');
+    assert.ok(d.length <= 160, `${d.length}: ${d}`);
+    assert.ok(/^[\x20-\x7E]+$/.test(d), d);
+    for (let h = 8; h <= 20; h++) {
+      const m = sunucu.randevuHatirlatmaSms(g, h);
+      assert.ok(m.length <= 160, `${m.length}: ${m}`);
+      assert.ok(/^[\x20-\x7E]+$/.test(m), m);
+    }
+  }
+  assert.equal(sunucu.randevuDavetSms('2026-12-12', url, '2026-12-11T16:00:00Z'), `Veli toplantisi 12 Aralik Cumartesi. Saat secin: ${url} Son gun 11 Aralik 19:00`);
+  assert.equal(sunucu.randevuHatirlatmaSms('2026-12-12', 11), "Degerli velimiz, 12 Aralik Cumartesi gunu saat 11:00'de aldiginiz veli toplantisi randevusunu hatirlatmak isteriz.");
+});
+import { randevuDavetSms, randevuHatirlatmaSms } from '../src/lib/veliRandevu';
+test('411: SMS önizlemesi sunucuyla aynı', () => {
+  const url = 'https://www.biliredu.com/?randevu=J06OAlSTTwyYexonY2PGOQ.ARFe6XGD6C7WWi0RDtv5FG';
+  assert.equal(randevuDavetSms('2026-12-12', url, '2026-12-11T16:00:00Z'), sunucu.randevuDavetSms('2026-12-12', url, '2026-12-11T16:00:00Z'));
+  for (let h = 8; h <= 20; h++) assert.equal(randevuHatirlatmaSms('2027-08-28', h), sunucu.randevuHatirlatmaSms('2027-08-28', h));
+});
+
+// Aşama 413: rapor tabloları ve PDF (baytlarıyla)
+import { raporPdf, raporTablolari, type RaporOzet } from '../src/lib/veliRapor';
+const RAPOR: RaporOzet = {
+  toplanti: { ad: '1. Dönem Veli Toplantısı', tarih: '2026-12-12', bas_saat: 9, bit_saat: 13, kapasite: 10, durum: 'acik' },
+  idare: true,
+  siniflar: [
+    { id: 'a', ad: '8/A', ogrenci: 26, davet: 24, randevu: 20, gelen: 15, saatler: [10, 8, 2, 0], gelmeyen: [{ ad: 'Elif Demir', no: '1054', saat: 9 }] },
+    { id: 'b', ad: '8/B', ogrenci: 28, davet: 28, randevu: 25, gelen: 25, saatler: [10, 10, 5, 0], gelmeyen: [] },
+  ],
+  ogretmenler: [{ ad: 'Ayşe Öğretmen', gorusme: 12, notlu: 9, aktarilan: 2, bitti_at: '2026-12-12T10:05:00Z' }],
+};
+test('413: rapor toplamları, saat dağılımı ve PDF', async () => {
+  const t = raporTablolari(RAPOR, [{ ogrenci: 'Ahmet Can Yılmaz', no: '1051', sinif: '8/A', ogretmen: 'Ayşe Öğretmen', gorusulen: 'Anne', notu: 'Üslü sayılarda zorlanıyor.', zaman: '2026-12-12T07:10:00Z', aktarilan: ['rehberlik'] }]);
+  assert.deepEqual(t.sinifBaslik.slice(-4), ['09:00', '10:00', '11:00', '12:00']);
+  assert.deepEqual(t.sinifSatir.at(-1), ['Toplam', '54', '52', '45', '40', '%89', '20', '18', '7', '0']);
+  assert.deepEqual(t.gelmeyenSatir, [['8/A', '1054', 'Elif Demir', '09:00']]);
+  assert.equal(t.notSatir[0][5], 'Rehberlik');
+  assert.equal(t.ogretmenSatir[0][4], 'Bitti 13:05');
+  const pdf = (await raporPdf(RAPOR, [], 'Örnek Ortaokulu', '')) as ArrayBuffer;
+  assert.ok(pdf && pdf.byteLength > 5000, 'PDF üretildi');
+  assert.equal(new TextDecoder().decode(new Uint8Array(pdf).slice(0, 5)), '%PDF-');
+});
