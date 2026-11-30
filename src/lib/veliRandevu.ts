@@ -15,6 +15,8 @@ export interface Toplanti {
   tarih: string;
   bas_saat: number;
   bit_saat: number;
+  /** Aşama 414: ek saatlerin sınırı (13:00'den sonra açılan saatler bu saate kadar) */
+  son_saat?: number;
   kapasite: number;
   kapanis_at: string;
   kapandi: boolean;
@@ -27,6 +29,8 @@ export interface SaatDurum {
   dolu: number;
   kapasite: number;
   acik: boolean;
+  /** Aşama 414: 13:00'den sonraki ek saat */
+  ek?: boolean;
 }
 export interface RandevuOgrenci {
   id: string;
@@ -56,11 +60,31 @@ export interface VeliRandevuSayfa {
   saatler: Array<{ saat: number; bos: number; acik: boolean }>;
 }
 
-/** sql/410 veli_saat_acik ile aynı: ilk saat açık; önceki saatte son 1 yer kalınca sonraki açılır; dolu saat kapalı */
-export function saatAcik(dolu: number[], kapasite: number, i: number): boolean {
+/**
+ * Aşama 414 (sql/414 veli_saat_acik ile aynı): taban saatlerin (09:00–13:00) hepsi baştan açık; tabanda
+ * taban × kapasite − 1 randevu olunca (39.) ilk ek saat (13:00) açılır; her ek saat önceki ek saat %100 dolunca açılır.
+ * İçinde randevu olan saat kapanmaz; dolu saat seçilemez.
+ */
+export function saatAcik(dolu: number[], kapasite: number, taban: number, i: number): boolean {
   const d = dolu[i] || 0;
-  return d < kapasite && (i === 0 || (dolu[i - 1] || 0) >= kapasite - 1 || d > 0);
+  if (d >= kapasite) return false;
+  if (i < taban || d > 0) return true;
+  if (i === taban) return dolu.slice(0, taban).reduce((a, b) => a + (b || 0), 0) >= taban * kapasite - 1;
+  return (dolu[i - 1] || 0) >= kapasite;
 }
+/** Ekranda gösterilecek saat: taban saatler hep; ek saat yalnız açıksa ya da içinde randevu varsa */
+export const saatGorunur = (s: SaatDurum) => !s.ek || s.acik || s.dolu > 0;
+
+/** Aşama 414: masada veli memnuniyeti (isteğe bağlı, çoklu) */
+export const KONULAR = [
+  { k: 'egitim', ad: 'Eğitim' },
+  { k: 'idare', ad: 'İdare' },
+  { k: 'yemek', ad: 'Yemekler' },
+  { k: 'servis', ad: 'Servis' },
+  { k: 'degerler', ad: 'Değerler Eğitimi' },
+] as const;
+export type Konu = (typeof KONULAR)[number]['k'];
+export const konuAd = (k: string) => KONULAR.find((x) => x.k === k)?.ad || k;
 
 export const saatYazi = (s: number) => `${String(s).padStart(2, '0')}:00`;
 export const saatAraligi = (s: number) => `${saatYazi(s)} – ${saatYazi(s + 1)}`;
@@ -122,6 +146,8 @@ export interface GonderimVelisi {
 export interface GonderimOgrenci {
   id: string;
   ad: string;
+  /** Aşama 414: satır rengi */
+  cinsiyet?: import('./veliArama').Cinsiyet;
   no: string;
   davet_id: string | null;
   saat: number | null;
@@ -138,6 +164,8 @@ export function sonGonderim(o: GonderimOgrenci, sira: number, tur: 'davet' | 'ha
 export interface MasaOgrenci {
   id: string;
   ad: string;
+  /** Aşama 414: satır rengi */
+  cinsiyet?: import('./veliArama').Cinsiyet;
   no: string;
   class_id: string;
   saat: number | null;

@@ -6,6 +6,7 @@
 //  (idare + rehberlik). Hangisinin olduğu sunucudaki özetten gelir (veli_ozet); 409 SQL yoksa yalnız Sınıfım.
 // Aşama 410: "Toplantı randevusu" sekmesi idareye ve toplantıya sınıfı katılan öğretmenlere (veli_toplantilar).
 // Aşama 412: "Öğretmen masası" yalnız toplantı günü ve ertesi gün (masaGunu).
+// Aşama 414: Okul geneli = idare takibi (aylık arama + veli toplantıları, çıktılarıyla).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { PhoneCall } from 'lucide-react';
@@ -109,7 +110,7 @@ export const VeliIletisimSayfasi: React.FC = () => {
             />
           )}
           <Suspense fallback={<Yukleniyor metin="Yükleniyor…" />}>
-            {gorunen === 'okul' ? <OkulGeneli /> : gorunen === 'gelen' ? <Yonlendirilenler /> : <AylikArama />}
+            {gorunen === 'okul' ? <OkulGeneli toplantilar={idare ? toplantilar : []} /> : gorunen === 'gelen' ? <Yonlendirilenler /> : <AylikArama />}
           </Suspense>
         </>
       )}

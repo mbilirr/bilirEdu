@@ -18,6 +18,7 @@ import {
   ayAdi,
   kisaGun,
   satirDurumu,
+  veliRenkSinif,
   telBaglantisi,
   telKisa,
   type AramaKaydi,
@@ -27,6 +28,7 @@ import {
   type VeliKisi,
 } from '../../../lib/veliArama';
 import { veliAramaListesi } from '../../../services/veliIletisimService';
+import { VeliRenkAciklama } from './VeliRenkAciklama';
 import { AramaKaydiPenceresi } from './AramaKaydiPenceresi';
 
 /** Canlı dinlenen tablolar (modül düzeyinde sabit) */
@@ -209,6 +211,7 @@ export const AylikArama: React.FC = () => {
         </label>
       </div>
 
+      <VeliRenkAciklama tamam="Görüşüldü" />
       {gorunen.length === 0 ? (
         <div className="ui-card">
           <EmptyState
@@ -235,10 +238,10 @@ export const AylikArama: React.FC = () => {
               return (
                 <li key={o.id} className="border-t border-line first:border-t-0">
                   {baslik && <div className="px-4 pt-3 pb-1 ui-eyebrow">{sinifAd.get(o.class_id) || ''}</div>}
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[3.5rem_minmax(0,1fr)_17rem_10rem_7rem] gap-x-3 gap-y-2 px-4 py-3 md:py-2.5 items-center">
+                  <div className={cx('grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[3.5rem_minmax(0,1fr)_17rem_10rem_7rem] gap-x-3 gap-y-2 px-4 py-3 md:py-2.5 items-center', veliRenkSinif(o.cinsiyet, tur === 'gorusuldu'))}>
                     <span className="hidden md:block text-xs text-muted tabular-nums">{o.no}</span>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-fg truncate" title={o.ad}>
+                      <div className="veli-ad text-sm font-semibold text-fg truncate" title={o.ad}>
                         {o.ad}
                       </div>
                       <div className="md:hidden text-2xs text-muted tabular-nums">No {o.no}</div>

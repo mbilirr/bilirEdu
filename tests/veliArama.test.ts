@@ -12,6 +12,8 @@ import {
   satirDurumu,
   telBaglantisi,
   telKisa,
+  veliRenk,
+  veliRenkSinif,
   type AramaKaydi,
   type AramaOgrenci,
 } from '../src/lib/veliArama';
@@ -113,15 +115,15 @@ test('409: görünümler özetten, oran ve kısa ad', () => {
 
 // Aşama 410: saat kuralı (sql/410 veli_saat_acik ile aynı) ve yazı yardımcıları
 import { basHarf, saatAcik, saatAraligi, toplantiGunu } from '../src/lib/veliRandevu';
-test('410: saat açılma kuralı', () => {
-  const ac = (d: number[]) => d.map((_, i) => saatAcik(d, 10, i));
-  assert.deepEqual(ac([0, 0, 0, 0]), [true, false, false, false], 'başta yalnız ilk saat');
-  assert.deepEqual(ac([8, 0, 0, 0]), [true, false, false, false], '8 doluyken sonraki kapalı');
-  assert.deepEqual(ac([9, 0, 0, 0]), [true, true, false, false], 'son 1 yer kalınca sonraki açılır');
-  assert.deepEqual(ac([10, 0, 0, 0]), [false, true, false, false], 'dolu saat seçilemez');
-  assert.deepEqual(ac([7, 2, 0, 0]), [true, true, false, false], 'içinde randevu olan saat kapanmaz (iptal sonrası)');
-  assert.deepEqual(ac([10, 10, 10, 10]), [false, false, false, false], 'hepsi dolu');
-  assert.deepEqual(ac([10, 9, 0, 0]), [false, true, true, false]);
+test('414: saat açılma kuralı (09–13 hepsi açık, 39. randevuda 13:00, ek saat dolunca sıradaki)', () => {
+  const ac = (d: number[]) => d.map((_, i) => saatAcik(d, 10, 4, i));
+  assert.deepEqual(ac([0, 0, 0, 0, 0, 0]), [true, true, true, true, false, false], 'başta 4 saat açık, ek saatler kapalı');
+  assert.deepEqual(ac([10, 10, 10, 8, 0, 0]), [false, false, false, true, false, false], '38 randevuda 13:00 kapalı');
+  assert.deepEqual(ac([10, 10, 10, 9, 0, 0]), [false, false, false, true, true, false], '39. randevuda 13:00 açılır');
+  assert.deepEqual(ac([10, 9, 10, 10, 0, 0]), [false, true, false, false, true, false], '39 farklı saatlere dağılmış olsa da');
+  assert.deepEqual(ac([10, 10, 10, 10, 9, 0]), [false, false, false, false, true, false], '13:00 dolmadan 14:00 kapalı');
+  assert.deepEqual(ac([10, 10, 10, 10, 10, 0]), [false, false, false, false, false, true], '13:00 %100 dolunca 14:00 açılır');
+  assert.deepEqual(ac([5, 3, 0, 0, 2, 0]), [true, true, true, true, true, false], 'içinde randevu olan ek saat kapanmaz (iptal sonrası)');
   assert.equal(saatAraligi(9), '09:00 – 10:00');
   assert.equal(toplantiGunu('2026-12-12'), '12 Aralık Cumartesi');
   assert.equal(basHarf('Ahmet Can Yılmaz'), 'A.C.Y.');
@@ -187,9 +189,51 @@ test('413: rapor toplamları, saat dağılımı ve PDF', async () => {
   assert.deepEqual(t.sinifBaslik.slice(-4), ['09:00', '10:00', '11:00', '12:00']);
   assert.deepEqual(t.sinifSatir.at(-1), ['Toplam', '54', '52', '45', '40', '%89', '20', '18', '7', '0']);
   assert.deepEqual(t.gelmeyenSatir, [['8/A', '1054', 'Elif Demir', '09:00']]);
-  assert.equal(t.notSatir[0][5], 'Rehberlik');
+  assert.equal(t.notSatir[0][6], 'Rehberlik');
+  assert.equal(t.notSatir[0][5], '');
   assert.equal(t.ogretmenSatir[0][4], 'Bitti 13:05');
   const pdf = (await raporPdf(RAPOR, [], 'Örnek Ortaokulu', '')) as ArrayBuffer;
   assert.ok(pdf && pdf.byteLength > 5000, 'PDF üretildi');
   assert.equal(new TextDecoder().decode(new Uint8Array(pdf).slice(0, 5)), '%PDF-');
+});
+
+// Aşama 414: rapor ek saat sütunu yalnız randevu varsa; memnuniyet tablosu; konu yazısı
+import { konuYazi } from '../src/lib/veliRapor';
+test('414: rapor ek saat ve memnuniyet', () => {
+  const o: RaporOzet = {
+    ...RAPOR,
+    toplanti: { ...RAPOR.toplanti, son_saat: 18 },
+    siniflar: [
+      { ...RAPOR.siniflar[0], saatler: [10, 10, 10, 9, 3, 0, 0, 0, 0] },
+      { ...RAPOR.siniflar[1], saatler: [10, 10, 5, 0, 0, 0, 0, 0, 0] },
+    ],
+    memnuniyet: { egitim: { memnun: 4, sikayet: 0 }, idare: { memnun: 1, sikayet: 0 }, yemek: { memnun: 0, sikayet: 2 }, servis: { memnun: 0, sikayet: 3 }, degerler: { memnun: 2, sikayet: 0 } },
+  };
+  const t = raporTablolari(o, [{ ogrenci: 'A', no: '1', sinif: '8/A', ogretmen: 'Ö', gorusulen: 'Anne', notu: 'x', zaman: '', aktarilan: [], memnun: ['egitim'], sikayet: ['servis', 'yemek'] }]);
+  assert.deepEqual(t.sinifBaslik.slice(6), ['09:00', '10:00', '11:00', '12:00', '13:00'], 'boş ek saatler sütun olmaz');
+  assert.deepEqual(t.sinifSatir.at(-1)!.slice(6), ['20', '20', '15', '9', '3']);
+  assert.deepEqual(t.memnuniyetSatir[3], ['Servis', '0', '3']);
+  assert.equal(t.notSatir[0][5], 'Memnun: Eğitim · Şikâyet: Servis, Yemekler');
+  assert.equal(konuYazi([], []), '');
+});
+
+// Aşama 414: satır rengi — kız turuncu, erkek yeşil, iş bitince gri; cinsiyet yoksa renk yok
+test('414 veli satır rengi', () => {
+  assert.equal(veliRenk('K', false), 'kiz');
+  assert.equal(veliRenk('E', false), 'erkek');
+  assert.equal(veliRenk(null, false), '');
+  assert.equal(veliRenk(undefined, false), '');
+  assert.equal(veliRenk('K', true), 'tamam');
+  assert.equal(veliRenk(null, true), 'tamam');
+  assert.equal(veliRenkSinif('E', false), 'veli-satir veli-erkek');
+  assert.equal(veliRenkSinif(null, false), '');
+});
+
+test('414 öğretmen hatırlatma metni (Mustafa, aynen) ve tek SMS', async () => {
+  // @ts-expect-error: sunucu modülü (js)
+  const m = await import('../api/_veli.js');
+  assert.equal(m.OGRETMEN_HATIRLATMA_TR, 'Değerli öğretmenim, veli toplantısı için hatırlatma mesajı göndermeniz rica olunur. Okul Yönetimi');
+  const sms = m.ogretmenHatirlatmaSms();
+  assert.ok(sms.length <= 160);
+  assert.ok(/^[\x20-\x7E]+$/.test(sms));
 });

@@ -4,11 +4,13 @@
 //  öğretmen kendi sınıfları + yalnız kendi notları; gelmeyenler yalnız idare / sınıf öğretmenine.
 //  Kütüphaneler yalnız indirme anında iner (tembel).
 // ============================================================================
-import { saatYazi, toplantiGunu } from './veliRandevu';
+import { KONULAR, konuAd, saatYazi, toplantiGunu } from './veliRandevu';
 
 export interface RaporOzet {
-  toplanti: { ad: string; tarih: string; bas_saat: number; bit_saat: number; kapasite: number; durum: string };
+  toplanti: { ad: string; tarih: string; bas_saat: number; bit_saat: number; son_saat?: number; kapasite: number; durum: string };
   idare: boolean;
+  /** Aşama 414: konu → memnun / şikâyet sayısı (kişinin görebildiği notlardan) */
+  memnuniyet?: Record<string, { memnun: number; sikayet: number }>;
   siniflar: Array<{ id: string; ad: string; ogrenci: number; davet: number; randevu: number; gelen: number; saatler: number[]; gelmeyen: Array<{ ad: string; no: string; saat: number }> | null }>;
   ogretmenler: Array<{ ad: string; gorusme: number; notlu: number; aktarilan: number; bitti_at: string | null }> | null;
 }
@@ -21,8 +23,17 @@ export interface RaporNot {
   notu: string;
   zaman: string;
   aktarilan: Array<'idare' | 'rehberlik'>;
+  memnun?: string[];
+  sikayet?: string[];
 }
 
+/** "Memnun: Eğitim, Yemekler · Şikâyet: Servis" (boşsa '') */
+export function konuYazi(memnun?: string[], sikayet?: string[]): string {
+  const p: string[] = [];
+  if (memnun?.length) p.push(`Memnun: ${memnun.map(konuAd).join(', ')}`);
+  if (sikayet?.length) p.push(`Şikâyet: ${sikayet.map(konuAd).join(', ')}`);
+  return p.join(' · ');
+}
 const yuzde = (n: number, t: number) => (t > 0 ? `%${Math.round((100 * n) / t)}` : '—');
 const AKTAR = { idare: 'İdare', rehberlik: 'Rehberlik' } as const;
 const saatTR = (iso: string | null) =>
@@ -30,7 +41,12 @@ const saatTR = (iso: string | null) =>
 
 /** Rapor tabloları (PDF ve Excel aynı veriden) */
 export function raporTablolari(o: RaporOzet, notlar: RaporNot[]) {
-  const saatler = Array.from({ length: o.toplanti.bit_saat - o.toplanti.bas_saat }, (_, i) => o.toplanti.bas_saat + i);
+  // Aşama 414: taban saatler hep; ek saat (13:00 sonrası) yalnız randevu varsa sütun olur
+  const son = o.toplanti.son_saat ?? o.toplanti.bit_saat;
+  const saatler = Array.from({ length: son - o.toplanti.bas_saat }, (_, i) => o.toplanti.bas_saat + i).filter(
+    (h, i) => h < o.toplanti.bit_saat || o.siniflar.some((c) => (c.saatler?.[i] ?? 0) > 0)
+  );
+  const sIdx = (h: number) => h - o.toplanti.bas_saat;
   const top = o.siniflar.reduce((a, c) => ({ ogrenci: a.ogrenci + c.ogrenci, davet: a.davet + c.davet, randevu: a.randevu + c.randevu, gelen: a.gelen + c.gelen }), { ogrenci: 0, davet: 0, randevu: 0, gelen: 0 });
   return {
     baslik: `${o.toplanti.ad} · ${toplantiGunu(o.toplanti.tarih)}`,
@@ -42,15 +58,25 @@ export function raporTablolari(o: RaporOzet, notlar: RaporNot[]) {
     ],
     sinifBaslik: ['Sınıf', 'Öğrenci', 'Davet', 'Randevu', 'Gelen', 'Gelen %', ...saatler.map(saatYazi)],
     sinifSatir: [
-      ...o.siniflar.map((c) => [c.ad, c.ogrenci, c.davet, c.randevu, c.gelen, yuzde(c.gelen, c.randevu), ...saatler.map((_, i) => c.saatler?.[i] ?? 0)].map(String)),
-      ['Toplam', top.ogrenci, top.davet, top.randevu, top.gelen, yuzde(top.gelen, top.randevu), ...saatler.map((_, i) => o.siniflar.reduce((n, c) => n + (c.saatler?.[i] ?? 0), 0))].map(String),
+      ...o.siniflar.map((c) => [c.ad, c.ogrenci, c.davet, c.randevu, c.gelen, yuzde(c.gelen, c.randevu), ...saatler.map((h) => c.saatler?.[sIdx(h)] ?? 0)].map(String)),
+      ['Toplam', top.ogrenci, top.davet, top.randevu, top.gelen, yuzde(top.gelen, top.randevu), ...saatler.map((h) => o.siniflar.reduce((n, c) => n + (c.saatler?.[sIdx(h)] ?? 0), 0))].map(String),
     ],
     ogretmenBaslik: ['Öğretmen', 'Görüşme', 'Not', 'Aktarılan', 'Masa'],
     ogretmenSatir: (o.ogretmenler || []).map((t) => [t.ad, String(t.gorusme), String(t.notlu), String(t.aktarilan), t.bitti_at ? `Bitti ${saatTR(t.bitti_at)}` : 'Açık']),
     gelmeyenBaslik: ['Sınıf', 'No', 'Öğrenci', 'Randevu'],
     gelmeyenSatir: o.siniflar.flatMap((c) => (c.gelmeyen || []).map((g) => [c.ad, g.no, g.ad, saatYazi(g.saat)])),
-    notBaslik: ['Sınıf', 'Öğrenci', 'Öğretmen', 'Kiminle', 'Not', 'Aktarılan'],
-    notSatir: notlar.map((n) => [n.sinif, `${n.ogrenci}${n.no ? ` (${n.no})` : ''}`, n.ogretmen, n.gorusulen, n.notu || '—', n.aktarilan.map((h) => AKTAR[h]).join(', ')]),
+    memnuniyetBaslik: ['Konu', 'Memnun', 'Şikâyetçi'],
+    memnuniyetSatir: o.memnuniyet ? KONULAR.map((k) => [k.ad, String(o.memnuniyet?.[k.k]?.memnun ?? 0), String(o.memnuniyet?.[k.k]?.sikayet ?? 0)]) : [],
+    notBaslik: ['Sınıf', 'Öğrenci', 'Öğretmen', 'Kiminle', 'Not', 'Memnun / şikâyet', 'Aktarılan'],
+    notSatir: notlar.map((n) => [
+      n.sinif,
+      `${n.ogrenci}${n.no ? ` (${n.no})` : ''}`,
+      n.ogretmen,
+      n.gorusulen,
+      n.notu || '—',
+      konuYazi(n.memnun, n.sikayet),
+      n.aktarilan.map((h) => AKTAR[h]).join(', '),
+    ]),
   };
 }
 
@@ -99,6 +125,10 @@ export async function raporPdf(o: RaporOzet, notlar: RaporNot[], kurumAd: string
     y = baslik('Öğretmenler', sonra());
     autoTable(doc, { startY: y, margin: { left: M, right: M }, head: [t.ogretmenBaslik], body: t.ogretmenSatir, theme: 'grid', styles: stil, headStyles: bas });
   }
+  if (t.memnuniyetSatir.some((r) => r[1] !== '0' || r[2] !== '0')) {
+    y = baslik('Veli memnuniyeti (konu başına veli sayısı)', sonra());
+    autoTable(doc, { startY: y, margin: { left: M, right: M }, head: [t.memnuniyetBaslik], body: t.memnuniyetSatir, theme: 'grid', styles: stil, headStyles: bas, tableWidth: 300 });
+  }
   if (t.gelmeyenSatir.length) {
     y = baslik('Randevu alıp gelmeyenler', sonra());
     autoTable(doc, { startY: y, margin: { left: M, right: M }, head: [t.gelmeyenBaslik], body: t.gelmeyenSatir, theme: 'grid', styles: stil, headStyles: bas });
@@ -113,7 +143,7 @@ export async function raporPdf(o: RaporOzet, notlar: RaporNot[], kurumAd: string
       theme: 'grid',
       styles: stil,
       headStyles: bas,
-      columnStyles: { 0: { cellWidth: 40 }, 1: { cellWidth: 92 }, 2: { cellWidth: 72 }, 3: { cellWidth: 50 }, 5: { cellWidth: 56 } },
+      columnStyles: { 0: { cellWidth: 34 }, 1: { cellWidth: 82 }, 2: { cellWidth: 62 }, 3: { cellWidth: 42 }, 5: { cellWidth: 84 }, 6: { cellWidth: 50 } },
     });
   else {
     doc.setFont(F, 'normal');
@@ -139,6 +169,7 @@ export async function raporExcel(o: RaporOzet, notlar: RaporNot[]): Promise<void
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[t.baslik], [], ...t.ozet, [], t.sinifBaslik, ...t.sinifSatir]), 'Özet');
   if (t.ogretmenSatir.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.ogretmenBaslik, ...t.ogretmenSatir]), 'Öğretmenler');
   if (t.gelmeyenSatir.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.gelmeyenBaslik, ...t.gelmeyenSatir]), 'Gelmeyenler');
+  if (t.memnuniyetSatir.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.memnuniyetBaslik, ...t.memnuniyetSatir]), 'Memnuniyet');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.notBaslik, ...t.notSatir]), 'Notlar');
   XLSX.writeFile(wb, `${dosyaKoku(o)}.xlsx`);
 }
@@ -170,4 +201,51 @@ export async function yonlendirilenPdf(
     columnStyles: { 0: { cellWidth: 62 }, 1: { cellWidth: 96 }, 2: { cellWidth: 56 }, 3: { cellWidth: 70 }, 4: { cellWidth: 50 } },
   });
   doc.save('yonlendirilen-veli-notlari.pdf');
+}
+
+/** Aşama 414: idare takibi — aylık veli araması, sınıf (sınıf öğretmeni) başına özet PDF. Sayılar ekrandaki tabloyla aynı
+ *  kaynaktan (veli_okul_tablosu); not metni yok. */
+export async function aramaOkulPdf(
+  ayAd: string,
+  siniflar: Array<{ ad: string; ogretmen_ad: string; toplam: number; gorusuldu: number; gorusulemedi: number; aranmadi: number; yonlendirilen: number }>,
+  kurumAd: string,
+  dosyaAdi: string
+): Promise<void> {
+  const [a, b, c] = await Promise.all([import('jspdf'), import('jspdf-autotable'), import('./pdfFonts')]);
+  const doc = new a.jsPDF({ unit: 'pt', format: 'a4' });
+  const F = c.registerTurkishPdfFont(doc) ? c.PDF_FONT : 'helvetica';
+  const top = siniflar.reduce(
+    (t, s) => ({ toplam: t.toplam + s.toplam, gorusuldu: t.gorusuldu + s.gorusuldu, gorusulemedi: t.gorusulemedi + s.gorusulemedi, aranmadi: t.aranmadi + s.aranmadi, yonlendirilen: t.yonlendirilen + s.yonlendirilen }),
+    { toplam: 0, gorusuldu: 0, gorusulemedi: 0, aranmadi: 0, yonlendirilen: 0 }
+  );
+  const yuzde = (x: number, y: number) => (y ? `%${Math.round((x / y) * 100)}` : '—');
+  doc.setFont(F, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(90);
+  doc.text(kurumAd || 'biliredu', 32, 44);
+  doc.setFont(F, 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15);
+  doc.text(`Aylık veli araması · ${ayAd}`, 32, 62);
+  doc.setFont(F, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(70);
+  doc.text(`${siniflar.length} sınıf · ${top.toplam} öğrenci · görüşülen ${top.gorusuldu} (${yuzde(top.gorusuldu, top.toplam)}) · görüşülemedi ${top.gorusulemedi} · aranmadı ${top.aranmadi}`, 32, 78);
+  b.default(doc, {
+    startY: 90,
+    margin: { left: 32, right: 32 },
+    head: [['Sınıf', 'Sınıf öğretmeni', 'Öğrenci', 'Görüşüldü', 'Görüşülemedi', 'Aranmadı', 'Yönlendirilen', 'Oran']],
+    body: [
+      ...siniflar.map((s) => [s.ad, s.ogretmen_ad || '—', String(s.toplam), String(s.gorusuldu), String(s.gorusulemedi), String(s.aranmadi), String(s.yonlendirilen), yuzde(s.gorusuldu, s.toplam)]),
+      ['Toplam', '', String(top.toplam), String(top.gorusuldu), String(top.gorusulemedi), String(top.aranmadi), String(top.yonlendirilen), yuzde(top.gorusuldu, top.toplam)],
+    ],
+    theme: 'grid',
+    styles: { font: F, fontSize: 8.5, textColor: 20, lineColor: 210, lineWidth: 0.5, cellPadding: 4, overflow: 'linebreak' },
+    headStyles: { font: F, fontStyle: 'bold', fillColor: [238, 241, 247], textColor: 20 },
+    columnStyles: { 0: { cellWidth: 52 }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' } },
+    didParseCell: (d) => {
+      if (d.section === 'body' && d.row.index === siniflar.length) d.cell.styles.fontStyle = 'bold';
+    },
+  });
+  doc.save(dosyaAdi);
 }

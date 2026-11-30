@@ -1376,3 +1376,35 @@ html[data-scrolling] .animate-beacon::after {
     animation: none;
   }
 }
+
+/* Aşama 414: veli listelerinde satır rengi (aylık arama, randevu daveti, toplantı masası). Kız öğrencinin velisi turuncu,
+   erkek öğrencinin velisi yeşil; iş bitince gri. Sol şerit + hafif zemin; renk token'lardan, geçiş animasyonu yok. */
+@layer components {
+  .veli-satir {
+    box-shadow: inset 3px 0 0 var(--vr-serit);
+    background-color: var(--vr-zemin);
+  }
+  .veli-kiz {
+    --vr-serit: var(--color-warning);
+    --vr-zemin: color-mix(in srgb, var(--color-warning-soft) 65%, transparent);
+  }
+  .veli-erkek {
+    --vr-serit: var(--color-success);
+    --vr-zemin: color-mix(in srgb, var(--color-success-soft) 65%, transparent);
+  }
+  .veli-tamam {
+    --vr-serit: var(--color-line-strong);
+    --vr-zemin: var(--color-surface-2);
+  }
+  .veli-renk-nokta {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: var(--vr-serit);
+    flex-shrink: 0;
+  }
+}
+/* katman dışında: satırdaki text-fg yardımcı sınıfını geçsin (bitmiş satırda ad soluk) */
+.veli-tamam .veli-ad {
+  color: var(--color-muted);
+}

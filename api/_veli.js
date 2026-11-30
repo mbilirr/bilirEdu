@@ -438,3 +438,10 @@ export function randevuDavetSms(tarih, url, kapanisIso) {
 export function randevuHatirlatmaSms(tarih, saat) {
   return asciiTr(randevuHatirlatmaMetni(tarih, saat));
 }
+
+// Aşama 414: toplantıdan 2 gün önce, velilerine davet giden sınıfların sınıf öğretmenine (Mustafa'nın metni, aynen)
+export const OGRETMEN_HATIRLATMA_TR = 'Değerli öğretmenim, veli toplantısı için hatırlatma mesajı göndermeniz rica olunur. Okul Yönetimi';
+/** SMS: Türkçe harf yok (tek SMS, 160 karakter altı) */
+export function ogretmenHatirlatmaSms() {
+  return asciiTr(OGRETMEN_HATIRLATMA_TR);
+}

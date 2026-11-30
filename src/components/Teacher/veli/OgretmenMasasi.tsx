@@ -4,6 +4,9 @@
 //  "Geldi", kiminle görüştü, not; not idareye / rehberliğe aktarılır. Randevusuz gelen veli de eklenir.
 //  Notlar yalnız yazana ve idareye görünür; rehberlik yalnız aktarılanı görür (sql/408 + 412; başkasının notu hiç gelmez).
 //  "Toplantı bitti": öğretmen başına bir kez; idareye telefon bildirimi + e-posta (sayılar; not metni yok).
+// Aşama 414: başlık "{gün} veli toplantısı" (yalnız randevu verilen sınıflar); kim katıldı açılır listeden; isteğe bağlı
+//  "Memnun olduğu" / "Şikâyetçi olduğu" (Eğitim, İdare, Yemekler, Servis, Değerler Eğitimi); saat sekmeleri ek saatleri de
+//  (13:00 sonrası) yalnız randevu varsa gösterir.
 //  İdare ayrıca sınıf sınıf gelen / randevulu ve kimlerin bitirdiğini canlı görür.
 // ============================================================================
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
@@ -13,12 +16,16 @@ import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { normalizeTurkish } from '../../../utils/turkishSearch';
-import { gorusulenSecenekleri, kayitZamani, kisaAd, oran, type YonlendirmeHedefi } from '../../../lib/veliArama';
-import { saatYazi, toplantiGunu, type Masa, type MasaOgrenci, type Toplanti, type ToplantiDurum } from '../../../lib/veliRandevu';
-import { veliMasa, veliMasaKaydet, veliToplantiBitir, veliToplantiDurum } from '../../../services/veliIletisimService';
+import { gorusulenSecenekleri, kayitZamani, veliRenkSinif, type YonlendirmeHedefi } from '../../../lib/veliArama';
+import { KONULAR, saatYazi, toplantiGunu, type Masa, type MasaOgrenci, type Toplanti } from '../../../lib/veliRandevu';
+import { konuYazi } from '../../../lib/veliRapor';
+import { SelectBox } from '../FormParts';
+import { CokluSecim } from './CokluSecim';
+import { VeliRenkAciklama } from './VeliRenkAciklama';
+import { ToplantiDurumPaneli } from './ToplantiRaporu';
+import { veliMasa, veliMasaKaydet, veliToplantiBitir } from '../../../services/veliIletisimService';
 
 const MASA_TABLOLARI = ['veli_gorusme', 'veli_randevu'] as const;
-const DURUM_TABLOLARI = ['veli_kurum', 'veli_randevu'] as const;
 const AKTAR: Array<{ hedef: YonlendirmeHedefi; ad: string }> = [
   { hedef: 'idare', ad: 'İdareye aktar' },
   { hedef: 'rehberlik', ad: 'Rehberliğe aktar' },
@@ -36,13 +43,24 @@ const NotPenceresi: React.FC<{ toplanti: Toplanti; ogrenci: MasaOgrenci; sinifAd
   const [kiminle, setKiminle] = useState(n?.gorusulen || '');
   const [notu, setNotu] = useState(n?.notu || '');
   const [hedef, setHedef] = useState<YonlendirmeHedefi[]>(n ? n.yonlendirme.map((y) => y.hedef) : []);
+  const [memnun, setMemnun] = useState<string[]>(n?.memnun || []);
+  const [sikayet, setSikayet] = useState<string[]>(n?.sikayet || []);
   const [mesgul, setMesgul] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
   const kaydet = async (geldi: boolean) => {
     setMesgul(true);
     setHata(null);
     try {
-      await veliMasaKaydet({ toplanti_id: toplanti.id, student_id: ogrenci.id, geldi, gorusulen: kiminle, notu: geldi ? notu.trim() : '', yonlendir: geldi ? hedef : [] });
+      await veliMasaKaydet({
+        toplanti_id: toplanti.id,
+        student_id: ogrenci.id,
+        geldi,
+        gorusulen: kiminle,
+        notu: geldi ? notu.trim() : '',
+        yonlendir: geldi ? hedef : [],
+        memnun: geldi ? memnun : [],
+        sikayet: geldi ? sikayet : [],
+      });
       basariBildir(geldi ? 'Kaydedildi' : 'Geldi işareti kaldırıldı', ogrenci.ad);
       onKaydedildi();
       onClose();
@@ -77,16 +95,17 @@ const NotPenceresi: React.FC<{ toplanti: Toplanti; ogrenci: MasaOgrenci; sinifAd
       }
     >
       <div className="px-5 py-4 space-y-4">
-        <fieldset>
-          <legend className="ui-eyebrow mb-1.5">Kiminle görüştünüz</legend>
-          <div className="flex flex-wrap gap-1.5">
+        <label className="block">
+          <span className="ui-eyebrow mb-1.5 block">Toplantıya kim katıldı</span>
+          <SelectBox id="veli-masa-kim" className="ui-field h-8" value={kiminle} onChange={(e) => setKiminle(e.target.value)}>
+            <option value="">Seçiniz</option>
             {secenekler.map((s) => (
-              <button key={s} type="button" className="ui-secim min-w-24 font-medium" aria-pressed={kiminle === s} onClick={() => setKiminle(kiminle === s ? '' : s)}>
+              <option key={s} value={s}>
                 {s}
-              </button>
+              </option>
             ))}
-          </div>
-        </fieldset>
+          </SelectBox>
+        </label>
         <label className="block">
           <span className="ui-eyebrow mb-1.5 flex justify-between">
             <span>Toplantı notu</span>
@@ -94,6 +113,22 @@ const NotPenceresi: React.FC<{ toplanti: Toplanti; ogrenci: MasaOgrenci; sinifAd
           </span>
           <textarea id="veli-masa-notu" className="ui-field min-h-28 resize-y leading-relaxed" value={notu} maxLength={2000} onChange={(e) => setNotu(e.target.value)} placeholder="Ne konuşuldu, ne önerildi?" />
         </label>
+        <div className="grid gap-3">
+          <div>
+            <span className="ui-eyebrow mb-1.5 flex justify-between gap-2" id="veli-masa-memnun-ad">
+              <span>Memnun olduğu</span>
+              <span className="normal-case tracking-normal font-normal">isteğe bağlı</span>
+            </span>
+            <CokluSecim id="veli-masa-memnun" etiketId="veli-masa-memnun-ad" secenekler={KONULAR} value={memnun} onChange={setMemnun} />
+          </div>
+          <div>
+            <span className="ui-eyebrow mb-1.5 flex justify-between gap-2" id="veli-masa-sikayet-ad">
+              <span>Şikâyetçi olduğu</span>
+              <span className="normal-case tracking-normal font-normal">isteğe bağlı</span>
+            </span>
+            <CokluSecim id="veli-masa-sikayet" etiketId="veli-masa-sikayet-ad" secenekler={KONULAR} value={sikayet} onChange={setSikayet} />
+          </div>
+        </div>
         <fieldset>
           <legend className="ui-eyebrow mb-1.5">Aktar (isteğe bağlı)</legend>
           <div className="grid grid-cols-2 gap-1.5">
@@ -119,51 +154,6 @@ const NotPenceresi: React.FC<{ toplanti: Toplanti; ogrenci: MasaOgrenci; sinifAd
         )}
       </div>
     </Modal>
-  );
-};
-
-const OkulDurumu: React.FC<{ toplanti: Toplanti }> = ({ toplanti }) => {
-  const surum = useTabloSurumu(DURUM_TABLOLARI);
-  const [d, setD] = useState<ToplantiDurum | null>(null);
-  useEffect(() => {
-    let iptal = false;
-    veliToplantiDurum(toplanti.id)
-      .then((x) => !iptal && setD(x))
-      .catch(() => !iptal && setD(null));
-    return () => {
-      iptal = true;
-    };
-  }, [toplanti.id, surum]);
-  if (!d) return null;
-  const bitiren = d.ogretmenler.filter((o) => o.bitti_at).length;
-  const gelen = d.siniflar.reduce((n, c) => n + c.gelen, 0);
-  const randevulu = d.siniflar.reduce((n, c) => n + c.randevulu, 0);
-  return (
-    <Panel title="Okul geneli" description={`${gelen} veli geldi · ${randevulu} randevu · ${bitiren} / ${d.ogretmenler.length} öğretmen masasını kapattı`}>
-      <div className="grid gap-4 md:grid-cols-2">
-        <ul className="space-y-2">
-          {d.siniflar.map((c) => (
-            <li key={c.id} className="flex items-center gap-3">
-              <b className="text-sm text-fg w-14">{c.ad}</b>
-              <span className="flex-1 flex h-1.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden>
-                <span className="bg-success" style={{ width: `${oran(c.gelen, Math.max(c.randevulu, c.gelen))}%` }} />
-              </span>
-              <span className="text-xs text-fg-2 tabular-nums w-24 text-right">
-                {c.gelen} / {c.randevulu} geldi
-              </span>
-            </li>
-          ))}
-        </ul>
-        <ul className="flex flex-wrap gap-1.5 content-start">
-          {d.ogretmenler.map((o) => (
-            <li key={o.ad} className={cx('ui-chip', o.bitti_at ? 'ui-chip-success' : 'ui-chip-neutral')} title={o.ad}>
-              {kisaAd(o.ad)} · {o.gorusme}
-              {o.bitti_at ? ' · bitti' : ''}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Panel>
   );
 };
 
@@ -239,14 +229,15 @@ export const OgretmenMasasi: React.FC<{ toplantilar: Toplanti[]; idare: boolean 
   if (hata && !masa) return <YuklemeHatasi mesaj={hata} onTekrar={oku} />;
   if (!masa) return <Yukleniyor metin="Masa yükleniyor…" />;
 
-  const saatler = Array.from({ length: t.bit_saat - t.bas_saat }, (_, i) => t.bas_saat + i);
+  // taban saatler (09–13) hep; ek saat (13:00 sonrası) yalnız randevu varsa
+  const saatler = [...new Set([...Array.from({ length: t.bit_saat - t.bas_saat }, (_, i) => t.bas_saat + i), ...randevulu.map((o) => o.saat as number)])].sort((a, b) => a - b);
   const adayRandevusuz = masa.ogrenciler.filter((o) => o.saat === null && !o.not);
 
   return (
     <div className="space-y-4">
       <Panel
-        title={`Masam · ${toplantiGunu(t.tarih)}`}
-        description={masa.siniflar.length ? masa.siniflar.map((c) => c.ad).join(' · ') : 'Bu toplantıda masanızda sınıf yok'}
+        title={`${toplantiGunu(t.tarih)} veli toplantısı`}
+        description={masa.siniflar.length ? `Masam · ${masa.siniflar.map((c) => c.ad).join(' · ')}` : 'Bu toplantıda derse girdiğiniz sınıf yok'}
         actions={
           masa.bitti_at ? (
             <span className="ui-chip ui-chip-success">
@@ -297,7 +288,7 @@ export const OgretmenMasasi: React.FC<{ toplantilar: Toplanti[]; idare: boolean 
         {bitirSor && <p className="text-xs text-fg-2 mt-3">Masanızı kapatınca idareye bildirim ve e-posta gider (yalnız sayılar). Kapattıktan sonra da not ekleyebilirsiniz.</p>}
       </Panel>
 
-      {idare && <OkulDurumu toplanti={t} />}
+      {idare && <ToplantiDurumPaneli toplanti={t} />}
 
       {masa.siniflar.length > 0 && (
         <>
@@ -325,17 +316,19 @@ export const OgretmenMasasi: React.FC<{ toplantilar: Toplanti[]; idare: boolean 
             )}
           </div>
 
+          <VeliRenkAciklama tamam="Görüşüldü (kim katıldı yazıldı)" />
           <div className="ui-card overflow-hidden">
             {gorunen.length === 0 ? (
               <EmptyState icon={ClipboardList} title="Bu saatte veli yok" />
             ) : (
               <ul>
                 {gorunen.map((o) => (
-                  <li key={o.id} className="border-t border-line first:border-t-0 grid grid-cols-[3.5rem_minmax(0,1fr)_auto] md:grid-cols-[4rem_minmax(0,1fr)_4rem_9rem_7rem] gap-x-3 gap-y-1 px-4 py-2.5 items-center">
+                  <li key={o.id} className={cx('border-t border-line first:border-t-0 grid grid-cols-[3.5rem_minmax(0,1fr)_auto] md:grid-cols-[4rem_minmax(0,1fr)_4rem_9rem_7rem] gap-x-3 gap-y-1 px-4 py-2.5 items-center', veliRenkSinif(o.cinsiyet, !!o.not?.gorusulen))}>
                     <span className="text-sm font-semibold tabular-nums text-fg">{o.saat !== null ? saatYazi(o.saat) : '—'}</span>
                     <button type="button" className="ui-link-satir min-w-0 text-left" onClick={() => setAcik(o)}>
-                      <span className="block text-sm font-semibold text-fg truncate">{o.ad}</span>
+                      <span className="veli-ad block text-sm font-semibold text-fg truncate">{o.ad}</span>
                       <span className="block md:hidden text-2xs text-muted">{sinifAd.get(o.class_id)}</span>
+                      {o.not && konuYazi(o.not.memnun, o.not.sikayet) && <span className="block text-2xs text-muted truncate">{konuYazi(o.not.memnun, o.not.sikayet)}</span>}
                     </button>
                     <span className="hidden md:block text-xs text-fg-2">{sinifAd.get(o.class_id)}</span>
                     <span className="row-start-2 col-start-2 md:row-start-auto md:col-start-auto">

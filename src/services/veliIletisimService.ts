@@ -61,14 +61,16 @@ export async function veliOzet(): Promise<VeliOzet | null> {
   return (data as VeliOzet) || null;
 }
 
-export async function veliOkulTablosu(): Promise<{ ay: string; bugun: string; siniflar: OkulSinifi[] }> {
-  const { data, error } = await supabase.rpc('veli_okul_tablosu');
+/** ay: 'YYYY-MM-01' (boşsa bu ay) */
+export async function veliOkulTablosu(ay?: string): Promise<{ ay: string; bugun: string; siniflar: OkulSinifi[] }> {
+  const { data, error } = await supabase.rpc('veli_okul_tablosu', ay ? { p_ay: ay } : {});
   if (error) throw hata(error, 'Okul geneli okunamadı.');
   return data as { ay: string; bugun: string; siniflar: OkulSinifi[] };
 }
 
-export async function veliSinifKayitlari(classId: string): Promise<SinifKaydiOgrenci[]> {
-  const { data, error } = await supabase.rpc('veli_sinif_kayitlari', { p_class: classId });
+/** Aşama 414: ay ('YYYY-MM-01'; boşsa bu ay) */
+export async function veliSinifKayitlari(classId: string, ay?: string): Promise<SinifKaydiOgrenci[]> {
+  const { data, error } = await supabase.rpc('veli_sinif_kayitlari', ay ? { p_class: classId, p_ay: ay } : { p_class: classId });
   if (error) throw hata(error, 'Sınıf kayıtları okunamadı.');
   return (data || []) as SinifKaydiOgrenci[];
 }
@@ -161,6 +163,9 @@ export async function veliMasaKaydet(g: {
   gorusulen: string;
   notu: string;
   yonlendir: YonlendirmeHedefi[];
+  /** Aşama 414: isteğe bağlı konular */
+  memnun?: string[];
+  sikayet?: string[];
 }): Promise<AramaKaydi | null> {
   const { data, error } = await supabase.rpc('veli_masa_kaydet', { p: g });
   if (error) throw hata(error, 'Kaydedilemedi.');

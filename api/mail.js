@@ -68,7 +68,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti']); // Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen']); // Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -4114,6 +4114,78 @@ async function actionDersDevamsizlikSinir(req, deadline) {
   return out;
 }
 
+// ----------------------------------------------------------------------------- Aşama 414: öğretmene toplantı hatırlatması
+// Toplantıdan 2 gün önce (görev o gün çalışmadıysa 1 gün önce) velilerine davet gitmiş sınıfların sınıf öğretmenlerine
+// e-posta + SMS: "Değerli öğretmenim, veli toplantısı için hatırlatma mesajı göndermeniz rica olunur. Okul Yönetimi".
+// Kimin alacağını veritabanı seçer (veli_ogretmen_hatirlat_tara: bölüm açık, kurum dondurulmamış, toplantı iptal değil).
+// Öğretmen başına toplantıda BİR KEZ (mail_log / sms_log tek seferlik anahtar). 08:00'den önce gönderilmez.
+async function actionVeliOgretmenHatirlat(req, deadline) {
+  const out = { toplanti: 0, sent: 0, failed: 0, skipped: 0, sms: 0 };
+  if (new Date(Date.now() + 3 * 3600000).getUTCHours() < AKT_SABAH_SAAT) return out;
+  let list = null;
+  try {
+    list = await rest('rpc/veli_ogretmen_hatirlat_tara', { token: 'service', method: 'POST', body: {} });
+  } catch (err) {
+    if (err && (err.status === 404 || err.code === 'PGRST202' || err.code === '42883' || err.code === '42P01')) return out; // 414 kurulu değil
+    throw err;
+  }
+  if (!Array.isArray(list) || !list.length) return out;
+  const vm = await veliMod();
+  if (!vm || !vm.ogretmenHatirlatmaSms) return out; // api/_veli.js eski
+  const sm = await smsMod();
+  const smsVar = !!(sm && sm.smsConfigured());
+  const url = `${String(appUrl(req)).replace(/\/+$/, '')}/#/teacher/veli_iletisim`;
+  for (const t of list) {
+    if (Date.now() > deadline) break;
+    const kurumId = String((t && t.kurum_id) || '');
+    const toplanti = String((t && t.toplanti_id) || '');
+    if (!KURUM_ID_RE.test(kurumId) || !KURUM_ID_RE.test(toplanti)) continue;
+    const gun = vm.toplantiGunuTr(String(t.tarih || ''));
+    const items = [];
+    const jobs = [];
+    for (const a of Array.isArray(t.alicilar) ? t.alicilar : []) {
+      const tid = clean(a && a.teacher_id).slice(0, 80);
+      if (!tid) continue;
+      const refId = `${toplanti}|${tid}`;
+      const em = String((a && a.email) || '').trim().toLowerCase();
+      if (isEmail(em)) {
+        items.push({
+          event: 'veli-toplanti-ogretmen',
+          refId,
+          refTitle: 'Veli toplantısı hatırlatması',
+          to: em,
+          toName: clean(a.ad),
+          role: 'ogretmen',
+          smsYok: true, // SMS aşağıda tek seferlik anahtarla gider
+          subject: `Veli toplantısı hatırlatması · ${gun}`.slice(0, 160),
+          ...layout({
+            heading: 'Veli toplantısı hatırlatması',
+            greeting: 'Değerli öğretmenim,',
+            intro: 'Veli toplantısı için hatırlatma mesajı göndermeniz rica olunur.',
+            rows: [['Toplantı', `${gun} veli toplantısı`]],
+            buttonLabel: 'Veli iletişimini aç',
+            url,
+            footer: 'Okul Yönetimi',
+          }),
+        });
+      }
+      if (smsVar) {
+        const ph = sm.normPhone(a && a.tel);
+        if (ph) jobs.push({ event: 'veli-toplanti-ogretmen', refId, once: true, role: 'ogretmen', phone: ph, text: vm.ogretmenHatirlatmaSms() });
+      }
+    }
+    if (!items.length && !jobs.length) continue;
+    out.toplanti++;
+    if (jobs.length) {
+      const r = await sm.dispatchSms(rest, jobs);
+      out.sms += (r.sent || 0) + (r.dry || 0);
+      if (r.errors && r.errors.length) console.error('[mail] öğretmen toplantı SMS', r.errors.join(' | '));
+    }
+    if (items.length) await aktGonder(kurumId, items, deadline, out);
+  }
+  return out;
+}
+
 // ----------------------------------------------------------------------------- Aşama 328: akademik takvim hatırlatması
 // Zümresi yazılı etkinlik yaklaşınca zümre öğretmenlerine (kademesine göre) ve başkanına BİR KEZ e-posta; Bildirim
 // ayarları › Akademik takvim › Öğretmen › SMS açıksa SMS de. Okul dışı 12 gün, okul içi 6 gün önce; günü belli olmayan
@@ -6514,7 +6586,14 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] etüt konusu sorusu hatası', err && err.message);
         }
-        return res.status(200).json({ etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
+        // Aşama 414: toplantıdan 2 gün önce sınıf öğretmenine hatırlatma (öğretmen başına bir kez)
+        let vo = null;
+        try {
+          vo = await actionVeliOgretmenHatirlat(req, cronDeadline);
+        } catch (err) {
+          console.error('[mail] öğretmen toplantı hatırlatması hatası', err && err.message);
+        }
+        return res.status(200).json({ veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
       }
       const r = await actionReminders(req, cronDeadline);
       // Günlük görevde de bir kez bakılır (10 dakikalık zamanlayıcı kurulmadıysa etüt e-postası hiç kaybolmasın)
@@ -6564,6 +6643,12 @@ export default async function handler(req, res) {
         ek = await actionEtutKonuTara(req, cronDeadline);
       } catch (err) {
         console.error('[mail] günlük etüt konusu sorusu hatası', err && err.message);
+      }
+      // Aşama 414: 10 dakikalık zamanlayıcı kurulmadıysa öğretmen toplantı hatırlatması günlük görevde gider
+      try {
+        await actionVeliOgretmenHatirlat(req, cronDeadline);
+      } catch (err) {
+        console.error('[mail] günlük öğretmen toplantı hatırlatması hatası', err && err.message);
       }
       // Aşama 101: süresi dolan karne linkleri ve PDF'leri
       let karneCleaned = 0;

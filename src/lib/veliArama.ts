@@ -32,10 +32,15 @@ export interface AramaKaydi {
   ogretmen_ad?: string;
   /** Aşama 412: 'arama' | 'toplanti' */
   kaynak?: 'arama' | 'toplanti';
+  /** Aşama 414: toplantı masasında velinin memnun / şikâyetçi olduğu konular */
+  memnun?: string[];
+  sikayet?: string[];
 }
 export interface AramaOgrenci {
   id: string;
   ad: string;
+  /** Aşama 414: öğrenci cinsiyeti (satır rengi); yazılmamışsa null */
+  cinsiyet?: Cinsiyet;
   no: string;
   class_id: string;
   veliler: VeliKisi[];
@@ -231,4 +236,19 @@ export const oran = (n: number, toplam: number) => (toplam > 0 ? Math.round((100
 export function kisaAd(ad: string): string {
   const p = ad.trim().split(/\s+/);
   return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : ad.trim();
+}
+
+// ---------------------------------------------------------------------------- Aşama 414: veli satırı rengi
+// Mustafa (30 Kas): aranacak / davet gidecek velinin satırı kız öğrencide turuncu, erkek öğrencide yeşil; iş bitince gri.
+//  Aylık arama: "Görüşüldü" kaydı yazılınca · Randevu: davet gidince · Masa: kim katıldı seçilip kaydedilince.
+//  Cinsiyet yazılmamışsa renk yok (yalnız bitince gri). Görünüm index.css .veli-satir.
+export type Cinsiyet = 'K' | 'E' | null;
+export type VeliRenk = 'kiz' | 'erkek' | 'tamam' | '';
+export function veliRenk(cinsiyet: Cinsiyet | undefined, tamam: boolean): VeliRenk {
+  if (tamam) return 'tamam';
+  return cinsiyet === 'K' ? 'kiz' : cinsiyet === 'E' ? 'erkek' : '';
+}
+export function veliRenkSinif(cinsiyet: Cinsiyet | undefined, tamam: boolean): string {
+  const r = veliRenk(cinsiyet, tamam);
+  return r ? `veli-satir veli-${r}` : '';
 }

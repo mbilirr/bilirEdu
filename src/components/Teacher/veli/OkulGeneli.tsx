@@ -3,10 +3,17 @@
 //  Sınıf × ay: görüşülen / görüşülemeyen / aranmayan / yönlendirilen (sql/409 veli_okul_tablosu; yetkiyi SQL denetler).
 //  "Aç" → o sınıfın öğrencileri ve ayın bütün kayıtları (okunur; kim yazdı görünür). Excel: bu tablo.
 //  Canlı: kurum kanalındaki 'veli_kurum' sinyali + sekmeye dönüş.
+// Aşama 414: İDARE TAKİBİ — "Aylık arama | Veli toplantıları". Aylık aramada ay seçimi (son 12 ay) ve PDF + Excel;
+//  toplantılarda seçilen toplantının sınıf sınıf randevu / gelen durumu, masasını kapatan öğretmenler ve rapor (PDF + Excel).
+//  Yetki yine sunucuda (veli_okul_tablosu / veli_toplanti_durum yalnız idareye).
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, School } from 'lucide-react';
-import { EmptyState, Modal, Panel } from '../../ui/kit';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, FileDown, School } from 'lucide-react';
+import { EmptyState, Modal, Panel, Segmented } from '../../ui/kit';
+import { SelectBox } from '../FormParts';
+import { dataService } from '../../../services/dataService';
+import { toplantiGunu, type Toplanti } from '../../../lib/veliRandevu';
+import { RaporPenceresi, ToplantiDurumPaneli } from './ToplantiRaporu';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { hataBildir } from '../../../lib/bildirim';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
@@ -22,20 +29,27 @@ const DURUM: Record<SatirDurumu, [string, string]> = {
   aranmadi: ['Aranmadı', 'ui-chip ui-chip-neutral'],
 };
 
-const SinifPenceresi: React.FC<{ sinif: OkulSinifi; surum: number; onClose: () => void }> = ({ sinif, surum, onClose }) => {
+/** 'YYYY-MM-01' ± n ay */
+const ayKaydir = (ay: string, n: number) => {
+  const [y, m] = ay.slice(0, 7).split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 10);
+};
+
+const SinifPenceresi: React.FC<{ sinif: OkulSinifi; ay: string; surum: number; onClose: () => void }> = ({ sinif, ay, surum, onClose }) => {
   const [liste, setListe] = useState<SinifKaydiOgrenci[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   useEffect(() => {
     let iptal = false;
-    veliSinifKayitlari(sinif.class_id)
+    veliSinifKayitlari(sinif.class_id, ay)
       .then((l) => !iptal && (setListe(l), setHata(null)))
       .catch((e) => !iptal && setHata(e instanceof Error ? e.message : 'Okunamadı.'));
     return () => {
       iptal = true;
     };
-  }, [sinif.class_id, surum]);
+  }, [sinif.class_id, ay, surum]);
   return (
-    <Modal open onClose={onClose} size="md" icon={School} title={`${sinif.ad} veli görüşmeleri`} description={sinif.ogretmen_ad ? `Sınıf öğretmeni ${sinif.ogretmen_ad}` : 'Sınıf öğretmeni yok'} id="veli-sinif-kayit">
+    <Modal open onClose={onClose} size="md" icon={School} title={`${sinif.ad} veli görüşmeleri · ${ayAdi(ay)}`} description={sinif.ogretmen_ad ? `Sınıf öğretmeni ${sinif.ogretmen_ad}` : 'Sınıf öğretmeni yok'} id="veli-sinif-kayit">
       <div className="px-5 py-4">
         {hata ? (
           <p className="text-xs text-danger-fg">{hata}</p>
@@ -66,16 +80,84 @@ const SinifPenceresi: React.FC<{ sinif: OkulSinifi; surum: number; onClose: () =
   );
 };
 
-export const OkulGeneli: React.FC = () => {
+// Aşama 414: idare takibi · veli toplantıları (seçilen toplantının durumu + rapor)
+const ToplantiTakibi: React.FC<{ toplantilar: Toplanti[] }> = ({ toplantilar }) => {
+  const sirali = useMemo(() => [...toplantilar].sort((a, b) => b.tarih.localeCompare(a.tarih)), [toplantilar]);
+  const [secili, setSecili] = useState<string | null>(null);
+  const [rapor, setRapor] = useState(false);
+  const t = sirali.find((x) => x.id === secili) || sirali[0];
+  if (!t) {
+    return (
+      <div className="ui-card">
+        <EmptyState icon={CalendarDays} title="Son 60 günde veli toplantısı yok" description="Toplantı randevusu sekmesinden açılan toplantılar burada izlenir." />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <div className="ui-card ui-card-pad flex flex-col sm:flex-row sm:items-center gap-3">
+        <label className="block sm:w-80 min-w-0">
+          <span className="sr-only">Toplantı</span>
+          <SelectBox id="veli-takip-toplanti" className="ui-field h-8" value={t.id} onChange={(e) => setSecili(e.target.value)}>
+            {sirali.map((x) => (
+              <option key={x.id} value={x.id}>
+                {toplantiGunu(x.tarih)} · {x.ad}
+                {x.durum === 'iptal' ? ' (iptal)' : ''}
+              </option>
+            ))}
+          </SelectBox>
+        </label>
+        <span className="text-xs text-muted min-w-0 truncate">
+          {(t.siniflar || []).map((c) => c.ad).join(' · ')}
+        </span>
+        <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28 sm:ml-auto shrink-0" onClick={() => setRapor(true)}>
+          <FileDown className="w-3.5 h-3.5" aria-hidden />
+          Rapor al
+        </button>
+      </div>
+      {t.durum === 'iptal' ? (
+        <div className="ui-card">
+          <EmptyState icon={CalendarDays} title="Bu toplantı iptal edildi" />
+        </div>
+      ) : (
+        <ToplantiDurumPaneli key={t.id} toplanti={t} baslik={`${toplantiGunu(t.tarih)} veli toplantısı`} />
+      )}
+      {rapor && <RaporPenceresi toplanti={t} idare onClose={() => setRapor(false)} />}
+    </div>
+  );
+};
+
+export const OkulGeneli: React.FC<{ toplantilar?: Toplanti[] }> = ({ toplantilar = [] }) => {
+  const [bolum, setBolum] = useState<'arama' | 'toplanti'>('arama');
+  return (
+    <div className="space-y-4">
+      {toplantilar.length > 0 && (
+        <Segmented
+          size="sm"
+          value={bolum}
+          onChange={setBolum}
+          items={[
+            { value: 'arama', label: 'Aylık arama' },
+            { value: 'toplanti', label: 'Veli toplantıları' },
+          ]}
+        />
+      )}
+      {bolum === 'toplanti' && toplantilar.length > 0 ? <ToplantiTakibi toplantilar={toplantilar} /> : <AramaTakibi />}
+    </div>
+  );
+};
+
+const AramaTakibi: React.FC = () => {
   const surum = useTabloSurumu(TABLOLAR);
-  const [veri, setVeri] = useState<{ ay: string; siniflar: OkulSinifi[] } | null>(null);
+  const [veri, setVeri] = useState<{ ay: string; bugun: string; siniflar: OkulSinifi[] } | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [acik, setAcik] = useState<OkulSinifi | null>(null);
+  const [ay, setAy] = useState<string | null>(null); // null: bu ay
   const oku = useCallback(() => {
-    veliOkulTablosu()
+    veliOkulTablosu(ay || undefined)
       .then((v) => (setVeri(v), setHata(null)))
       .catch((e) => setHata(e instanceof Error ? e.message : 'Okul geneli okunamadı.'));
-  }, []);
+  }, [ay]);
   useEffect(() => {
     oku();
   }, [oku, surum]);
@@ -110,9 +192,24 @@ export const OkulGeneli: React.FC = () => {
       hataBildir('Excel hazırlanamadı', e instanceof Error ? e.message : undefined);
     }
   };
+  const pdf = async () => {
+    if (!veri) return;
+    try {
+      const r = await import('../../../lib/veliRapor');
+      await r.aramaOkulPdf(ayAdi(veri.ay), veri.siniflar, dataService.getMyKurum().kurumName || '', `veli-aramalari-${veri.ay.slice(0, 7)}.pdf`);
+    } catch (e) {
+      hataBildir('PDF hazırlanamadı', e instanceof Error ? e.message : undefined);
+    }
+  };
 
   if (hata && !veri) return <YuklemeHatasi mesaj={hata} onTekrar={oku} />;
   if (!veri) return <Yukleniyor metin="Okul geneli yükleniyor…" />;
+  const buAy = `${veri.bugun.slice(0, 7)}-01`;
+  const enEski = ayKaydir(buAy, -11);
+  const ayDegis = (n: number) => {
+    const y = ayKaydir(veri.ay, n);
+    setAy(y >= buAy ? null : y);
+  };
   if (!veri.siniflar.length) {
     return (
       <div className="ui-card">
@@ -128,10 +225,24 @@ export const OkulGeneli: React.FC = () => {
         title={`${ayAdi(veri.ay)} · okul geneli`}
         description={`${veri.siniflar.length} sınıf · ${top.toplam} öğrenci`}
         actions={
-          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-28" onClick={() => void excel()}>
-            <Download className="w-3.5 h-3.5" aria-hidden />
-            Excel
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1" role="group" aria-label="Ay">
+              <button type="button" className="ui-btn-mini" aria-label="Önceki ay" title="Önceki ay" disabled={veri.ay <= enEski} onClick={() => ayDegis(-1)}>
+                <ChevronLeft className="w-4 h-4" aria-hidden />
+              </button>
+              <button type="button" className="ui-btn-mini" aria-label="Sonraki ay" title="Sonraki ay" disabled={veri.ay >= buAy} onClick={() => ayDegis(1)}>
+                <ChevronRight className="w-4 h-4" aria-hidden />
+              </button>
+            </div>
+            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={() => void pdf()}>
+              <FileDown className="w-3.5 h-3.5" aria-hidden />
+              PDF
+            </button>
+            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={() => void excel()}>
+              <Download className="w-3.5 h-3.5" aria-hidden />
+              Excel
+            </button>
+          </div>
         }
       >
         <div className="space-y-3">
@@ -202,7 +313,7 @@ export const OkulGeneli: React.FC = () => {
           })}
         </ul>
       </div>
-      {acik && <SinifPenceresi sinif={acik} surum={surum} onClose={() => setAcik(null)} />}
+      {acik && <SinifPenceresi sinif={acik} ay={veri.ay} surum={surum} onClose={() => setAcik(null)} />}
     </div>
   );
 };

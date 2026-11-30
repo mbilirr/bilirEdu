@@ -10,15 +10,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Copy, FileDown, Users } from 'lucide-react';
 import { GonderimPaneli, type Secim } from './GonderimPaneli';
+import { RaporPenceresi } from './ToplantiRaporu';
 import { EmptyState, Modal, Panel, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { dataService } from '../../../services/dataService';
-import { basHarf, kapanisYazi, saatYazi, sonGonderim, toplantiGunu, type GonderimOgrenci, type RandevuTablosu, type Toplanti } from '../../../lib/veliRandevu';
+import { veliRenkSinif } from '../../../lib/veliArama';
+import { VeliRenkAciklama } from './VeliRenkAciklama';
+import { basHarf, kapanisYazi, saatGorunur, saatYazi, sonGonderim, toplantiGunu, type GonderimOgrenci, type RandevuTablosu, type Toplanti } from '../../../lib/veliRandevu';
 import { kisaGun } from '../../../lib/veliArama';
 import { gunEkle } from '../../../lib/veliArama';
-import { veliGonderimListesi, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiIptal, veliToplantiRapor } from '../../../services/veliIletisimService';
+import { veliGonderimListesi, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiIptal } from '../../../services/veliIletisimService';
 
 const TABLOLAR = ['veli_randevu'] as const;
 
@@ -74,7 +77,7 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">Tarih</span>
           <input id="veli-toplanti-tarih" type="date" className="ui-field h-8" value={tarih} min={yarin} onChange={(e) => setTarih(e.target.value)} />
-          <span className="text-2xs text-muted mt-1.5 block">Saatler 09:00–13:00, her saatte sınıf başına 10 veli.</span>
+          <span className="text-2xs text-muted mt-1.5 block">09:00–13:00 arası 4 saatin hepsi açık, her saatte sınıf başına 10 veli. Sınıfta 39. randevu alınınca 13:00, o saat dolunca sıradaki saat kendiliğinden açılır.</span>
         </label>
         <fieldset>
           <legend className="ui-eyebrow mb-1.5 flex items-center justify-between w-full">
@@ -107,52 +110,6 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
             {hata}
           </p>
         )}
-      </div>
-    </Modal>
-  );
-};
-
-// Aşama 413: toplantı raporu (PDF + Excel). İçeriği sunucu role göre süzer: idare her şey; öğretmen kendi sınıfları ve
-// yalnız kendi notları; gelmeyenler listesi idare / sınıf öğretmenine.
-const RaporPenceresi: React.FC<{ toplanti: Toplanti; idare: boolean; onClose: () => void }> = ({ toplanti, idare, onClose }) => {
-  const [mesgul, setMesgul] = useState<'pdf' | 'excel' | null>(null);
-  const indir = async (tur: 'pdf' | 'excel') => {
-    setMesgul(tur);
-    try {
-      const { ozet, notlar } = await veliToplantiRapor(toplanti.id);
-      const r = await import('../../../lib/veliRapor');
-      if (tur === 'pdf') await r.raporPdf(ozet, notlar, dataService.getMyKurum().kurumName || '');
-      else await r.raporExcel(ozet, notlar);
-    } catch (e) {
-      hataBildir('Rapor hazırlanamadı', e instanceof Error ? e.message : undefined);
-    } finally {
-      setMesgul(null);
-    }
-  };
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      size="sm"
-      icon={FileDown}
-      title="Toplantı raporu"
-      description={`${toplanti.ad} · ${toplantiGunu(toplanti.tarih)}`}
-      id="veli-toplanti-rapor"
-      footer={
-        <>
-          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" disabled={!!mesgul} onClick={() => void indir('excel')}>
-            {mesgul === 'excel' ? 'Hazırlanıyor…' : 'Excel'}
-          </button>
-          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-24" disabled={!!mesgul} onClick={() => void indir('pdf')}>
-            {mesgul === 'pdf' ? 'Hazırlanıyor…' : 'PDF'}
-          </button>
-        </>
-      }
-    >
-      <div className="px-5 py-4 space-y-2 text-sm text-fg-2">
-        <p>Özet: davet, randevu, gelen veli ve saat saat doluluk.</p>
-        <p>{idare ? 'Bütün sınıflar, öğretmen tablosu ve bütün görüşme notları.' : 'Sınıflarınız ve yalnız sizin yazdığınız notlar.'}</p>
-        <p>Randevu alıp gelmeyenler: {idare ? 'bütün sınıflar.' : 'sınıf öğretmeni olduğunuz sınıf.'}</p>
       </div>
     </Modal>
   );
@@ -369,7 +326,7 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {tablo.saatler.map((s) => {
+            {tablo.saatler.filter(saatGorunur).map((s) => {
               const dolu = s.dolu >= s.kapasite;
               const ad = adlar.get(s.saat) || [];
               return (
@@ -381,7 +338,7 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                     </span>
                   </div>
                   <p className="text-2xs text-muted mt-1.5 truncate" title={ad.join(', ')}>
-                    {ad.length ? ad.slice(0, 4).map(basHarf).join(' · ') + (ad.length > 4 ? ` +${ad.length - 4}` : '') : s.acik ? 'Henüz randevu yok' : 'Önceki saat dolunca açılır'}
+                    {ad.length ? ad.slice(0, 4).map(basHarf).join(' · ') + (ad.length > 4 ? ` +${ad.length - 4}` : '') : s.ek ? 'Ek saat · henüz randevu yok' : 'Henüz randevu yok'}
                   </p>
                 </div>
               );
@@ -409,6 +366,7 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                   {gorunenG.filter((o) => o.veliler.length).every((o) => secim.has(o.id)) && gorunenG.length ? 'Seçimi kaldır' : 'Görünenlerin hepsini seç'}
                 </button>
               </div>
+              <VeliRenkAciklama tamam="Davet gönderildi" />
               <div className="ui-card overflow-hidden">
                 {gorunenG.length === 0 ? (
                   <EmptyState icon={Users} title="Bu süzgeçte öğrenci yok" />
@@ -418,7 +376,7 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                       const davetAt = o.veliler.map((v) => sonGonderim(o, v.sira, 'davet')).filter(Boolean).sort().pop() || null;
                       const secili = secim.get(o.id);
                       return (
-                        <li key={o.id} className="border-t border-line first:border-t-0 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_3.5rem_minmax(0,1fr)_17rem_8rem_7rem_2rem] gap-x-3 gap-y-1.5 px-4 py-2.5 items-center">
+                        <li key={o.id} className={cx('border-t border-line first:border-t-0 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_3.5rem_minmax(0,1fr)_17rem_8rem_7rem_2rem] gap-x-3 gap-y-1.5 px-4 py-2.5 items-center', veliRenkSinif(o.cinsiyet, !!davetAt))}>
                           <input
                             type="checkbox"
                             className="w-4 h-4"
@@ -428,7 +386,7 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                             onChange={() => ogrenciSec(o)}
                           />
                           <span className="hidden md:block text-xs text-muted tabular-nums">{o.no}</span>
-                          <span className="text-sm font-semibold text-fg truncate" title={o.ad}>
+                          <span className="veli-ad text-sm font-semibold text-fg truncate" title={o.ad}>
                             {o.ad}
                           </span>
                           <span className="col-start-2 col-span-2 md:col-span-1 md:col-start-auto row-start-2 md:row-start-auto flex flex-wrap gap-1.5">
