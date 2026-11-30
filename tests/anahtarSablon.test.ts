@@ -72,3 +72,28 @@ test('kazanım bankası şablonu doldurulunca bankanın okuyucusu okur; boş şa
   ]);
   assert.equal(r.rows[0].alt?.length, 1);
 });
+
+test('kazanım kodu ve metni ayrı ya da aynı hücrede yazılsa da iki şablon okur (Aşama 447)', async () => {
+  const { bankaSablonSayfalari } = await import('../src/lib/deneme/anahtarSablon');
+  const { readKazanimFile, kodMetinAyir } = await import('../src/lib/deneme/kazanimBank');
+  const D: Array<[string, string]> = [
+    ['T.8.3.1', 'Metnin konusunu belirler.'],
+    ['', 'T.8.3.2. Metnin ana fikrini belirler.'],
+    ['T.8.3.3. Metnin yardımcı fikirlerini belirler.', ''],
+    ['T.8.3.4', 'T.8.3.4 Metindeki iş ve işlem basamaklarını kavrar.'],
+    ['', 'T.8.3.5 - Metnin içeriğini yorumlar.'],
+  ];
+  const b = bankaSablonSayfalari(LGS_SUBJECTS, '8');
+  for (const [k, t] of D) b[0].satirlar.push(['Türkçe', '', k, t, '', '']);
+  const rb = await readKazanimFile(dosya(b), '', '8');
+  assert.deepEqual(rb.rows.map((x) => x.code), ['T.8.3.1', 'T.8.3.2', 'T.8.3.3', 'T.8.3.4', 'T.8.3.5']);
+  assert.ok(rb.rows.every((x) => !/^T\.8/.test(x.text)));
+  assert.deepEqual(kodMetinAyir('', '3.5 kat artar.'), { code: '', txt: '3.5 kat artar.' });
+  assert.deepEqual(kodMetinAyir('8.1.1.2', 'Bir başka kod 8.1.1.3 değil'), { code: '8.1.1.2', txt: 'Bir başka kod 8.1.1.3 değil' });
+
+  const s = sablonSayfalari(LGS_SUBJECTS, [], '8');
+  s[0].satirlar = s[0].satirlar.map((r, i) => (i === 0 ? r : r[0] === 'Türkçe' && (r[1] as number) <= 5 ? [r[0], r[1], 'A', '', D[(r[1] as number) - 1][0], D[(r[1] as number) - 1][1]] : [r[0], r[1], 'B', '', '', '']));
+  const r = await readKeyExcel(dosya(s), LGS_SUBJECTS);
+  assert.deepEqual(r.questions.tr.slice(0, 5).map((q) => q.srcCode), ['T.8.3.1', 'T.8.3.2', 'T.8.3.3', 'T.8.3.4', 'T.8.3.5']);
+  assert.ok(r.questions.tr.slice(0, 5).every((q) => q.srcText && !/^T\.8/.test(q.srcText)));
+});

@@ -88,7 +88,8 @@ function headerOf(cells: string[]): { cols: Cols; subject: string | null; subjec
     // Aşama 118: "A Soru", "A Soru No", "A Kitapçığı Soru No" = A kitapçığındaki soru numarası
     else if (/^a (kitapcigi |kitapcik |kit )?(soru|sira)( no| numarasi)?$|^a no$/.test(c)) take('no');
     else if (/^kitapcik( turu| tipi)?$|^kt$|^kit$/.test(c)) take('kit');
-    else if (/^test( adi)?$|^oturum$/.test(c)) take('test');
+    // Aşama 447: "Açıklama Test Adı vs." (K12 sınav şablonu) da test sütunudur; altında "Sözel (TÜR)" gibi ders yazar
+    else if (/^test( adi)?$|^oturum$|\btest adi\b/.test(c)) take('test');
     else if (/^cevap|^dogru cevap|^dogru yanit|^yanit|^a kitap|^a kit|^anahtar|^a$|^a cevap|^cvp|^a grub/.test(c)) take('ans');
     else if (/^b karsil|^b kitap|^b kit|^b$|^b no|^b soru|^b grub|^b cevap/.test(c)) take('b');
     // Aşama 336: 4 kitapçıklı anahtarlarda C ve D sütunları (numara ya da cevap harfi)
@@ -545,11 +546,16 @@ export function keyFromPdfItems(D: Duzen, pages: Array<Array<{ str: string; x: n
   const layout: LSheet[] = pages.map((items, pi) => {
     // Üstten alta satırlar: aynı yükseklikteki (yazı boyunun yarısı kadar yakın) parçalar bir satırdır
     const sorted = items.slice().sort((a, b) => b.y - a.y || a.x - b.x);
-    const rows: Array<{ y: number; h: number; items: typeof items }> = [];
+    // Aşama 447: satırın yüksekliği, satıra katılan parçaların ORTALAMASIDIR (ilk parçanınki değil). Yan yana tablolar
+    // satır satır biraz kayınca (Nitelik: Din / İngilizce 3. soru) ilk parçaya göre ölçüm hücreyi ayrı satıra düşürüyordu.
+    const rows: Array<{ y: number; h: number; n: number; items: typeof items }> = [];
     for (const it of sorted) {
       const last = rows[rows.length - 1];
-      if (last && Math.abs(last.y - it.y) <= Math.max(2, Math.min(last.h, it.h) * 0.5)) last.items.push(it);
-      else rows.push({ y: it.y, h: it.h || 10, items: [it] });
+      if (last && Math.abs(last.y - it.y) <= Math.max(2, Math.min(last.h, it.h) * 0.5)) {
+        last.items.push(it);
+        last.y = (last.y * last.n + it.y) / (last.n + 1);
+        last.n++;
+      } else rows.push({ y: it.y, h: it.h || 10, n: 1, items: [it] });
     }
     return {
       name: `Sayfa ${pi + 1}`,

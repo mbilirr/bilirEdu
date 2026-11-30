@@ -313,6 +313,28 @@ const cellRaw = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim();
 
 /** Excel / CSV dosyasından kazanımlar. Başlık satırı yoksa satırlar metin gibi çözümlenir. */
+/** Aşama 447: kod ve metin hücrelerini ayırır (birleşik yazımı da tanır) */
+export function kodMetinAyir(kodHucre: string, metinHucre: string): { code: string; txt: string } {
+  let kod = squash(kodHucre);
+  let txt = squash(metinHucre);
+  const satir = (v: string) => (/^\d{1,2}\s*\.\s*\d{1,2}\s*\.\s*\d{4}/.test(v) ? null : CODE_LINE.exec(v)); // tarih kod sayılmaz
+  if (kod && !CODE_ONLY.test(kod)) {
+    const m = satir(kod);
+    if (m) {
+      kod = m[1];
+      if (!txt) txt = squash(m[2]);
+    }
+  }
+  const m = txt ? satir(txt) : null;
+  // kod sütunu boşken metnin başı ancak gerçek kod gibiyse alınır (harf öneki ya da en az 3 sayı öbeği; "3.5 kat…" kod değildir)
+  const kodGibi = (c: string) => /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(c) || (c.match(/\d+/g) || []).length >= 3;
+  if (m && (kod ? normCode(m[1]) === normCode(kod) : kodGibi(m[1]))) {
+    kod = kod || m[1];
+    txt = squash(m[2]);
+  }
+  return { code: normCode(kod), txt };
+}
+
 export async function readKazanimFile(file: File, defaultSubject: string, grade = '8'): Promise<BankParseResult> {
   const XLSX = await import('xlsx');
   const src = sheetSource(await file.arrayBuffer(), 'array'); // Aşama 154: CSV Türkçe harf
@@ -364,8 +386,9 @@ export async function readKazanimFile(file: File, defaultSubject: string, grade 
         rawRows.push(cells);
         continue;
       }
-      const code = normCode(cells[col.code] || '');
-      const txt = cells[col.text] || '';
+      // Aşama 447: kod ve metin aynı hücrede olabilir ("T.8.3.5. Metnin konusunu belirler." kod ya da metin sütununda);
+      // metnin başında aynı kod tekrarlanmışsa metinden atılır. Eskiden bu satırlar okunmuyor / kod metne karışıyordu.
+      const { code, txt } = kodMetinAyir(cells[col.code] || '', cells[col.text] || '');
       if (!code || !txt) continue;
       if (konuKodCol >= 0 && cells[konuKodCol] && digitsKey(cells[konuKodCol]) !== digitsKey(konuCodeOf(code))) konuKodBad++;
       let subject = defaultSubject;

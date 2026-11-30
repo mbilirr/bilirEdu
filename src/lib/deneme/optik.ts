@@ -97,7 +97,8 @@ export function guessSubjectKey(label: string): string | null {
     .trim();
   if (!l || /^bos\b|bos alan|bosluk/.test(l)) return null;
   // Aşama 427: Okulistik kısaltması "T.C. İnk. T. ve Ata."
-  if (/inkilap|sosyal|\bsos\b|tarih|ataturk|\bink\b|\bata\b/.test(l)) return 'sos';
+  // Aşama 447: "TCA" / "T.C.A." (T.C. İnkılap Tarihi ve Atatürkçülük; ör. Nitelik yayınları)
+  if (/inkilap|sosyal|\bsos\b|tarih|ataturk|\bink\b|\bata\b|\btca\b|^t c a$|\btar\b/.test(l)) return 'sos'; // Aşama 447: "Sözel (TAR)" 
   if (/\bdin\b|din kul|ahlak|^dn\b/.test(l)) return 'din';
   if (/ingiliz|\bing\b|ngl.?z|yabanci|\by ?dil\b|\bydil|^dil\b|almanca|arapca/.test(l)) return 'ing';
   if (/mat/.test(l)) return 'mat';
