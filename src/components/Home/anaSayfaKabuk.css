@@ -297,3 +297,19 @@
 @media (max-width: 900px) { .ak-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 340px) { .ak-done { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .ak-fgrid { grid-template-columns: minmax(0, 1fr); } .ak-legend { grid-template-columns: minmax(0, 1fr); } }
+
+/* Aşama 448: genişleyen menü kabuğun paletiyle (koyu şerit + bakır) */
+.ak .smg {
+  --smg-bg: var(--ink-2);
+  --smg-line: var(--ink-line);
+  --smg-fg: #fff;
+  --smg-muted: var(--ink-muted);
+  --smg-grup: rgb(255 255 255 / .05);
+  --smg-hover: rgb(255 255 255 / .05);
+  --smg-secili: rgb(255 255 255 / .08);
+  --smg-vurgu: var(--copper);
+  --smg-vurgu-fg: #fff;
+  --smg-vurgu-zemin: rgb(255 255 255 / .08);
+  --smg-kilavuz: rgb(255 255 255 / .12);
+}
+.ak .smg .secili .smg-ust .ikon { box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }

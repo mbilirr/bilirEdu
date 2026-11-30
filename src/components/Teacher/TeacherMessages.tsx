@@ -12,13 +12,9 @@ import {
   User,
   School,
   Sparkles,
-  Inbox,
-  Megaphone,
-  NotebookPen,
-  Users,
   SlidersHorizontal,
 } from 'lucide-react';
-import { PageHeader, Segmented, cx } from '../ui/kit';
+import { PageHeader, cx } from '../ui/kit';
 import { TeacherAnnouncements } from './TeacherAnnouncements';
 import { ParentAnnouncements } from './ParentAnnouncements';
 import { EtutNotesInbox, useEtutNotes } from './EtutNotesInbox';
@@ -177,36 +173,14 @@ export const TeacherMessages: React.FC<TeacherMessagesProps> = ({ messages }) =>
   return (
     <div className="space-y-6">
       {/* Sayfa başlığı */}
-      {/* Aşama 206: başlık tek satır, sekmeler başlığın yanında ve kısa adlarla */}
+      {/* Aşama 448: bölüm düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı */}
       <PageHeader
         icon={MessageSquare}
         tone="danger"
-        title="Mesajlar"
         description={unreadCount ? `${unreadCount} okunmamış mesaj` : 'Öğrenci soruları ve duyurular'} // Aşama 405: alt yazı her zaman (öteki sayfalarla aynı başlık düzeni)
-        actions={
-      <Segmented
-        size="sm"
-        value={section}
-        onChange={setSection}
-        items={[
-          { value: 'inbox', label: `Gelen${unreadCount ? ` (${unreadCount})` : ''}`, icon: Inbox, id: 'messages-section-inbox' },
-          ...(dataService.canSeeEtutNotesTab()
-            ? [
-                {
-                  value: 'etutNotes' as const,
-                  label: `Etüt notları${etutNotes.unseen ? ` (${etutNotes.unseen} yeni)` : ''}`,
-                  icon: NotebookPen,
-                  id: 'messages-section-etut-notes',
-                },
-              ]
-            : []),
-          { value: 'announce', label: 'Duyuru gönder', icon: Megaphone, id: 'messages-section-announce' },
-          ...(dataService.canSendParentAnnouncements()
-            ? [{ value: 'parents' as const, label: 'Veli duyurusu', icon: Users, id: 'messages-section-parents' }]
-            : []),
-        ]}
-      />
-        }
+        ust="Mesajlar"
+        title={section === 'announce' ? 'Duyuru gönder' : section === 'parents' ? 'Veli duyurusu' : section === 'etutNotes' ? 'Etüt notları' : 'Gelen'}
+        sayi={section === 'etutNotes' && etutNotes.unseen ? etutNotes.unseen : undefined}
       />
 
       {section === 'announce' && <TeacherAnnouncements />}

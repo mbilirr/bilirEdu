@@ -1,18 +1,23 @@
 // Öğrenciler sayfası › başlık ve sekmeler (Aşama 354a: ayrı parça)
 // Aşama 438: Kişiler sayfası — idarede Öğretmenler, idare ve zümre başkanında Zümreler sekmesi de var
-import { Users, Plus, School, FileSpreadsheet, Download, ShieldCheck, KeyRound, VenusAndMars, GraduationCap, Layers } from 'lucide-react';
-import { PageHeader, Segmented } from '../../ui/kit';
+import { Users, Plus, FileSpreadsheet, Download, ShieldCheck, KeyRound, VenusAndMars } from 'lucide-react';
+import { PageHeader } from '../../ui/kit';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { useOgrenciBaglam } from './useOgrenciYonetimi';
 
+// Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı, sayısı yanında
+const AD = { students: 'Öğrenciler', classes: 'Sınıflar', teachers: 'Öğretmenler', zumreler: 'Zümreler' } as const;
+
 export function OgrencilerUst() {
-  const { students, classes, setCredPickOpen, canSendAnyCred, activeTab, setActiveTab, kisilerOgretmen, zumrelerAcik, canAddStudents, canAddClasses, setIsAddStudentOpen, setIsExcelModalOpen, setIsExcelUpdateOpen, setIsListExportOpen, setIsExcelClassModalOpen, setEditingStudent, setIsAddClassOpen, setIsGenderFillOpen, genderCounts, resetStudentForm, resetClassForm } = useOgrenciBaglam();
+  const { students, classes, setCredPickOpen, canSendAnyCred, activeTab, kisilerOgretmen, zumrelerAcik, canAddStudents, canAddClasses, setIsAddStudentOpen, setIsExcelModalOpen, setIsExcelUpdateOpen, setIsListExportOpen, setIsExcelClassModalOpen, setEditingStudent, setIsAddClassOpen, setIsGenderFillOpen, genderCounts, resetStudentForm, resetClassForm } = useOgrenciBaglam();
   return (
     <>
       <PageHeader
         icon={Users}
         tone="brand"
-        title={kisilerOgretmen ? 'Öğretmen ve öğrenciler' : zumrelerAcik ? 'Öğrenciler ve zümreler' : 'Öğrenciler'}
+        ust="Kişiler"
+        title={AD[activeTab]}
+        sayi={activeTab === 'students' ? students.length : activeTab === 'classes' ? classes.length : undefined}
         description={kisilerOgretmen ? 'Öğrenci, sınıf, öğretmen ve zümreler tek sayfada' : 'Öğrenci hesapları ve sınıflar'}
         actions={
           activeTab === 'teachers' || activeTab === 'zumreler' ? null : activeTab === 'students' ? (
@@ -117,16 +122,6 @@ export function OgrencilerUst() {
             </span>
           )
         }
-      />
-      <Segmented
-        value={activeTab}
-        onChange={(v) => setActiveTab(v)}
-        items={[
-          { value: 'students' as const, label: `Öğrenciler (${students.length})`, icon: Users, id: 'kisiler-sekme-ogrenci' },
-          { value: 'classes' as const, label: `Sınıflar (${classes.length})`, icon: School, id: 'kisiler-sekme-sinif' },
-          ...(kisilerOgretmen ? [{ value: 'teachers' as const, label: 'Öğretmenler', icon: GraduationCap, id: 'kisiler-sekme-ogretmen' }] : []),
-          ...(zumrelerAcik ? [{ value: 'zumreler' as const, label: 'Zümreler', icon: Layers, id: 'kisiler-sekme-zumre' }] : []),
-        ]}
       />
     </>
   );

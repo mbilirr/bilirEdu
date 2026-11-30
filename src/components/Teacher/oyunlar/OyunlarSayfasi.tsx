@@ -13,6 +13,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Edit3, Gamepad2, Image as ImageIcon, Plus, Presentation, Search, Sparkles, Trash2, Trophy } from 'lucide-react';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
+import { useHistoryState } from '../../../lib/useHistoryState';
 import { EmptyState, PageHeader, Panel, Segmented, cx } from '../../ui/kit';
 import { Button } from '../../ui/Button';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
@@ -39,6 +40,9 @@ const SAYFA = 30;
 type TurSuzgec = '' | OyunSoruTur;
 const norm = (v: string) => v.toLocaleLowerCase('tr-TR');
 
+// Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı
+const OYUN_SEKME_AD = { oyunlarim: 'Oyunlarım', ogrenciler: 'Öğrenciler', turnuva: 'Turnuvalar', banka: 'Soru bankası' } as const;
+
 export const OyunlarSayfasi: React.FC = () => {
   const [liste, setListe] = useState<OyunSoru[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export const OyunlarSayfasi: React.FC = () => {
   const [fBenim, setFBenim] = useState(false);
   const [ara, setAra] = useState('');
   const [adet, setAdet] = useState(SAYFA);
-  const [sekme, setSekme] = useState<'oyunlarim' | 'ogrenciler' | 'turnuva' | 'banka'>('oyunlarim');
+  const [sekme, setSekme] = useHistoryState<'oyunlarim' | 'ogrenciler' | 'turnuva' | 'banka'>('oyun.sekme', 'oyunlarim'); // Aşama 448: sol menüden seçilir
   const [yeniOyun, setYeniOyun] = useState(false);
   const [yeniTurnuva, setYeniTurnuva] = useState(false);
   const [tahta, setTahta] = useState(false);
@@ -130,7 +134,8 @@ export const OyunlarSayfasi: React.FC = () => {
       <PageHeader
         icon={Gamepad2}
         tone="info"
-        title="Oyunlar"
+        ust="Oyunlar"
+        title={OYUN_SEKME_AD[sekme]}
         description="Soru bankasından oyun hazırla, bağlantıyı öğrencilerine ver"
         actions={
           sekme === 'banka' ? (
@@ -154,16 +159,6 @@ export const OyunlarSayfasi: React.FC = () => {
         }
       />
 
-      <Segmented<'oyunlarim' | 'ogrenciler' | 'turnuva' | 'banka'>
-        items={[
-          { value: 'oyunlarim', label: 'Oyunlarım' },
-          { value: 'ogrenciler', label: 'Öğrenciler' },
-          { value: 'turnuva', label: 'Turnuvalar' },
-          { value: 'banka', label: 'Soru bankası' },
-        ]}
-        value={sekme}
-        onChange={setSekme}
-      />
 
       {sekme === 'oyunlarim' && (
         <Suspense fallback={<Yukleniyor satir={4} metin="Oyunlar yükleniyor…" />}>

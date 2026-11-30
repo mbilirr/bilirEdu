@@ -1,6 +1,7 @@
-import React, { Suspense, useRef, useState } from 'react';
-import { CalendarDays, ClipboardCheck, FileSpreadsheet, LayoutGrid } from 'lucide-react';
-import { PageHeader, Segmented } from '../ui/kit';
+import React, { Suspense, useEffect, useRef } from 'react';
+import { ClipboardCheck } from 'lucide-react';
+import { PageHeader } from '../ui/kit';
+import { useHistoryState } from '../../lib/useHistoryState';
 import { lazyNamed } from '../../lib/lazyLoad';
 import { useQuickFocus, setQuickFocus } from '../../lib/quickFocus';
 import { AttendanceRecord, ClassGroup, GradeRecord, Student } from '../../types';
@@ -41,21 +42,20 @@ export const DerslerSayfasi: React.FC<{
 }> = ({ students, classes, grades, attendance }) => {
   const notlarAcik = dataService.canUseNotlar();
   const idare = dataService.showsKurumOzeti(); // Aşama 240
-  const [bolumSecili, setBolumState] = useState<Bolum>(() => ilkBolum(idare));
-  const bolum: Bolum = (bolumSecili === 'notlar' && !notlarAcik) || (bolumSecili === 'okul' && !idare) ? 'program' : bolumSecili;
-  const bolumler = [
-    ...(idare ? [{ value: 'okul' as Bolum, label: 'Okul geneli', icon: LayoutGrid, id: 'dersler-tab-okul' }] : []),
-    { value: 'program' as Bolum, label: idare ? 'Programım' : 'Program', icon: CalendarDays, id: 'dersler-tab-program' },
-    ...(notlarAcik ? [{ value: 'notlar' as Bolum, label: 'Notlar', icon: FileSpreadsheet, id: 'dersler-tab-notlar' }] : []),
-  ];
-  const setBolum = (b: Bolum) => {
-    setBolumState(b);
+  // Aşama 448: seçim sol menüden de yapılır (ortak geçmiş anahtarı); son seçim oturumda hatırlanır
+  const [bolumSecili, setBolumState] = useHistoryState<Bolum>('dersler.bolum', () => ilkBolum(idare));
+  useEffect(() => {
     try {
-      window.sessionStorage.setItem(STORE_KEY, b);
+      window.sessionStorage.setItem(STORE_KEY, bolumSecili);
     } catch {
       /* depolama kapalı */
     }
-  };
+  }, [bolumSecili]);
+  const bolum: Bolum = (bolumSecili === 'notlar' && !notlarAcik) || (bolumSecili === 'okul' && !idare) ? 'program' : bolumSecili;
+  // Aşama 448: bölüm düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan bölümün adı
+  const altVar = idare || notlarAcik;
+  const AD: Record<Bolum, string> = { okul: 'Okul geneli', program: idare ? 'Programım' : 'Program', notlar: 'Notlar' };
+  const setBolum = (b: Bolum) => setBolumState(b);
 
   // Gelen seçim ilgili bölümü açar ve o bölüme yeniden iletilir (bölüm açılınca bekleyen seçimi kendisi alır).
   //  * 'teacher': Kurum Özeti'nden öğretmenin çalışmaları → Notlar
@@ -78,7 +78,8 @@ export const DerslerSayfasi: React.FC<{
       <PageHeader
         icon={ClipboardCheck}
         tone="success"
-        title="Dersler"
+        ust={altVar ? 'Dersler' : undefined}
+        title={altVar ? AD[bolum] : 'Dersler'}
         description={
           idare
             ? 'Okulun ders yoklaması, kendi programınız' + (notlarAcik ? ' ve notlar' : '')
@@ -86,7 +87,6 @@ export const DerslerSayfasi: React.FC<{
               ? 'Ders programı, ders yoklaması ve notlar'
               : 'Ders programı ve ders yoklaması'
         }
-        actions={bolumler.length > 1 && <Segmented size="sm" value={bolum} onChange={setBolum} items={bolumler} />}
       />
       {bolum === 'okul' ? (
         <Suspense fallback={<p className="text-xs text-muted">Yükleniyor…</p>}>

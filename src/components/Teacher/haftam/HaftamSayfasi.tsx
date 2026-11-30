@@ -8,7 +8,8 @@
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck } from 'lucide-react';
-import { PageHeader, Segmented } from '../../ui/kit';
+import { PageHeader } from '../../ui/kit';
+import { useHistoryState } from '../../../lib/useHistoryState';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
@@ -36,7 +37,7 @@ export const HaftamSayfasi: React.FC<{ onNavigate?: (tab: TeacherTabType) => voi
   const [dagitim, setDagitim] = useState<HaftamDagitim | null>(null);
   const [planlar, setPlanlar] = useState<HaftamPlanSatir[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
-  const [sekme, setSekme] = useState<'planlarim' | 'dagitim' | null>(null);
+  const [sekme] = useHistoryState<'planlarim' | 'dagitim' | null>('haftam.sekme', null); // Aşama 448: sol menüden seçilir
   const [acik, setAcik] = useState<{ id: string; derste: boolean } | null>(null);
   const [yukle, setYukle] = useState(false);
   const [toplu, setToplu] = useState(false);
@@ -118,21 +119,9 @@ export const HaftamSayfasi: React.FC<{ onNavigate?: (tab: TeacherTabType) => voi
     <div className="space-y-4" id="haftam">
       <PageHeader
         icon={CalendarCheck}
-        title="Haftam"
+        ust={idare ? 'Haftam' : undefined}
+        title={idare ? (gorunenSekme === 'dagitim' ? 'Plan dağıtımı' : 'Planlarım') : 'Haftam'}
         description={gorunenSekme === 'dagitim' ? 'Haftalık ders planlarını öğretmenlere dağıtın' : 'Haftalık ders planınız: ders ders, adım adım'}
-        actions={
-          idare && dersVeriyor ? (
-            <Segmented
-              size="sm"
-              value={gorunenSekme}
-              onChange={setSekme}
-              items={[
-                { value: 'planlarim', label: 'Planlarım' },
-                { value: 'dagitim', label: 'Plan dağıtımı' },
-              ]}
-            />
-          ) : undefined
-        }
       />
       {gorunenSekme === 'dagitim' && dagitim ? (
         <PlanDagitimi dagitim={dagitim} planlar={planlar} onToplu={() => setToplu(true)} onAc={(id) => ac(id)} onDegisti={() => void oku()} />

@@ -1,6 +1,6 @@
 // Etütler › sayfa başlığı, görünüm seçimi, takip görünümü ve süzgeç çubuğu (Aşama 362: ayrı parça)
 import { Suspense } from 'react';
-import { CalendarDays, LayoutGrid, Plus, CalendarCheck, Mail, BarChart3, ListChecks, ClipboardList } from 'lucide-react';
+import { CalendarDays, Plus, Mail, BarChart3, ListChecks } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
 import { PageHeader, Segmented } from '../../ui/kit';
 import { MoreMenu } from '../../ui/MoreMenu';
@@ -8,15 +8,20 @@ import { EtutStatusLegend } from '../EtutStatusLegend';
 import { EtutTakipView, DatePreset, DATE_PRESETS, TeacherPicker } from './ortak';
 import { useEtutBaglam } from './useEtutYonetimi';
 
+// Aşama 448: görünüm düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı
+const AD = { calendar: 'Haftalık takvim', cards: 'Liste', attendance: 'Yoklama', takip: 'Takip' } as const;
+
 export function EtutlerUst() {
-  const { etuts, students, classes, viewMode, setViewMode, setViewEtut, setIsSentCommunicationsOpen, setIsReportModalOpen, setIsScheduleExportOpen, setReportSelectedStudentId, isAdminView, wideView, scopeFilter, setScopeFilter, myEtuts, activeEtuts, setListSubject, listSubjects, effectiveListSubject, setListTeacher, subjectScopedEtuts, listTeachers, effectiveListTeacher, missingEtutIdsByTeacher, missingAttendanceByTeacher, ackMissing, blinkingTeachers, datePreset, setDatePreset, rangeFrom, setRangeFrom, rangeTo, setRangeTo, listEtuts, setListTime, timeFilterOn, timeSource, listTimes, effectiveListTime, cardEtuts, calendarEtuts, filtersOn, clearFilters, openEtutForm } = useEtutBaglam();
+  const { etuts, students, classes, viewMode, setViewEtut, setIsSentCommunicationsOpen, setIsReportModalOpen, setIsScheduleExportOpen, setReportSelectedStudentId, isAdminView, wideView, scopeFilter, setScopeFilter, myEtuts, activeEtuts, setListSubject, listSubjects, effectiveListSubject, setListTeacher, subjectScopedEtuts, listTeachers, effectiveListTeacher, missingEtutIdsByTeacher, missingAttendanceByTeacher, ackMissing, blinkingTeachers, datePreset, setDatePreset, rangeFrom, setRangeFrom, rangeTo, setRangeTo, listEtuts, setListTime, timeFilterOn, timeSource, listTimes, effectiveListTime, cardEtuts, calendarEtuts, filtersOn, clearFilters, openEtutForm } = useEtutBaglam();
   return (
     <>
       {/* Sayfa başlığı */}
       <PageHeader
         icon={CalendarDays}
         tone="info"
-        title="Etütler"
+        ust="Etütler"
+        title={AD[viewMode]}
+        sayi={viewMode === 'cards' ? activeEtuts.length : undefined}
         description="Etüt ve birebir çalışma planı, yoklama ve analiz"
         actions={
           <>
@@ -88,16 +93,6 @@ export function EtutlerUst() {
             Etütlerim ({myEtuts.length})
           </span>
         )}
-        <Segmented
-          value={viewMode}
-          onChange={(v) => setViewMode(v)}
-          items={[
-            { value: 'calendar', label: 'Haftalık Takvim', icon: CalendarDays },
-            { value: 'cards', label: `Liste (${activeEtuts.length})`, icon: LayoutGrid },
-            { value: 'attendance', label: 'Yoklama', icon: CalendarCheck },
-            ...(isAdminView ? [{ value: 'takip' as const, label: 'Takip', icon: ClipboardList, id: 'etut-view-takip' }] : []),
-          ]}
-        />
       </div>
 
       {/* Süzgeç çubuğu: Ders + Öğretmen açılır listeleri (Aşama 28) her görünümde; tarih süzgeci yalnız Liste ve Yoklama'da.

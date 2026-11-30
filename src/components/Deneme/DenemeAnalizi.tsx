@@ -1,6 +1,6 @@
 import React, { Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { BarChart3, BookOpen, Building2, ChevronDown, ChevronRight, GraduationCap, FileBarChart, ListOrdered, Pencil, Plus, Save, ShieldCheck, Undo2, Users } from 'lucide-react';
-import { EmptyState, Modal, PageHeader, Segmented, cx } from '../ui/kit';
+import { BarChart3, Building2, ChevronDown, ChevronRight, GraduationCap, ListOrdered, Pencil, Plus, Save, ShieldCheck, Undo2 } from 'lucide-react';
+import { EmptyState, Modal, PageHeader, cx } from '../ui/kit';
 import { IskeletListe, Yukleniyor } from '../ui/Durum'; // Aşama 305
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 366b
 import { InfoTip } from '../ui/Compact'; // Aşama 189
@@ -66,6 +66,7 @@ const DenemeWizard: React.FC<DenemeWizardProps> = (p) => (
 );
 
 type Tab = 'denemeler' | 'karne' | 'etut' | 'kazanim';
+const DENEME_SEKME_AD: Record<Tab, string> = { denemeler: 'Denemeler', karne: 'Karneler', etut: 'Etüt yönlendirme', kazanim: 'Kazanım bankası' };
 // Aşama 52: görünüm tarayıcı geçmişine yazılır (yalnızca kimlik tutulur; deneme nesnesi bellekte kalır)
 // Aşama 90: 'draft' = yarım kalmış yeni deneme (kaldığı adımdan sihirbazda açılır)
 type View = { kind: 'list' } | { kind: 'new' } | { kind: 'upload'; id: string } | { kind: 'detail'; id: string } | { kind: 'draft'; id: string };
@@ -300,7 +301,8 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
     <PageHeader
       icon={BarChart3}
       tone="brand"
-      title="Deneme Analizi"
+      ust="Deneme Analizi"
+      title={DENEME_SEKME_AD[tab]} // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde)
       description={sinif ? `${sinifEtiketi(sinif)}: optik sonuçları, puan, kazanım analizi, karneler ve etüt yönlendirme` : "5-8. sınıf optik sonuçları, puan, kazanım analizi, karneler ve etüt yönlendirme"}
       actions={
         sinif && tab === 'denemeler' && view.kind === 'list' && !setupMissing && (!readOnly || !plain) ? (
@@ -372,21 +374,6 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
             </select>
             <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-subtle" aria-hidden />
           </div>
-          {sinif && (
-        <Segmented
-          value={tab}
-          onChange={(v) => {
-            setTab(v);
-            setView({ kind: 'list' });
-          }}
-          items={[
-            { value: 'denemeler', label: 'Denemeler', icon: BarChart3 },
-            { value: 'karne', label: 'Karneler', icon: FileBarChart },
-            ...(etutTabOk ? [{ value: 'etut' as Tab, label: 'Etüt yönlendirme', icon: Users }] : []),
-            ...(readOnly ? [] : [{ value: 'kazanim' as Tab, label: 'Kazanım bankası', icon: BookOpen }]),
-          ]}
-        />
-          )}
         </div>
       )}
 

@@ -112,3 +112,119 @@
 @media (prefers-reduced-motion: reduce) {
   .sol-menu .ikon, .sol-menu .ad { transition: none; }
 }
+
+/* ============================================================================
+   Aşama 448: GENİŞLEYEN MENÜ (alt sayfalar). Menünün üstüne açılır; sayfa yeniden dizilmez.
+   Renkler değişkenden: sitede Odak token'ları, ana sayfa kabuğunda kabuğun kendi paleti (anaSayfaKabuk.css / odakKabuk.css).
+   Animasyonlar bileşende (Web Animations), yalnız transform + opacity.
+   ============================================================================ */
+.smg {
+  --smg-bg: var(--color-surface);
+  --smg-line: var(--color-line);
+  --smg-fg: var(--color-fg);
+  --smg-muted: var(--color-muted);
+  --smg-grup: var(--color-surface-2);
+  --smg-hover: var(--color-surface-2);
+  --smg-secili: var(--color-surface);
+  --smg-vurgu: var(--color-brand);
+  --smg-vurgu-fg: var(--color-brand-fg);
+  --smg-vurgu-zemin: var(--color-brand-soft);
+  --smg-kilavuz: var(--color-line-strong);
+  --smg-perde: rgb(15 23 42 / .10);
+  position: fixed;
+  z-index: 45;
+  width: max(15rem, calc(var(--smg-en) + 10.25rem));
+  pointer-events: none;
+}
+html[data-theme="dark"] .smg { --smg-perde: rgb(0 0 0 / .35); }
+.smg > * { pointer-events: auto; }
+.smg-perde { position: fixed; left: 0; right: 0; bottom: 0; background: var(--smg-perde); }
+.smg-yaprak {
+  position: absolute;
+  inset: 0 0 0 -2rem; /* yaylı açılışta sol kenarda boşluk görünmesin */
+  background: var(--smg-bg);
+  border-right: 1px solid var(--smg-line);
+  border-radius: 0 1rem 1rem 0;
+  box-shadow: 0 1px 2px rgb(15 23 42 / .05), 0 12px 32px -8px rgb(15 23 42 / .18), 0 32px 64px -16px rgb(15 23 42 / .14);
+  will-change: transform;
+}
+.smg-liste { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; }
+.smg-liste::-webkit-scrollbar { display: none; }
+.smg-liste-in { position: relative; padding-bottom: 0.75rem; }
+.smg-satir { will-change: transform; }
+
+.smg .smg-ust {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--smg-en) minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--smg-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.smg .smg-sol { display: flex; justify-content: center; padding-top: var(--smg-ikon-ust); }
+.smg .smg-sol .ikon { width: var(--smg-ikon); height: var(--smg-ikon); }
+.smg .smg-ad {
+  height: var(--smg-ikon);
+  margin-top: var(--smg-ikon-ust);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-right: 0.875rem;
+}
+.smg .smg-tam { flex: 1; min-width: 0; font-size: 0.8125rem; font-weight: 600; color: var(--smg-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.smg .smg-ok { width: 1rem; height: 1rem; flex: none; color: var(--smg-muted); transition: transform .35s var(--sol-menu-spring); }
+.smg .smg-ust[aria-expanded="true"] .smg-ok { transform: rotate(180deg); }
+.smg .smg-ust:active .ikon { transform: scale(.94); }
+.smg .smg-ust:focus-visible { outline: none; }
+.smg .smg-ust:focus-visible .ikon { outline: 2px solid var(--smg-vurgu); outline-offset: 2px; }
+.smg .secili .smg-ust, .smg .secili .smg-tam { color: var(--smg-vurgu-fg); }
+.smg .secili .smg-ust .ikon { background: var(--smg-vurgu-zemin); color: var(--smg-vurgu-fg); box-shadow: none; }
+
+/* alt sayfalar: düğmenin hemen altında açık zeminli grup; simgenin ortasından inen ince kılavuz çizgi */
+.smg .smg-alt { list-style: none; margin: 0.125rem 0.625rem 0.5rem; padding: 0.25rem; border-radius: 0.75rem; background: var(--smg-grup); transform-origin: top center; }
+.smg .smg-hayalet { position: absolute; left: 0; right: 0; margin-top: 0; pointer-events: none; }
+.smg .smg-alt button {
+  position: relative;
+  display: flex;
+  flex-direction: row; /* menü düğmesinin sütun düzeni buraya geçmesin */
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  height: 2rem;
+  padding: 0 0.625rem 0 calc(var(--smg-en) - 0.875rem);
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--smg-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s, color .15s, transform .3s var(--sol-menu-spring);
+}
+.smg .smg-alt button::before { content: ""; position: absolute; left: calc(var(--smg-en) / 2 - 0.875rem - 1px); top: 0; bottom: 0; width: 2px; background: var(--smg-kilavuz); }
+.smg .smg-alt li:first-child button::before { top: 0.375rem; }
+.smg .smg-alt li:last-child button::before { bottom: 0.375rem; }
+.smg .smg-alt button[aria-current="page"] { color: var(--smg-vurgu-fg); font-weight: 600; background: var(--smg-secili); cursor: default; }
+.smg .smg-alt button[aria-current="page"]::before { background: var(--smg-vurgu); top: 0.375rem; bottom: 0.375rem; border-radius: 2px; }
+.smg .smg-alt button:active { transform: scale(.98); }
+.smg .smg-alt button:focus-visible { outline: 2px solid var(--smg-vurgu); outline-offset: -2px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .smg .smg-ust:hover { color: var(--smg-fg); }
+  .smg .smg-ust:hover .ikon { background: var(--smg-hover); }
+  .smg .secili .smg-ust:hover .ikon { background: var(--smg-vurgu-zemin); }
+  .smg .smg-alt button:hover { background: var(--smg-secili); color: var(--smg-fg); }
+  .smg .smg-alt button[aria-current="page"]:hover { color: var(--smg-vurgu-fg); }
+}

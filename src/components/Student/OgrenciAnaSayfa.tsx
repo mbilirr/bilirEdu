@@ -18,6 +18,7 @@ import { dayIndexOf, loadMyCurrentWeek, type PlanItem } from '../../services/stu
 import { planGorevIsaretle } from '../../lib/planGorev';
 import { devamsizligim, haftaBasi, ogrenciProgrami, trBugun, type Devamsizligim, type OgrenciProgram } from '../../services/dersService';
 import { AkSheet, AnaSayfaKabuk, akBasHarf, type AkMenuOge } from '../Home/AnaSayfaKabuk';
+import type { AkAltGrup } from '../Layout/SolMenu';
 import '../Home/kalanAnaSayfa.css';
 import { sayiOzeti } from '../Home/HaftaSeridi'; // Aşama 404
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
@@ -65,6 +66,8 @@ interface Props {
   onTeslim: (hw: Homework) => void;
   onOpenNotifications: () => void;
   onOpenStudyPlan: () => void;
+  /** Aşama 448: alt sayfası olan bölümlerin grubu (Etütlerim, Deneme sonuçlarım) */
+  altGrup?: (tab: string) => AkAltGrup | null;
   /** Sayfanın altına eklenecek ek parça (telefon bildirimi açma kartı) */
   ek?: React.ReactNode;
   /** Aşama 397: sol menüdeki "Oyunlar" (diğer bölümlerden) → artınca Kendin oyna açılır */
@@ -133,6 +136,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   onTeslim,
   onOpenNotifications,
   onOpenStudyPlan,
+  altGrup,
   ek,
   oyunAcSinyal = 0,
   onOyunDurum,
@@ -593,7 +597,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     ...(can.mesaj ? [{ id: 'messages', title: 'Öğretmene soru sor', kisa: 'Mesaj', icon: MessageSquare, badge: yeni.mesaj.length, onClick: () => go('messages') }] : []),
     ...(serbestAcik ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => setKendinAcik(true) }] : []), // Aşama 397
     { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifs, onClick: onOpenNotifications },
-  ].map((m, i) => (i === 1 ? { ...m, sep: true } : m)); // ana sayfadan sonra ayraç
+  ].map((m, i) => ({ ...(i === 1 ? { ...m, sep: true } : m), alt: altGrup ? () => altGrup(m.id) : undefined })); // ana sayfadan sonra ayraç · Aşama 448: alt sayfalar
 
   // ================================================================ ÇİZİM
   const saat = simdi.getHours();

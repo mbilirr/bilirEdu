@@ -34,8 +34,10 @@ import { StudentPraiseToast } from './StudentPraiseToast';
 import { isEtutForStudent } from './StudentHomeUtils';
 import { StudentProfileEditModal, StudentPasswordModal } from './StudentProfileModals';
 import { lazyNamed, PageLoading } from '../../lib/lazyLoad';
-import { StudentBottomNav } from '../Layout/BottomNav';
-import { SolMenu, type AkMenuOge } from '../Layout/SolMenu'; // Aşama 260
+import { StudentBottomNav, AltSayfaMenusu } from '../Layout/BottomNav';
+import { SolMenu, type AkMenuOge, type AkAltGrup } from '../Layout/SolMenu'; // Aşama 260
+import type { AltSayfa } from '../Layout/altSayfalar';
+import { altSayfaIste, guncelDeger, useHistoryState } from '../../lib/useHistoryState'; // Aşama 448
 import { IconBox, Modal, PageHeader, type Tone } from '../ui/kit'; // Aşama 351: Modal · 405: PageHeader
 import { ogrenciEtutDurum } from '../../lib/etutOgrenciDurum'; // Aşama 214
 import { readStudentTab, pushStudentTab } from '../../lib/studentRoute';
@@ -69,6 +71,21 @@ const STUDENT_TILES: Array<{ tab: StudentTabType; id: string; label: string; ico
 ];
 
 // Aşama 260: sol simge menü (ana sayfadaki menüyle aynı ad, simge ve sıra)
+// Aşama 448: öğrenci bölümlerinin alt sayfaları (sayfadaki seçim düğmeleri kaldırıldı; menüden seçilir)
+const OGR_ALT: Partial<Record<StudentTabType, { anahtar: string; ilk: string; liste: AltSayfa[] }>> = {
+  etuts: { anahtar: 'ogr.etut.view', ilk: 'calendar', liste: [{ id: 'calendar', title: 'Haftalık takvim' }, { id: 'cards', title: 'Kartlar' }] },
+  deneme: {
+    anahtar: 'ogr.deneme.tur',
+    ilk: 'genel',
+    liste: [
+      { id: 'genel', title: 'Birleştirilmiş karne' },
+      { id: 'kazanim', title: 'Kazanım takip' },
+      { id: 'plan', title: 'Çalışma planı' },
+      { id: 'oncelik', title: 'Öncelikli konular' },
+    ],
+  },
+};
+
 const SOL_MENU: Array<{ tab: Exclude<StudentTabType, 'home'>; title: string; kisa: string; icon: React.ComponentType }> = [ // Aşama 438: kisa = simge altındaki ad
   { tab: 'homework', title: 'Ödevlerim', kisa: 'Ödev', icon: BookOpen },
   { tab: 'etuts', title: 'Etütlerim', kisa: 'Etüt', icon: Calendar },
@@ -177,11 +194,22 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     if (!tabOpen(activeTab)) setActiveTab('home');
   }, [activeTab, tabOpen, setActiveTab]);
   const tiles = useMemo(() => STUDENT_TILES.filter((t) => tabOpen(t.tab)), [tabOpen]);
-  // Aşama 66: ana sayfadaki zayıf kazanıma tıklanınca Deneme Sonuçlarım "Çalışma planı" karnesiyle açılır
-  const [denemeTur, setDenemeTur] = useState<'genel' | 'plan'>('genel');
-  useEffect(() => {
-    if (activeTab !== 'deneme') setDenemeTur('genel');
-  }, [activeTab]);
+  // Aşama 448: alt sayfa grubu (sol menü, alt menü ve tablet/telefon üst kutusu ortak)
+  const ogrAltGrup = (tab: string): AkAltGrup | null => {
+    const t = OGR_ALT[tab as StudentTabType];
+    if (!t || !tabOpen(tab as StudentTabType)) return null;
+    const g = guncelDeger(t.anahtar);
+    return {
+      liste: t.liste,
+      secili: activeTab === tab ? (typeof g === 'string' ? g : t.ilk) : null,
+      sec: (id) => {
+        altSayfaIste(t.anahtar, id);
+        setActiveTab(tab as StudentTabType);
+        window.scrollTo({ top: 0 });
+      },
+    };
+  };
+  const [altAcik, setAltAcik] = useState<{ tab: string; ad: string; el: HTMLElement } | null>(null);
 
   // Profile and Avatar Modals state
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
@@ -246,7 +274,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     dataService.getStudentNotifications(currentStudent.id).filter((n) => !n.read && bildirimAcik(n.type, acikRef.current)).length;
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(countUnread);
   const [classes, setClasses] = useState<ClassGroup[]>(() => dataService.getClasses());
-  const [etutViewMode, setEtutViewMode] = useState<'calendar' | 'cards'>('calendar');
+  const [etutViewMode] = useHistoryState<'calendar' | 'cards'>('ogr.etut.view', 'calendar'); // Aşama 448: sol menüden seçilir
   const [notificationTrigger, setNotificationTrigger] = useState(0);
 
   const unreadPraiseNotifs = React.useMemo(() => {
@@ -457,6 +485,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         setActiveTab(m.tab);
         window.scrollTo({ top: 0 });
       },
+      alt: OGR_ALT[m.tab] ? () => ogrAltGrup(m.tab) : undefined,
     })),
     // Aşama 397: Kendin oyna (ana sayfada açılır; ana sayfadaki menüyle aynı sıra)
     ...(oyunMenu ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => { setOyunAcSinyal((n) => n + 1); setActiveTab('home'); } }] : []),
@@ -485,7 +514,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                 id={t.id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setActiveTab(t.tab)}
+                aria-haspopup={ogrAltGrup(t.tab) ? 'dialog' : undefined}
+                onClick={(e) => (ogrAltGrup(t.tab) ? setAltAcik({ tab: t.tab, ad: t.label, el: e.currentTarget }) : setActiveTab(t.tab))}
                 className={`${NAV_BOX} border transition-colors cursor-pointer ${
                   on ? 'bg-brand-soft border-brand ring-1 ring-brand/30' : 'bg-surface border-line hover:bg-surface-2'
                 }`}
@@ -554,7 +584,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               type="button"
               aria-pressed={activeTab === 'deneme'}
               title="Deneme Sonuçlarım"
-              onClick={() => setActiveTab('deneme')}
+              aria-haspopup="dialog"
+              onClick={(e) => setAltAcik({ tab: 'deneme', ad: 'Deneme sonuçlarım', el: e.currentTarget })}
               className={`ui-btn ui-btn-sm ${ALT_BOX} ${activeTab === 'deneme' ? 'ui-btn-primary' : 'ui-btn-secondary'} md:hidden`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
@@ -609,8 +640,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               onOpenNotifications={() => setIsNotificationModalOpen(true)}
               oyunAcSinyal={oyunAcSinyal}
               onOyunDurum={setOyunMenu}
+              altGrup={ogrAltGrup}
               onOpenStudyPlan={() => {
-                setDenemeTur('plan');
+                // Aşama 66: zayıf kazanıma tıklanınca Deneme Sonuçlarım "Çalışma planı" karnesiyle açılır
+                altSayfaIste('ogr.deneme.tur', 'plan'); // Aşama 448: ortak alt sayfa anahtarı
                 setActiveTab('deneme');
                 window.scrollTo({ top: 0 });
               }}
@@ -789,29 +822,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             <div>
               <h3 className="text-base font-bold text-fg flex items-center space-x-2">
                 <Calendar className="w-5 h-5 text-brand-fg" />
-                <span>Etütlerim & Çalışma Programım</span>
+                {/* Aşama 448: görünüm düğmeleri kaldırıldı (menüde); başlık bulunulan alt sayfanın adı */}
+                <span>{etutViewMode === 'calendar' ? 'Haftalık takvim' : `Kartlar (${myEtuts.length})`}</span>
               </h3>
               <p className="text-xs text-muted mt-0.5">
                 Size tanımlanmış haftalık etütleri inceleyebilir, takviminize ekleyebilirsiniz.
               </p>
             </div>
 
-            <div className="ui-seg" role="group" aria-label="Etüt görünümü">
-              <button
-                type="button"
-                onClick={() => setEtutViewMode('calendar')}
-                className="ui-seg-btn" aria-pressed={etutViewMode === 'calendar'}
-              >
-                Haftalık Takvim
-              </button>
-              <button
-                type="button"
-                onClick={() => setEtutViewMode('cards')}
-                className="ui-seg-btn" aria-pressed={etutViewMode === 'cards'}
-              >
-                Kart Görünümü ({myEtuts.length})
-              </button>
-            </div>
           </div>
 
           {etutViewMode === 'calendar' ? (
@@ -1206,7 +1224,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       {activeTab === 'deneme' && tabOpen('deneme') && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <Suspense fallback={<PageLoading />}>
-            <StudentDenemeSonuclari key={denemeTur} currentStudent={currentStudent} initialTur={denemeTur} />
+            <StudentDenemeSonuclari currentStudent={currentStudent} />
           </Suspense>
         </div>
       )}
@@ -1298,7 +1316,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       />
 
       {/* Telefon alt menüsü */}
-      <StudentBottomNav activeTab={activeTab} onSelect={(t) => setActiveTab(t)} isOpen={tabOpen} />
+      <StudentBottomNav activeTab={activeTab} onSelect={(t) => setActiveTab(t)} isOpen={tabOpen} altGrup={ogrAltGrup} />
+      {altAcik && (() => {
+        const g = ogrAltGrup(altAcik.tab);
+        return g ? <AltSayfaMenusu baslik={altAcik.ad} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;
+      })()}
 
       {/* Student Password Change Modal */}
       <StudentPasswordModal

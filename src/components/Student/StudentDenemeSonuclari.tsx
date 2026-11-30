@@ -3,6 +3,7 @@ import { BarChart3, Download } from 'lucide-react';
 import { EmptyState, PageHeader, Segmented } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import type { Student } from '../../types';
+import { useHistoryState } from '../../lib/useHistoryState'; // Aşama 448
 import { getTarget, isSetupError, listKazanimlar, loadMyDenemeler, type BankRow, type DenemeExam, type DenemeResult } from '../../services/denemeService';
 import { useDenemeSurumu } from '../../lib/denemeCanli'; // Aşama 349c
 import { SCOPES, kazanimKarneBlocks, oncelikKarneBlocks, pickScope, scopeLabel, studentKarneBlocks, studyPlanKarneBlocks, type ScopeKey } from '../../lib/deneme/karneModel';
@@ -19,7 +20,7 @@ import { CalismaPlaniView, KARNE_TURLERI, KazanimTakipView, type KarneTur } from
 // sınıf ortalaması ve sıralaması yalnızca sayı olarak görünür.
 // ============================================================================
 
-export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student; /** Aşama 66: açılışta gösterilecek karne türü */ initialTur?: KarneTur }> = ({ currentStudent, initialTur }) => {
+export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ currentStudent }) => {
   const [exams, setExams] = useState<DenemeExam[]>([]);
   const [results, setResults] = useState<DenemeResult[]>([]);
   const [target, setTarget] = useState<number | null>(null);
@@ -29,7 +30,9 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student; /** Aş
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [detailExamId, setDetailExamId] = useState(''); // Aşama 50: ayrıntılı karnesi görülen deneme
-  const [tur, setTur] = useState<KarneTur>(initialTur || 'genel'); // Aşama 54: birleştirilmiş / kazanım takip / çalışma planı
+  // Aşama 54: birleştirilmiş / kazanım takip / çalışma planı · Aşama 448: tür sol menüden seçilir (sayfadaki düğmeler kaldırıldı)
+  const [turHam] = useHistoryState<KarneTur>('ogr.deneme.tur', 'genel');
+  const tur: KarneTur = KARNE_TURLERI.some((t) => t.value === turHam && t.value !== 'veli') ? turHam : 'genel';
   const [bank, setBank] = useState<BankRow[] | null | undefined>(undefined);
 
   // Aşama 54: "Henüz sorulmadı" için kazanım bankası (okunamazsa yalnızca sorulan kazanımlar gösterilir)
@@ -99,7 +102,8 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student; /** Aş
       <PageHeader
         icon={BarChart3}
         tone="brand"
-        title="Deneme Sonuçlarım"
+        ust="Deneme sonuçlarım"
+        title={KARNE_TURLERI.find((t) => t.value === tur)?.label || 'Deneme sonuçlarım'}
         description="Deneme puanların, ders netlerin ve konu analizin"
         actions={
           results.length > 0 ? (
@@ -127,7 +131,6 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student; /** Aş
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented value={tur} onChange={(v) => setTur(v)} size="sm" items={KARNE_TURLERI.filter((t) => t.value !== 'veli')} />
             <Segmented value={scope} onChange={(v) => setScope(v)} size="sm" items={SCOPES} />
           </div>
           {scope === 'custom' && (

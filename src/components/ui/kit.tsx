@@ -56,13 +56,19 @@ export const PageHeader: React.FC<{
   description?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
-}> = ({ icon, tone = 'brand', title, description, actions, className }) => (
+  /** Aşama 448: alt sayfada bölümün adı (başlığın üstünde küçük); başlık alt sayfanın adıdır */
+  ust?: React.ReactNode;
+  /** Aşama 448: eskiden sekmede yazan sayı (ör. Öğrenciler 358) başlığın yanında */
+  sayi?: number;
+}> = ({ icon, tone = 'brand', title, description, actions, className, ust, sayi }) => (
   <div className={cx('flex flex-col sm:flex-row sm:items-center justify-between gap-3', className)}>
     <div className="flex items-center gap-3 min-w-0">
       {icon && <IconBox icon={icon} tone={tone} />}
       <div className="min-w-0">
+        {ust && <div className="ui-eyebrow truncate">{ust}</div>}
         <div className="flex items-center gap-1.5 min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-fg truncate">{baslik(title)}</h1>
+          {sayi !== undefined && <span className="text-xl sm:text-2xl font-semibold text-subtle tabular-nums shrink-0">{sayi}</span>}
           <DescTip d={description} />
         </div>
         {description && !isLongDesc(description) && <p className="text-sm text-muted mt-0.5">{description}</p>}

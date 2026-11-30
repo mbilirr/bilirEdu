@@ -2,9 +2,6 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import { InfoTip } from '../ui/Compact'; // Aşama 187
 import {
   ShieldCheck,
-  Building2,
-  Bell,
-  Database,
   UserRound,
   Plus,
   LogIn,
@@ -23,6 +20,7 @@ import { SelectBox } from '../Teacher/FormParts';
 import { KendiAlaniTasima } from './KendiAlaniTasima'; // Aşama 259
 import type { KurumRow } from '../../lib/kurumSettings';
 import { useQuickFocus } from '../../lib/quickFocus'; // Aşama 244
+import { useHistoryState } from '../../lib/useHistoryState';
 import { KurumOzetKartlari } from './KurumOzetKartlari'; // Aşama 336
 
 // ============================================================================
@@ -53,6 +51,7 @@ type UstSekme = 'kurumlar' | 'bildirim' | 'yedek' | 'kendi';
 type KurumSekme = 'genel' | 'ogretmen' | 'ogrenci' | 'roller' | 'bolumler' | 'dersler' | 'yil' | 'gecmis'; // Aşama 217: dersler · 307: gecmis · 350: yil
 
 const STORE_KEY = 'edu_yonetim_v1';
+const UST_AD: Record<UstSekme, string> = { kurumlar: 'Kurumlar', bildirim: 'Bildirim ve SMS', yedek: 'Yedek ve bakım', kendi: 'Kendi alanım' };
 interface Saved {
   ust?: UstSekme;
   kurumId?: string;
@@ -106,8 +105,9 @@ export const YonetimSayfasi: React.FC<{
   const my = dataService.getMyKurum();
   const saved = useMemo(readSaved, []);
 
-  const [ust, setUst] = useState<UstSekme>(saved.ust || 'kurumlar');
-  const [alt, setAlt] = useState<KurumSekme>(saved.alt || 'ogretmen');
+  // Aşama 448: üst ve alt bölüm sol menüden seçilir (ortak geçmiş anahtarı); son seçim oturumda hatırlanır
+  const [ust, setUst] = useHistoryState<UstSekme>('yonetim.ust', () => saved.ust || 'kurumlar');
+  const [alt, setAlt] = useHistoryState<KurumSekme>('yonetim.alt', () => saved.alt || 'ogretmen');
   const [kurumId, setKurumId] = useState<string>(isHead ? saved.kurumId || '' : my.kurumId || '');
   const [rows, setRows] = useState<KurumRow[] | null>(null);
   const [rowsError, setRowsError] = useState<string | null>(null);
@@ -235,7 +235,8 @@ export const YonetimSayfasi: React.FC<{
         <KurumOzetKartlari kurumId={kid} classes={classes} acikBolum={acikBolum ?? 0} tick={tick} onGit={setAlt} />
       )}
 
-      <Segmented size="sm" value={altAktif} onChange={setAlt} items={altSekmeler} />
+      {/* Aşama 448: kurum yöneticisinde bu bölümler sol menüde; sistem sahibinde seçili kurumun bölümleri burada kalır */}
+      {isHead && <Segmented size="sm" value={altAktif} onChange={setAlt} items={altSekmeler} />}
 
       <Suspense fallback={<PageLoading />}>
         {altAktif === 'genel' && <KurumSettingsPanel kurumId={isHead ? kid : undefined} part="genel" onChanged={isHead ? loadRows : undefined} />}
@@ -377,7 +378,8 @@ export const YonetimSayfasi: React.FC<{
         <PageHeader
           icon={ShieldCheck}
           tone="warning"
-          title={kurumName}
+          ust={kurumName}
+          title={altSekmeler.find((x) => x.value === altAktif)?.label || 'Yönetim'}
           description={
             gecis
               ? 'Bu kurumun içindesiniz. Bildirim, SMS ve yedek için üst menüden kendi panelinize dönün.'
@@ -397,18 +399,9 @@ export const YonetimSayfasi: React.FC<{
       <PageHeader
         icon={ShieldCheck}
         tone="warning"
-        title="Yönetim"
+        ust="Yönetim"
+        title={UST_AD[ust]} // Aşama 448: bölüm düğmeleri kaldırıldı (sol menüde)
         description="Kurumlar, bildirimler, yedek ve kendi kayıtlarınız"
-      />
-      <Segmented
-        value={ust}
-        onChange={setUst}
-        items={[
-          { value: 'kurumlar', label: 'Kurumlar', icon: Building2, id: 'yonetim-ust-kurumlar' },
-          { value: 'bildirim', label: 'Bildirim ve SMS', icon: Bell, id: 'yonetim-ust-bildirim' },
-          { value: 'yedek', label: 'Yedek ve bakım', icon: Database, id: 'yonetim-ust-yedek' },
-          { value: 'kendi', label: 'Kendi alanım', icon: UserRound, id: 'yonetim-ust-kendi' },
-        ]}
       />
 
       {ust === 'kurumlar' && (

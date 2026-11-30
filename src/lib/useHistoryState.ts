@@ -63,6 +63,22 @@ const same = (a: unknown, b: unknown) => {
   }
 };
 
+// Aşama 448: sol menünün alt menüsü (ör. Kişiler › Sınıflar) sayfanın sekmesini dışarıdan seçer.
+// Sayfa açıksa olayla hemen geçer; açık değilse istek bekler ve sayfa açılınca ilk değer olarak alınır
+// (bölüm değişirken adres yeni geçmiş kaydı açtığı için değer geçmişe değil burada bekletilir).
+const UI_OLAY = 'edu-ui-state';
+const bekleyen = new Map<string, unknown>();
+const guncel = new Map<string, unknown>();
+
+/** Menüden alt sayfa iste: anahtarı kullanan sayfa açıksa hemen, değilse açılınca geçer */
+export function altSayfaIste(key: string, value: unknown) {
+  bekleyen.set(key, value);
+  window.dispatchEvent(new CustomEvent(UI_OLAY, { detail: key }));
+}
+
+/** Anahtarın ekrandaki son değeri (menüde seçili alt sayfayı göstermek için); sayfa hiç açılmadıysa undefined */
+export const guncelDeger = (key: string): unknown => (bekleyen.has(key) ? bekleyen.get(key) : guncel.get(key));
+
 export interface HistorySetOptions {
   /** true: yeni geçmiş kaydı açma, mevcut kaydı güncelle (otomatik düzeltmeler için) */
   replace?: boolean;
@@ -74,11 +90,22 @@ export function useHistoryState<T>(
 ): [T, (next: T | ((prev: T) => T), opts?: HistorySetOptions) => void] {
   const initialRef = useRef<() => T>(typeof initial === 'function' ? (initial as () => T) : () => initial as T);
   const [value, setValue] = useState<T>(() => {
+    if (bekleyen.has(key)) return bekleyen.get(key) as T; // Aşama 448: menüden istenen alt sayfa
     const ui = readUi();
     return key in ui ? (ui[key] as T) : initialRef.current();
   });
   const valueRef = useRef(value);
   valueRef.current = value;
+
+  // Aşama 448: menüden gelen istek açılışta alındıysa geçmiş kaydına da yazılır (geri tuşu ve yenileme için)
+  useEffect(() => {
+    if (!bekleyen.has(key)) return;
+    bekleyen.delete(key);
+    writeUi(key, valueRef.current, true);
+  }, [key]);
+  useEffect(() => {
+    guncel.set(key, value);
+  }, [key, value]);
 
   useEffect(() => {
     const onPop = () => {
@@ -88,6 +115,21 @@ export function useHistoryState<T>(
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
+  }, [key]);
+
+  // Aşama 448: sayfa açıkken menüden istek gelirse sekme geçer (yeni geçmiş kaydıyla)
+  useEffect(() => {
+    const onIstek = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== key || !bekleyen.has(key)) return;
+      const v = bekleyen.get(key) as T;
+      bekleyen.delete(key);
+      if (same(v, valueRef.current)) return;
+      valueRef.current = v;
+      writeUi(key, v, false);
+      setValue(v);
+    };
+    window.addEventListener(UI_OLAY, onIstek);
+    return () => window.removeEventListener(UI_OLAY, onIstek);
   }, [key]);
 
   const set = useCallback(

@@ -11,6 +11,8 @@ import { PortalDegistirPencere } from './Auth/PortalSecimi'; // Aşama 254c
 import { HesapSecPencere, BagliHesaplarPencere } from './Auth/HesapSecimi'; // Aşama 256
 import { bagliHesaplar, bagliKullanilir, gozuBagYonetimi, readBagli, readGecis, sahipKarti } from '../lib/kurumGecis'; // Aşama 256 / 263 / 267
 import { teacherNavFor } from './Layout/navItems';
+import { ogretmenAltGrubu } from './Layout/SolMenu'; // Aşama 448
+import { AltSayfaMenusu } from './Layout/BottomNav'; // Aşama 448
 import { openCommandPalette } from './Layout/CommandPalette';
 import { kisayollariAc } from './Layout/Kisayollar'; // Aşama 316
 import { ThemeToggle, cx } from './ui/kit';
@@ -106,6 +108,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isStudentSession = authSession?.role === 'student';
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [altAcik, setAltAcik] = useState<{ tab: TeacherTabType; el: HTMLElement } | null>(null); // Aşama 448: tablet açılır listesi
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
@@ -181,6 +184,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsMenuOpen(false);
     onSelectTeacherTab && onSelectTeacherTab(tab);
   };
+  // Aşama 448: tablet üst sırasında alt sayfası olan bölüm, hemen altında açılır liste açar (sayfada sekme düğmesi yok)
+  const altGrubu = (tab: TeacherTabType) => (onSelectTeacherTab ? ogretmenAltGrubu(tab, activeTeacherTab, onSelectTeacherTab) : null);
 
   const closeAnd = (fn: () => void) => () => {
     setIsMenuOpen(false);
@@ -481,8 +486,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     key={item.id}
                     type="button"
                     id={`nav-tab-${item.id}`}
-                    onClick={() => goTab(item.id)}
+                    onClick={(e) => (altGrubu(item.id) ? setAltAcik({ tab: item.id, el: e.currentTarget }) : goTab(item.id))}
                     aria-current={active ? 'page' : undefined}
+                    aria-haspopup={altGrubu(item.id) ? 'dialog' : undefined}
+                    aria-expanded={altGrubu(item.id) ? altAcik?.tab === item.id : undefined}
                     className={cx(
                       'relative flex items-center gap-1.5 lg:gap-2 px-2 lg:px-3 py-2 text-sm lg:text-sm font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer',
                       active ? 'border-brand text-fg' : 'border-transparent text-muted hover:text-fg hover:border-line-strong'
@@ -490,6 +497,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     <Icon className={cx('w-4 h-4', active ? 'text-brand-fg' : '')} />
                     {item.title}
+                    {altGrubu(item.id) && <ChevronDown className={cx('w-3.5 h-3.5 text-subtle transition-transform duration-300', altAcik?.tab === item.id && 'rotate-180')} />}
                     {item.id === 'messages' && unreadMessagesCount > 0 && (
                       <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-2xs font-bold flex items-center justify-center">
                         {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
@@ -500,6 +508,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               })}
             </nav>
           )}
+          {altAcik && (() => {
+            const g = altGrubu(altAcik.tab);
+            return g ? <AltSayfaMenusu baslik={navItems.find((i) => i.id === altAcik.tab)?.title || ''} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;
+          })()}
         </div>
         {isTeacherSession && <KurumGecisSeridi />}
       </header>

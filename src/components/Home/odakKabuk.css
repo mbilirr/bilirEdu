@@ -281,3 +281,20 @@ button.od-ev:focus-visible { outline: 2px solid var(--brand); outline-offset: 1p
 }
 @media (max-width: 560px) { .od-week { grid-auto-columns: 70%; } }
 @media (prefers-reduced-motion: reduce) { .od-day, .od-ev, button.od-tur, button.od-tur .ok { transition: none; } }
+
+/* Aşama 448: genişleyen menü Odak kabuğunda sitenin renkleriyle */
+.ak-odak .smg {
+  --smg-bg: var(--surface);
+  --smg-line: var(--line);
+  --smg-fg: var(--fg);
+  --smg-muted: var(--muted);
+  --smg-grup: var(--surface-2);
+  --smg-hover: var(--surface-2);
+  --smg-secili: var(--surface);
+  --smg-vurgu: var(--brand);
+  --smg-vurgu-fg: var(--brand-fg);
+  --smg-vurgu-zemin: var(--brand-soft);
+  --smg-kilavuz: var(--line);
+}
+.ak-odak .smg .secili .smg-ust .ikon { box-shadow: none; }
+.ak-odak .smg .smg-ust { color: var(--smg-muted); }
