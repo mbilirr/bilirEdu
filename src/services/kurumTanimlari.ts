@@ -24,6 +24,8 @@ export const KURUM_MODULES: Array<{ key: KurumModule; title: string; description
   // Aşama 380: ders bağımsız; kazanıma bağlı soru bankası ve sınıf oyunları (varsayılan kapalı)
   { key: 'oyun', title: 'Oyunlar', description: 'Kazanıma bağlı soru bankası ve sınıf oyunları (öğretmen ve idare hazırlar)' },
   // Aşama 430: idare haftalık ders planlarını toplu yükler, plan o derse o düzeyde giren öğretmene gider (varsayılan kapalı)
+  // Aşama 408: sınıf öğretmeni velileri her ay arar ve kaydeder; notları yalnız yazan, idare ve yönlendirilen rehberlik görür (varsayılan kapalı)
+  { key: 'veli_iletisim', title: 'Veli iletişimi', description: 'Aylık veli araması: sınıf öğretmeni arar, kaydeder, idareye ya da rehberliğe yönlendirir' },
   { key: 'haftam', title: 'Haftam', description: 'Haftalık ders planı: idare toplu yükler, öğretmen ders ders adım adım rehber ve tahtada ders görür' },
   { key: 'veli', title: 'Veli görünümü', description: 'Velilere yalnız okunur haftalık özet bağlantısı (SMS / e-posta); kapatınca açık bağlantılar geçersiz olur' },
 ];

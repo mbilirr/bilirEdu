@@ -169,6 +169,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     'haftalik_ders_plani', // Aşama 430 (yalnız tek kanalda; eski yolda ekran kendi okumasıyla)
     'haftam_ders_notu', 'haftam_ek', // Aşama 431 (kişinin kendi kanalı)
     'etut_onerisi', // Aşama 432
+    'veli_gorusme', 'veli_yonlendirme', // Aşama 408 (kişinin kendi kanalı)
   ]);
   protected static readonly EK_ESKI_YOL = new Set<string>([
     'kurum_ders_ayar', 'kurum_ders_tatil', 'sinif_ders_ogretmen', 'ders_programi', 'ders_vekil', 'ders_gun_izin', 'ders_yoklama_oturum',

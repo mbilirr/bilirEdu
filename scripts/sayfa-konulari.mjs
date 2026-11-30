@@ -137,6 +137,7 @@ const SAYFA = {
   'sekme:akademik_takvim': ['components/Teacher/AkademikTakvim.tsx', 'AkademikTakvim'],
   'sekme:oyunlar': ['components/Teacher/oyunlar/OyunlarSayfasi.tsx', 'OyunlarSayfasi'],
   'sekme:haftam': ['components/Teacher/haftam/HaftamSayfasi.tsx', 'HaftamSayfasi'], // Aşama 430
+  'sekme:veli_iletisim': ['components/Teacher/veli/VeliIletisimSayfasi.tsx', 'VeliIletisimSayfasi'], // Aşama 408
   'sekme:user_management': ['components/Admin/YonetimSayfasi.tsx', 'YonetimSayfasi'],
   'ana:sistem': ['components/Home/SistemSahibiAnaSayfa.tsx', 'SistemSahibiAnaSayfa'],
   'ana:kurum': ['components/Home/KurumYoneticisiAnaSayfa.tsx', 'KurumYoneticisiAnaSayfa'],

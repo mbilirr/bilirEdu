@@ -15,6 +15,7 @@ export type TeacherTabType =
   | 'akademik_takvim' // Aşama 242: Akademik takvim (yalnız bölümü açık kurumda)
   | 'oyunlar' // Aşama 380: Oyunlar (kazanıma bağlı soru bankası; yalnız bölümü açık kurumda)
   | 'haftam' // Aşama 430: Haftam (haftalık ders planı; yalnız bölümü açık kurumda)
+  | 'veli_iletisim' // Aşama 408: Veli İletişimi (aylık veli araması; yalnız bölümü açık kurumda)
   | 'user_management';
 
 export interface Teacher {
@@ -521,7 +522,8 @@ export type KurumModule =
   | 'akademik_takvim' // Aşama 242: kurum bazlı, varsayılan kapalı
   | 'veli' // Aşama 367: veli görünümü (yalnız okunur haftalık özet bağlantısı), varsayılan kapalı
   | 'oyun' // Aşama 380: Oyunlar (soru bankası ve sınıf oyunları), varsayılan kapalı
-  | 'haftam'; // Aşama 430: Haftam (haftalık ders planı), varsayılan kapalı
+  | 'haftam' // Aşama 430: Haftam (haftalık ders planı), varsayılan kapalı
+  | 'veli_iletisim'; // Aşama 408: Veli İletişimi (aylık veli araması), varsayılan kapalı
 
 export interface KurumInfo {
   id: string;

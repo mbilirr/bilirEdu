@@ -23,6 +23,7 @@ export const SAYFA_KONULARI: Readonly<Record<string, readonly VeriKonusu[]>> = {
   'sekme:akademik_takvim': [],
   'sekme:oyunlar': [],
   'sekme:haftam': [], // Aşama 430: kendi okuması + canlı sinyal (haftalik_ders_plani)
+  'sekme:veli_iletisim': [], // Aşama 408: kendi okuması + canlı sinyal (veli_gorusme)
   'sekme:user_management': [],
   // Ana sayfalar
   'ana:sistem': [],

@@ -130,6 +130,9 @@ const BACKUP_TABLES: BackupTableDef[] = [
   { table: 'oyun_denemeleri', sheet: 'Oyun Sonuçları', columns: 'id,oyun_id,kurum_id,student_id,ogrenci_ad,durum,puan,dogru,toplam,baslangic,bitis_at' },
   { table: 'oyun_cevaplari', sheet: 'Oyun Cevapları' },
   // Aşama 430: haftalık ders planları; planın tamamı (jsonb, Excel hücresine sığmaz) alınmaz: kaynağı zümrenin Word dosyası
+  // Aşama 408: aylık veli araması kayıtları ve yönlendirmeler (RLS: yedeği alan yalnız görebildiğini alır)
+  { table: 'veli_gorusme', sheet: 'Veli Görüşmeleri', columns: 'id,kurum_id,student_id,class_id,ogretmen_ad,kaynak,ay,durum,gorusulen,veli_sira,notu,tekrar_tarihi,created_at,updated_at' },
+  { table: 'veli_yonlendirme', sheet: 'Veli Yönlendirmeleri' },
   { table: 'haftalik_ders_plani', sheet: 'Haftalık Ders Planları', columns: 'id,kurum_id,kaynak,ders,sinif_duzeyi,hafta_bas,hafta_bit,yukleyen_ad,dosya_adi,ozet,created_at,updated_at' },
 ];
 

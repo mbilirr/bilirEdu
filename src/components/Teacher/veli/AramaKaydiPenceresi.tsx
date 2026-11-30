@@ -1,0 +1,332 @@
+// ============================================================================
+// Aşama 408: aylık arama kayıt penceresi (küçük pencere).
+//  Görüşüldü → kiminle + not + isteğe bağlı İdareye / Rehberliğe yönlendir.
+//  Görüşülemedi → tekrar arama günü (bugünden 60 gün içinde) + isteğe bağlı not.
+//  Tarih ve saat sunucudan yazılır. Kendi kaydı 24 saat içinde düzeltilir; sonra kilitlenir.
+//  Alan hataları yerinde kalır; başarı ortak bildirimle ("Kaydedildi").
+// ============================================================================
+import React, { useMemo, useState } from 'react';
+import { History, PhoneCall } from 'lucide-react';
+import { Modal, Segmented } from '../../ui/kit';
+import { basariBildir } from '../../../lib/bildirim';
+import {
+  gelecekPazartesi,
+  gorusulenSecenekleri,
+  gunEkle,
+  gunYazi,
+  kayitZamani,
+  ayAdi,
+  telKisa,
+  type AramaKaydi,
+  type AramaOgrenci,
+  type AramaSonucu,
+  type YonlendirmeHedefi,
+} from '../../../lib/veliArama';
+import { veliAramaGecmis, veliGorusmeKaydet } from '../../../services/veliIletisimService';
+
+const NOT_SINIR = 2000;
+const HEDEFLER: Array<{ hedef: YonlendirmeHedefi; ad: string }> = [
+  { hedef: 'idare', ad: 'İdareye yönlendir' },
+  { hedef: 'rehberlik', ad: 'Rehberliğe yönlendir' },
+];
+
+const KayitSatiri: React.FC<{ k: AramaKaydi; onDuzelt?: () => void }> = ({ k, onDuzelt }) => (
+  <li className="py-2.5 border-t border-line first:border-t-0">
+    <div className="flex items-center gap-2 flex-wrap">
+      <span className={k.durum === 'gorusuldu' ? 'ui-chip ui-chip-success' : 'ui-chip ui-chip-warning'}>
+        {k.durum === 'gorusuldu' ? `Görüşüldü · ${k.gorusulen}` : `Görüşülemedi${k.tekrar_tarihi ? ` · tekrar ${gunYazi(k.tekrar_tarihi)}` : ''}`}
+      </span>
+      <span className="text-2xs text-muted tabular-nums">{kayitZamani(k.created_at)}</span>
+      {onDuzelt && (
+        <button type="button" className="ui-link ml-auto" onClick={onDuzelt}>
+          Düzelt
+        </button>
+      )}
+    </div>
+    {k.notu && <p className="text-xs text-fg-2 mt-1.5 whitespace-pre-line break-words">{k.notu}</p>}
+    {k.yonlendirme.length > 0 && (
+      <p className="text-2xs text-muted mt-1">
+        {k.yonlendirme.map((y) => `${y.hedef === 'idare' ? 'İdareye' : 'Rehberliğe'} yönlendirildi${y.goruldu ? ' (görüldü)' : ''}`).join(' · ')}
+      </p>
+    )}
+  </li>
+);
+
+export const AramaKaydiPenceresi: React.FC<{
+  ogrenci: AramaOgrenci;
+  sinifAd: string;
+  ay: string;
+  bugun: string;
+  /** numaradan gelindiyse aranan velinin sırası */
+  veliSira: number | null;
+  onKaydedildi: (k: AramaKaydi) => void;
+  onClose: () => void;
+}> = ({ ogrenci, sinifAd, ay, bugun, veliSira, onKaydedildi, onClose }) => {
+  const aranan = veliSira === null ? undefined : ogrenci.veliler.find((v) => v.sira === veliSira);
+  const secenekler = useMemo(() => gorusulenSecenekleri(ogrenci.veliler), [ogrenci.veliler]);
+  // görüşülmüşse pencere önce kayıtları gösterir; yeni kayıt düğmeyle açılır
+  const gorusulmus = ogrenci.kayitlar.some((k) => k.durum === 'gorusuldu');
+  const [form, setForm] = useState(!gorusulmus || veliSira !== null);
+  const [duzeltId, setDuzeltId] = useState<string | null>(null);
+  const [durum, setDurum] = useState<AramaSonucu>('gorusuldu');
+  const [kiminle, setKiminle] = useState(aranan?.yakinlik || '');
+  const [sira, setSira] = useState<number | null>(aranan ? aranan.sira : null);
+  const [notu, setNotu] = useState('');
+  const [tekrar, setTekrar] = useState(gunEkle(bugun, 1));
+  const [hedef, setHedef] = useState<YonlendirmeHedefi[]>([]);
+  const [hata, setHata] = useState<string | null>(null);
+  const [mesgul, setMesgul] = useState(false);
+  const [gecmis, setGecmis] = useState<AramaKaydi[] | null>(null);
+  const [gecmisHata, setGecmisHata] = useState<string | null>(null);
+
+  const duzelt = (k: AramaKaydi) => {
+    setDuzeltId(k.id);
+    setDurum(k.durum);
+    setKiminle(k.gorusulen);
+    setSira(k.veli_sira);
+    setNotu(k.notu);
+    setTekrar(k.tekrar_tarihi || gunEkle(bugun, 1));
+    setHedef(k.yonlendirme.map((y) => y.hedef));
+    setHata(null);
+    setForm(true);
+  };
+
+  const kaydet = async () => {
+    if (durum === 'gorusuldu' && !kiminle) return setHata('Kiminle görüştüğünüzü seçin.');
+    if (durum === 'gorusulemedi' && (!tekrar || tekrar < bugun || tekrar > gunEkle(bugun, 60)))
+      return setHata('Tekrar arama günü bugünden sonraki 60 gün içinde olmalı.');
+    setMesgul(true);
+    setHata(null);
+    try {
+      const k = await veliGorusmeKaydet({
+        id: duzeltId || undefined,
+        student_id: ogrenci.id,
+        durum,
+        gorusulen: durum === 'gorusuldu' ? kiminle : '',
+        veli_sira: sira,
+        notu: notu.trim(),
+        tekrar_tarihi: durum === 'gorusulemedi' ? tekrar : null,
+        yonlendir: durum === 'gorusuldu' ? hedef : [],
+      });
+      onKaydedildi(k);
+      basariBildir('Kaydedildi', durum === 'gorusuldu' ? `${ogrenci.ad} · ${kiminle} ile görüşüldü` : `${ogrenci.ad} · tekrar ${gunYazi(tekrar)}`);
+      onClose();
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : 'Kayıt yapılamadı.');
+      setMesgul(false);
+    }
+  };
+
+  const gecmisAc = async () => {
+    setGecmisHata(null);
+    try {
+      setGecmis((await veliAramaGecmis(ogrenci.id)).filter((k) => k.ay !== ay));
+    } catch (e) {
+      setGecmisHata(e instanceof Error ? e.message : 'Geçmiş okunamadı.');
+    }
+  };
+
+  const hizli = [
+    { ad: 'Yarın', gun: gunEkle(bugun, 1) },
+    { ad: '3 gün sonra', gun: gunEkle(bugun, 3) },
+    { ad: 'Gelecek hafta', gun: gelecekPazartesi(bugun) },
+  ];
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      icon={PhoneCall}
+      title={ogrenci.ad}
+      description={`${sinifAd}${aranan ? ` · ${aranan.yakinlik || 'Veli'} arandı (${telKisa(aranan.tel)})` : ''}`}
+      id="veli-arama-kayit"
+      footer={
+        form ? (
+          <>
+            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={onClose} disabled={mesgul}>
+              Vazgeç
+            </button>
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28" onClick={() => void kaydet()} disabled={mesgul}>
+              {mesgul ? 'Kaydediliyor…' : duzeltId ? 'Düzelt' : 'Kaydet'}
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={onClose}>
+              Kapat
+            </button>
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28" onClick={() => setForm(true)}>
+              Yeni kayıt
+            </button>
+          </>
+        )
+      }
+    >
+      <div className="px-5 py-4 space-y-4">
+        {ogrenci.kayitlar.length > 0 && (
+          <section>
+            <h3 className="ui-eyebrow mb-1">{ayAdi(ay)} kayıtları</h3>
+            <ul>
+              {[...ogrenci.kayitlar].reverse().map((k) => (
+                <KayitSatiri key={k.id} k={k} onDuzelt={k.duzeltilir && duzeltId !== k.id ? () => duzelt(k) : undefined} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {form && (
+          <section className="space-y-4" aria-label={duzeltId ? 'Kaydı düzelt' : 'Yeni kayıt'}>
+            {ogrenci.kayitlar.length > 0 && <h3 className="ui-eyebrow">{duzeltId ? 'Kaydı düzelt' : 'Yeni kayıt'}</h3>}
+            <Segmented
+              size="sm"
+              className="w-full [&>button]:flex-1"
+              value={durum}
+              onChange={(v) => {
+                setDurum(v);
+                setHata(null);
+              }}
+              items={[
+                { value: 'gorusuldu', label: 'Görüşüldü' },
+                { value: 'gorusulemedi', label: 'Görüşülemedi' },
+              ]}
+            />
+
+            {durum === 'gorusuldu' ? (
+              <>
+                <fieldset>
+                  <legend className="ui-eyebrow mb-1.5">Kiminle görüştünüz</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {secenekler.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="ui-secim min-w-24 font-medium"
+                        aria-pressed={kiminle === s}
+                        onClick={() => {
+                          setKiminle(s);
+                          setHata(null);
+                        }}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="block">
+                  <span className="ui-eyebrow mb-1.5 flex justify-between">
+                    <span>Konuşma notu</span>
+                    <span className="normal-case tracking-normal font-normal tabular-nums">
+                      {notu.length}/{NOT_SINIR}
+                    </span>
+                  </span>
+                  <textarea
+                    id="veli-arama-not"
+                    className="ui-field min-h-24 resize-y leading-relaxed"
+                    value={notu}
+                    maxLength={NOT_SINIR}
+                    onChange={(e) => setNotu(e.target.value)}
+                    placeholder="Ne konuşuldu, ne kararlaştırıldı?"
+                  />
+                </label>
+                <fieldset>
+                  <legend className="ui-eyebrow mb-1.5">Yönlendir (isteğe bağlı)</legend>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {HEDEFLER.map((h) => (
+                      <button
+                        key={h.hedef}
+                        type="button"
+                        className="ui-secim font-medium"
+                        aria-pressed={hedef.includes(h.hedef)}
+                        onClick={() => setHedef((x) => (x.includes(h.hedef) ? x.filter((y) => y !== h.hedef) : [...x, h.hedef]))}
+                      >
+                        {h.ad}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-2xs text-muted mt-1.5">Notunuzu öğretmenler görmez. İdare bütün notları okur; rehberlik yalnız kendisine yönlendirileni görür.</p>
+                </fieldset>
+              </>
+            ) : (
+              <>
+                <fieldset>
+                  <legend className="ui-eyebrow mb-1.5">Ne zaman tekrar aranacak</legend>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {hizli.map((h) => (
+                      <button key={h.ad} type="button" className="ui-secim min-w-24 font-medium" aria-pressed={tekrar === h.gun} onClick={() => setTekrar(h.gun)}>
+                        {h.ad}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    id="veli-arama-tekrar"
+                    type="date"
+                    className="ui-field h-8"
+                    value={tekrar}
+                    min={bugun}
+                    max={gunEkle(bugun, 60)}
+                    onChange={(e) => setTekrar(e.target.value)}
+                    aria-label="Tekrar arama günü"
+                  />
+                  {tekrar && <p className="text-2xs text-muted mt-1.5">{gunYazi(tekrar)} günü listenin başına gelir.</p>}
+                </fieldset>
+                <label className="block">
+                  <span className="ui-eyebrow mb-1.5 block">Not (isteğe bağlı)</span>
+                  <textarea
+                    id="veli-arama-not2"
+                    className="ui-field min-h-16 resize-y"
+                    value={notu}
+                    maxLength={NOT_SINIR}
+                    onChange={(e) => setNotu(e.target.value)}
+                    placeholder="Ör. telefon kapalıydı"
+                  />
+                </label>
+              </>
+            )}
+
+            {ogrenci.veliler.length > 1 && (
+              <fieldset>
+                <legend className="ui-eyebrow mb-1.5">Aranan numara</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {ogrenci.veliler.map((v) => (
+                    <button key={v.sira} type="button" className="ui-secim min-w-24 font-medium" aria-pressed={sira === v.sira} onClick={() => setSira(sira === v.sira ? null : v.sira)}>
+                      {v.yakinlik || 'Veli'}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {hata && (
+              <p className="text-xs text-danger-fg" role="alert">
+                {hata}
+              </p>
+            )}
+            <p className="text-2xs text-muted">Tarih ve saat kendiliğinden yazılır. Kaydınızı 24 saat içinde düzeltebilirsiniz.</p>
+          </section>
+        )}
+
+        <section>
+          {gecmis === null ? (
+            <button type="button" className="ui-link inline-flex items-center gap-1.5" onClick={() => void gecmisAc()}>
+              <History className="w-3.5 h-3.5" aria-hidden />
+              Önceki aylar
+            </button>
+          ) : gecmis.length ? (
+            <>
+              <h3 className="ui-eyebrow mb-1">Önceki aylar</h3>
+              <ul>
+                {gecmis.map((k) => (
+                  <KayitSatiri key={k.id} k={k} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-xs text-muted">Önceki aylarda kaydınız yok.</p>
+          )}
+          {gecmisHata && <p className="text-xs text-danger-fg mt-1">{gecmisHata}</p>}
+        </section>
+      </div>
+    </Modal>
+  );
+};
