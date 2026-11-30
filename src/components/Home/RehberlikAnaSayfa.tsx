@@ -29,6 +29,7 @@ import { dersKisa } from '../../lib/dersKisa'; // Aşama 404
 import './rehberlik.css';
 import { usePlanCanli } from '../../lib/planCanli';
 import { baslikYaz } from '../../lib/baslik'; // Aşama 331: başlıklar tek düzende
+import { HaftamOnerileriKarti } from './HaftamOnerileriKarti'; // Aşama 432
 
 // ============================================================================
 // Aşama 249: REHBERLİK ANA SAYFASI (taslak: "rehberlik 2.html" + "Okulun nabzı" v3, Odak renkleri)
@@ -826,6 +827,9 @@ export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students, c
           })}
         </section>
       )}
+
+      {/* Aşama 432: Haftam'dan gelen etüt önerileri (yalnız Haftam ve Etütler açıksa) */}
+      <HaftamOnerileriKarti go={go} />
 
       {/* ===== Okulun nabzı ===== */}
       {acikSig.length > 0 && isi.siniflar.length > 0 && (

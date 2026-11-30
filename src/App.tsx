@@ -1075,7 +1075,7 @@ export default function App() {
 
                   {teacherTab === 'oyunlar' && <OyunlarSayfasi />}
 
-                  {teacherTab === 'haftam' && <HaftamSayfasi />}
+                  {teacherTab === 'haftam' && <HaftamSayfasi onNavigate={selectTeacherTab} />}
 
                   {/* Aşama 143: Yönetim sayfası bölümlere ayrıldı (Kurumlar · Bildirim ve SMS · Yedek ve bakım · Kendi alanım) */}
                   {teacherTab === 'user_management' && (

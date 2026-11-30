@@ -14,6 +14,7 @@ import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { dataService } from '../../../services/dataService';
 import type { DersPlani } from '../../../lib/dersPlani/okuyucu';
+import type { TeacherTabType } from '../../../types';
 import { haftamAcilacakOku, haftamBenim, haftamDagitim, haftamPlanGetir, haftamPlanlari, type HaftamBenim, type HaftamDagitim, type HaftamPlanSatir } from '../../../services/haftamService';
 import { Planlarim } from './Planlarim';
 import './haftam.css';
@@ -24,9 +25,10 @@ const PlanYukle = lazyNamed<React.ComponentProps<typeof import('./PlanYukle').Pl
 const TopluYukle = lazyNamed<React.ComponentProps<typeof import('./TopluYukle').TopluYukle>>(() => import('./TopluYukle'), 'TopluYukle');
 
 /** Canlı dinlenen tablolar (modül düzeyinde sabit) */
-const CANLI_TABLOLAR = ['haftalik_ders_plani', 'sinif_ders_ogretmen', 'ders_yoklama_oturum', 'haftam_ders_notu', 'haftam_ek'] as const; // 431: notlar
+const CANLI_TABLOLAR = ['haftalik_ders_plani', 'sinif_ders_ogretmen', 'ders_yoklama_oturum', 'haftam_ders_notu', 'haftam_ek', 'etut_onerisi'] as const; // 431: notlar · 432: öneriler
 
-export const HaftamSayfasi: React.FC = () => {
+/** onNavigate (Aşama 432): "Kendim etüt ver" Etütler sayfasına geçer */
+export const HaftamSayfasi: React.FC<{ onNavigate?: (tab: TeacherTabType) => void }> = ({ onNavigate }) => {
   const surum = useTabloSurumu(CANLI_TABLOLAR);
   const idare = dataService.isKurumAdmin();
   const benimAuth = dataService.getCurrentTeacher()?.auth_user_id || '';
@@ -104,7 +106,7 @@ export const HaftamSayfasi: React.FC = () => {
 
   if (acikSatir) {
     return planVeri?.id === acikSatir.id ? (
-      <PlanRehberi satir={acikSatir} plan={planVeri.plan} benim={benim} surum={surum} ilkDerste={acik?.derste} onGeri={() => setAcik(null)} />
+      <PlanRehberi satir={acikSatir} plan={planVeri.plan} benim={benim} surum={surum} ilkDerste={acik?.derste} onGeri={() => setAcik(null)} onNavigate={onNavigate} />
     ) : planHata ? (
       <YuklemeHatasi mesaj={planHata} onTekrar={() => setPlanVeri(null)} />
     ) : (

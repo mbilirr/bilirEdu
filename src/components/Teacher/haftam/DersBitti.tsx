@@ -18,9 +18,11 @@ export const DersBitti: React.FC<{
   ders: Ders;
   sube: { id: string; ad: string };
   mevcut?: HaftamDersNotu | null;
+  /** Aşama 432: derste "göz kulak"ta dokunulan öğrenciler (seçili gelir) */
+  dokunulan?: string[];
   onClose: () => void;
   onKaydedildi: () => void;
-}> = ({ planId, ders, sube, mevcut, onClose, onKaydedildi }) => {
+}> = ({ planId, ders, sube, mevcut, dokunulan = [], onClose, onKaydedildi }) => {
   const ogrenciler = useMemo(
     () =>
       dataService
@@ -29,7 +31,7 @@ export const DersBitti: React.FC<{
         .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     [sube.id]
   );
-  const [secili, setSecili] = useState<string[]>(mevcut?.zorlananlar || []);
+  const [secili, setSecili] = useState<string[]>(() => [...new Set([...(mevcut?.zorlananlar || []), ...dokunulan])]);
   const [kaldi, setKaldi] = useState<DersKaldi>(mevcut?.kaldi || 'tamam');
   const [notu, setNotu] = useState(mevcut?.notu || '');
   const [kaydediliyor, setKaydediliyor] = useState(false);

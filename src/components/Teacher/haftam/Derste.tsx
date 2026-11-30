@@ -2,6 +2,8 @@
 // Aşama 430: Haftam › DERSTE (tam ekran, tek adım). Büyük yazı, bölüm süresi; süre aşılınca planın "Zaman" önerisi.
 // "Tahtaya göster": öğretmen notları gizlenir, yalnız tahtaya yazılacak / sorulacak olan kara tahta üstünde dev puntoda
 // (akıllı tahtaya yansıtılır). Klavye: ← → ya da boşluk ilerler, T tahtaya geçer. Hiçbir şey kaydedilmez.
+// Aşama 432: "Göz kulak" listesi (denemede kritik / takviye, geçen derslerde zorlanan); zorlanana dokunulur, ders sonu
+// notunda o öğrenciler seçili gelir.
 // ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Clock, Presentation, Target } from 'lucide-react';
@@ -12,8 +14,15 @@ import { BTN, EVRE_TON, Kutu, Not } from './parcalar';
 
 const mmss = (s: number) => `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, '0')}`;
 
-/** onBitti (Aşama 431): "Dersi bitir" ders sonu notunu açar; verilmezse pencere kapanır */
-export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void; onBitti?: () => void }> = ({ ders, sube, onClose, onBitti }) => {
+/** onBitti (Aşama 431): "Dersi bitir" ders sonu notunu açar (432: derste dokunulan öğrencilerle); verilmezse pencere kapanır */
+export const Derste: React.FC<{
+  ders: Ders;
+  sube: string;
+  gozKulak?: Array<{ id: string; ad: string; neden: string }>;
+  onClose: () => void;
+  onBitti?: (dokunulan: string[]) => void;
+}> = ({ ders, sube, gozKulak = [], onClose, onBitti }) => {
+  const [dokunus, setDokunus] = useState<Record<string, number>>({});
   const dizi = useMemo(() => adimDizisi(ders), [ders]);
   const [k, setK] = useState(0);
   const [tahta, setTahta] = useState(false);
@@ -81,7 +90,7 @@ export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void; o
             {k + 1} / {dizi.length} · ← → ilerle · T tahta
           </span>
           {son ? (
-            <button type="button" className={cx(BTN, 'ui-btn-primary w-32 max-sm:ml-auto')} onClick={onBitti || onClose}>
+            <button type="button" className={cx(BTN, 'ui-btn-primary w-32 max-sm:ml-auto')} onClick={() => (onBitti ? onBitti(Object.keys(dokunus)) : onClose())}>
               <Check className="w-3.5 h-3.5" />
               Dersi bitir
             </button>
@@ -115,7 +124,8 @@ export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void; o
           </div>
         </div>
       ) : (
-        <div className="space-y-4 max-w-4xl">
+        <div className={cx('grid gap-5', gozKulak.length > 0 && 'lg:grid-cols-[1fr_18rem]')}>
+        <div className="space-y-4 max-w-4xl min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="ui-chip ui-chip-brand">
               {cur.evre.ad} · {cur.i + 1}/{cur.n}
@@ -156,6 +166,31 @@ export const Derste: React.FC<{ ders: Ders; sube: string; onClose: () => void; o
               {cur.evre.ogrenci}
             </Not>
           )}
+        </div>
+        {gozKulak.length > 0 && (
+          <aside className="space-y-2">
+            <div className="ui-eyebrow">Göz kulak · {sube}</div>
+            <ul className="space-y-1.5">
+              {gozKulak.map((g) => (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    className="ui-secim w-full justify-between h-auto py-1.5 text-left"
+                    aria-pressed={!!dokunus[g.id]}
+                    onClick={() => setDokunus((d) => ({ ...d, [g.id]: (d[g.id] || 0) + 1 }))}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold text-fg truncate">{g.ad}</span>
+                      <span className="block text-2xs text-muted truncate">{g.neden}</span>
+                    </span>
+                    {dokunus[g.id] ? <span className="ui-chip ui-chip-warning">zorlandı ×{dokunus[g.id]}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="text-2xs text-muted">Zorlanana dokunun; ders sonu notunda seçili gelir.</p>
+          </aside>
+        )}
         </div>
       )}
     </Modal>

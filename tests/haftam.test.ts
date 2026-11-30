@@ -122,3 +122,31 @@ test('docx okuma: paragraf, tablo ve bağlantı adresi (dosya tarayıcıda okunu
   assert.equal(bloklar[1].tur, 'tablo');
   assert.ok(bloklar.some((b) => b.tur === 'p' && b.metin.includes('https://ornek.test/v')));
 });
+
+// Aşama 432: konuyla ilgili deneme başarısı (karnelerle aynı doğru/yanlış ve seviye kuralı)
+test('deneme: konu / bağlı kazanım seçimi ve şube özeti', async () => {
+  const { ilgiliBasari, soruSecici } = await import('../src/lib/dersPlani/denemeIlgi');
+  const s = soruSecici(['FB.6.2.3', 'FB.6.3.1']);
+  assert.ok(s.konu('F.6.2.3.1'));
+  assert.ok(s.konu('6.2.3'));
+  assert.ok(!s.konu('F.6.2.4.1'));
+  assert.ok(s.bagli('F.6.2.1.2'));
+  assert.ok(!s.bagli('F.6.2.3.1'));
+  assert.ok(!s.bagli('F.6.1.4.1'));
+  const q = (no: number, answer: string, kazanimCode: string) => ({ no, answer, kazanimCode }) as any;
+  const sinav = { id: 'e1', name: 'D1', examDate: '2026-10-10', subjects: [{ key: 'fen' }], questions: { fen: [q(1, 'A', 'F.6.2.1.1'), q(2, 'B', 'F.6.2.2.1'), q(3, 'C', 'F.6.1.1.1'), q(4, 'D', 'F.6.2.1.2')] } };
+  const c = (id: string, cls: string, ans: string) => ({ examId: 'e1', studentId: id, studentName: id, classId: cls, answers: { fen: ans } });
+  const r = ilgiliBasari([sinav], [c('a', '6a', 'ABXD'), c('b', '6a', 'AXXX'), c('k', '6b', 'XXXX'), c('yok', '6b', '    ')], 'fen', ['FB.6.2.3']);
+  assert.equal(r.kapsam, 'bagli'); // konu henüz denemede yok → aynı ünitenin önceki kazanımları (6.2.1, 6.2.2)
+  const a = r.ogrenciler.find((x) => x.id === 'a')!;
+  assert.deepEqual([a.d, a.total, a.rate, a.seviye], [3, 3, 100, 'iyi']); // 3. soru (6.1.1) sayılmaz
+  const b = r.ogrenciler.find((x) => x.id === 'b')!;
+  assert.deepEqual([b.d, b.total, b.rate, b.seviye], [1, 3, 33, 'etut']);
+  assert.equal(r.ogrenciler.some((x) => x.id === 'yok'), false); // oturuma girmeyen hesaba girmez
+  assert.equal(r.subeler['6a'].ort, 67);
+  assert.deepEqual(r.subeler['6b'].dagilim, { iyi: 0, tekrar: 0, etut: 0, kritik: 1 });
+  const r2 = ilgiliBasari([sinav], [c('a', '6a', 'ABCD')], 'fen', ['FB.7.1.1']);
+  assert.equal(r2.kapsam, 'ders');
+  assert.equal(r2.ogrenciler[0].total, 4);
+  assert.equal(ilgiliBasari([sinav], [], 'mat', ['FB.6.2.3']).kapsam, 'yok');
+});

@@ -98,6 +98,15 @@ export function hazirlik(d: Ders): string[] {
   return (d.oncesi.ogretmen || '').split(/(?<=[^\d\s]\.)\s+(?=[A-ZÇĞİÖŞÜ0-9])|;\s+/).map((x) => x.trim()).filter(Boolean).map((x) => x.charAt(0).toLocaleUpperCase('tr-TR') + x.slice(1));
 }
 
+/** Aşama 432: şubenin konuyla ilgili deneme ortalamasına göre tek öneri (eşikler karnelerle aynı: 50 / 70) */
+export function subeOnerisi(ort: number | null, d: Ders): { ton: 'danger' | 'warning' | 'success' | 'info'; baslik: string; metin: string } {
+  const dz = destekZengin(d);
+  if (ort == null) return { ton: 'info', baslik: 'Deneme verisi yok', metin: 'Bu şubede ilgili kazanımlardan deneme sonucu yok.' };
+  if (ort < 50) return { ton: 'danger', baslik: 'Daha dikkatli anlatın', metin: dz.destek || 'İşlenişte örneği birlikte çözün, sonra bağımsız çalıştırın.' };
+  if (ort < 70) return { ton: 'warning', baslik: 'Girişte dokunuş', metin: d.onkosul ? `Girişte 5 dk ön koşulu hatırlatın: ${d.onkosul}` : 'Girişte 5 dk önceki konuyu hatırlatın.' };
+  return { ton: 'success', baslik: 'Zenginleştirin', metin: dz.zengin || 'Hızlı bitirenlere bir üst düzey soru verin.' };
+}
+
 /** Öğrenme çıktısının kısa adı: "Eşeyli ve eşeysiz üremeyi karşılaştırabilme" → "Eşeyli ve eşeysiz üreme" */
 export function ciktiKisaAd(ad: string): string {
   let t = (ad || '').trim().replace(/\s+\S+(abilme|ebilme|ma|me)$/i, '');

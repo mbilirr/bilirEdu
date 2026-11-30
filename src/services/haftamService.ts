@@ -7,6 +7,9 @@
 import { supabase } from '../lib/supabase';
 import type { DersPlani } from '../lib/dersPlani/okuyucu';
 import type { PlanOzetVeri } from '../lib/dersPlani/hafta';
+import { getExamsFull, listExams } from './denemeService';
+import { bankSubjectKey } from '../lib/deneme/kazanimBank';
+import { ilgiliBasari, type IlgiCevap, type IlgiSonuc } from '../lib/dersPlani/denemeIlgi';
 
 const KURULU_DEGIL = "Haftam için veritabanı kurulu değil. Supabase SQL Editor'de sql/430_haftam_ders_plani.sql dosyasını çalıştırın.";
 const kuruluDegil = (e: { code?: string; message?: string } | null) =>
@@ -219,3 +222,99 @@ export async function haftamEkSil(id: string): Promise<void> {
 }
 // Ana sayfa "Bu hafta" satırı ve plana gitme: services/haftamAnaSayfa.ts (ana sayfaya okuyucu kodu inmesin diye ayrı)
 export { haftamAcilacak, haftamAcilacakOku, haftamBuHafta, type HaftamBuHaftaSatir } from './haftamAnaSayfa';
+
+// ----------------------------------------------------------------------------- Aşama 432: deneme başarısı ve rehberliğe etüt önerisi
+
+const DENEME_ONBELLEK = new Map<string, { zaman: number; sonuc: IlgiSonuc | null }>();
+/**
+ * Planın konusuyla ilgili son 3 denemenin şube / öğrenci başarısı (karnelerle aynı hesap, denemeIlgi.ts).
+ * Hız: sınav listesi özet okunur; yalnız seçilen 3 sınavın soruları ve öğretmenin şubelerindeki cevaplar (öğrenci başına
+ * ~200 bayt) iner. Sonuç oturum boyunca 10 dk saklanır (deneme seyrek değişir).
+ */
+export async function haftamDenemeOzeti(satir: HaftamPlanSatir, sinifIdleri: string[], planKodlari: string[], bugun: string): Promise<IlgiSonuc | null> {
+  const dersKey = bankSubjectKey(satir.ders);
+  if (!dersKey || !sinifIdleri.length) return null;
+  const anahtar = `${satir.id}|${sinifIdleri.join(',')}`;
+  const o = DENEME_ONBELLEK.get(anahtar);
+  if (o && Date.now() - o.zaman < 10 * 60_000) return o.sonuc;
+  const liste = (await listExams())
+    .filter((e) => String(e.grade || '') === String(satir.sinif_duzeyi) && (!e.examDate || e.examDate <= bugun) && e.subjects.some((s) => s.key === dersKey))
+    .sort((a, b) => (b.examDate || '').localeCompare(a.examDate || ''))
+    .slice(0, 3);
+  if (!liste.length) {
+    DENEME_ONBELLEK.set(anahtar, { zaman: Date.now(), sonuc: null });
+    return null;
+  }
+  const ids = liste.map((e) => e.id);
+  const [tam, cevap] = await Promise.all([getExamsFull(ids), denemeCevaplari(ids, sinifIdleri)]);
+  const sonuc = ilgiliBasari(
+    tam.map((e) => ({ id: e.id, name: e.name, examDate: e.examDate || '', subjects: e.subjects, questions: e.questions })),
+    cevap,
+    dersKey,
+    planKodlari
+  );
+  DENEME_ONBELLEK.set(anahtar, { zaman: Date.now(), sonuc });
+  return sonuc;
+}
+async function denemeCevaplari(examIds: string[], sinifIdleri: string[]): Promise<IlgiCevap[]> {
+  const out: IlgiCevap[] = [];
+  for (let bas = 0; bas < 20000; bas += 1000) {
+    const { data, error } = await supabase
+      .from('deneme_results')
+      .select('exam_id,student_id,student_name,class_id,answers')
+      .in('exam_id', examIds)
+      .in('class_id', sinifIdleri)
+      .order('id')
+      .range(bas, bas + 999);
+    if (error) throw new Error(error.message || 'Deneme sonuçları okunamadı.');
+    for (const r of (data || []) as Array<{ exam_id: string; student_id: string; student_name: string; class_id: string | null; answers: Record<string, string> }>)
+      out.push({ examId: r.exam_id, studentId: r.student_id, studentName: r.student_name || '', classId: r.class_id, answers: r.answers && typeof r.answers === 'object' ? r.answers : {} });
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+export type OneriDurum = 'acik' | 'etut_yazildi' | 'kapatildi';
+export interface EtutOnerisi {
+  id: string;
+  plan_id: string | null;
+  ders: string;
+  konu: string;
+  student_id: string;
+  class_id: string;
+  neden: string;
+  oneren: string;
+  oneren_ad: string;
+  notu: string;
+  durum: OneriDurum;
+  etut_id: string | null;
+  created_at: string;
+}
+const ONERI_SUTUN = 'id,plan_id,ders,konu,student_id,class_id,neden,oneren,oneren_ad,notu,durum,etut_id,created_at';
+const KURULU_DEGIL_432 = "Rehberliğe öneri için veritabanı kurulu değil. Supabase SQL Editor'de sql/432_haftam_rehberlige_oneri.sql dosyasını çalıştırın.";
+const kuruluDegil432 = (e: { code?: string; message?: string } | null) => !!e && ['PGRST202', '42883', '42P01', 'PGRST205'].includes(e.code || '') && /etut_onerisi|haftam_oneri/.test(e.message || '');
+/** Öğretmenin bu plandaki önerileri (durumlarıyla) */
+export async function haftamOnerilerim(planId: string, oneren: string): Promise<EtutOnerisi[]> {
+  const { data, error } = await supabase.from('etut_onerisi').select(ONERI_SUTUN).eq('plan_id', planId).eq('oneren', oneren).order('created_at', { ascending: false }).limit(500);
+  if (error) {
+    if (kuruluDegil432(error)) return [];
+    throw new Error(error.message || 'Öneriler okunamadı.');
+  }
+  return (data || []) as EtutOnerisi[];
+}
+export async function haftamOneriGonder(planId: string, satirlar: Array<{ student_id: string; class_id: string; neden: string }>, notu: string): Promise<number> {
+  const { data, error } = await supabase.rpc('haftam_oneri_gonder', { p_plan: planId, p_satirlar: satirlar, p_not: notu });
+  if (error) throw new Error(kuruluDegil432(error) ? KURULU_DEGIL_432 : error.message || 'Öneri gönderilemedi.');
+  return Number(data) || 0;
+}
+/** Rehberlik / idare: kurumdaki açık öneriler (en yeni 300) */
+export async function kurumEtutOnerileri(): Promise<EtutOnerisi[]> {
+  const { data, error } = await supabase.from('etut_onerisi').select(ONERI_SUTUN).eq('durum', 'acik').order('created_at', { ascending: false }).limit(300);
+  if (error) return [];
+  return (data || []) as EtutOnerisi[];
+}
+export async function haftamOneriKapat(ids: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc('haftam_oneri_kapat', { p_ids: ids });
+  if (error) throw new Error(kuruluDegil432(error) ? KURULU_DEGIL_432 : error.message || 'Öneri kapatılamadı.');
+  return Number(data) || 0;
+}

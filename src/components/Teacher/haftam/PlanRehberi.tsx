@@ -5,9 +5,11 @@
 //  Şube bilgisi yalnız öğretmenin kendi girdiği şubelerdir (haftam_ilerleme, sql/430).
 //  Aşama 431: geçen ders bu sınıfta (ders sonu notu), "önce tamamlayın", ders sonu notu (3 dokunuş), Ek öneri (yapay zekâ,
 //  yalnız plan metni), Kendi notlarım.
+//  Aşama 432: konuyla ilgili deneme başarısı (karnelerle aynı hesap): şube önerisi, göz kulak, sınıflara göre dikkat,
+//  konu sonu rehberliğe öner.
 // ============================================================================
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Backpack, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Sparkles, Target, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Backpack, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
 import { Panel, Segmented, cx } from '../../ui/kit';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import type { DersPlani } from '../../../lib/dersPlani/okuyucu';
@@ -16,6 +18,12 @@ import { haftaYazi, isoGun, planDurumu, tarihAraligiYazi } from '../../../lib/de
 import { haftamEkSil, haftamEkler, haftamIlerleme, haftamNotlari, type HaftamBenim, type HaftamDersNotu, type HaftamEk, type HaftamPlanSatir, type SubeIlerleme } from '../../../services/haftamService';
 import { dataService } from '../../../services/dataService';
 import { hataBildir } from '../../../lib/bildirim';
+import type { TeacherTabType } from '../../../types';
+import { subeOnerisi } from '../../../lib/dersPlani/rehber';
+import type { IlgiSonuc } from '../../../lib/dersPlani/denemeIlgi';
+import { haftamDenemeOzeti, haftamOnerilerim, type EtutOnerisi } from '../../../services/haftamService';
+import { SubeDikkat } from './SubeDikkat';
+import { RehberligeOner } from './RehberligeOner';
 import { BTN, EvreBlok, KAYNAK_AD, KAYNAK_IKON, Kutu, Not, dersRengi } from './parcalar';
 
 const Derste = lazyNamed<React.ComponentProps<typeof import('./Derste').Derste>>(() => import('./Derste'), 'Derste');
@@ -31,7 +39,9 @@ export const PlanRehberi: React.FC<{
   surum: number;
   ilkDerste?: boolean;
   onGeri: () => void;
-}> = ({ satir, plan, benim, surum, ilkDerste, onGeri }) => {
+  /** Aşama 432: "Kendim etüt ver" için sayfa geçişi */
+  onNavigate?: (tab: TeacherTabType) => void;
+}> = ({ satir, plan, benim, surum, ilkDerste, onGeri, onNavigate }) => {
   const yilBas = benim?.yil_bas || satir.hafta_bas;
   const bugun = benim?.bugun || new Date().toISOString().slice(0, 10);
   const durum = planDurumu(bugun, satir.hafta_bas, satir.hafta_bit);
@@ -63,14 +73,32 @@ export const PlanRehberi: React.FC<{
   const [notlar, setNotlar] = useState<HaftamDersNotu[]>([]);
   const [ekler, setEkler] = useState<HaftamEk[]>([]);
   const [tazele, setTazele] = useState(0);
+  // Aşama 432: deneme (yalnız Deneme bölümü açıksa) ve öneriler (yalnız Etütler açıksa)
+  const denemeAcik = dataService.canUseTab('deneme');
+  const etutAcik = dataService.canUseTab('etuts');
+  const [onerilerim, setOnerilerim] = useState<EtutOnerisi[]>([]);
+  const [deneme, setDeneme] = useState<IlgiSonuc | null>(null);
+  const sinifIdleri = subeler.map((x) => x.id).join(',');
+  useEffect(() => {
+    if (!denemeAcik || !sinifIdleri) return;
+    let iptal = false;
+    haftamDenemeOzeti(satir, sinifIdleri.split(','), plan.ciktilar.map((c) => c.kod).filter(Boolean), bugun)
+      .then((r) => !iptal && setDeneme(r))
+      .catch(() => !iptal && setDeneme(null));
+    return () => {
+      iptal = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [satir.id, sinifIdleri, denemeAcik]);
   useEffect(() => {
     if (!benimAuth) return;
     let iptal = false;
-    Promise.all([haftamNotlari(satir.id, benimAuth), haftamEkler(satir.id, benimAuth)])
-      .then(([a, b]) => {
+    Promise.all([haftamNotlari(satir.id, benimAuth), haftamEkler(satir.id, benimAuth), etutAcik ? haftamOnerilerim(satir.id, benimAuth) : Promise.resolve([] as EtutOnerisi[])])
+      .then(([a, b, c]) => {
         if (iptal) return;
         setNotlar(a);
         setEkler(b);
+        setOnerilerim(c);
       })
       .catch(() => undefined);
     return () => {
@@ -89,6 +117,7 @@ export const PlanRehberi: React.FC<{
   const [derste, setDerste] = useState(!!ilkDerste);
   const dersteVar = useEverTrue(derste);
   const [bitti, setBitti] = useState(false);
+  const [dokunulan, setDokunulan] = useState<string[]>([]);
   const bittiVar = useEverTrue(bitti);
   const [yz, setYz] = useState(false);
   const yzVar = useEverTrue(yz);
@@ -99,6 +128,26 @@ export const PlanRehberi: React.FC<{
   const gecen = notlar.filter((x) => x.class_id === sube && x.ders_no < siradakiNo).sort((a, b) => b.ders_no - a.ders_no)[0] || null;
   const dersNotu = notlar.find((x) => x.class_id === sube && x.ders_no === ders.no) || null;
   const dersEkleri = ekler.filter((e) => e.ders_no === ders.no);
+  // göz kulak: bu şubede denemede kritik / takviye olanlar ve bu planın derslerinde zorlananlar (en çok 6)
+  const gozKulak = (() => {
+    const m = new Map<string, { id: string; ad: string; neden: string; puan: number }>();
+    const ogrAd = new Map(dataService.getStudents().map((x) => [x.id, x.name]));
+    for (const o of deneme?.ogrenciler || []) {
+      if (o.classId !== sube || (o.seviye !== 'kritik' && o.seviye !== 'etut')) continue;
+      m.set(o.id, { id: o.id, ad: ogrAd.get(o.id) || o.ad, neden: `${o.seviye === 'kritik' ? 'Kritik' : 'Takviye'} %${o.rate}`, puan: o.seviye === 'kritik' ? 2 : 1 });
+    }
+    const say = new Map<string, number>();
+    for (const x of notlar) if (x.class_id === sube) for (const id of x.zorlananlar) say.set(id, (say.get(id) || 0) + 1);
+    for (const [id, n] of say) {
+      const v = m.get(id);
+      if (v) {
+        v.neden += ` · zorlandı ×${n}`;
+        v.puan += n;
+      } else m.set(id, { id, ad: ogrAd.get(id) || 'Öğrenci', neden: `Geçen derslerde zorlandı ×${n}`, puan: n });
+    }
+    return [...m.values()].sort((a, b) => b.puan - a.puan).slice(0, 6);
+  })();
+  const subeDeneme = deneme?.subeler[sube];
   const ekSil = async (id: string) => {
     try {
       await haftamEkSil(id);
@@ -223,6 +272,22 @@ export const PlanRehberi: React.FC<{
                 {gecen.zorlananlar.length > 0 && <p className="text-2xs text-muted">{gecen.zorlananlar.length} öğrenci zorlandı</p>}
               </div>
             )}
+            {gozKulak.length > 0 && (
+              <div className="space-y-1">
+                <div className="ui-eyebrow flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5" />
+                  Göz kulak ol
+                </div>
+                <ul className="text-sm space-y-0.5">
+                  {gozKulak.slice(0, 4).map((g) => (
+                    <li key={g.id} className="flex gap-2 min-w-0">
+                      <span className="font-semibold text-fg shrink-0">{g.ad}</span>
+                      <span className="text-muted truncate">{g.neden}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="space-y-1.5">
               <div className="ui-eyebrow flex items-center gap-1.5">
                 <Backpack className="w-3.5 h-3.5" />
@@ -326,6 +391,11 @@ export const PlanRehberi: React.FC<{
                 <span className="font-semibold text-fg">Hedef: </span>
                 {ders.hedef}
               </p>
+            )}
+            {subeDeneme && subeDeneme.ort != null && (
+              <Not ton={subeOnerisi(subeDeneme.ort, ders).ton} Icon={UsersRound} ad={`${subeAd} için: ${subeOnerisi(subeDeneme.ort, ders).baslik}`} ek={`ilgili kazanımlar %${subeDeneme.ort}`}>
+                {subeOnerisi(subeDeneme.ort, ders).metin}
+              </Not>
             )}
             {ders.evreler.map((e, i) => (
               <EvreBlok key={i} e={e} i={i} ders={ders} basNo={evreBas[i]} />
@@ -480,14 +550,21 @@ export const PlanRehberi: React.FC<{
         </div>
       </div>
 
+      {deneme && deneme.kapsam !== 'yok' && subeler.length > 0 && <SubeDikkat sonuc={deneme} subeler={subeler} secili={sube} ders={ders} onSec={setSecilen} />}
+      {etutAcik && subeler.length > 0 && (
+        <RehberligeOner satir={satir} subeler={subeler} sonuc={deneme} notlar={notlar} onerilerim={onerilerim} onNavigate={onNavigate} onGonderildi={() => setTazele((x) => x + 1)} />
+      )}
+
       {dersteVar && derste && (
         <Derste
           ders={ders}
           sube={subeler.length ? subeAd : `${satir.sinif_duzeyi}. sınıf`}
           onClose={() => setDerste(false)}
+          gozKulak={gozKulak}
           onBitti={
             subeler.length
-              ? () => {
+              ? (d) => {
+                  setDokunulan(d);
                   setDerste(false);
                   setBitti(true);
                 }
@@ -496,7 +573,7 @@ export const PlanRehberi: React.FC<{
         />
       )}
       {bittiVar && bitti && sube && (
-        <DersBitti planId={satir.id} ders={ders} sube={{ id: sube, ad: subeAd }} mevcut={dersNotu} onClose={() => setBitti(false)} onKaydedildi={() => setTazele((x) => x + 1)} />
+        <DersBitti planId={satir.id} ders={ders} sube={{ id: sube, ad: subeAd }} mevcut={dersNotu} dokunulan={dokunulan} onClose={() => { setBitti(false); setDokunulan([]); }} onKaydedildi={() => setTazele((x) => x + 1)} />
       )}
       {yzVar && yz && <YzOneri satir={satir} plan={plan} ders={ders} onClose={() => setYz(false)} onEklendi={() => setTazele((x) => x + 1)} />}
     </div>
