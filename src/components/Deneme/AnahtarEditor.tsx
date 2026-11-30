@@ -1,11 +1,12 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
-import { ArrowLeftRight, BookOpen, ChevronDown, ChevronUp, FileSpreadsheet, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ChevronDown, ChevronUp, Download, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { cx } from '../ui/kit';
 import { InfoTip } from '../ui/Compact'; // Aşama 189
 import { kitapciklarOf, NO_ALANI, questionsFromKeyString, type ExamQuestion, type ExamQuestions, type ExamSubject } from '../../lib/deneme/lgs';
 import { bookletKey } from '../../lib/deneme/anahtarCikti';
 import { hasSourceKazanim, readKeyExcel, readKeyPdf, splitKazanim, type ExcelKeyResult } from '../../lib/deneme/anahtarExcel';
+import { sablonIndir } from '../../lib/deneme/anahtarSablon';
 import { listEslesmeler, listKazanimlar, listYillikPlan, saveEslesme, type BankRow } from '../../services/denemeService';
 import { isPlanSubject, planCutoff, planDateTr, planStartOf, planUsable, plansForGrade, type PlanMap } from '../../lib/deneme/yillikPlan';
 import { bankForGrade, codeKey } from '../../lib/deneme/kazanimBank';
@@ -142,7 +143,9 @@ export const AnahtarEditor: React.FC<{
     const r = await matchQuestionsWithBank(subjects, qs, b, { clearUnmatched, ai, onProgress: setBusyText, memory: memoryRef.current, plans: pl, examDate: date, grade });
     onChange(r.questions);
     const d = describeMatch(subjects, r.stats);
-    setMsg({ tone: d.tone === 'success' && !r.notes.length ? 'success' : 'warning', text: `${prefix}${d.text}${r.notes.length ? ' ' + r.notes.join(' ') : ''}` });
+    const iyi = d.tone === 'success' && !r.notes.length;
+    // Aşama 447: eşleşmeyen kazanım kaldıysa şablon yolu hatırlatılır (kod bankadan kopyalanınca birebir eşleşir)
+    setMsg({ tone: iyi ? 'success' : 'warning', text: `${prefix}${d.text}${r.notes.length ? ' ' + r.notes.join(' ') : ''}${iyi ? '' : ' Eşleşmeyenler için “Boş şablon indir”deki kodları kullanabilirsiniz.'}` });
   };
 
   // ----------------------------------------------------------------------------- Aşama 50: Excel + yapay zekâ
@@ -246,6 +249,20 @@ export const AnahtarEditor: React.FC<{
     else setOffer(null);
   };
 
+  // Aşama 447: yayınevinin dosyası okunamazsa boş şablon (dersler + soru numaraları + bankanın kazanım kodları)
+  const SABLON_IPUCU = ' Ya da “Boş şablon indir” ile şablonu doldurup yükleyin.';
+  const onSablon = async () => {
+    setBusy(true);
+    try {
+      await sablonIndir(subjects, await ensureBank(), grade);
+      setMsg({ tone: 'success', text: 'Şablon indirildi. Cevapları ve kazanım kodlarını doldurup “Cevap anahtarı yükle” ile yükleyin.' });
+    } catch {
+      setMsg({ tone: 'danger', text: 'Şablon hazırlanamadı. Tekrar deneyin.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onExcel = async (file?: File | null, sinav?: string) => {
     if (!file) return;
     lastFileRef.current = file;
@@ -278,13 +295,13 @@ export const AnahtarEditor: React.FC<{
         if (r.rawText && aiReady) setOffer({ kind: 'all', subjects: [] });
         setMsg({
           tone: 'danger',
-          text: `${r.warnings.join(' ')} ${aiReady ? '' : 'Yapay zekâ ayarlı olmadığı için dosya yapay zekâyla da okunamadı. '}Cevapları elle yazabilirsiniz.`,
+          text: `${r.warnings.join(' ')} ${aiReady ? '' : 'Yapay zekâ ayarlı olmadığı için dosya yapay zekâyla da okunamadı. '}Cevapları elle yazabilirsiniz.${SABLON_IPUCU}`,
         });
         return;
       }
       await applyExcel(r, questions);
     } catch (e: any) {
-      setMsg({ tone: 'danger', text: isPdf ? e?.message || 'PDF dosyası okunamadı. Dosyanın bozuk olmadığından emin olun.' : 'Excel dosyası okunamadı. Dosyanın bozuk olmadığından emin olun.' });
+      setMsg({ tone: 'danger', text: (isPdf ? e?.message || 'PDF dosyası okunamadı. Dosyanın bozuk olmadığından emin olun.' : 'Excel dosyası okunamadı. Dosyanın bozuk olmadığından emin olun.') + SABLON_IPUCU });
     } finally {
       setBusy(false);
       setBusyText('');
@@ -370,6 +387,9 @@ export const AnahtarEditor: React.FC<{
             e.target.value = '';
           }}
         />
+        <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" disabled={busy} onClick={() => void onSablon()} id="deneme-anahtar-sablon" title="Denemenin dersleri ve soru numaralarıyla boş Excel; Kazanımlar sayfasında bankadaki kodlar">
+          <Download /> Boş şablon indir
+        </button>
         <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" disabled={busy} onClick={() => setAiOpen(true)} id="deneme-kazanim-ai">
           <Sparkles /> Kitapçıktan kazanım bul (yapay zekâ)
         </button>

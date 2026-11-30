@@ -250,6 +250,27 @@ export function relayoutFields(fields: OptikField[]): OptikField[] {
   });
 }
 
+/** Aşama 447: alanlar 1'den başlayıp boşluksuz, sırayla mı dizili? ("Alanları sırayla diz" yalnız böyle formatta güvenli) */
+export function bitisikMi(fields: OptikField[]): boolean {
+  let pos = 1;
+  for (const f of fields) {
+    if (f.start !== pos) return false;
+    pos += Math.max(1, f.width);
+  }
+  return true;
+}
+
+/** Aşama 447: iki alan listesi aynı okumayı mı yapar? (etiket ve kimlik hariç: yer, genişlik, anlam, ders) */
+export function ayniOkuma(a: OptikField[], b: OptikField[]): boolean {
+  const k = (l: OptikField[]) =>
+    l
+      .filter((f) => f.role !== 'ignore')
+      .map((f) => `${f.start}+${f.width}:${f.role}:${f.role === 'answers' ? f.subject || '' : ''}`)
+      .sort()
+      .join('|');
+  return k(a) === k(b);
+}
+
 /** Alan listesinde eksik/hatalı ayar var mı? (kayıttan önce ekranda gösterilir) */
 export function checkFields(fields: OptikField[]): string[] {
   const errs: string[] = [];

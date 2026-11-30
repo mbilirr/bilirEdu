@@ -1,10 +1,10 @@
 // Deneme sihirbazı: sayfanın bütün durumu ve işlemleri (Aşama 363). Görünüm parçaları bunu useSihirbazBaglam() ile okur.
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { keyBProblems } from '../../../lib/deneme/bKitapcik';
-import { checkFields, decodeOptikFile, formatFitsTxt, parseTxt, shiftFields, suggestShift, type OptikField, type OptikRow, type TxtParseResult } from '../../../lib/deneme/optik';
+import { ayniOkuma, bitisikMi, checkFields, decodeOptikFile, formatFitsTxt, parseFmt, parseTxt, shiftFields, suggestShift, type OptikField, type OptikRow, type TxtParseResult } from '../../../lib/deneme/optik';
 import { otomatikAlanlar } from '../../../lib/deneme/optikOtomatik';
 import { HAZIR_FORMATLAR, hazirMi } from '../../../lib/deneme/hazirFormatlar';
-import { checkBlocksWithKey, remapFields, remapRows, suggestionMap, type KeySuggestion } from '../../../lib/deneme/oturum';
+import { checkBlocksWithKey, fixSessionSubjects, remapFields, remapRows, suggestionMap, type KeySuggestion } from '../../../lib/deneme/oturum';
 import { aliasKeyOf, applyMerge, findSessionPairs, groupRows, matchGroups, nameSimilarity, resultNumber, type MatchItem, type SessionPair } from '../../../lib/deneme/eslestir';
 import { computeResult, examScoring, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
 import { listFormats, listResults, loadAliases, saveAliases, saveExam, saveFormat, deleteFormat, saveResults, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
@@ -86,6 +86,7 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
         if (list.length && !formatId) {
           setFormatId(list[0].id);
           setFields(list[0].fields);
+          setSequential(bitisikMi(list[0].fields)); // Aşama 447
           setFmtText(list[0].fmtText);
           setFormatName(list[0].name);
         }
@@ -344,8 +345,12 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     const f = tumFormatlar.find((x) => x.id === id);
     if (f) {
       setFields(f.fields);
+      // Aşama 447: "sırayla diz" yalnız boşluksuz formatta açık (boşluklu kayıtlı formatta ilk düzenleme yerleri bozardı)
+      setSequential(bitisikMi(f.fields));
       setFmtText(f.fmtText);
       setFormatName(f.name);
+      // Aşama 447: seçilen format FMT'siz okunan dosyalara uygulanır (seçim = "bu dosyaları bununla oku"; tam senkron)
+      setTxtFiles((cur) => cur.map((x) => (!x.rows && x.fmt === OTO ? { ...x, fmt: '', fmtName: undefined } : x)));
     } else {
       setFields([]);
       setFmtText('');
@@ -353,8 +358,32 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     }
   };
 
+  /** Aşama 447: kayıtlı format kendi FMT dosyasından farklı mı? (sonradan elle değiştirilmiş / bozulmuş kayıt)
+   *  FMT dosyasının bugünkü okuması (oturum düzeltmesiyle, FMT yüklemedeki yolun aynısı) kayıtlı alanlarla karşılaştırılır. */
+  const fmtTaze = useMemo(() => {
+    const f = formatId ? tumFormatlar.find((x) => x.id === formatId) : null;
+    if (!f?.fmtText) return null;
+    const taze = fixSessionSubjects(parseFmt(f.fmtText), subjects, f.fmtText).fields;
+    if (!taze.length || checkFields(taze).length || ayniOkuma(taze, f.fields)) return null;
+    return { ad: f.name, fields: taze, simdi: ayniOkuma(taze, fields) };
+  }, [formatId, tumFormatlar, subjects, fields]);
+  const fmtyeDon = () => {
+    if (!fmtTaze) return;
+    setFields(fmtTaze.fields);
+    setSequential(bitisikMi(fmtTaze.fields));
+    setTxtFiles((cur) => cur.map((x) => (!x.rows && x.fmt === OTO ? { ...x, fmt: '', fmtName: undefined } : x)));
+    setFormatMsg(`"${fmtTaze.ad}" FMT dosyasındaki hâline döndürüldü. Okunan satırları kontrol edip "Formatı güncelle" deyin.`);
+  };
+  /** Aşama 447: bu formatla okunan bir TXT hata veriyorsa format kaydedilmez (bozuk format sonraki denemeleri bozmasın) */
+  const kaydetEngel = useMemo(() => {
+    const kotu = txtFiles.filter((f, i) => usesEditor(f) && f.text && parsed[i]?.errors.length);
+    return kotu.length ? `${kotu.map((f) => f.name).join(', ')} bu formatla hatasız okunmuyor; önce alanları düzeltin, sonra kaydedin.` : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txtFiles, parsed, formatId]);
+
   const doSaveFormat = async (asNew: boolean) => {
     setFormatMsg(null);
+    if (kaydetEngel) return setFormatMsg(kaydetEngel);
     try {
       // Aşama 335: hazır format üzerine yazılmaz, kuruma yeni format olarak kaydedilir
       const saved = await saveFormat({ id: asNew || hazirMi(formatId) ? undefined : formatId || undefined, name: (formatName || 'Optik formatı').replace(/^Hazır · /, ''), fmtText, fields });
@@ -1062,6 +1091,9 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     otoDuzenle,
     otoTani,
     otoTaniDosya,
+    fmtTaze,
+    fmtyeDon,
+    kaydetEngel,
     applyKeyFix,
     pickFormat,
     doSaveFormat,

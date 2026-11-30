@@ -267,6 +267,10 @@ export function parseKeySheets(sheets: Array<{ name: string; rows: unknown[][] }
           if (texts >= 3 && texts > letters * 3) {
             col = { ...col, text: col.text >= 0 ? col.text : col.ans, konu: col.text >= 0 && col.konu < 0 ? col.ans : col.konu, ans: -1 };
             kazOnly = true;
+          } else if (!letters && !texts && (col.code >= 0 || col.text >= 0)) {
+            // Aşama 447: cevap sütunu bütünüyle boş, kazanım sütunu var (boş şablona yalnız kazanım girilmiş):
+            // satırlar kazanım listesi olarak okunur (eskiden tablo hiç bulunamıyordu). Kazanımı boş satır yine atlanır.
+            kazOnly = true;
           }
         }
         if (!hint) hint = headerHint(cells, h.cols);

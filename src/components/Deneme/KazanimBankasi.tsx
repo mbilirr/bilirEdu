@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, ChevronUp, FileSpreadsheet, FileText, Pause, Search, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronUp, Download, FileSpreadsheet, FileText, Pause, Search, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
 import { EmptyState, Modal, Panel, cx } from '../ui/kit';
 import { Yukleniyor } from '../ui/Durum'; // Aşama 305
 import { InfoTip } from '../ui/Compact'; // Aşama 189
@@ -13,6 +13,7 @@ import {
   type BankRow,
 } from '../../services/denemeService';
 import { subjectsForGrade } from '../../lib/deneme/lgs';
+import { bankaSablonIndir } from '../../lib/deneme/anahtarSablon'; // Aşama 447
 import {
   bankForGrade,
   bankGradeOf,
@@ -390,9 +391,9 @@ export const KazanimBankasi: React.FC<{ grade?: string }> = ({ grade = '8' }) =>
       if (otherGrade) warnings.push(`Dosyadaki başka sınıflara ait ${otherGrade} kazanım alınmadı (yalnız ${grade}. sınıf). Onları o sınıfı seçerek yükleyin.`);
       const r = { ...r0, rows: keep, warnings };
       setPreview(r);
-      if (!r.rows.length) setMsg({ tone: 'danger', text: r.warnings.join(' ') || 'Dosyada kazanım bulunamadı.' });
+      if (!r.rows.length) setMsg({ tone: 'danger', text: `${r.warnings.join(' ') || 'Dosyada kazanım bulunamadı.'} "Boş şablon indir" ile şablonu doldurup yükleyebilirsiniz.` }); // Aşama 447
     } catch {
-      setMsg({ tone: 'danger', text: 'Dosya okunamadı. Excel (.xlsx) ya da CSV dosyası seçin.' });
+      setMsg({ tone: 'danger', text: 'Dosya okunamadı. Excel (.xlsx) ya da CSV dosyası seçin ya da "Boş şablon indir" ile şablonu doldurup yükleyin.' });
     } finally {
       setBusy(false);
     }
@@ -792,6 +793,21 @@ export const KazanimBankasi: React.FC<{ grade?: string }> = ({ grade = '8' }) =>
               </div>
               <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>
                 <FileSpreadsheet /> Excel / CSV yükle
+              </button>
+              {/* Aşama 447: dosya okunamazsa bankanın okuyucusunun birebir biçiminde boş şablon */}
+              <button
+                type="button"
+                className="ui-btn ui-btn-secondary ui-btn-sm"
+                disabled={busy}
+                id="kb-sablon"
+                title="Ders, Sınıf, Kazanım Kodu, Kazanım, Konu sütunlu boş Excel"
+                onClick={() =>
+                  void bankaSablonIndir(SUBJECTS, grade)
+                    .then(() => setMsg({ tone: 'success', text: 'Şablon indirildi. Doldurup Ders: "Bütün dersler" seçerek "Excel / CSV yükle" ile yükleyin.' }))
+                    .catch(() => setMsg({ tone: 'danger', text: 'Şablon hazırlanamadı. Tekrar deneyin.' }))
+                }
+              >
+                <Download /> Boş şablon indir
               </button>
               <input
                 ref={fileRef}

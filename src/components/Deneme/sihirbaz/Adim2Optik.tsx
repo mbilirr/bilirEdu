@@ -10,7 +10,7 @@ import { filled, OTO, OTO_AD } from './ortak';
 import { useSihirbazBaglam } from './useSihirbaz';
 
 export function Adim2Optik() {
-  const { grade, subjects, step, formats, formatId, setFormatId, fields, setFields, setFmtText, sequential, setSequential, formatName, setFormatName, formatMsg, setFormatMsg, txtFiles, setTxtFiles, txtRef, usesEditor, parsed, allRows, parseErrors, fixHints, keySugs, applyShift, editorFile, sampleLine, sinifUyumsuz, onTxt, setFileFmt, otoDuzenle, otoTani, otoTaniDosya, applyKeyFix, pickFormat, doSaveFormat, doDeleteFormat } = useSihirbazBaglam();
+  const { grade, subjects, step, formats, formatId, setFormatId, fields, setFields, setFmtText, sequential, setSequential, formatName, setFormatName, formatMsg, setFormatMsg, txtFiles, setTxtFiles, txtRef, usesEditor, parsed, allRows, parseErrors, fixHints, keySugs, applyShift, editorFile, sampleLine, sinifUyumsuz, onTxt, setFileFmt, otoDuzenle, otoTani, otoTaniDosya, fmtTaze, fmtyeDon, kaydetEngel, applyKeyFix, pickFormat, doSaveFormat, doDeleteFormat } = useSihirbazBaglam();
   return (
     <>
       {step === 2 && (
@@ -49,12 +49,12 @@ export function Adim2Optik() {
                 <label className="ui-label" htmlFor="dn-fmt-name">Format adı</label>
                 <input id="dn-fmt-name" className="ui-input" value={formatName} maxLength={120} onChange={(e) => setFormatName(e.target.value)} placeholder="Örn. Sekonic LGS sözel-sayısal" />
               </div>
-              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" disabled={!fields.length || checkFields(fields).length > 0} onClick={() => void doSaveFormat(!formatId)}>
+              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" disabled={!fields.length || checkFields(fields).length > 0 || !!kaydetEngel} title={kaydetEngel || undefined} onClick={() => void doSaveFormat(!formatId)}>
                 <Save /> {formatId && !hazirMi(formatId) ? 'Formatı güncelle' : 'Formatı kaydet'}
               </button>
               {formatId && !hazirMi(formatId) && (
                 <>
-                  <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void doSaveFormat(true)}>
+                  <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={!!kaydetEngel} title={kaydetEngel || undefined} onClick={() => void doSaveFormat(true)}>
                     Yeni olarak kaydet
                   </button>
                   <button type="button" className="ui-btn ui-btn-danger-soft ui-btn-sm" onClick={() => void doDeleteFormat()}>
@@ -64,6 +64,23 @@ export function Adim2Optik() {
               )}
             </div>
             {formatMsg && <p className="text-xs font-semibold text-info-fg bg-info-soft rounded-xl px-3 py-2 mb-3">{formatMsg}</p>}
+            {/* Aşama 447: kayıtlı format kendi FMT dosyasından farklıysa (sonradan değişmiş / bozulmuş kayıt) */}
+            {fmtTaze && !fmtTaze.simdi && (
+              <div className="mb-3 flex flex-col items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-fg sm:flex-row sm:items-center" id="dn-fmt-farki">
+                <span className="min-w-0 flex-1 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />
+                  <span>“{fmtTaze.ad}” kaydı kendi FMT dosyasından farklı (alanlar sonradan değiştirilmiş). TXT hatalı okunuyorsa FMT’deki hâline döndürün.</span>
+                </span>
+                <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 justify-center" onClick={fmtyeDon}>
+                  FMT’ye döndür
+                </button>
+              </div>
+            )}
+            {kaydetEngel && fields.length > 0 && (
+              <p className="mb-3 text-xs text-danger-fg" id="dn-fmt-kaydet-engel">
+                Format kaydedilemez: {kaydetEngel}
+              </p>
+            )}
             <OptikFormatEditor
               fields={fields}
               subjects={subjects}
