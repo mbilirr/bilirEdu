@@ -1,10 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal, Search, LogOut, X, Home, BookOpen, CalendarDays, HelpCircle, Award, ChevronDown } from 'lucide-react';
-import { ogretmenAltGrubu, type AkAltGrup } from './SolMenu';
+import { ogretmenMenuOgeleri, type AkAltGrup, type AkMenuOge } from './SolMenu';
 import type { TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
-import { teacherNavFor, BOTTOM_NAV_PRIMARY, findTeacherNav } from './navItems';
+import { BOTTOM_NAV_PRIMARY } from './navItems';
 import { IconBox, OverlayLayer, cx } from '../ui/kit'; // Aşama 191: OverlayLayer
 import { openCommandPalette } from './CommandPalette';
 
@@ -64,11 +64,18 @@ export const AltSayfaMenusu: React.FC<{ baslik: string; grup: AkAltGrup; anchor:
       >
         {!genis && <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-line-strong" aria-hidden="true" />}
         <div className={cx('ui-eyebrow', genis ? 'px-2.5 pt-1.5 pb-1' : 'px-3 pb-1.5')}>{baslik}</div>
-        <ul className="grid gap-0.5">
-          {grup.liste.map((a) => {
+        <ul className={cx('grid gap-0.5 overflow-y-auto overscroll-contain', genis ? 'max-h-[70vh]' : 'max-h-[65dvh]')}>
+          {grup.liste.map((a, n) => {
             const secili = grup.secili === a.id;
+            // Aşama 457: menü grubunda bölüm başlığı (tıklanmaz) ve alt sayfası olmayan bölüm satırı
+            if (a.baslik)
+              return (
+                <li key={a.id} aria-hidden="true" className={cx('text-3xs font-bold uppercase tracking-wider text-subtle', genis ? 'px-2.5 pt-2 pb-0.5' : 'px-3 pt-2.5 pb-1')}>
+                  {a.title}
+                </li>
+              );
             return (
-              <li key={a.id}>
+              <li key={a.id} className={cx(a.tek && n > 0 && 'mt-1 pt-1 border-t border-line')}>
                 <button
                   type="button"
                   data-alt={a.id}
@@ -77,7 +84,8 @@ export const AltSayfaMenusu: React.FC<{ baslik: string; grup: AkAltGrup; anchor:
                   className={cx(
                     'w-full text-left flex items-center gap-2 rounded-lg text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-2',
                     genis ? 'h-8 px-2.5' : 'min-h-11 px-3',
-                    secili ? 'bg-brand-soft text-brand-fg font-semibold' : 'text-fg hover:bg-surface-2 active:bg-surface-2'
+                    secili ? 'bg-brand-soft text-brand-fg font-semibold' : 'text-fg hover:bg-surface-2 active:bg-surface-2',
+                    a.tek && 'font-semibold'
                   )}
                 >
                   {a.title}
@@ -101,14 +109,16 @@ export const TeacherBottomNav: React.FC<{
   onLogout: () => void;
 }> = ({ activeTab, isAdmin, unreadMessages, onSelect, onLogout }) => {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [altAcik, setAltAcik] = useState<{ tab: TeacherTabType; el: HTMLElement } | null>(null); // Aşama 448
-  const [digerGrup, setDigerGrup] = useState<TeacherTabType | null>(null); // Aşama 448: Diğer levhasında açık bölüm
-  const altGrup = (tab: TeacherTabType) => ogretmenAltGrubu(tab, activeTab, (t) => pick(t));
-  const canTab = (tab: TeacherTabType) => (tab === 'user_management' ? isAdmin && dataService.canUseTab(tab) : dataService.canUseTab(tab));
-  const all = teacherNavFor(canTab);
-  const primary = BOTTOM_NAV_PRIMARY.filter(canTab).map((id) => findTeacherNav(id)!).filter(Boolean);
-  const more = all.filter((i) => !BOTTOM_NAV_PRIMARY.includes(i.id));
-  const moreActive = more.some((i) => i.id === activeTab);
+  const [altAcik, setAltAcik] = useState<{ tab: string; el: HTMLElement } | null>(null); // Aşama 448
+  const [digerGrup, setDigerGrup] = useState<string | null>(null); // Aşama 448: Diğer levhasında açık bölüm / grup
+  // Aşama 457: telefon alt menüsü de sol menüyle aynı öğeleri (gruplar dahil) kullanır; ilk dördü altta, kalanı "Diğer"de
+  const ogeler: AkMenuOge[] = ogretmenMenuOgeleri(dataService.getCurrentTeacher(), activeTab, (t) => pick(t), unreadMessages).filter(
+    (o) => o.id !== 'user_management' || isAdmin
+  );
+  const altGrup = (id: string) => ogeler.find((o) => o.id === id)?.alt?.() ?? null;
+  const primary = BOTTOM_NAV_PRIMARY.map((id) => ogeler.find((o) => o.id === id)).filter((o): o is AkMenuOge => !!o);
+  const more = ogeler.filter((o) => !primary.includes(o));
+  const moreActive = more.some((o) => o.current);
 
   // Aşama 191: Esc ile kapanma ortak katmandan (OverlayLayer)
 
@@ -128,14 +138,14 @@ export const TeacherBottomNav: React.FC<{
       >
         <div className="grid grid-cols-5 h-16">
           {primary.map((item) => {
-            const Icon = item.icon;
-            const active = item.id === activeTab;
+            const Icon = item.icon as React.ComponentType<{ className?: string }>;
+            const active = !!item.current;
             return (
               <button
                 key={item.id}
                 type="button"
                 id={`bottom-nav-${item.id}`}
-                onClick={(e) => (altGrup(item.id) ? setAltAcik({ tab: item.id, el: e.currentTarget }) : pick(item.id))}
+                onClick={(e) => (altGrup(item.id) ? setAltAcik({ tab: item.id, el: e.currentTarget }) : item.onClick())}
                 aria-current={active ? 'page' : undefined}
                 aria-haspopup={altGrup(item.id) ? 'dialog' : undefined}
                 className={cx(
@@ -203,27 +213,36 @@ export const TeacherBottomNav: React.FC<{
                   <React.Fragment key={item.id}>
                   <button
                     type="button"
-                    onClick={() => (g ? setDigerGrup(acik ? null : item.id) : pick(item.id))}
+                    onClick={() => {
+                      if (g) setDigerGrup(acik ? null : item.id);
+                      else {
+                        setMoreOpen(false);
+                        item.onClick();
+                      }
+                    }}
                     aria-expanded={g ? acik : undefined}
                     className={cx(
                       'flex items-center gap-3 px-3 py-2 rounded-2xl text-left cursor-pointer',
-                      item.id === activeTab ? 'bg-brand-soft' : 'hover:bg-surface-2'
+                      item.current ? 'bg-brand-soft' : 'hover:bg-surface-2'
                     )}
                   >
-                    <IconBox icon={item.icon} tone={item.tone} size="sm" />
+                    <IconBox icon={item.icon as React.ComponentType<{ className?: string }>} tone={item.tone || 'brand'} size="sm" />
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm font-semibold text-fg">{item.title}</span>
-                      <span className="block text-xs text-muted truncate">{item.description}</span>
+                      {item.aciklama && <span className="block text-xs text-muted truncate">{item.aciklama}</span>}
                     </span>
-                    {item.id === 'messages' && unreadMessages > 0 && (
-                      <span className="ui-chip ui-chip-danger">{unreadMessages} yeni</span>
-                    )}
+                    {!!item.badge && item.badge > 0 && <span className="ui-chip ui-chip-danger">{item.badge} yeni</span>}
                     {g && <ChevronDown className={cx('w-4 h-4 text-muted shrink-0 transition-transform duration-300', acik && 'rotate-180')} />}
                   </button>
                   {acik && g && (
                     <ul className="ml-14 mr-1 mb-1 p-1 rounded-xl bg-surface-2 grid gap-0.5">
-                      {g.liste.map((a) => (
-                        <li key={a.id}>
+                      {g.liste.map((a, n) =>
+                        a.baslik ? (
+                          <li key={a.id} aria-hidden="true" className="px-3 pt-2 pb-0.5 text-3xs font-bold uppercase tracking-wider text-subtle">
+                            {a.title}
+                          </li>
+                        ) : (
+                        <li key={a.id} className={cx(a.tek && n > 0 && 'mt-1 pt-1 border-t border-line')}>
                           <button
                             type="button"
                             aria-current={g.secili === a.id ? 'page' : undefined}
@@ -234,13 +253,15 @@ export const TeacherBottomNav: React.FC<{
                             }}
                             className={cx(
                               'w-full text-left flex items-center min-h-10 px-3 rounded-lg text-sm cursor-pointer transition-colors',
-                              g.secili === a.id ? 'bg-surface text-brand-fg font-semibold' : 'text-fg hover:bg-surface'
+                              g.secili === a.id ? 'bg-surface text-brand-fg font-semibold' : 'text-fg hover:bg-surface',
+                              a.tek && 'font-semibold'
                             )}
                           >
                             {a.title}
                           </button>
                         </li>
-                      ))}
+                        )
+                      )}
                     </ul>
                   )}
                   </React.Fragment>
@@ -276,7 +297,7 @@ export const TeacherBottomNav: React.FC<{
         )}
       {altAcik && (() => {
         const g = altGrup(altAcik.tab);
-        const ad = all.find((i) => i.id === altAcik.tab)?.title || '';
+        const ad = ogeler.find((i) => i.id === altAcik.tab)?.title || '';
         return g ? <AltSayfaMenusu baslik={ad} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;
       })()}
     </>

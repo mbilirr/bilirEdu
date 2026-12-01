@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { dataService } from '../../services/dataService';
-import { teacherNavFor } from './navItems';
+import { teacherNavFor, MENU_GRUPLARI, MENU_SIRASI, type MenuGrupId, type TeacherNavItem } from './navItems';
+import type { Tone } from '../ui/kit';
 import { altSayfaGrubu, type AltSayfa } from './altSayfalar';
 import type { Teacher, TeacherTabType } from '../../types';
 import './solMenu.css';
@@ -34,6 +35,8 @@ export interface AkMenuOge {
   sep?: boolean;
   onClick: () => void;
   alt?: () => AkAltGrup | null; // Aşama 448: iki ve daha çok alt sayfası varsa
+  aciklama?: string; // Aşama 457: telefon "Diğer" levhasında alt yazı
+  tone?: Tone; // Aşama 457: telefon "Diğer" levhasında simge rengi
 }
 
 /** Aşama 448: öğretmen sekmesinin alt sayfa grubu (menü, tablet üst sırası ve telefon alt menüsü ortak) */
@@ -51,7 +54,8 @@ export function ogretmenAltGrubu(tab: TeacherTabType, aktif: TeacherTabType | un
   };
 }
 
-/** Öğretmen / idare / yönetici menüsü: Ana sayfa, Yönetim, ayraç, diğer açık bölümler */
+/** Öğretmen / idare / yönetici menüsü. Aşama 457: bölümler konu gruplarında (navItems MENU_GRUPLARI / MENU_SIRASI);
+ *  sol menü, ana sayfa kabuğu, tablet üst sırası ve telefon alt menüsü aynı listeyi kullanır. */
 export function ogretmenMenuOgeleri(
   currentTeacher: Teacher | null,
   aktif: TeacherTabType,
@@ -60,22 +64,95 @@ export function ogretmenMenuOgeleri(
 ): AkMenuOge[] {
   const isAdmin = dataService.isTeacherAdmin(currentTeacher);
   const items = teacherNavFor((tab) => (tab === 'user_management' ? isAdmin && dataService.canUseTab(tab) : dataService.canUseTab(tab)));
-  const sirali = [...items.filter((i) => i.id === 'home'), ...items.filter((i) => i.id === 'user_management'), ...items.filter((i) => i.id !== 'home' && i.id !== 'user_management')];
-  const ilkDiger = sirali.findIndex((i) => i.id !== 'home' && i.id !== 'user_management');
-  return sirali.map((i, n) => ({
+  const acik = new Map(items.map((i) => [i.id, i]));
+  const git = (tab: TeacherTabType) => {
+    onNavigate(tab);
+    window.scrollTo({ top: 0 });
+  };
+  const bolumOgesi = (i: TeacherNavItem): AkMenuOge => ({
     id: i.id,
     title: i.title,
     kisa: i.kisa,
     icon: i.icon as React.ComponentType,
     badge: i.id === 'messages' ? unreadMessages : undefined,
     current: i.id === aktif,
-    sep: n === ilkDiger && n > 0,
-    onClick: () => {
-      onNavigate(i.id);
-      window.scrollTo({ top: 0 });
-    },
+    onClick: () => git(i.id),
     alt: () => ogretmenAltGrubu(i.id, aktif, onNavigate),
-  }));
+    aciklama: i.description,
+    tone: i.tone,
+  });
+  const out: AkMenuOge[] = [];
+  const kullanilan = new Set<string>();
+  for (const s of MENU_SIRASI) {
+    const grup = MENU_GRUPLARI[s as MenuGrupId];
+    if (!grup) {
+      const i = acik.get(s as TeacherTabType);
+      if (i) out.push(bolumOgesi(i));
+      kullanilan.add(s);
+      continue;
+    }
+    grup.bolumler.forEach((b) => kullanilan.add(b));
+    const bs = grup.bolumler.map((b) => acik.get(b)).filter((x): x is TeacherNavItem => !!x);
+    if (bs.length === 0) continue; // bütün bölümleri kapalı grup hiç çizilmez
+    if (bs.length === 1) {
+      out.push(bolumOgesi(bs[0])); // tek bölüm kaldı: grup açılmaz, bölüm kendi adıyla doğrudan gider
+      continue;
+    }
+    const ids = bs.map((b) => b.id);
+    out.push({
+      id: grup.id,
+      title: grup.title,
+      kisa: grup.kisa,
+      icon: grup.icon as React.ComponentType,
+      badge: ids.includes('messages') ? unreadMessages : undefined,
+      current: ids.includes(aktif),
+      onClick: () => git(ids[0]),
+      alt: () => grupAltListesi(bs, aktif, onNavigate),
+      aciklama: grup.description,
+      tone: 'brand',
+    });
+  }
+  // sırada yazılmamış yeni bölüm kaybolmasın: sona eklenir
+  items.filter((i) => !kullanilan.has(i.id)).forEach((i) => out.push(bolumOgesi(i)));
+  // Yönetim en altta, öncesinde ayraç
+  const y = out.findIndex((o) => o.id === 'user_management');
+  if (y > 0) out[y] = { ...out[y], sep: true };
+  return out;
+}
+
+/** Aşama 457: grubun açılan listesi — bölüm başlığı + alt sayfaları; alt sayfası olmayan bölüm tek satır.
+ *  Satır kimliği "bölüm:altSayfa" (alt sayfasız bölümde "bölüm:"). */
+function grupAltListesi(bs: TeacherNavItem[], aktif: TeacherTabType, onNavigate: (tab: TeacherTabType) => void): AkAltGrup {
+  const liste: AltSayfa[] = [];
+  const altlar = new Map<string, AkAltGrup>();
+  let secili: string | null = null;
+  for (const b of bs) {
+    const g = ogretmenAltGrubu(b.id, aktif, onNavigate);
+    if (g) {
+      altlar.set(b.id, g);
+      liste.push({ id: `#${b.id}`, title: b.title, baslik: true });
+      g.liste.forEach((x) => liste.push({ id: `${b.id}:${x.id}`, title: x.title }));
+      if (g.secili) secili = `${b.id}:${g.secili}`;
+    } else {
+      liste.push({ id: `${b.id}:`, title: b.title, tek: true });
+      if (b.id === aktif) secili = `${b.id}:`;
+    }
+  }
+  return {
+    liste,
+    secili,
+    sec: (id) => {
+      const k = id.indexOf(':');
+      const tab = id.slice(0, k) as TeacherTabType;
+      const alt = id.slice(k + 1);
+      const g = altlar.get(tab);
+      if (g && alt) g.sec(alt);
+      else {
+        onNavigate(tab);
+        window.scrollTo({ top: 0 });
+      }
+    },
+  };
 }
 
 const rozetYaz = (b?: number) => (b && b > 0 ? (b > 99 ? '99+' : String(b)) : '');
@@ -376,8 +453,14 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
                 </button>
                 {acikMi && g && (
                   <ul className="smg-alt" id={`smg-alt-${idOnEk}-${m.id}`} aria-label={m.title}>
-                    {g.liste.map((a) => (
-                      <li key={a.id}>
+                    {g.liste.map((a) =>
+                      a.baslik ? (
+                        // Aşama 457: menü grubunda bölüm başlığı
+                        <li key={a.id} className="smg-bas" aria-hidden="true">
+                          {a.title}
+                        </li>
+                      ) : (
+                      <li key={a.id} className={a.tek ? 'smg-tek' : undefined}>
                         <button
                           type="button"
                           aria-current={g.secili === a.id ? 'page' : undefined}
@@ -389,7 +472,8 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
                           {a.title}
                         </button>
                       </li>
-                    ))}
+                      )
+                    )}
                   </ul>
                 )}
               </div>

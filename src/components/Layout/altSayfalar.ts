@@ -13,6 +13,8 @@ import { altSayfaIste, guncelDeger } from '../../lib/useHistoryState';
 export interface AltSayfa {
   id: string;
   title: string;
+  baslik?: boolean; // Aşama 457: menü grubunda bölüm başlığı (tıklanmaz)
+  tek?: boolean; // Aşama 457: menü grubunda alt sayfası olmayan bölüm (tek satır)
 }
 
 interface Tanim {

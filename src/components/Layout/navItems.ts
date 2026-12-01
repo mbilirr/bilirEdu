@@ -1,4 +1,4 @@
-import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck, PhoneCall, ClipboardList } from 'lucide-react';
+import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck, PhoneCall, ClipboardList, MessagesSquare, School } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { TeacherTabType } from '../../types';
 import type { Tone } from '../ui/kit';
@@ -58,3 +58,31 @@ export const findTeacherNav = (id: TeacherTabType) => TEACHER_NAV.find((i) => i.
 
 // Telefon alt menüsünde doğrudan görünenler (gerisi "Diğer" altında)
 export const BOTTOM_NAV_PRIMARY: TeacherTabType[] = ['home', 'students', 'homework', 'etuts'];
+
+// ============================================================================
+// Aşama 457: SOL MENÜ GRUPLARI (taslak: taslaklar/sol-menu-sadelestirme/sol-menu-sadelestirme-v1.html, Mustafa onaylı)
+// Çok bölüm açılınca menü kalabalıklaşıyordu; aynı işe yarayan bölümler konu gruplarında toplanır. Gruba tıklanınca
+// 448'deki genişleyen menü açılır: bölümler küçük başlıklarla, alt sayfaları altlarında. Kapalı bölüm çizilmez; grupta
+// tek bölüm kalırsa grup görünmez, o bölüm kendi adıyla doğrudan gider. Öğrenci menüsü gruplanmaz (Mustafa).
+// Sıra: Ana sayfa · Ders · Kişiler · Ödev · Etüt · Ölçme · İletişim · Okul · Yönetim (en altta, ayraçla).
+// Hızlı arama (TEACHER_NAV) değişmez: her bölüm adıyla bulunur.
+// ============================================================================
+export type MenuGrupId = 'g_ders' | 'g_olcme' | 'g_iletisim' | 'g_okul';
+export interface MenuGrubu {
+  id: MenuGrupId;
+  kisa: string;
+  title: string;
+  description: string;
+  icon: ComponentType<{ className?: string }>;
+  bolumler: TeacherTabType[]; // gruptaki sıra
+}
+export const MENU_GRUPLARI: Record<MenuGrupId, MenuGrubu> = {
+  g_ders: { id: 'g_ders', kisa: 'Ders', title: 'Ders', description: 'Haftalık ders planı, ders programı, yoklama ve notlar', icon: ClipboardCheck, bolumler: ['haftam', 'grades'] },
+  // Mustafa: Soru takibi Ölçme'de ama en altta
+  g_olcme: { id: 'g_olcme', kisa: 'Ölçme', title: 'Ölçme', description: 'Deneme analizi, kazanım oyunları ve soru takibi', icon: BarChart3, bolumler: ['deneme', 'oyunlar', 'question_tracking'] },
+  g_iletisim: { id: 'g_iletisim', kisa: 'İletişim', title: 'İletişim', description: 'Mesajlar, duyurular ve veli iletişimi', icon: MessagesSquare, bolumler: ['messages', 'veli_iletisim'] },
+  // Aşama 456 Talepler (satın alma, arıza, gezi): okul işi
+  g_okul: { id: 'g_okul', kisa: 'Okul', title: 'Okul', description: 'Akademik takvim, arşiv ve talepler', icon: School, bolumler: ['akademik_takvim', 'archive', 'talepler'] },
+};
+/** Sol menünün sırası: bölüm ya da grup. Burada olmayan yeni bölüm sona eklenir (kaybolmaz). */
+export const MENU_SIRASI: Array<TeacherTabType | MenuGrupId> = ['home', 'g_ders', 'students', 'homework', 'etuts', 'g_olcme', 'g_iletisim', 'g_okul', 'user_management'];

@@ -10,8 +10,7 @@ import { dataService, PORTAL_ADI, type PortalKod } from '../services/dataService
 import { PortalDegistirPencere } from './Auth/PortalSecimi'; // Aşama 254c
 import { HesapSecPencere, BagliHesaplarPencere } from './Auth/HesapSecimi'; // Aşama 256
 import { bagliHesaplar, bagliKullanilir, gozuBagYonetimi, readBagli, readGecis, sahipKarti } from '../lib/kurumGecis'; // Aşama 256 / 263 / 267
-import { teacherNavFor } from './Layout/navItems';
-import { ogretmenAltGrubu } from './Layout/SolMenu'; // Aşama 448
+import { ogretmenMenuOgeleri } from './Layout/SolMenu'; // Aşama 448 · 457: tablet üst sırası sol menüyle aynı gruplar
 import { AltSayfaMenusu } from './Layout/BottomNav'; // Aşama 448
 import { openCommandPalette } from './Layout/CommandPalette';
 import { kisayollariAc } from './Layout/Kisayollar'; // Aşama 316
@@ -108,7 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isStudentSession = authSession?.role === 'student';
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [altAcik, setAltAcik] = useState<{ tab: TeacherTabType; el: HTMLElement } | null>(null); // Aşama 448: tablet açılır listesi
+  const [altAcik, setAltAcik] = useState<{ tab: string; el: HTMLElement } | null>(null); // Aşama 448: tablet açılır listesi
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
@@ -157,7 +156,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Yönetici kontrolü tek yerden yapılır (isim değil, kayıttaki yönetici yetkisi esas alınır)
   const isTeacherAdmin = isTeacherSession && dataService.isTeacherAdmin(currentTeacher);
   // Aşama 18: kurumuna kapalı bölümler ve yetkisi olmadığı yönetim sekmesi menüde görünmez
-  const navItems = teacherNavFor((tab) => (tab === 'user_management' ? !!isTeacherAdmin && dataService.canUseTab(tab) : dataService.canUseTab(tab)));
   // Aşama 260: geniş ekranda (901 px ve üstü) bölümler her sayfada soldaki simge menüde; bu satır yalnız tablette görünür
 
   // Menü dışına tıklanınca veya Esc'e basılınca kapat
@@ -185,7 +183,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     onSelectTeacherTab && onSelectTeacherTab(tab);
   };
   // Aşama 448: tablet üst sırasında alt sayfası olan bölüm, hemen altında açılır liste açar (sayfada sekme düğmesi yok)
-  const altGrubu = (tab: TeacherTabType) => (onSelectTeacherTab ? ogretmenAltGrubu(tab, activeTeacherTab, onSelectTeacherTab) : null);
+  // Aşama 457: üst sıra sol menüyle aynı öğeler (gruplar dahil); alt sayfası / bölümü olan öğe açılır liste açar
+  const menuOgeleri = isTeacherSession && onSelectTeacherTab ? ogretmenMenuOgeleri(currentTeacher, activeTeacherTab ?? 'home', (t) => goTab(t), unreadMessagesCount) : [];
+  const altGrubu = (id: string) => menuOgeleri.find((o) => o.id === id)?.alt?.() ?? null;
 
   const closeAnd = (fn: () => void) => () => {
     setIsMenuOpen(false);
@@ -478,15 +478,21 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Aşama 58: dar pencerede bölümler gizli kaydırma yerine alt satıra geçer (hepsine her zaman ulaşılır) */}
           {isTeacherSession && onSelectTeacherTab && (
             <nav aria-label="Bölümler" className="hidden flex-wrap items-center gap-x-0.5 lg:gap-x-1 -mb-px md:max-[901px]:flex">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = item.id === activeTeacherTab;
+              {menuOgeleri.map((item) => {
+                const Icon = item.icon as React.ComponentType<{ className?: string }>;
+                const active = !!item.current;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     id={`nav-tab-${item.id}`}
-                    onClick={(e) => (altGrubu(item.id) ? setAltAcik({ tab: item.id, el: e.currentTarget }) : goTab(item.id))}
+                    onClick={(e) => {
+                      if (altGrubu(item.id)) setAltAcik({ tab: item.id, el: e.currentTarget });
+                      else {
+                        setIsMenuOpen(false);
+                        item.onClick();
+                      }
+                    }}
                     aria-current={active ? 'page' : undefined}
                     aria-haspopup={altGrubu(item.id) ? 'dialog' : undefined}
                     aria-expanded={altGrubu(item.id) ? altAcik?.tab === item.id : undefined}
@@ -498,9 +504,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <Icon className={cx('w-4 h-4', active ? 'text-brand-fg' : '')} />
                     {item.title}
                     {altGrubu(item.id) && <ChevronDown className={cx('w-3.5 h-3.5 text-subtle transition-transform duration-300', altAcik?.tab === item.id && 'rotate-180')} />}
-                    {item.id === 'messages' && unreadMessagesCount > 0 && (
+                    {!!item.badge && item.badge > 0 && (
                       <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-2xs font-bold flex items-center justify-center">
-                        {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                        {item.badge > 99 ? '99+' : item.badge}
                       </span>
                     )}
                   </button>
@@ -510,7 +516,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
           {altAcik && (() => {
             const g = altGrubu(altAcik.tab);
-            return g ? <AltSayfaMenusu baslik={navItems.find((i) => i.id === altAcik.tab)?.title || ''} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;
+            return g ? <AltSayfaMenusu baslik={menuOgeleri.find((i) => i.id === altAcik.tab)?.title || ''} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;
           })()}
         </div>
         {isTeacherSession && <KurumGecisSeridi />}

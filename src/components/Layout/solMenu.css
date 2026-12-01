@@ -228,3 +228,11 @@ html[data-theme="dark"] .smg { --smg-perde: rgb(0 0 0 / .35); }
   .smg .smg-alt button:hover { background: var(--smg-secili); color: var(--smg-fg); }
   .smg .smg-alt button[aria-current="page"]:hover { color: var(--smg-vurgu-fg); }
 }
+
+/* Aşama 457: menü grubunda bölüm başlığı ve alt sayfası olmayan bölüm satırı */
+.smg .smg-alt .smg-bas { padding: 0.5rem 0.625rem 0.125rem calc(var(--smg-en) - 0.875rem); font-size: 0.625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--smg-muted); opacity: .8; }
+.smg .smg-alt .smg-bas:first-child { padding-top: 0.25rem; }
+.smg .smg-alt .smg-tek:not(:first-child) { margin-top: 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--smg-line); }
+.smg .smg-alt .smg-tek button { font-weight: 600; color: var(--smg-fg); }
+.smg .smg-alt .smg-tek button::before,
+.smg .smg-alt li:first-child.smg-tek button::before { display: none; }
