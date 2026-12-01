@@ -1,4 +1,4 @@
-import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck, PhoneCall } from 'lucide-react';
+import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck, PhoneCall, ClipboardList } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { TeacherTabType } from '../../types';
 import type { Tone } from '../ui/kit';
@@ -22,6 +22,8 @@ export const TEACHER_NAV: TeacherNavItem[] = [
   { id: 'students', kisa: 'Kişiler', title: 'Kişiler', description: 'Öğrenciler, sınıflar, öğretmenler ve zümreler', icon: Users, tone: 'brand', keywords: 'sınıf öğrenci ekle excel veli öğretmen zümre kişiler' }, // Aşama 438: öğretmen ve öğrenciler tek sayfa
   // Aşama 408: yalnız "Veli iletişimi" bölümü açık kurumda görünür (dataService.canUseTab)
   { id: 'veli_iletisim', kisa: 'Veli', title: 'Veli İletişimi', description: 'Aylık veli araması: arayın, kaydedin, yönlendirin', icon: PhoneCall, tone: 'brand', keywords: 'veli arama telefon görüşme aylık iletişim anne baba rehberlik idare' },
+  // Aşama 456: yalnız "Talepler" bölümü açık çoklu kurumda görünür (dataService.canUseTab)
+  { id: 'talepler', kisa: 'Talep', title: 'Talepler', description: 'Satın alma, arıza, etkinlik ve gezi talepleri', icon: ClipboardList, tone: 'warning', keywords: 'talep istek satın alma arıza gezi etkinlik form idare onay ürün tahta bozuk' },
   { id: 'homework', kisa: 'Ödev', title: 'Ödevler', description: 'Ödev oluşturma ve kontrol', icon: BookOpen, tone: 'success', keywords: 'ödev kontrol teslim kazanım' },
   { id: 'etuts', kisa: 'Etüt', title: 'Etütler', description: 'Etüt ve birebir çalışma takibi', icon: CalendarDays, tone: 'info', keywords: 'etüt birebir takvim yoklama' },
   { id: 'messages', kisa: 'Mesaj', title: 'Mesajlar', description: 'Öğrenci soruları ve mesajlaşma', icon: MessageSquare, tone: 'danger', keywords: 'mesaj soru cevap' },

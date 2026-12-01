@@ -1,0 +1,257 @@
+// ============================================================================
+// Aşama 456: GELEN TALEPLER (idare) — Bekleyen · Takipte (onaylı satın alma / arıza, tamamlanmamış) · Sonuçlanan · Tümü.
+//  Onay / red küçük pencerede (not isteğe bağlı). Onaylanan satın alma ve arıza kendiliğinden satın alma birimine gider;
+//  WhatsApp tek tıkla hazır mesajı açar. "Tamamlandı" talep edene "teslim alabilirsiniz" SMS'i gönderir.
+// ============================================================================
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Mail, MessageCircle } from 'lucide-react';
+import { EmptyState, Modal, Segmented } from '../../ui/kit';
+import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
+import { appConfirm } from '../../../lib/appDialog';
+import { basariBildir, bildir, hataBildir } from '../../../lib/bildirim';
+import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
+import { birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAyar } from '../../../lib/talep';
+import { dataService } from '../../../services/dataService';
+import { gelenTalepler, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepKarar, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
+import { TalepSatiri } from './TalepSatiri';
+
+type Filtre = 'bekleyen' | 'takip' | 'biten' | 'hepsi';
+const FILTRE_AD: Record<Filtre, string> = { bekleyen: 'Bekleyen', takip: 'Takipte', biten: 'Sonuçlanan', hepsi: 'Tümü' };
+const takipte = (t: Talep) => birimeGiderMi(t.tur) && t.durum === 'onaylandi';
+const uyar = (b: BildirimSonucu) => b.uyari && bildir({ tur: 'bilgi', baslik: 'Bildirim gönderilemedi', ayrinti: b.uyari });
+
+function birimBildirimi(b: BildirimSonucu) {
+  if (b.birim === 'gitti') basariBildir('Satın alma birimine e-posta gönderildi');
+  else if (b.birim === 'ayar_yok') bildir({ tur: 'bilgi', baslik: 'Satın alma birimi tanımlı değil', ayrinti: '"Satın alma birimi" düğmesinden e-posta ya da telefon girin, sonra talepte "Birime gönder"e basın.' });
+  else if (b.birim === 'elle') bildir({ tur: 'bilgi', baslik: 'Birime henüz gönderilmedi', ayrinti: 'Otomatik gönderim kapalı; talepte "Birime gönder" ya da WhatsApp düğmesini kullanın.' });
+  else if (b.birim === 'hata') hataBildir('Satın alma birimine e-posta gönderilemedi', 'Talepte "Birime gönder"e tekrar basın.');
+}
+
+export const GelenTalepler: React.FC<{ surum: number }> = ({ surum }) => {
+  const [liste, setListe] = useState<Talep[] | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const [ayar, setAyar] = useState<TalepAyar | null>(null);
+  const [filtre, setFiltre] = useState<Filtre | null>(null);
+  const [karar, setKarar] = useState<{ t: Talep; onay: boolean } | null>(null);
+  const [mesgul, setMesgul] = useState<string | null>(null);
+
+  const oku = useCallback(() => {
+    gelenTalepler()
+      .then((l) => {
+        setListe(l);
+        setHata(null);
+      })
+      .catch((e) => setHata(e instanceof Error ? e.message : 'Gelen talepler okunamadı.'));
+    talepAyarOku()
+      .then(setAyar)
+      .catch(() => setAyar(null));
+  }, []);
+  useEffect(() => {
+    oku();
+  }, [oku, surum]);
+
+  const sayilar = useMemo(() => {
+    const l = liste || [];
+    return { bekleyen: l.filter((t) => t.durum === 'bekliyor').length, takip: l.filter(takipte).length, biten: l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)).length, hepsi: l.length };
+  }, [liste]);
+  const secili: Filtre = filtre ?? (sayilar.bekleyen ? 'bekleyen' : sayilar.takip ? 'takip' : 'hepsi');
+  const gorunen = useMemo(() => {
+    const l = liste || [];
+    return secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)) : l;
+  }, [liste, secili]);
+  const sayfa = usePagedList(gorunen, secili + (liste ? liste.length : 0));
+
+  const degistir = (t: Talep) => setListe((l) => (l ? l.map((x) => (x.id === t.id ? t : x)) : l));
+
+  const tamamla = async (t: Talep) => {
+    const satin = t.tur === 'satin_alma';
+    const evet = await appConfirm({
+      title: satin ? 'Satın alma tamamlandı mı?' : 'Arıza giderildi mi?',
+      message: `"${t.baslik}" için ${t.eden_ad} öğretmene ${satin ? '"ürünler alındı, satın alma biriminden teslim alabilirsiniz"' : '"arıza giderildi"'} bildirimi gidecek.`,
+      confirmText: 'Tamamlandı',
+      danger: false, // Aşama 456: olumlu işlem kırmızı çıkmaz
+    });
+    if (!evet) return;
+    setMesgul(t.id);
+    try {
+      const r = await talepTamamla(t.id);
+      degistir(r.talep);
+      basariBildir('Talep tamamlandı');
+      uyar(r.bildirim);
+    } catch (e) {
+      hataBildir('Tamamlanamadı', e instanceof Error ? e.message : undefined);
+    } finally {
+      setMesgul(null);
+    }
+  };
+
+  const birimeGonder = async (t: Talep) => {
+    setMesgul(t.id);
+    try {
+      const r = await talepBirimeGonder(t.id);
+      birimBildirimi(r);
+      uyar(r);
+      oku();
+    } finally {
+      setMesgul(null);
+    }
+  };
+
+  const whatsapp = async (t: Talep) => {
+    const no = whatsappNumara(ayar?.birim_telefon || '');
+    if (!no) return;
+    const kurum = dataService.getMyKurum().kurumName || '';
+    window.open(`https://wa.me/${no}?text=${encodeURIComponent(birimMesaji(t, kurum, t.karar_ad))}`, '_blank', 'noopener');
+    if (!t.birim_at) {
+      try {
+        degistir(await talepBirimIsaretle(t.id, 'whatsapp'));
+      } catch {
+        /* işaret yazılamazsa mesaj yine açılmıştır */
+      }
+    }
+  };
+
+  if (hata && !liste) return <YuklemeHatasi mesaj={hata} onTekrar={oku} />;
+  if (!liste) return <Yukleniyor metin="Gelen talepler yükleniyor…" />;
+
+  return (
+    <div className="space-y-3">
+      <Segmented
+        size="sm"
+        value={secili}
+        onChange={setFiltre}
+        items={(Object.keys(FILTRE_AD) as Filtre[]).map((f) => ({
+          value: f,
+          label: FILTRE_AD[f],
+          badge: sayilar[f] > 0 ? <span className={`ui-chip ml-1 tabular-nums ${f === 'bekleyen' ? 'ui-chip-danger' : 'ui-chip-neutral'}`}>{sayilar[f]}</span> : undefined,
+        }))}
+      />
+      {!gorunen.length ? (
+        <div className="ui-card">
+          <EmptyState title={secili === 'bekleyen' ? 'Bekleyen talep yok' : 'Bu görünümde talep yok'} description="Yeni talep gelince ana sayfanıza düşer ve telefonunuza SMS gider." />
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-2">
+            {sayfa.visible.map((t) => {
+              const bm = mesgul === t.id;
+              const birimYolu = birimeGiderMi(t.tur) && (t.durum === 'onaylandi' || t.durum === 'tamamlandi');
+              const wa = birimYolu && !!whatsappNumara(ayar?.birim_telefon || '');
+              const eposta = birimYolu && !t.birim_at && !!ayar?.birim_eposta;
+              return (
+                <TalepSatiri
+                  key={t.id}
+                  t={t}
+                  gelen
+                  eylemler={
+                    <>
+                      {eposta && (
+                        <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" disabled={bm} onClick={() => void birimeGonder(t)}>
+                          <Mail className="w-3.5 h-3.5" aria-hidden /> Birime gönder
+                        </button>
+                      )}
+                      {wa && (
+                        <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" onClick={() => void whatsapp(t)} title={`${turAdi(t.tur)} talebini WhatsApp ile birime gönder`}>
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden /> WhatsApp
+                        </button>
+                      )}
+                      {t.tamamlanabilir && (
+                        <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32 text-xs" disabled={bm} onClick={() => void tamamla(t)}>
+                          <Check className="w-3.5 h-3.5" aria-hidden /> Tamamlandı
+                        </button>
+                      )}
+                      {t.karar_verebilir && (
+                        <>
+                          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: false })}>
+                            Reddet
+                          </button>
+                          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: true })}>
+                            Onayla
+                          </button>
+                        </>
+                      )}
+                    </>
+                  }
+                />
+              );
+            })}
+          </ul>
+          <ShowMoreBar remaining={sayfa.remaining} total={sayfa.total} shown={sayfa.visible.length} onMore={sayfa.showMore} onAll={sayfa.showAll} />
+        </>
+      )}
+      {karar && (
+        <KararPenceresi
+          t={karar.t}
+          onay={karar.onay}
+          onClose={() => setKarar(null)}
+          onBitti={(t, b) => {
+            degistir(t);
+            setKarar(null);
+            basariBildir(karar.onay ? 'Talep onaylandı' : 'Talep reddedildi');
+            if (karar.onay && birimeGiderMi(t.tur)) birimBildirimi(b);
+            uyar(b);
+            oku();
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; onBitti: (t: Talep, b: BildirimSonucu) => void }> = ({ t, onay, onClose, onBitti }) => {
+  const [not, setNot] = useState('');
+  const [hata, setHata] = useState<string | null>(null);
+  const [mesgul, setMesgul] = useState(false);
+  const yolla = async () => {
+    setMesgul(true);
+    setHata(null);
+    try {
+      const r = await talepKarar(t.id, onay ? 'onay' : 'red', not.trim());
+      onBitti(r.talep, r.bildirim);
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : 'Karar kaydedilemedi.');
+      setMesgul(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={mesgul ? () => undefined : onClose}
+      size="sm"
+      title={onay ? 'Talebi onayla' : 'Talebi reddet'}
+      description={`${t.eden_ad} · ${turAdi(t.tur)}`}
+      footer={
+        <>
+          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>
+            Vazgeç
+          </button>
+          <button type="button" className={`ui-btn ui-btn-sm h-8 w-28 text-xs ${onay ? 'ui-btn-primary' : 'ui-btn-danger'}`} onClick={() => void yolla()} disabled={mesgul}>
+            {mesgul ? 'Kaydediliyor…' : onay ? 'Onayla' : 'Reddet'}
+          </button>
+        </>
+      }
+    >
+      <div className="px-5 py-4 space-y-3">
+        <p className="text-sm font-semibold text-fg break-words">{t.baslik}</p>
+        <p className="text-xs text-muted">
+          {onay
+            ? birimeGiderMi(t.tur)
+              ? 'Onaylayınca talep eden öğretmene SMS gider; talep satın alma birimine iletilir.'
+              : 'Onaylayınca talep eden öğretmene SMS gider.'
+            : 'Reddedince talep eden öğretmene SMS gider.'}
+        </p>
+        <label className="block">
+          <span className="ui-eyebrow mb-1.5 block">Not (isteğe bağlı)</span>
+          <textarea className="ui-field min-h-16 resize-y" value={not} maxLength={500} onChange={(e) => setNot(e.target.value)} placeholder={onay ? 'Ör. Cuma gününe kadar alınacak' : 'Gerekçe'} />
+        </label>
+        {hata && (
+          <p className="text-xs text-danger-fg" role="alert">
+            {hata}
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+};
+
+export default GelenTalepler;

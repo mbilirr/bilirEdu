@@ -1,0 +1,81 @@
+// ============================================================================
+// Aşama 456: tek talep satırı (Taleplerim ve Gelen talepler ortak). Ayrıntı satıra dokununca açılır.
+//  Eylem düğmeleri (onay, red, tamamlandı, birime gönder, WhatsApp) üst bileşenden gelir; burada yalnız görünüm.
+// ============================================================================
+import React, { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { cx } from '../../ui/kit';
+import { DURUM_AD, DURUM_TON, sonrakiAdim, talepGunu, talepZamani, turAdi, urunSatiri, type Talep } from '../../../lib/talep';
+
+export const TalepSatiri: React.FC<{ t: Talep; gelen?: boolean; eylemler?: React.ReactNode }> = ({ t, gelen, eylemler }) => {
+  const [acik, setAcik] = useState(false);
+  const detayVar = !!(t.aciklama || t.yer || t.tarih || t.urunler.length);
+  const ozet = gelen ? `${t.eden_ad}${t.zumre ? ` · ${t.zumre}` : ''}` : `Alıcı: ${t.alici_ad}`;
+  return (
+    <li className="ui-card px-4 py-3" data-testid="talep-satiri">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="ui-chip ui-chip-neutral">{turAdi(t.tur)}</span>
+        <span className={cx('ui-chip', DURUM_TON[t.durum])}>{DURUM_AD[t.durum]}</span>
+        <span className="text-2xs text-muted tabular-nums">{talepZamani(t.created_at)}</span>
+      </div>
+      <h3 className="text-sm font-semibold text-fg mt-1.5 break-words">{t.baslik}</h3>
+      <p className="text-xs text-muted mt-0.5 break-words">{ozet}</p>
+
+      {t.durum !== 'bekliyor' && (
+        <p className="text-xs text-fg-2 mt-1.5 break-words">
+          {t.durum === 'reddedildi' ? 'Reddeden' : 'Onaylayan'}: {t.karar_ad}
+          {t.karar_at ? ` · ${talepZamani(t.karar_at)}` : ''}
+          {t.karar_notu ? ` — ${t.karar_notu}` : ''}
+        </p>
+      )}
+      {t.durum === 'tamamlandi' && t.tamam_at && (
+        <p className="text-xs text-fg-2 mt-0.5">
+          {t.tur === 'satin_alma' ? 'Satın alma tamamlandı' : 'Arıza giderildi'}: {t.tamam_ad} · {talepZamani(t.tamam_at)}
+        </p>
+      )}
+      {(t.tur === 'satin_alma' || t.tur === 'ariza') && t.durum !== 'bekliyor' && t.durum !== 'reddedildi' && (
+        <p className="text-2xs text-muted mt-0.5">
+          {sonrakiAdim(t)}
+          {t.birim_at ? ` · ${t.birim_kanal === 'whatsapp' ? 'WhatsApp' : 'e-posta'} ${talepZamani(t.birim_at)}` : ''}
+        </p>
+      )}
+
+      {acik && detayVar && (
+        <div className="mt-2 space-y-1.5 border-t border-line pt-2 text-xs text-fg-2">
+          {t.yer && (
+            <p>
+              <span className="text-muted">Yer: </span>
+              {t.yer}
+            </p>
+          )}
+          {t.tarih && (
+            <p>
+              <span className="text-muted">Tarih: </span>
+              {talepGunu(t.tarih)}
+            </p>
+          )}
+          {t.aciklama && <p className="whitespace-pre-line break-words">{t.aciklama}</p>}
+          {t.urunler.length > 0 && (
+            <ul className="list-disc pl-4 space-y-0.5">
+              {t.urunler.map((u, i) => (
+                <li key={i} className="break-words">
+                  {urunSatiri(u)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {detayVar && (
+          <button type="button" className="ui-link inline-flex items-center gap-1" onClick={() => setAcik((a) => !a)} aria-expanded={acik}>
+            <ChevronDown className={cx('w-3.5 h-3.5 transition-transform', acik && 'rotate-180')} aria-hidden />
+            {acik ? 'Ayrıntıyı gizle' : 'Ayrıntı'}
+          </button>
+        )}
+        {eylemler && <div className="ml-auto flex flex-wrap items-center gap-2">{eylemler}</div>}
+      </div>
+    </li>
+  );
+};

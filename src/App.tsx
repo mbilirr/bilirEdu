@@ -66,6 +66,7 @@ const PAGE_LOADERS = {
   oyunlar: () => import('./components/Teacher/oyunlar/OyunlarSayfasi'), // Aşama 380
   haftam: () => import('./components/Teacher/haftam/HaftamSayfasi'), // Aşama 430
   veli_iletisim: () => import('./components/Teacher/veli/VeliIletisimSayfasi'), // Aşama 408
+  talepler: () => import('./components/Teacher/talep/TalepSayfasi'), // Aşama 456
 } as const;
 const STUDENT_LOADERS = [
   () => import('./components/Student/StudentPortal'),
@@ -84,6 +85,7 @@ const AkademikTakvim = lazyNamed(PAGE_LOADERS.akademik_takvim, 'AkademikTakvim')
 const OyunlarSayfasi = lazyNamed(PAGE_LOADERS.oyunlar, 'OyunlarSayfasi'); // Aşama 380
 const HaftamSayfasi = lazyNamed(PAGE_LOADERS.haftam, 'HaftamSayfasi'); // Aşama 430
 const VeliIletisimSayfasi = lazyNamed(PAGE_LOADERS.veli_iletisim, 'VeliIletisimSayfasi'); // Aşama 408
+const TalepSayfasi = lazyNamed(PAGE_LOADERS.talepler, 'TalepSayfasi'); // Aşama 456
 // Aşama 244: yeni tasarımlı ana sayfalar (sol menü + hayalet etiket). Hangisinin açılacağı anaSayfaTuru() ile seçilir.
 const SistemSahibiAnaSayfa = lazyNamed(() => import('./components/Home/SistemSahibiAnaSayfa'), 'SistemSahibiAnaSayfa');
 const KurumYoneticisiAnaSayfa = lazyNamed(() => import('./components/Home/KurumYoneticisiAnaSayfa'), 'KurumYoneticisiAnaSayfa'); // Aşama 245
@@ -1080,6 +1082,8 @@ export default function App() {
                   {teacherTab === 'haftam' && <HaftamSayfasi onNavigate={selectTeacherTab} />}
 
                   {teacherTab === 'veli_iletisim' && <VeliIletisimSayfasi />}
+
+                  {teacherTab === 'talepler' && <TalepSayfasi />}
 
                   {/* Aşama 143: Yönetim sayfası bölümlere ayrıldı (Kurumlar · Bildirim ve SMS · Yedek ve bakım · Kendi alanım) */}
                   {teacherTab === 'user_management' && (

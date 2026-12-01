@@ -948,11 +948,11 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (roles.includes('mudur') || roles.includes('mudur_yardimcisi')) return true; // Aşama 337: idare bütün bölümleri açar (role_section_ok ile aynı)
     const allowed = new Set<TeacherTabType>();
     const add = (...tabs: TeacherTabType[]) => tabs.forEach((t) => allowed.add(t));
-    if (roles.includes('rehberlik')) add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim'); // 430: haftam_bolum_ok ile aynı · 408: veli_bolum_ok ile aynı
-    if (roles.includes('olcme_degerlendirme')) add('home', 'students', 'messages', 'archive', 'deneme', 'akademik_takvim');
+    if (roles.includes('rehberlik')) add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim', 'talepler'); // 430: haftam_bolum_ok ile aynı · 408: veli_bolum_ok ile aynı
+    if (roles.includes('olcme_degerlendirme')) add('home', 'students', 'messages', 'archive', 'deneme', 'akademik_takvim', 'talepler'); // Aşama 456: talepler tüm rollere açık (talep_bolum_ok ile aynı)
     if (roles.includes('ogretmen') || roles.includes('zumre_baskani'))
-      add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim'); // 242: takvim okunur · 380: oyunlar · 430: haftam · 408: veli iletişimi
-    if (roles.includes('etut_ogretmeni')) add('etuts');
+      add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim', 'talepler'); // 242: takvim okunur · 380: oyunlar · 430: haftam · 408: veli iletişimi
+    if (roles.includes('etut_ogretmeni')) add('etuts', 'talepler');
     return allowed.has(tab);
   }
   /** Deneme sonuçlarını okuyup düzenleyebilir mi (Genel yönetici, kurum yöneticisi, Ölçme Değerlendirme) */
@@ -1113,6 +1113,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (tab === 'oyunlar') return this.oyunAcik(); // Aşama 380: yalnız bölümü açılan kurumda
     if (tab === 'haftam') return this.haftamAcik(); // Aşama 430: yalnız bölümü açılan kurumda
     if (tab === 'veli_iletisim') return this.veliIletisimAcik(); // Aşama 408: yalnız bölümü açılan kurumda
+    if (tab === 'talepler') return this.talepAcik(); // Aşama 456: yalnız bölümü açılan ÇOKLU kurumda
     return mod ? this.canUseModule(mod) : true;
   }
 
@@ -1143,6 +1144,18 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
    */
   public veliIletisimAcik(): boolean {
     return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.modules?.veli_iletisim === true;
+  }
+
+  /**
+   * Aşama 456: Talepler yalnız kurum içinde, genel yöneticinin bölümü AÇTIĞI ve BİREYSEL olmayan kurumda çalışır (varsayılan kapalı).
+   * Veritabanı da aynı kuralı uygular (sql/456: talep_acik / talep_bolum_ok).
+   */
+  public talepAcik(): boolean {
+    return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.tur !== 'bireysel' && this.myKurum.modules?.talep === true;
+  }
+  /** Aşama 456: gelen talepleri gören idare (kurum yöneticisi, Müdür, Müdür Yrd.); veritabanında talep_gelen aynı kuralı uygular */
+  public talepIdare(): boolean {
+    return this.talepAcik() && (this.isKurumAdmin() || this.hasRole('mudur') || this.hasRole('mudur_yardimcisi'));
   }
 
   /** Aşama 380: bankadaki bütün soruları düzenleyip silebilen kişi (kurum yöneticisi, Müdür, Müdür Yrd.; veritabanında ders_yonetici).

@@ -26,6 +26,10 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'akademik-takvim': ['Zümre etkinliği yaklaşıyor', 'takvim'],
   'akademik-durum-sor': ['Etkinlik yapıldı mı?', 'takvim'],
   'akademik-durum': ['Etkinlik durumu', 'takvim'],
+  'talep-yeni': ['Yeni talep', 'diger'], // Aşama 456
+  'talep-karar': ['Talep kararı', 'diger'], // Aşama 456
+  'talep-teslim': ['Talep teslimi', 'diger'], // Aşama 456
+  'talep-birim': ['Satın alma birimine talep', 'diger'], // Aşama 456
   'ders-devamsizlik-ders': ['Derse gelmedi', 'ders'],
   'ders-devamsizlik-ozet': ['Günlük devamsızlık özeti', 'ders'],
   'ders-devamsizlik-sinir': ['Devamsızlık sınırı', 'ders'],

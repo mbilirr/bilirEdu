@@ -68,7 +68,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen']); // Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-birim']); // Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -3581,6 +3581,199 @@ async function actionRandevuGonder(caller, body, req, deadline) {
   return { ok: true, ...mailRes, epostasiz, sms: smsRes };
 }
 
+// ----------------------------------------------------------------------------- Aşama 456: TALEPLER
+// Öğretmen talep yazar → seçilen müdür yardımcısına e-posta + SMS (yönetici izin verdiyse; varsayılan SMS açık).
+// İdare karar verir → talep edene SMS; onaylanan satın alma / arıza talebi satın alma birimine e-posta (birim kurum ayarında).
+// İdare "Tamamlandı" der → talep edene "teslim alabilirsiniz" SMS'i. Kayıt ve yetki veritabanındadır (sql/456); burada yalnız gönderim:
+// çağıranın kimliği veritabanındaki kaydın yazanı / karar vereni ile eşleşmezse hiçbir şey gitmez. Hepsi tek seferlik (ONCE_EVENTS).
+const TALEP_TUR_AD = { satin_alma: 'Satın alma', ariza: 'Arıza', ders: 'Ders çalışması', etkinlik: 'Etkinlik', gezi: 'Gezi', diger: 'Diğer' };
+function talepUrunler(b) {
+  return arr(b.urunler)
+    .filter((u) => u && clean(u.ad))
+    .slice(0, 30)
+    .map((u) => `${Math.max(1, Number(u.adet) || 1)} adet ${clean(u.ad).slice(0, 120)}${clean(u.not) ? ` (${clean(u.not).slice(0, 120)})` : ''}`);
+}
+function talepUrlHtml(urunler) {
+  if (!urunler.length) return '';
+  return (
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eef0f5;border-radius:12px;border-collapse:separate;overflow:hidden;margin-top:12px">' +
+    urunler.map((u, i) => `<tr><td style="padding:9px 14px;font-size:13px;color:#0f172a;${i ? 'border-top:1px solid #eef0f5' : ''}">${esc(u)}</td></tr>`).join('') +
+    '</table>'
+  );
+}
+/**
+ * Onaylı satın alma / arıza talebini satın alma birimine e-postayla gönderir. Dönüş: gitti | hata | elle | ayar_yok.
+ * zorla: idare "Birime gönder"e bastıysa otomatik gönderim kapalı olsa da gider.
+ */
+async function talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden, zumre, urunler, zorla }) {
+  const bAyar = b.birim && typeof b.birim === 'object' ? b.birim : null;
+  if (b.birim_at) return 'gitti';
+  if (!bAyar || !isEmail(bAyar.eposta)) return 'ayar_yok';
+  if (bAyar.otomatik === false && !zorla) return 'elle';
+  const satin = b.tur === 'satin_alma';
+  const rows = [
+    ['Talep', baslik],
+    ['Zümre', zumre],
+    ['Talep eden', eden],
+    ['Yer', clean(b.yer)],
+    ['Açıklama', clean(b.aciklama).slice(0, 600)],
+    ['Onaylayan', `${clean(b.karar_rol) || 'yönetici'} ${clean(b.karar_ad)}`.trim()],
+  ];
+  const ur = urunler.length ? { extraHtml: talepUrlHtml(urunler), extraText: `Ürünler:\n${urunler.map((u) => `- ${u}`).join('\n')}` } : {};
+  const sum = await deliver(
+    sender,
+    caller,
+    [
+      {
+        event: 'talep-birim',
+        refId: id,
+        refTitle: baslik,
+        to: clean(bAyar.eposta),
+        toName: clean(bAyar.ad) || 'Satın alma birimi',
+        role: 'ogretmen',
+        subject: `${satin ? 'Satın alma' : 'Arıza'} talebi: ${zumre ? `${zumre} – ` : ''}${eden}`.slice(0, 160),
+        ...layout({
+          heading: satin ? 'Satın alma talebi' : 'Arıza giderme talebi',
+          greeting: `Sayın ${clean(bAyar.ad) || 'Satın Alma Birimi'},`,
+          intro: satin
+            ? `${clean(b.kurum_ad)} ${zumre ? `${zumre} zümresinden ` : ''}${eden} öğretmenimizin ihtiyacı olan aşağıdaki ürünlerin alınması rica olunur.`
+            : `${clean(b.kurum_ad)} ${zumre ? `${zumre} zümresinden ` : ''}${eden} öğretmenimizin bildirdiği aşağıdaki arızanın giderilmesi rica olunur.`,
+          rows,
+          ...ur,
+          compact: true,
+          footer: 'Bu e-posta biliredu Talepler bölümünden, idarenin onayıyla gönderilmiştir.',
+        }),
+      },
+    ],
+    deadline,
+  );
+  if ((sum.sent || 0) < 1) return 'hata';
+  try {
+    await rest(`talep?id=eq.${encodeURIComponent(id)}`, { token: 'service', method: 'PATCH', body: { birim_at: new Date().toISOString(), birim_kanal: 'eposta' }, prefer: 'return=minimal' });
+  } catch (err) {
+    console.error('[talep] birim işareti yazılamadı', err && err.message);
+  }
+  return 'gitti';
+}
+async function actionTalep(caller, body, req, deadline) {
+  const op = String(body.op || '');
+  const id = String(body.id || '');
+  if (!['yeni', 'karar', 'tamamla', 'birim'].includes(op) || !isUuid(id)) throw new HttpError(400, 'Geçersiz istek.');
+  const b = await rest('rpc/talep_bildirim_bilgi', { token: 'service', method: 'POST', body: { p_id: id } });
+  if (!b || !b.id) throw new HttpError(404, 'Talep bulunamadı.');
+  const tur = TALEP_TUR_AD[b.tur] || 'Talep';
+  const baslik = clean(b.baslik).slice(0, 120);
+  const eden = clean(b.eden_ad) || 'Öğretmen';
+  const zumre = clean(b.zumre);
+  const urunler = talepUrunler(b);
+  const url = `${String(appUrl(req)).replace(/\/+$/, '')}/#/teacher/talepler`;
+  const sender = await resolveSender(caller);
+  const items = [];
+  let birim = 'yok';
+  if (op === 'yeni') {
+    if (b.eden_uid !== caller.authId || b.durum !== 'bekliyor') throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
+    const rows = [
+      ['Talep', baslik],
+      ['Tür', tur],
+      ['Yer', clean(b.yer)],
+      ['Tarih', b.tarih ? trDate(b.tarih) : ''],
+      ['Açıklama', clean(b.aciklama).slice(0, 600)],
+    ];
+    const ur = urunler.length ? { extraHtml: talepUrlHtml(urunler), extraText: `Ürünler:\n${urunler.map((u) => `- ${u}`).join('\n')}` } : {};
+    items.push({
+      event: 'talep-yeni',
+      refId: id,
+      refTitle: baslik,
+      to: clean(b.alici_email),
+      toName: clean(b.alici_ad),
+      role: 'ogretmen',
+      subject: `Yeni talep: ${tur} – ${baslik}`.slice(0, 160),
+      smsText: `Yeni talep: ${eden} - ${tur}: ${baslik.slice(0, 60)}. Onay için: ${url}`.replace(/\s+/g, ' ').slice(0, 300),
+      ...layout({
+        heading: 'Yeni talep geldi',
+        greeting: clean(b.alici_ad) ? `Sayın ${clean(b.alici_ad)},` : 'Merhaba,',
+        intro: `${eden}${zumre ? ` (${zumre} zümresi)` : ''} öğretmenimiz size bir ${tur.toLocaleLowerCase('tr')} talebi gönderdi. Talebi onaylayabilir ya da reddedebilirsiniz.`,
+        rows,
+        ...ur,
+        compact: true,
+        buttonLabel: 'Talebi aç',
+        url,
+        footer: 'Bu e-posta biliredu Talepler bölümünden otomatik gönderilmiştir.',
+      }),
+    });
+  } else if (op === 'karar') {
+    if (b.karar_uid !== caller.authId || !['onaylandi', 'reddedildi'].includes(b.durum)) throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
+    const onay = b.durum === 'onaylandi';
+    const rol = clean(b.karar_rol) || 'yönetici';
+    const kararAd = clean(b.karar_ad);
+    if (onay && ['satin_alma', 'ariza'].includes(b.tur)) birim = await talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden, zumre, urunler, zorla: false });
+    // 2) talep eden öğretmene
+    const sms = onay
+      ? `Talebiniz ${rol} ${kararAd} tarafından onaylanmıştır.${birim === 'gitti' ? ' Satın alma birimine iletildi.' : ''}`
+      : `Talebiniz ${rol} ${kararAd} tarafından uygun görülmemiştir.${clean(b.karar_notu) ? ` Not: ${clean(b.karar_notu).slice(0, 80)}` : ''}`;
+    items.push({
+      event: 'talep-karar',
+      refId: id,
+      refTitle: baslik,
+      to: clean(b.eden_email),
+      toName: eden,
+      role: 'ogretmen',
+      subject: `${onay ? 'Talebiniz onaylandı' : 'Talebiniz reddedildi'}: ${baslik}`.slice(0, 160),
+      smsText: sms.slice(0, 300),
+      ...layout({
+        heading: onay ? 'Talebiniz onaylandı' : 'Talebiniz uygun görülmedi',
+        greeting: `Merhaba ${eden},`,
+        intro: onay
+          ? `"${baslik}" talebiniz ${rol} ${kararAd} tarafından onaylanmıştır.${birim === 'gitti' ? ' Talebiniz satın alma birimine iletildi.' : ''}`
+          : `"${baslik}" talebiniz ${rol} ${kararAd} tarafından uygun görülmemiştir.`,
+        rows: [['Not', clean(b.karar_notu)]],
+        compact: true,
+        buttonLabel: 'Taleplerimi aç',
+        url,
+        footer: 'Bu e-posta biliredu Talepler bölümünden otomatik gönderilmiştir.',
+      }),
+    });
+  } else if (op === 'birim') {
+    // idare "Birime gönder": talebi kendi oturumuyla görebilen (yazan, seçilen alıcı, müdür, kurum yöneticisi) ve yazan olmayan kişi
+    const gorunur = await rest(`talep?select=id&id=eq.${encodeURIComponent(id)}`, { token: caller.token });
+    if (!gorunur || !gorunur[0] || b.eden_uid === caller.authId) throw new HttpError(403, 'Bu talebi birime gönderme yetkiniz yok.');
+    if (!['satin_alma', 'ariza'].includes(b.tur) || !['onaylandi', 'tamamlandi'].includes(b.durum)) throw new HttpError(400, 'Yalnız onaylanmış satın alma ya da arıza talebi birime gönderilir.');
+    birim = await talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden, zumre, urunler, zorla: true });
+  } else {
+    if (b.tamam_uid !== caller.authId || b.durum !== 'tamamlandi') throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
+    const satin = b.tur === 'satin_alma';
+    const sms = satin
+      ? 'Satın alma talebinizdeki ürünler alınmıştır, satın alma biriminden teslim alabilirsiniz.'
+      : `Bildirdiğiniz arıza giderilmiştir: ${baslik.slice(0, 80)}.`;
+    items.push({
+      event: 'talep-teslim',
+      refId: id,
+      refTitle: baslik,
+      to: clean(b.eden_email),
+      toName: eden,
+      role: 'ogretmen',
+      subject: `${satin ? 'Satın alma talebiniz tamamlandı' : 'Arıza giderildi'}: ${baslik}`.slice(0, 160),
+      smsText: sms.slice(0, 300),
+      ...layout({
+        heading: satin ? 'Ürünler alındı' : 'Arıza giderildi',
+        greeting: `Merhaba ${eden},`,
+        intro: satin
+          ? `"${baslik}" satın alma talebinizdeki ürünler alınmıştır. Satın alma biriminden teslim alabilirsiniz.`
+          : `"${baslik}" olarak bildirdiğiniz arıza giderilmiştir.`,
+        rows: [],
+        extraHtml: satin ? talepUrlHtml(urunler) : '',
+        extraText: satin && urunler.length ? `Ürünler:\n${urunler.map((u) => `- ${u}`).join('\n')}` : '',
+        compact: true,
+        buttonLabel: 'Taleplerimi aç',
+        url,
+        footer: 'Bu e-posta biliredu Talepler bölümünden otomatik gönderilmiştir.',
+      }),
+    });
+  }
+  const summary = items.length ? await deliver(sender, caller, items, deadline) : { sent: 0, failed: 0, skipped: 0 };
+  return { ok: true, ...summary, birim };
+}
+
 /** Aşama 412: öğretmen "Toplantı bitti" → idareye e-posta (sayılar; not metni yok). Bir kez (ONCE_EVENTS). */
 async function actionVeliToplantiBitti(caller, body, deadline) {
   const id = String(body.bittiId || '');
@@ -6880,6 +7073,9 @@ export default async function handler(req, res) {
         break;
       case 'veli-toplanti-bitti': // Aşama 412
         result = await actionVeliToplantiBitti(caller, body, deadline);
+        break;
+      case 'talep': // Aşama 456
+        result = await actionTalep(caller, body, req, deadline);
         break;
       case 'kurum-durum-bildir': // Aşama 368
         result = await actionKurumDurumBildir(caller, body, req, deadline);

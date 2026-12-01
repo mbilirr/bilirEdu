@@ -39,6 +39,7 @@ import { useAkademikKayitlar } from '../Teacher/HaftaninFaaliyetleri';
 import { AktEtkinlikPencere, takvimdeGoster } from './AktEtkinlikPencere';
 import { akMesaj } from '../../lib/bildirim'; // Aşama 348
 import { VeliIletisimKarti } from './VeliKartlari'; // Aşama 409
+import { TalepKarti } from './TalepKarti'; // Aşama 456
 
 // ============================================================================
 // Aşama 247: MÜDÜR YARDIMCISI ANA SAYFASI (taslak: mudur-yardimcisi-v3.html, Odak renkleri)
@@ -1072,6 +1073,9 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
       )}
 
       {/* Aşama 409: aylık veli araması özeti (iletişim görev alanı açıksa; veritabanı da aynı kuralı uygular) */}
+      {/* Aşama 456: talep özeti (yalnız Talepler bölümü açık ve kişi idareyse) */}
+      <TalepKarti go={git} />
+
       <VeliIletisimKarti go={git} />
 
       {/* ===== OKULUN HAFTASI (Aşama 404: ortak şerit) ===== */}

@@ -19,6 +19,7 @@ const CHANNELS = {
   takvim: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] }, // Aşama 328: yaklaşan zümre etkinliği
   oyun: { ogrenci: ['push'], veli: [], ogretmen: [] }, // Aşama 385: yeni oyun
   veli_iletisim: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 409: tekrar arama günü ve yönlendirilen veli notu
+  talep: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] }, // Aşama 456: talep (yeni, karar, teslim)
 };
 
 /** E-posta olayı → kategori. Listede olmayanlar (hesap bilgisi, deneme e-postası) her zaman gönderilir. */
@@ -44,11 +45,15 @@ export const MAIL_EVENT_CATEGORY = {
   'plan-report': 'plan',
   'deneme-karne': 'deneme',
   'akademik-takvim': 'takvim', // Aşama 328
+  'talep-yeni': 'talep', // Aşama 456: seçilen müdür yardımcısına / müdüre
+  'talep-karar': 'talep', // Aşama 456: talep eden öğretmene (onay / red)
+  'talep-teslim': 'talep', // Aşama 456: talep eden öğretmene (satın alma tamamlandı / arıza giderildi)
   'akademik-durum-sor': 'takvim', // Aşama 375: etkinlik yapıldı mı?
   'akademik-durum': 'takvim', // Aşama 375: durum zümre başkanı + idareye
 };
 
 function defaultValue(cat, rec, ch) {
+  if (cat === 'talep') return ch === 'sms'; // Aşama 456: talepte SMS açık, e-posta kapalı başlar
   return rec !== 'veli' && (ch === 'email' || ch === 'push');
 }
 

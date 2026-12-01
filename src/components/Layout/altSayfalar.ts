@@ -90,6 +90,12 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
       ],
     };
   },
+  // Aşama 456: Taleplerim her öğretmende; Gelen talepler yalnız idarede (talepIdare: SQL talep_gelen ile aynı kural)
+  talepler: () => ({
+    anahtar: 'talep.sekme',
+    ilk: 'taleplerim',
+    sayfalar: () => [{ id: 'taleplerim', title: 'Taleplerim' }, dataService.talepIdare() && { id: 'gelen', title: 'Gelen talepler' }],
+  }),
   haftam: () => ({
     anahtar: 'haftam.sekme',
     ilk: 'planlarim',

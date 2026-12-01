@@ -16,6 +16,7 @@ export type TeacherTabType =
   | 'oyunlar' // Aşama 380: Oyunlar (kazanıma bağlı soru bankası; yalnız bölümü açık kurumda)
   | 'haftam' // Aşama 430: Haftam (haftalık ders planı; yalnız bölümü açık kurumda)
   | 'veli_iletisim' // Aşama 408: Veli İletişimi (aylık veli araması; yalnız bölümü açık kurumda)
+  | 'talepler' // Aşama 456: Talepler (satın alma, arıza, etkinlik, gezi; yalnız bölümü açık ÇOKLU kurumda)
   | 'user_management';
 
 export interface Teacher {
@@ -525,7 +526,8 @@ export type KurumModule =
   | 'veli' // Aşama 367: veli görünümü (yalnız okunur haftalık özet bağlantısı), varsayılan kapalı
   | 'oyun' // Aşama 380: Oyunlar (soru bankası ve sınıf oyunları), varsayılan kapalı
   | 'haftam' // Aşama 430: Haftam (haftalık ders planı), varsayılan kapalı
-  | 'veli_iletisim'; // Aşama 408: Veli İletişimi (aylık veli araması), varsayılan kapalı
+  | 'veli_iletisim' // Aşama 408: Veli İletişimi (aylık veli araması), varsayılan kapalı
+  | 'talep'; // Aşama 456: Talepler (öğretmenden idareye talep formu, satın alma birimi), varsayılan kapalı
 
 export interface KurumInfo {
   id: string;

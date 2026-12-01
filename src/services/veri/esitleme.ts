@@ -172,6 +172,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     'veli_gorusme', 'veli_yonlendirme', // Aşama 408 (kişinin kendi kanalı)
     'veli_kurum', // Aşama 409: kurum kanalında sanal tablo (yalnız idare / rehberlik ekranları dinler)
     'veli_randevu', // Aşama 410: kurum kanalında sanal tablo (toplantı ve randevu ekranları)
+    'talep', 'talep_kurum', // Aşama 456: kişinin kanalı (yazan, alıcı) + kurum kanalında sanal tablo (idare ekranları)
   ]);
   protected static readonly EK_ESKI_YOL = new Set<string>([
     'kurum_ders_ayar', 'kurum_ders_tatil', 'sinif_ders_ogretmen', 'ders_programi', 'ders_vekil', 'ders_gun_izin', 'ders_yoklama_oturum',

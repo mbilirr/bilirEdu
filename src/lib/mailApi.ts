@@ -27,6 +27,7 @@ export type MailAction =
   | 'veli-randevu-linkler' // Aşama 410: veli toplantısı randevu bağlantıları
   | 'veli-randevu-gonder' // Aşama 411: seçilen velilere davet / hatırlatma e-postası
   | 'veli-toplanti-bitti' // Aşama 412: öğretmen masasını kapattı → idareye e-posta
+  | 'talep' // Aşama 456: talep bildirimleri (yeni → alıcıya, karar → öğretmene + birime, teslim → öğretmene)
   | 'credentials-send' // Aşama 142: giriş bilgisi (öğrenci no + ilk şifre) SMS / e-posta
   | 'sms-status' // Aşama 73: SMS ayar durumu (yönetici)
   | 'sms-test' // Aşama 73: SMS sınaması (yönetici)

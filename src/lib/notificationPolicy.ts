@@ -6,7 +6,7 @@
 // Sunucudaki kopya: api/_notifyPolicy.js — kategori / kanal listesi iki dosyada AYNI tutulmalıdır.
 // ============================================================================
 
-export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim'; // Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
+export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep'; // Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
 export type PolicyRecipient = 'ogrenci' | 'veli' | 'ogretmen';
 export type PolicyChannel = 'email' | 'push' | 'sms' | 'whatsapp';
 
@@ -120,6 +120,13 @@ export const POLICY_CATEGORIES: {
     hint: 'Sınıf öğretmenine tekrar arama günü sabah hatırlatması (08:30) ve idare / rehberliğe yönlendirilen veli notu bildirimi; bildirimde öğrenci adı ve not yazmaz',
     channels: { ogrenci: [], veli: [], ogretmen: ['push'] },
   },
+  // Aşama 456: öğretmenin talebi seçtiği müdür yardımcısına / müdüre gider; onay, red ve teslim talep eden öğretmene
+  {
+    id: 'talep',
+    label: 'Talepler',
+    hint: 'Yeni talep seçilen müdür yardımcısına, onay / red / "teslim alabilirsiniz" bildirimi talep eden öğretmene (SMS varsayılan açık, e-posta isteğe bağlı). Satın alma birimine giden e-posta bu ayardan bağımsızdır; idare onayında kendiliğinden gider.',
+    channels: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] },
+  },
 ];
 
 /** Varsayılan: bugüne kadar gönderilen her şey açık, veliye ve SMS / WhatsApp kapalı (davranış değişmez) */
@@ -129,7 +136,7 @@ export function defaultPolicy(): NotificationPolicy {
     out[c.id] = { ogrenci: {}, veli: {}, ogretmen: {} };
     for (const r of POLICY_RECIPIENTS) {
       for (const ch of c.channels[r.id]) {
-        out[c.id][r.id][ch] = r.id !== 'veli' && (ch === 'email' || ch === 'push');
+        out[c.id][r.id][ch] = c.id === 'talep' ? ch === 'sms' : r.id !== 'veli' && (ch === 'email' || ch === 'push'); // Aşama 456: talepte SMS açık, e-posta kapalı başlar
       }
     }
   }
