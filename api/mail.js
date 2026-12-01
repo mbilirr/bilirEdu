@@ -1402,10 +1402,16 @@ async function sendPolicySms(items, policy) {
     }
     const st = students.get(String(it.studentId));
     if (!st) continue;
-    if (w.toStudent && st.phone) jobs.push({ ...base, role: 'ogrenci', phone: st.phone, text: smsTextFor(it.event, 'ogrenci', url) });
+    // Aşama 454: ödev SMS'i özet taşır (ders, ödev adı, son teslim); öğrenci adı yok. Diğer olaylar eski metinle gider.
+    const odevSms = (rol) => {
+      const o = it.smsOdev;
+      if (!o) return smsTextFor(it.event, rol, url);
+      return `${rol === 'veli' ? 'Öğrenciniz için: ' : ''}${o.ders ? `${o.ders} ` : ''}ödevi verildi: ${o.baslik}${o.teslim ? `, son teslim ${o.teslim}` : ''}. Ayrıntı: ${String(url).replace(/\/+$/, '')}`.slice(0, 300);
+    };
+    if (w.toStudent && st.phone) jobs.push({ ...base, role: 'ogrenci', phone: st.phone, text: odevSms('ogrenci') });
     if (w.toVeli) {
       for (const p of st.parents) {
-        if (p && p.phone) jobs.push({ ...base, role: 'veli', phone: p.phone, text: smsTextFor(it.event, 'veli', url) });
+        if (p && p.phone) jobs.push({ ...base, role: 'veli', phone: p.phone, text: odevSms('veli') });
       }
     }
   }
@@ -2881,6 +2887,12 @@ async function actionTest(caller, body, req) {
   return { ok: true, to, via: sender.via };
 }
 
+// Aşama 454: ödev SMS özeti (ders, kısaltılmış ödev adı, son teslim günü)
+function smsOdevOzeti(hw) {
+  const m = /^(\d+ \S+)/.exec(trDate(hw.due_date));
+  return { ders: clean(hw.subject).slice(0, 30), baslik: clean(hw.title).slice(0, 70), teslim: m ? m[1] : '' };
+}
+
 async function actionHomeworkCreated(caller, body, req, deadline) {
   const hw = await fetchVisible('homeworks', body.homeworkId, caller.token);
   const students = await homeworkStudents(hw, caller.token);
@@ -2897,6 +2909,7 @@ async function actionHomeworkCreated(caller, body, req, deadline) {
     toName: s.name,
     role: 'ogrenci',
     studentId: s.id,
+    smsOdev: smsOdevOzeti(hw), // Aşama 454
     ...homeworkMail(hw, s, teacherName, url, false),
   }));
   const sender = await resolveSender(caller);
