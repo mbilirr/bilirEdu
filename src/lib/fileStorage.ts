@@ -115,6 +115,46 @@ export async function getSignedFileUrl(path: string, downloadName?: string): Pro
   return data.signedUrl;
 }
 
+// Aşama 450: birden çok dosyaya tek istekte imzalı bağlantı (arşiv kapakları). Önbellekte olanlar istenmez;
+// alınamayan dosya sonuçta yer almaz (çağıran düz kapak gösterir).
+export async function getSignedFileUrls(paths: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const eksik: string[] = [];
+  for (const p of new Set(paths.filter(Boolean))) {
+    const c = signedCache.get(`${p}|`);
+    if (c && c.until > Date.now()) out.set(p, c.url);
+    else eksik.push(p);
+  }
+  if (eksik.length === 0) return out;
+  try {
+    const { data, error } = await supabase.storage.from(FILE_BUCKET).createSignedUrls(eksik, SIGNED_TTL_SECONDS);
+    if (error || !Array.isArray(data)) return out;
+    for (const r of data) {
+      if (!r?.path || !r.signedUrl || r.error) continue;
+      out.set(r.path, r.signedUrl);
+      signedCache.set(`${r.path}|`, { url: r.signedUrl, until: Date.now() + (SIGNED_TTL_SECONDS - 300) * 1000 });
+    }
+  } catch {
+    /* bağlantı yoksa kapaklar düz görünür */
+  }
+  return out;
+}
+
+// Aşama 450: hazır bir resmi verilen yola yazar (kapak). Aynı yol varsa üzerine yazılır; uzun süre önbellekte kalır
+// (yol belgeye özgü ve değişmez: tekrar açılışta indirme olmaz).
+export async function uploadBlobTo(path: string, blob: Blob): Promise<string> {
+  const { error } = await supabase.storage.from(FILE_BUCKET).upload(path, blob, {
+    upsert: true,
+    contentType: blob.type || 'image/webp',
+    cacheControl: '31536000',
+  });
+  if (error) throw new Error(friendlyStorageError(error));
+  Array.from(signedCache.keys()).forEach((k) => {
+    if (k.startsWith(`${path}|`)) signedCache.delete(k);
+  });
+  return path;
+}
+
 // Depodan dosya siler (en iyi çaba: hata olursa sessizce geçer, kayıt işlemini bozmaz)
 export async function removeStoredFiles(paths: Array<string | null | undefined>): Promise<number> {
   const clean = Array.from(new Set(paths.filter((p): p is string => !!p)));

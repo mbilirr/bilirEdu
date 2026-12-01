@@ -1905,6 +1905,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   // Belge listesi: yalnız hafif sütunlar okunur (önizleme ve eski gömülü dosyalar açılınca ayrıca yüklenir)
   protected static readonly DOCUMENT_LIST_COLUMNS =
     'id,title,description,category,file_format,file_name,file_size,storage_path,subject,school_type,grade_level,academic_year,tags,author_name,uploaded_by,owner_auth_id,created_at';
+  // Aşama 450: kapak sütunları (SQL 450 kurulmadıysa liste eski sütunlarla okunur, kapaklar düz görünür)
+  protected static readonly DOCUMENT_KAPAK_COLUMNS = ',kapak_yolu,sayfa_sayisi';
+  protected kapakSutunuYok = false;
 
   protected currentAuthUid: string | null = null;
 
@@ -1916,10 +1919,16 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData?.session) return this.documents;
       this.currentAuthUid = sessionData.session.user?.id || null;
-      const { data: rows, error } = await supabase
-        .from('teacher_documents')
-        .select(EsitlemeKatmani.DOCUMENT_LIST_COLUMNS)
-        .order('created_at', { ascending: false });
+      const oku = (kapakli: boolean) =>
+        supabase
+          .from('teacher_documents')
+          .select(EsitlemeKatmani.DOCUMENT_LIST_COLUMNS + (kapakli ? EsitlemeKatmani.DOCUMENT_KAPAK_COLUMNS : ''))
+          .order('created_at', { ascending: false });
+      let { data: rows, error } = await oku(!this.kapakSutunuYok);
+      if (error && !this.kapakSutunuYok && /kapak_yolu|sayfa_sayisi/.test(String(error.message || ''))) {
+        this.kapakSutunuYok = true;
+        ({ data: rows, error } = await oku(false));
+      }
       if (error) {
         if (!isBackground) console.warn('[DocumentsSync] Error:', error);
         return this.documents;

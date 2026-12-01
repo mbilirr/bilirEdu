@@ -18,7 +18,8 @@ import {
   SentEmailLog,
 } from '../../types';
 import { supabase } from '../../lib/supabase';
-import { uploadFile, removeStoredFiles } from '../../lib/fileStorage';
+import { uploadFile, removeStoredFiles, uploadBlobTo } from '../../lib/fileStorage';
+import { kapakYolu, type Kapak } from '../../lib/belgeKapak'; // Aşama 450
 import {
   odevAlicilari,
   etutAlicilari,
@@ -755,6 +756,11 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
     return !!doc.ownerAuthId && !!this.currentAuthUid && doc.ownerAuthId === this.currentAuthUid;
   }
 
+  // Aşama 450: arşivde "Benim" süzgeci (yüklediklerim)
+  public isMyDocument(doc: TeacherDocument): boolean {
+    return !!doc.ownerAuthId && !!this.currentAuthUid && doc.ownerAuthId === this.currentAuthUid;
+  }
+
   public async getTeacherDocumentDetail(doc: TeacherDocument): Promise<TeacherDocument> {
     if (doc.htmlPreview || doc.tableSheets || doc.fileData) return doc;
     const cached = this.documentDetailCache.get(doc.id);
@@ -775,9 +781,11 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
   }
 
   // Yeni belge: dosya önce depoya yüklenir, sonra belge kaydı eklenir. Hata olursa yüklenen dosya silinir.
+  // Aşama 450: PDF'in kapağı (varsa) belgenin yanına yazılır; kapak yüklenemezse belge yine kaydedilir
   public async addTeacherDocument(
     doc: Omit<TeacherDocument, 'id' | 'uploadedAt'>,
-    file: File
+    file: File,
+    kapak?: Kapak | null
   ): Promise<TeacherDocument> {
     const { data: sessionData } = await supabase.auth.getSession();
     const uid = sessionData?.session?.user?.id;
@@ -802,6 +810,14 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
       storagePath: uploaded.path,
       ownerAuthId: uid,
     };
+    if (kapak && !this.kapakSutunuYok) {
+      try {
+        newDoc.kapakYolu = await uploadBlobTo(kapakYolu(uid, newDoc.id, kapak.blob), kapak.blob);
+        newDoc.sayfaSayisi = kapak.sayfa;
+      } catch {
+        /* kapak düz görünür */
+      }
+    }
     const row = {
       id: newDoc.id,
       title: newDoc.title,
@@ -821,6 +837,7 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
       owner_auth_id: uid,
       html_preview: newDoc.htmlPreview || null,
       table_sheets: newDoc.tableSheets || null,
+      ...(newDoc.kapakYolu ? { kapak_yolu: newDoc.kapakYolu, sayfa_sayisi: newDoc.sayfaSayisi ?? null } : {}),
     };
 
     const prevDocs = [...this.documents];
@@ -840,10 +857,30 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
         'Belge arşive kaydedilemedi'
       );
     } catch (e) {
-      removeStoredFiles([uploaded.path]);
+      removeStoredFiles([uploaded.path, newDoc.kapakYolu]);
       throw e;
     }
     return lightDoc;
+  }
+
+  // Aşama 450: eski PDF'e kapak (yükleyen ya da yönetici belgeyi ilk açtığında). Yalnız kapak sütunları yazılır
+  // (belge_kapak_kaydet: yetki ve bölüm sunucuda denetlenir). Başarısızlık sessizdir; kapak düz kalır.
+  public async belgeKapakKaydet(doc: TeacherDocument, kapak: Kapak): Promise<void> {
+    if (this.kapakSutunuYok || doc.kapakYolu || !this.canManageDocument(doc)) return;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const uid = sessionData?.session?.user?.id;
+    if (!uid) return;
+    let yol: string | null = null;
+    try {
+      yol = await uploadBlobTo(kapakYolu(uid, doc.id, kapak.blob), kapak.blob);
+      const { error } = await supabase.rpc('belge_kapak_kaydet', { p_id: doc.id, p_yol: yol, p_sayfa: kapak.sayfa });
+      if (error) throw error;
+      this.documents = this.documents.map((d) => (d.id === doc.id ? { ...d, kapakYolu: yol!, sayfaSayisi: kapak.sayfa } : d));
+      this.persistDocumentsLocal();
+      this.notify('belge');
+    } catch {
+      if (yol) removeStoredFiles([yol]);
+    }
   }
 
   public async deleteTeacherDocument(id: string): Promise<void> {
@@ -862,7 +899,7 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
       'Belge silinemedi (yalnızca yükleyen öğretmen veya yönetici silebilir)'
     );
     this.documentDetailCache.delete(id);
-    if (doc?.storagePath) removeStoredFiles([doc.storagePath]);
+    if (doc?.storagePath || doc?.kapakYolu) removeStoredFiles([doc.storagePath, doc.kapakYolu]); // Aşama 450: kapak da silinir
   }
 
   // ==================== NOTIFICATIONS & EMAILS ====================

@@ -254,6 +254,8 @@ export function documentFromRow(r: any): TeacherDocument {
     gradeLevel: r.grade_level || undefined,
     tags: Array.isArray(r.tags) ? r.tags : [],
     ownerAuthId: r.owner_auth_id || undefined,
+    kapakYolu: r.kapak_yolu || undefined, // Aşama 450
+    sayfaSayisi: typeof r.sayfa_sayisi === 'number' && r.sayfa_sayisi > 0 ? r.sayfa_sayisi : undefined,
   };
 }
 

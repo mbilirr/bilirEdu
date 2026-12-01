@@ -1,250 +1,158 @@
-import React, { useState, useMemo, Suspense } from 'react';
-import {
-  FolderArchive,
-  Folder,
-  FolderOpen,
-  FileText,
-  FileSpreadsheet,
-  FileCode,
-  Upload,
-  Download,
-  Eye,
-  Trash2,
-  Search,
-  Calendar,
-  Layers,
-  BookOpen,
-  Award,
-  Sparkles,
-  Users,
-  ChevronDown,
-  ChevronRight,
-  ChevronLeft,
-  Plus,
-  ChevronsUpDown,
-  GraduationCap,
-  Filter,
-} from 'lucide-react';
-import { PageHeader } from '../../ui/kit';
-import { TeacherDocument, DocumentCategory, ClassGroup } from '../../../types';
+import React, { useState, useMemo, useEffect, useDeferredValue, Suspense } from 'react';
+import { FolderArchive, FileText, FileSpreadsheet, FileCode, Upload, Download, Trash2, Search, Calendar, Layers, BookOpen, Award, Users, Folder, FolderOpen } from 'lucide-react';
+import { PageHeader, EmptyState, cx } from '../../ui/kit';
+import { MoreMenu } from '../../ui/MoreMenu';
+import { TeacherDocument, DocumentCategory } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { DocumentViewerModal } from './DocumentViewerModal';
 import { lazyNamed } from '../../../lib/lazyLoad';
+import { usePagedList, ShowMoreBar } from '../../../lib/listPaging';
 // Aşama 124: belge yükleme penceresi (xlsx + mammoth kütüphaneleri) yalnız açılınca indirilir
 const UploadDocumentModal = lazyNamed(() => import('./UploadDocumentModal'), 'UploadDocumentModal');
+// Aşama 450: sayfa çeviren PDF okuyucu (pdf.js) yalnız bir PDF açılınca iner
+const KitapOkuyucu = lazyNamed<React.ComponentProps<typeof import('./KitapOkuyucu').KitapOkuyucu>>(() => import('./KitapOkuyucu'), 'KitapOkuyucu');
 import { ConfirmDeleteModal } from '../../Common/ConfirmDeleteModal';
 import { normalizeBranch } from '../../../lib/subjects';
-import { getSignedFileUrl, dataUrlToBlobUrl } from '../../../lib/fileStorage';
+import { getSignedFileUrl, getSignedFileUrls, dataUrlToBlobUrl } from '../../../lib/fileStorage';
 import { SelectBox, inputCls } from '../FormParts';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
+import type { Kapak } from '../../../lib/belgeKapak';
+import './arsiv.css';
 
-// Aşama 80: arşivdeki tüm açılır kutular, arama kutusu ve düğmeler aynı yükseklik ve yazı boyutunda
-const FIELD_CLS = `${inputCls} cursor-pointer`;
+// ============================================================================
+// Aşama 450: ARŞİV — KİTAPLIK GÖRÜNÜMÜ (taslak: taslaklar/arsiv-kitaplik/arsiv-kitaplik-v1.html, Mustafa onaylı)
+//  • Üstte süzgeç hapları (Tümü / Benim / Branşım), branş seçimi ve arama.
+//  • Klasör kartları: bugünkü 5 kategori, sayılar o anki süzgeçle aynı hesaptan.
+//  • Raf: PDF'in ilk sayfası kapak (küçük resim, yalnız ekrandaki kartlar için tek istekte imzalı bağlantı);
+//    Word / Excel biçim simgeli düz kapak. Üzerine gelince kâğıt gibi hafif titrer.
+//  • PDF kitap gibi sayfa çevrilerek açılır (KitapOkuyucu); Word / Excel bugünkü önizlemeyle.
+//  • Gizlilik değişmez: liste veritabanının okuma kurallarından gelir (aynı kurum, 333 belge gizliliği).
+// ============================================================================
 
 interface TeacherDocumentsArchiveProps {
   documents: TeacherDocument[];
   onDocumentsChange?: () => void;
 }
 
-interface CategoryConfig {
-  id: DocumentCategory;
-  title: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-  color: string;
-  bgLight: string;
-  borderLight: string;
-  badgeClass: string;
-}
-
-const CATEGORIES: CategoryConfig[] = [
-  {
-    id: 'yearly_plan',
-    title: 'Yıllık Ders Planları',
-    description: 'MEB onaylı yıllık çalışma ve ders planları',
-    icon: Calendar,
-    color: 'text-success-fg',
-    bgLight: 'bg-success-soft',
-    borderLight: 'border-success/30',
-    badgeClass: 'bg-success/10 text-success-fg border-success/30',
-  },
-  {
-    id: 'weekly_plan',
-    title: 'Haftalık Ders Planları',
-    description: 'Sınıf bazlı haftalık ünite ve konu işleniş çizelgeleri',
-    icon: BookOpen,
-    color: 'text-info-fg',
-    bgLight: 'bg-info-soft',
-    borderLight: 'border-info/30',
-    badgeClass: 'bg-info/10 text-info-fg border-info/30',
-  },
-  {
-    id: 'sample_exam',
-    title: 'Örnek Yazılılar & Denemeler',
-    description: '1. ve 2. dönem yazılı sınav örnekleri ve cevap anahtarları',
-    icon: Award,
-    color: 'text-warning-fg',
-    bgLight: 'bg-warning-soft',
-    borderLight: 'border-warning/30',
-    badgeClass: 'bg-warning/10 text-warning-fg border-warning/30',
-  },
-  {
-    id: 'meeting_minutes',
-    title: 'Zümre Tutanakları & Kararlar',
-    description: 'Dönem başı/sonu zümre öğretmenler kurulu kararları',
-    icon: Users,
-    color: 'text-brand-fg',
-    bgLight: 'bg-brand-soft',
-    borderLight: 'border-brand/30',
-    badgeClass: 'bg-brand/10 text-brand-fg border-brand/30',
-  },
-  {
-    id: 'curriculum',
-    title: 'Müfredat & Kazanım Çizelgesi',
-    description: 'Öğrenme alanları ve ders kazanım tabloları',
-    icon: Layers,
-    color: 'text-brand-fg',
-    bgLight: 'bg-brand-soft',
-    borderLight: 'border-brand/30',
-    badgeClass: 'bg-brand/10 text-brand-fg border-brand/30',
-  },
+type KlasorId = 'yearly_plan' | 'weekly_plan' | 'sample_exam' | 'meeting_minutes' | 'curriculum';
+const KLASORLER: Array<{ id: KlasorId; ad: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'yearly_plan', ad: 'Yıllık planlar', icon: Calendar },
+  { id: 'weekly_plan', ad: 'Haftalık planlar', icon: BookOpen },
+  { id: 'sample_exam', ad: 'Örnek yazılılar', icon: Award },
+  { id: 'meeting_minutes', ad: 'Zümre tutanakları', icon: Users },
+  { id: 'curriculum', ad: 'Müfredat ve kazanım', icon: Layers },
 ];
+const KLASOR_AD: Record<string, string> = Object.fromEntries(KLASORLER.map((k) => [k.id, k.ad]));
+const SINIFLAR = ['5. Sınıf', '6. Sınıf', '7. Sınıf', '8. Sınıf', '9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf'];
+type Suzgec = 'tum' | 'benim' | 'brans';
+const RAF_ADIM = 24;
 
-export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = ({
-  documents: initialDocs,
-  onDocumentsChange,
-}) => {
+// Eski "ders planı" kayıtları yıllık / haftalık klasöre düşer
+const klasorOf = (doc: TeacherDocument): string => {
+  if (doc.category === 'lesson_plan') return doc.title.toLocaleLowerCase('tr').includes('yıllık') ? 'yearly_plan' : 'weekly_plan';
+  return doc.category;
+};
+// Kısa yazar adı (G.A.); tam ad title'da
+const kisaAd = (ad?: string) =>
+  (ad || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0]!.toLocaleUpperCase('tr') + '.')
+    .join('');
+
+export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = ({ documents: initialDocs, onDocumentsChange }) => {
   // Belgeler her zaman güncel listeden okunur (başka öğretmen belge ekleyince ekran kendiliğinden yenilenir)
   const documents: TeacherDocument[] = initialDocs || dataService.getTeacherDocuments();
 
-  // Ders (branş) süzgeci: varsayılan olarak öğretmenin kendi branşı seçili gelir
   const teacherBranch = useMemo(() => normalizeBranch(dataService.getCurrentTeacher()?.branch), []);
-  const [selectedBranch, setSelectedBranch] = useState<string>(() => teacherBranch || 'all');
-  // Aşama 116: belgenin dersi öğretmen branşıyla aynı kuralla okunur ("Fen" / "Fen Bilgisi" → "Fen Bilimleri");
-  // aynı ders farklı yazılmış olsa da tek seçenekte toplanır. Belge başına bir kez hesaplanır.
+  // Aşama 116: belgenin dersi öğretmen branşıyla aynı kuralla okunur ("Fen" / "Fen Bilgisi" → "Fen Bilimleri")
   const branchKeyOf = useMemo(() => {
     const m = new Map<string, string>();
     for (const d of documents) m.set(d.id, normalizeBranch(d.subject) || 'Genel');
     return m;
   }, [documents]);
-  const branchCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    documents.forEach((d) => {
-      const key = branchKeyOf.get(d.id) || 'Genel';
-      counts.set(key, (counts.get(key) || 0) + 1);
-    });
-    if (teacherBranch && !counts.has(teacherBranch)) counts.set(teacherBranch, 0);
-    if (selectedBranch !== 'all' && !counts.has(selectedBranch)) counts.set(selectedBranch, 0);
-    return Array.from(counts.entries()).sort((a, b) => {
-      if (a[0] === teacherBranch) return -1;
-      if (b[0] === teacherBranch) return 1;
-      return b[1] - a[1] || a[0].localeCompare(b[0], 'tr');
-    });
-  }, [documents, teacherBranch, selectedBranch, branchKeyOf]);
+
+  const [suzgec, setSuzgec] = useState<Suzgec>('tum');
+  const [brans, setBrans] = useState<string>('all');
+  const [arama, setArama] = useState('');
+  const aramaGecikmeli = useDeferredValue(arama);
+  const [klasor, setKlasor] = useState<KlasorId | null>(null);
+  const [haftalikSinif, setHaftalikSinif] = useState(''); // haftalık planlarda sınıf süzgeci
 
   const [actionError, setActionError] = useState<string | null>(null);
-  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
-  const [activePdfUrl, setActivePdfUrl] = useState<string | undefined>(undefined);
-
-  const [availableClasses] = useState<ClassGroup[]>(() => dataService.getClasses());
-
-  const [searchQuery, setSearchQuery] = useState('');
-  // Arşiv Seçimi: Varsayılan olarak boş / "none" -> Bütün belgeler kapalı başlar
-  const [selectedArchiveCategory, setSelectedArchiveCategory] = useState<string>('');
-  const [selectedSchool, setSelectedSchool] = useState<string>('all');
-  const [selectedFormat, setSelectedFormat] = useState<string>('all');
-
-  // Haftalık Planlar için özel sınıf filtresi (varsayılan boş, kullanıcı seçince açılır)
-  const [weeklyPlanSelectedClass, setWeeklyPlanSelectedClass] = useState<string>('');
-
-  // Track which category accordions are expanded (Başlangıçta hepsi KAPALI)
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
-    yearly_plan: false,
-    weekly_plan: false,
-    sample_exam: false,
-    meeting_minutes: false,
-    curriculum: false,
-  });
-
-  // Modals
-  const [activeViewingDoc, setActiveViewingDoc] = useState<TeacherDocument | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [okunan, setOkunan] = useState<{ doc: TeacherDocument; url: string } | null>(null); // PDF okuyucu
+  const [activeViewingDoc, setActiveViewingDoc] = useState<TeacherDocument | null>(null); // Word / Excel önizleme
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [docToDelete, setDocToDelete] = useState<TeacherDocument | null>(null);
 
-  // Helper to categorize docs properly
-  const getDocCategoryKey = (doc: TeacherDocument): string => {
-    if (doc.category === 'yearly_plan') return 'yearly_plan';
-    if (doc.category === 'weekly_plan') return 'weekly_plan';
-    if (doc.category === 'lesson_plan') {
-      return doc.title.toLowerCase().includes('yıllık') ? 'yearly_plan' : 'weekly_plan';
-    }
-    return doc.category;
-  };
+  const suzgecUyar = (d: TeacherDocument, s: Suzgec) =>
+    s === 'tum' || (s === 'benim' && dataService.isMyDocument(d)) || (s === 'brans' && !!teacherBranch && branchKeyOf.get(d.id) === teacherBranch);
 
-  const toggleCategory = (catId: string) => {
-    setExpandedCategories((prev) => ({ ...prev, [catId]: !prev[catId] }));
-  };
-
-  const toggleAllCategories = () => {
-    const anyOpen = Object.values(expandedCategories).some(Boolean);
-    const nextState: Record<string, boolean> = {};
-    CATEGORIES.forEach((c) => {
-      nextState[c.id] = !anyOpen;
-    });
-    setExpandedCategories(nextState);
-  };
-
-  const scrollCategoryTrack = (catId: string, distance: number) => {
-    const el = document.getElementById(`doc-track-${catId}`);
-    if (el) {
-      el.scrollBy({ left: distance, behavior: 'smooth' });
-    }
-  };
-
-  // Distinct class list for weekly plan filtering - Only pure grade level names (8/a, 8/B gibi şubeler YOK, sadece sınıf isimleri)
-  const distinctWeeklyPlanClasses = useMemo(() => {
-    return [
-      '5. Sınıf',
-      '6. Sınıf',
-      '7. Sınıf',
-      '8. Sınıf',
-      '9. Sınıf',
-      '10. Sınıf',
-      '11. Sınıf',
-      '12. Sınıf',
-    ];
-  }, []);
-
-  // Filtered documents
-  // Aşama 116: süzme yalnız belgeler ya da süzgeçler değişince yeniden yapılır
-  const filteredDocuments = useMemo(() => documents.filter((doc) => {
-    if (selectedBranch !== 'all' && (branchKeyOf.get(doc.id) || 'Genel') !== selectedBranch) return false;
-    const docCat = getDocCategoryKey(doc);
-    if (selectedArchiveCategory && selectedArchiveCategory !== 'all' && docCat !== selectedArchiveCategory) return false;
-    if (selectedFormat !== 'all' && doc.fileFormat !== selectedFormat) return false;
-
-    if (selectedSchool !== 'all') {
-      if (doc.schoolType && doc.schoolType !== selectedSchool) return false;
-      if (!doc.schoolType) {
-        const isOrtaGrade = ['5.', '6.', '7.', '8.'].some((g) => (doc.gradeLevel || '').includes(g));
-        const isLiseGrade = ['9.', '10.', '11.', '12.'].some((g) => (doc.gradeLevel || '').includes(g));
-        if (selectedSchool === 'Ortaokul' && isLiseGrade) return false;
-        if (selectedSchool === 'Lise' && isOrtaGrade) return false;
-      }
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery; // Aşama 116: Türkçe harf duyarsız
-      const matchTitle = matchTurkishSearch(doc.title, q);
-      const matchDesc = matchTurkishSearch(doc.description, q);
-      const matchSubject = matchTurkishSearch(doc.subject, q);
-      const matchTags = doc.tags?.some((t) => matchTurkishSearch(t, q)) || false;
-      if (!matchTitle && !matchDesc && !matchSubject && !matchTags) return false;
-    }
-
-    return true;
+  // Süzgeç + branş + arama (klasörden önce): klasör sayıları ve raf aynı listeden
+  const suzulmus = useMemo(
+    () =>
+      documents.filter((d) => {
+        if (!suzgecUyar(d, suzgec)) return false;
+        if (brans !== 'all' && (branchKeyOf.get(d.id) || 'Genel') !== brans) return false;
+        const q = aramaGecikmeli.trim();
+        if (q && !matchTurkishSearch(d.title, q) && !matchTurkishSearch(d.subject, q) && !(d.tags || []).some((t) => matchTurkishSearch(t, q))) return false;
+        return true;
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [documents, selectedBranch, branchKeyOf, selectedArchiveCategory, selectedFormat, selectedSchool, searchQuery]);
+    [documents, suzgec, brans, aramaGecikmeli, branchKeyOf, teacherBranch]
+  );
+  const hapSayisi = useMemo(
+    () => ({
+      tum: documents.length,
+      benim: documents.filter((d) => suzgecUyar(d, 'benim')).length,
+      brans: documents.filter((d) => suzgecUyar(d, 'brans')).length,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [documents, branchKeyOf, teacherBranch]
+  );
+  const branslar = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const d of documents) {
+      const k = branchKeyOf.get(d.id) || 'Genel';
+      m.set(k, (m.get(k) || 0) + 1);
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr'));
+  }, [documents, branchKeyOf]);
+  const klasorSayisi = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const d of suzulmus) m.set(klasorOf(d), (m.get(klasorOf(d)) || 0) + 1);
+    return m;
+  }, [suzulmus]);
+
+  const raf = useMemo(() => {
+    let l = klasor ? suzulmus.filter((d) => klasorOf(d) === klasor) : suzulmus;
+    if (klasor === 'weekly_plan' && haftalikSinif) {
+      const duzey = haftalikSinif.split('.')[0];
+      l = l.filter((d) => d.gradeLevel === haftalikSinif || (d.gradeLevel || '').startsWith(duzey) || (d.tags || []).some((t) => matchTurkishSearch(t, haftalikSinif)));
+    }
+    return l; // liste zaten en yeniden eskiye
+  }, [suzulmus, klasor, haftalikSinif]);
+  const sayfali = usePagedList(raf, `${suzgec}|${brans}|${aramaGecikmeli}|${klasor}|${haftalikSinif}`, RAF_ADIM);
+
+  // Kapaklar: yalnız ekrandaki kartlar, tek istekte (imzalı bağlantılar önbellekte 55 dk)
+  const [kapaklar, setKapaklar] = useState<Map<string, string>>(() => new Map());
+  const kapakAnahtari = sayfali.visible
+    .map((d) => d.kapakYolu)
+    .filter(Boolean)
+    .join('|');
+  useEffect(() => {
+    const yollar = kapakAnahtari ? kapakAnahtari.split('|') : [];
+    if (!yollar.length) return;
+    let canli = true;
+    void getSignedFileUrls(yollar).then((m) => {
+      if (canli && m.size) setKapaklar((eski) => new Map([...eski, ...m]));
+    });
+    return () => {
+      canli = false;
+    };
+  }, [kapakAnahtari]);
 
   const clickDownload = (href: string, fileName: string) => {
     const a = document.createElement('a');
@@ -271,7 +179,6 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
         if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
         return;
       }
-
       if (full.fileFormat === 'xlsx' && full.tableSheets && full.tableSheets.length > 0) {
         const XLSX = await import('xlsx'); // Aşama 124: kütüphane yalnız gerektiğinde iner
         const wb = XLSX.utils.book_new();
@@ -282,13 +189,8 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
         XLSX.writeFile(wb, full.fileName);
         return;
       }
-
-      const content =
-        full.htmlPreview ||
-        `${full.title}\n${full.subject} - ${full.academicYear}\n\n${full.description || ''}`;
-      const blob = new Blob([content], {
-        type: full.htmlPreview ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8',
-      });
+      const content = full.htmlPreview || `${full.title}\n${full.subject} - ${full.academicYear}\n\n${full.description || ''}`;
+      const blob = new Blob([content], { type: full.htmlPreview ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       clickDownload(url, full.htmlPreview ? `${full.title}.html` : `${full.title}.txt`);
       URL.revokeObjectURL(url);
@@ -297,42 +199,44 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
     }
   };
 
-  // Belgeyi aç: önizleme içeriği ve PDF adresi gerektiğinde yüklenir
+  // Belgeyi aç: PDF sayfa çeviren okuyucuda, Word / Excel önizlemede
   const handleOpenDocument = async (doc: TeacherDocument) => {
     setActionError(null);
-    setOpeningDocId(doc.id);
+    setOpening(doc.id);
     try {
-      const full = await dataService.getTeacherDocumentDetail(doc);
-      let pdfUrl: string | undefined;
-      if (full.fileFormat === 'pdf') {
-        if (full.storagePath) pdfUrl = await getSignedFileUrl(full.storagePath);
-        else if (full.fileData && full.fileData.startsWith('data:')) pdfUrl = dataUrlToBlobUrl(full.fileData) || undefined;
+      if (doc.fileFormat === 'pdf') {
+        let url: string | null = null;
+        if (doc.storagePath) url = await getSignedFileUrl(doc.storagePath);
+        else {
+          const full = await dataService.getTeacherDocumentDetail(doc);
+          if (full.fileData && full.fileData.startsWith('data:')) url = dataUrlToBlobUrl(full.fileData);
+        }
+        if (!url) throw new Error('Belge açılamadı.');
+        setOkunan({ doc, url });
+      } else {
+        setActiveViewingDoc(await dataService.getTeacherDocumentDetail(doc));
       }
-      setActivePdfUrl(pdfUrl);
-      setActiveViewingDoc(full);
     } catch (e: any) {
       setActionError(e?.message || 'Belge açılamadı.');
     } finally {
-      setOpeningDocId(null);
+      setOpening(null);
     }
   };
 
-  const handleCloseViewer = () => {
-    if (activePdfUrl && activePdfUrl.startsWith('blob:')) URL.revokeObjectURL(activePdfUrl);
-    setActivePdfUrl(undefined);
-    setActiveViewingDoc(null);
+  const okuyucuKapat = () => {
+    if (okunan?.url.startsWith('blob:')) URL.revokeObjectURL(okunan.url);
+    setOkunan(null);
   };
 
-  const handleCreateDocument = async (newDocData: Omit<TeacherDocument, 'id' | 'uploadedAt'>, file: File) => {
-    await dataService.addTeacherDocument(newDocData, file); // hata olursa yükleme penceresi mesajı gösterir
-    // Yüklenen belgenin branşı ve kategorisi açılır
-    setSelectedBranch(newDocData.subject || 'all');
-    const cat = getDocCategoryKey(newDocData as TeacherDocument);
-    setSelectedArchiveCategory(cat);
-    setExpandedCategories((prev) => ({ ...prev, [cat]: true }));
-    if (cat === 'weekly_plan' && newDocData.gradeLevel) {
-      setWeeklyPlanSelectedClass(newDocData.gradeLevel);
-    }
+  const handleCreateDocument = async (newDocData: Omit<TeacherDocument, 'id' | 'uploadedAt'>, file: File, kapak?: Kapak | null) => {
+    await dataService.addTeacherDocument(newDocData, file, kapak); // hata olursa yükleme penceresi mesajı gösterir
+    // Yüklenen belge görünsün: süzgeçler açılır, klasörü seçilir
+    setSuzgec('tum');
+    setBrans('all');
+    setArama('');
+    const k = klasorOf(newDocData as TeacherDocument);
+    setKlasor(KLASOR_AD[k] ? (k as KlasorId) : null);
+    setHaftalikSinif('');
     if (onDocumentsChange) onDocumentsChange();
   };
 
@@ -347,55 +251,19 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
     if (onDocumentsChange) onDocumentsChange();
   };
 
-  const getFormatBadge = (format: 'pdf' | 'docx' | 'xlsx') => {
-    switch (format) {
-      case 'pdf':
-        return {
-          bg: 'bg-danger-soft text-danger-fg border-danger/30',
-          label: 'PDF',
-          icon: FileText,
-        };
-      case 'docx':
-        return {
-          bg: 'bg-info-soft text-info-fg border-info/30',
-          label: 'WORD',
-          icon: FileCode,
-        };
-      case 'xlsx':
-        return {
-          bg: 'bg-success-soft text-success-fg border-success/30',
-          label: 'EXCEL',
-          icon: FileSpreadsheet,
-        };
-      default:
-        return {
-          bg: 'bg-surface-2 text-fg-2 border-line',
-          label: 'DOSYA',
-          icon: FileText,
-        };
-    }
-  };
-
-  // Visible categories based on user selection: Yalnızca açılır pencereden seçilen belge türü açılır
-  const visibleCategories = useMemo(() => {
-    if (!selectedArchiveCategory) {
-      return [];
-    }
-    return CATEGORIES.filter((c) => c.id === selectedArchiveCategory);
-  }, [selectedArchiveCategory]);
+  const rafBasligi = klasor ? KLASOR_AD[klasor] : suzgec === 'tum' && brans === 'all' && !aramaGecikmeli.trim() ? 'Son eklenenler' : 'Belgeler';
 
   return (
-    <div className="space-y-6">
-      {/* Sayfa başlığı */}
+    <div className="space-y-5 arsiv" id="arsiv-sayfasi">
       <PageHeader
         icon={FolderArchive}
         tone="warning"
         title="Arşiv"
         description={`Plan ve zümre evrakları · ${documents.length} belge`}
         actions={
-          <button type="button" onClick={() => setIsUploadModalOpen(true)} className="ui-btn ui-btn-primary">
-            <Upload className="w-4 h-4" />
-            <span>Yeni Belge Yükle</span>
+          <button type="button" onClick={() => setIsUploadModalOpen(true)} className="ui-btn ui-btn-primary w-28" id="arsiv-yeni-belge">
+            <Upload className="w-3.5 h-3.5" />
+            <span>Yeni belge</span>
           </button>
         }
       />
@@ -409,479 +277,147 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
         </div>
       )}
 
-      {/* ARAMA VE AÇILIR KUTULAR (Aşama 80: hepsi aynı ölçüde; sıra: Arşiv · Kademe · Ders · Format) */}
-      <div className="bg-surface border border-line rounded-2xl p-3.5 shadow-md space-y-2.5">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Belge adı, zümre, konu veya etiket ara..."
-            className={`${inputCls} pl-9`}
-          />
+      {/* Süzgeç hapları · branş · arama */}
+      <div className="flex flex-wrap items-center gap-2" id="arsiv-suzgec">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Süzgeç">
+          {(
+            [
+              ['tum', 'Tümü'],
+              ['benim', 'Benim'],
+              ...(teacherBranch ? ([['brans', 'Branşım']] as const) : []),
+            ] as Array<[Suzgec, string]>
+          ).map(([v, ad]) => (
+            <button key={v} type="button" className="ui-secim arsiv-hap" aria-pressed={suzgec === v} onClick={() => setSuzgec(v)} id={`arsiv-hap-${v}`}>
+              {ad} <span className="tabular-nums opacity-70">{hapSayisi[v]}</span>
+            </button>
+          ))}
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <SelectBox
-            aria-label="Arşiv"
-            value={selectedArchiveCategory}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSelectedArchiveCategory(val);
-              if (val) {
-                const nextState: Record<string, boolean> = {
-                  yearly_plan: false,
-                  weekly_plan: false,
-                  sample_exam: false,
-                  meeting_minutes: false,
-                  curriculum: false,
-                };
-                nextState[val] = true;
-                setExpandedCategories(nextState);
-              }
-            }}
-            className={FIELD_CLS}
-          >
-            <option value="">Arşiv seçiniz</option>
-            <option value="yearly_plan">Yıllık Planlar</option>
-            <option value="weekly_plan">Haftalık Planlar</option>
-            <option value="sample_exam">Örnek Yazılılar</option>
-            <option value="meeting_minutes">Zümre Tutanakları</option>
-            <option value="curriculum">Müfredat & Kazanım</option>
-          </SelectBox>
-
-          <SelectBox aria-label="Kademe" value={selectedSchool} onChange={(e) => setSelectedSchool(e.target.value)} className={FIELD_CLS}>
-            <option value="all">Kademe seçiniz</option>
-            <option value="Ortaokul">Ortaokul</option>
-            <option value="Lise">Lise</option>
-          </SelectBox>
-
-          <SelectBox aria-label="Ders" value={selectedBranch} onChange={(e) => setSelectedBranch(e.target.value)} className={FIELD_CLS}>
-            <option value="all">Ders seçiniz</option>
-            {branchCounts.map(([branch, count]) => (
-              <option key={branch} value={branch}>
-                {branch} ({count}){branch === teacherBranch ? ' · Branşım' : ''}
+        <SelectBox aria-label="Branş" value={brans} onChange={(e) => setBrans(e.target.value)} className={cx(inputCls, 'w-44 cursor-pointer')}>
+          <option value="all">Tüm branşlar</option>
+          {branslar.map(([b, n]) => (
+            <option key={b} value={b}>
+              {b} ({n}){b === teacherBranch ? ' · Branşım' : ''}
+            </option>
+          ))}
+        </SelectBox>
+        {klasor === 'weekly_plan' && (
+          <SelectBox aria-label="Sınıf" value={haftalikSinif} onChange={(e) => setHaftalikSinif(e.target.value)} className={cx(inputCls, 'w-36 cursor-pointer')}>
+            <option value="">Tüm sınıflar</option>
+            {SINIFLAR.map((s) => (
+              <option key={s} value={s}>
+                {s}
               </option>
             ))}
           </SelectBox>
-
-          <SelectBox aria-label="Format" value={selectedFormat} onChange={(e) => setSelectedFormat(e.target.value)} className={FIELD_CLS}>
-            <option value="all">Format seçiniz</option>
-            <option value="pdf">PDF</option>
-            <option value="docx">Word (.docx)</option>
-            <option value="xlsx">Excel (.xlsx)</option>
-          </SelectBox>
-        </div>
-
-        {(searchQuery || selectedArchiveCategory || selectedFormat !== 'all' || selectedSchool !== 'all' || selectedBranch !== (teacherBranch || 'all')) && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedArchiveCategory('');
-                setSelectedFormat('all');
-                setSelectedSchool('all');
-                setSelectedBranch(teacherBranch || 'all');
-                setWeeklyPlanSelectedClass('');
-                setExpandedCategories({
-                  yearly_plan: false,
-                  weekly_plan: false,
-                  sample_exam: false,
-                  meeting_minutes: false,
-                  curriculum: false,
-                });
-              }}
-              className="ui-btn ui-btn-secondary"
-            >
-              Sıfırla
-            </button>
-          </div>
         )}
+        <label className="relative flex-1 min-w-48 sm:max-w-80 sm:ml-auto">
+          <span className="sr-only">Belgelerde ara</span>
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle pointer-events-none" aria-hidden />
+          <input type="search" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Başlık, ders ya da etikette ara" className={cx(inputCls, 'pl-8')} />
+        </label>
       </div>
 
-      {/* Aşama 405: arşiv seçilmeden sayfa boş kalmasın — türler sayılarıyla seçilebilir kartlar */}
-      {visibleCategories.length === 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {CATEGORIES.map((c) => {
-            const Icon = c.icon;
-            const n = documents.filter((d) => getDocCategoryKey(d) === c.id).length;
+      {/* Klasörler (aynı sırada eşit boy) */}
+      <section aria-labelledby="arsiv-klasor-bas">
+        <h2 id="arsiv-klasor-bas" className="ui-eyebrow mb-2">
+          Klasörler
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {KLASORLER.map((k) => {
+            const secili = klasor === k.id;
+            const Icon = secili ? FolderOpen : k.icon;
+            const n = klasorSayisi.get(k.id) || 0;
             return (
               <button
-                key={c.id}
+                key={k.id}
                 type="button"
+                aria-pressed={secili}
                 onClick={() => {
-                  setSelectedArchiveCategory(c.id);
-                  setExpandedCategories((p) => ({ ...p, [c.id]: true }));
+                  setKlasor(secili ? null : k.id);
+                  setHaftalikSinif('');
                 }}
-                className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                className="arsiv-klasor flex flex-col text-left"
+                id={`arsiv-klasor-${k.id}`}
               >
-                <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${c.bgLight} ${c.color}`}>
-                  <Icon className="w-5 h-5" aria-hidden="true" />
+                <span className="ik">
+                  <Icon className="w-4.5 h-4.5" />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-fg truncate">{c.title}</span>
-                  <span className="block text-xs text-muted truncate">{c.description}</span>
-                </span>
-                <span className="text-xs font-semibold tabular-nums text-fg-2 shrink-0">{n ? `${n} belge` : 'Boş'}</span>
+                <span className="ad">{k.ad}</span>
+                <span className="foot tabular-nums">{n ? `${n} belge` : 'Boş'}</span>
               </button>
             );
           })}
         </div>
-      )}
+      </section>
 
-      {/* SEÇİLEN BELGE TÜRÜ AÇILIR (SADECE SEÇİLEN KATEGORİ) */}
-      {visibleCategories.length > 0 && (
-        <div className="space-y-3">
-          {visibleCategories.map((category) => {
-            const CatIcon = category.icon;
-            const isExpanded = !!expandedCategories[category.id];
-
-            // Documents belonging to this category and matching current general filters
-            let categoryDocs = filteredDocuments.filter(
-              (doc) => getDocCategoryKey(doc) === category.id
-            );
-
-            // If this is weekly_plan and user selected a specific class, filter by class
-            const isWeeklyPlanCat = category.id === 'weekly_plan';
-            if (isWeeklyPlanCat && weeklyPlanSelectedClass) {
-              categoryDocs = categoryDocs.filter((doc) => {
-                if (doc.gradeLevel === weeklyPlanSelectedClass) return true;
-                if (doc.gradeLevel && weeklyPlanSelectedClass && doc.gradeLevel.startsWith(weeklyPlanSelectedClass.split('.')[0])) return true;
-                if (doc.tags?.some((t) => matchTurkishSearch(t, weeklyPlanSelectedClass))) return true; // Aşama 154
-                return false;
-              });
-            }
-
-            // Total in category regardless of search/filter
-            const allCatDocs = documents.filter((doc) => getDocCategoryKey(doc) === category.id);
-
-            return (
-              <div
-                key={category.id}
-                className="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm transition"
-              >
-                {/* Category Folder Accordion Header */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => toggleCategory(category.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      toggleCategory(category.id);
-                    }
-                  }}
-                  className="w-full text-left p-4 flex items-center justify-between hover:bg-surface-2/60 transition-colors cursor-pointer select-none"
-                >
-                  <div className="flex items-center space-x-3 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${category.bgLight} ${category.borderLight} ${category.color}`}
-                    >
-                      {isExpanded ? (
-                        <FolderOpen className="w-4 h-4" />
-                      ) : (
-                        <Folder className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0 text-left">
-                      <div className="flex items-center space-x-2">
-                        <h3 className="text-sm font-bold text-fg truncate">{category.title}</h3>
-                        <span className={`px-2 py-0.5 rounded-lg text-xs font-bold border ${category.badgeClass}`}>
-                          {categoryDocs.length} {categoryDocs.length !== allCatDocs.length ? `/ ${allCatDocs.length}` : ''} Belge
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted truncate mt-0.5 hidden sm:block">
-                        {category.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-2 shrink-0 ml-3">
-                    {/* Horizontal Scroll Controls */}
-                    {isExpanded && categoryDocs.length > 1 && (
-                      <div className="flex items-center space-x-1 bg-surface-2/80 p-0.5 rounded-lg border border-line">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            scrollCategoryTrack(category.id, -340);
-                          }}
-                          className="ui-btn-mini"
-                          title="Sola Kaydır"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            scrollCategoryTrack(category.id, 340);
-                          }}
-                          className="ui-btn-mini"
-                          title="Sağa Kaydır"
-                        >
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-
-                    <span className="text-xs text-muted hidden sm:inline">
-                      {isExpanded ? 'Kapat' : 'Aç'}
-                    </span>
-                    <div
-                      className={`w-7 h-7 rounded-lg bg-surface-2 flex items-center justify-center text-muted transition-transform duration-200 ${
-                        isExpanded ? 'rotate-180 text-fg' : ''
-                      }`}
-                    >
-                      <ChevronDown className="w-4 h-4" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Collapsible Documents Track */}
-                {isExpanded && (
-                  <div className="border-t border-line bg-canvas/50 p-4 sm:p-5">
-                    {/* HAFTALIK PLAN ÖZEL SINIF SEÇİM AÇILIR PENCERESİ (YALNIZCA SINIF İSİMLERİ: 5. Sınıf - 12. Sınıf) */}
-                    {isWeeklyPlanCat && (
-                      <div className="mb-4 p-3.5 bg-surface border border-info/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center space-x-2.5">
-                          <GraduationCap className="w-4 h-4 text-info-fg shrink-0" />
-                          <div>
-                            <p className="text-xs font-bold text-fg">Sınıf Seçimi</p>
-                            <p className="text-xs text-muted">
-                              Haftalık planları sınıf bazında incelemek için sınıf seçin
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center space-x-2">
-                          <div className="w-full sm:w-56">
-                            <SelectBox aria-label="Sınıf" value={weeklyPlanSelectedClass} onChange={(e) => setWeeklyPlanSelectedClass(e.target.value)} className={FIELD_CLS}>
-                              <option value="">Sınıf seçiniz</option>
-                              {distinctWeeklyPlanClasses.map((cls) => (
-                                <option key={cls} value={cls}>
-                                  {cls}
-                                </option>
-                              ))}
-                            </SelectBox>
-                          </div>
-
-                          {weeklyPlanSelectedClass && (
-                            <button type="button" onClick={() => setWeeklyPlanSelectedClass('')} className="ui-btn ui-btn-secondary shrink-0">
-                              Tüm Sınıflar
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Haftalık plan seçimi yapılmadıysa ve kullanıcı sınıf seçmek istiyorsa */}
-                    {isWeeklyPlanCat && !weeklyPlanSelectedClass && allCatDocs.length > 0 ? (
-                      <div className="p-6 text-center bg-surface/60 border border-line rounded-xl">
-                        <BookOpen className="w-8 h-8 text-info-fg/80 mx-auto mb-2" />
-                        <p className="text-xs font-bold text-fg mb-1">
-                          Haftalık Planlar Kapalı Durumda
-                        </p>
-                        <p className="text-xs text-muted max-w-md mx-auto mb-3">
-                          Yukarıdan ya da aşağıdan sınıf seçin.
-                        </p>
-                        <div className="flex flex-wrap justify-center gap-1.5 max-w-xl mx-auto">
-                          {distinctWeeklyPlanClasses.map((cls) => (
-                            <button
-                              key={cls}
-                              type="button"
-                              onClick={() => setWeeklyPlanSelectedClass(cls)}
-                              className="ui-btn ui-btn-sm bg-info-soft border border-info/30 text-info-fg hover:bg-info-soft min-w-24"
-                            >
-                              {cls}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : categoryDocs.length > 0 ? (
-                      <div className="relative">
-                        {/* Kaydırma İpucu */}
-                        <div className="pb-2.5 flex items-center justify-between text-xs text-muted">
-                          <span className="flex items-center space-x-1.5">
-                            <span>👉</span>
-                            <span>
-                              {isWeeklyPlanCat && weeklyPlanSelectedClass
-                                ? `${weeklyPlanSelectedClass} Haftalık Planları (${categoryDocs.length} belge)`
-                                : `Yan yana kayan özet sayfalar (${categoryDocs.length} belge)`}
-                            </span>
-                          </span>
-                          <span className="hidden sm:inline font-mono text-muted">Kaydır ⇄</span>
-                        </div>
-
-                        {/* Yan Yana Kayan Özet Sayfalar Konteyneri */}
-                        <div
-                          id={`doc-track-${category.id}`}
-                          className="flex items-stretch space-x-4 overflow-x-auto pb-2 scrollbar-thin snap-x snap-mandatory scroll-smooth"
-                        >
-                          {categoryDocs.map((doc) => {
-                            const formatBadge = getFormatBadge(doc.fileFormat);
-                            const FormatIcon = formatBadge.icon;
-
-                            return (
-                              <div
-                                key={doc.id}
-                                className="w-80 sm:w-88 shrink-0 snap-start bg-surface hover:bg-surface border border-line hover:border-brand rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between shadow-md transition group hover:shadow-xl hover:-translate-y-0.5 text-fg"
-                              >
-                                {/* Üst Kısım */}
-                                <div>
-                                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                                    <div className="flex items-center space-x-1.5 flex-wrap">
-                                      <span
-                                        className={`px-2 py-0.5 rounded text-2xs font-bold border uppercase tracking-wider flex items-center space-x-1 ${formatBadge.bg}`}
-                                      >
-                                        <FormatIcon className="w-3 h-3 mr-1 inline" />
-                                        <span>{formatBadge.label}</span>
-                                      </span>
-
-                                      {doc.schoolType && (
-                                        <span className="px-2 py-0.5 rounded text-2xs font-semibold bg-brand-soft text-brand-fg border border-brand/30">
-                                          {doc.schoolType === 'Ortaokul'
-                                            ? '🏫 Ortaokul'
-                                            : doc.schoolType === 'Lise'
-                                            ? '🎓 Lise'
-                                            : doc.schoolType}
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {doc.gradeLevel && (
-                                      <span className="px-2 py-0.5 rounded text-2xs font-bold bg-surface-2 text-fg-2 border border-line">
-                                        {doc.gradeLevel}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {/* Belge Başlığı */}
-                                  <h4
-                                    className="text-sm font-bold text-fg group-hover:text-brand-fg transition-colors line-clamp-2 min-h-[40px] mb-2 leading-snug"
-                                    title={doc.title}
-                                  >
-                                    {doc.title}
-                                  </h4>
-
-                                  {/* Özet Sayfa Görsel Kartı */}
-                                  <div className="bg-surface-2/90 rounded-xl p-3 border border-line mb-3 space-y-1.5 relative overflow-hidden">
-                                    <div className="absolute top-0 right-0 w-8 h-8 bg-brand/10 rounded-bl-xl border-b border-l border-brand/30" />
-
-                                    <div className="flex items-center justify-between text-xs text-brand-fg font-semibold border-b border-line pb-1 pr-6">
-                                      <span>{doc.subject}</span>
-                                      <span className="text-muted font-mono">{doc.academicYear || '2026-2027'}</span>
-                                    </div>
-
-                                    <p className="text-xs text-muted line-clamp-3 leading-relaxed">
-                                      {doc.description ||
-                                        'MEB müfredat standartlarına uygun 2026-2027 yıllık/haftalık plan ve zümre kararları özeti.'}
-                                    </p>
-
-                                    {doc.tags && doc.tags.length > 0 && (
-                                      <div className="flex flex-wrap gap-1 pt-1">
-                                        {doc.tags.slice(0, 3).map((tag, idx) => (
-                                          <span
-                                            key={idx}
-                                            className="text-2xs px-1.5 py-0.5 rounded bg-surface text-muted border border-line font-medium"
-                                          >
-                                            #{tag}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {/* Yazar & Dosya Boyutu */}
-                                  <div className="flex items-center justify-between text-xs text-muted mb-3 px-0.5">
-                                    <span className="truncate max-w-[170px] text-fg-2 font-medium" title={doc.authorName}>
-                                      ✍️ {doc.authorName || 'Öğretmen'}
-                                    </span>
-                                    <span className="font-mono text-2xs text-subtle">
-                                      {doc.fileSize || 'Belge'}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                {/* Alt Aksiyon Butonları */}
-                                <div className="pt-3 border-t border-line flex items-center space-x-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenDocument(doc)}
-                                    disabled={openingDocId === doc.id}
-                                    className="ui-btn ui-btn-sm ui-btn-primary min-w-24"
-                                    title="Tam Sayfa Olarak Aç ve İncele"
-                                  >
-                                    <Eye className="w-3.5 h-3.5" />
-                                    <span>{openingDocId === doc.id ? 'Açılıyor…' : 'Görüntüle'}</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDownload(doc)}
-                                    className="ui-btn ui-btn-secondary ui-btn-icon"
-                                    title="Belgeyi Bilgisayara İndir"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                  </button>
-
-                                  {dataService.canManageDocument(doc) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setDocToDelete(doc)}
-                                      className="ui-btn ui-btn-danger-soft ui-btn-icon"
-                                      title="Belgeyi Sil"
-                                      aria-label="Belgeyi Sil"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-6 text-center text-muted text-xs bg-surface/40 rounded-xl">
-                        Bu kategoride seçilen filtrelere uygun kayıtlı belge bulunmuyor.
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+      {/* Raf */}
+      <section aria-labelledby="arsiv-raf-bas">
+        <div className="flex items-baseline justify-between gap-2 mb-2">
+          <h2 id="arsiv-raf-bas" className="ui-eyebrow">
+            {rafBasligi} <span className="tabular-nums">· {raf.length}</span>
+          </h2>
+          {klasor && (
+            <button type="button" className="ui-link ui-link-satir" onClick={() => setKlasor(null)}>
+              Bütün klasörler
+            </button>
+          )}
         </div>
+        {raf.length === 0 ? (
+          <div className="ui-card ui-card-pad">
+            <EmptyState icon={Folder} title="Bu süzgeçte belge yok" description={documents.length ? 'Süzgeci ya da aramayı değiştirin.' : 'İlk belgeyi "Yeni belge" ile ekleyin.'} />
+          </div>
+        ) : (
+          <>
+            <ul className="arsiv-raf" aria-live="polite">
+              {sayfali.visible.map((doc) => (
+                <BelgeKarti
+                  key={doc.id}
+                  doc={doc}
+                  kapakUrl={doc.kapakYolu ? kapaklar.get(doc.kapakYolu) : undefined}
+                  aciliyor={opening === doc.id}
+                  onAc={() => void handleOpenDocument(doc)}
+                  onIndir={() => void handleDownload(doc)}
+                  onSil={dataService.canManageDocument(doc) ? () => setDocToDelete(doc) : undefined}
+                />
+              ))}
+            </ul>
+            <div className="mt-3 rounded-xl overflow-hidden">
+              <ShowMoreBar remaining={sayfali.remaining} total={sayfali.total} shown={sayfali.visible.length} onMore={sayfali.showMore} onAll={sayfali.showAll} step={RAF_ADIM} />
+            </div>
+          </>
+        )}
+      </section>
+
+      {okunan && (
+        <Suspense fallback={null}>
+          <KitapOkuyucu
+            belge={okunan.doc}
+            url={okunan.url}
+            klasorAdi={KLASOR_AD[klasorOf(okunan.doc)] || 'Belge'}
+            onKapat={okuyucuKapat}
+            onIndir={() => void handleDownload(okunan.doc)}
+            kapakIste={!okunan.doc.kapakYolu && dataService.canManageDocument(okunan.doc)}
+            onKapak={(k: Kapak) => void dataService.belgeKapakKaydet(okunan.doc, k)}
+          />
+        </Suspense>
       )}
 
-      {/* DOCUMENT VIEWER MODAL */}
       {activeViewingDoc && (
-        <DocumentViewerModal
-          document={activeViewingDoc}
-          isOpen={!!activeViewingDoc}
-          onClose={handleCloseViewer}
-          onDownload={handleDownload}
-          pdfUrl={activePdfUrl}
-        />
+        <DocumentViewerModal document={activeViewingDoc} isOpen={!!activeViewingDoc} onClose={() => setActiveViewingDoc(null)} onDownload={handleDownload} />
       )}
 
-      {/* UPLOAD DOCUMENT MODAL */}
       {isUploadModalOpen && (
         <Suspense fallback={null}>
           <UploadDocumentModal
             isOpen={isUploadModalOpen}
             onClose={() => setIsUploadModalOpen(false)}
             onUploadSuccess={handleCreateDocument}
-            defaultSubject={selectedBranch !== 'all' ? selectedBranch : teacherBranch || undefined}
-            defaultCategory={(selectedArchiveCategory || undefined) as DocumentCategory | undefined}
+            defaultSubject={brans !== 'all' ? brans : teacherBranch || undefined}
+            defaultCategory={(klasor || undefined) as DocumentCategory | undefined}
           />
         </Suspense>
       )}
 
-      {/* CONFIRM DELETE MODAL */}
       {docToDelete && (
         <ConfirmDeleteModal
           isOpen={!!docToDelete}
@@ -897,3 +433,68 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
   );
 };
 
+// ---------------------------------------------------------------------------
+// Kapaklı kart: kapak (ilk sayfa ya da biçim simgesi) + başlık + klasör · yazar + işlemler
+// ---------------------------------------------------------------------------
+const BICIM: Record<TeacherDocument['fileFormat'], { ad: string; icon: React.ComponentType<{ className?: string }> }> = {
+  pdf: { ad: 'PDF', icon: FileText },
+  docx: { ad: 'WORD', icon: FileCode },
+  xlsx: { ad: 'EXCEL', icon: FileSpreadsheet },
+};
+
+const BelgeKarti = React.memo(function BelgeKarti({
+  doc,
+  kapakUrl,
+  aciliyor,
+  onAc,
+  onIndir,
+  onSil,
+}: {
+  doc: TeacherDocument;
+  kapakUrl?: string;
+  aciliyor: boolean;
+  onAc: () => void;
+  onIndir: () => void;
+  onSil?: () => void;
+}) {
+  const [resimHata, setResimHata] = useState(false);
+  const b = BICIM[doc.fileFormat] || BICIM.pdf;
+  const BIcon = b.icon;
+  const yazar = kisaAd(doc.authorName);
+  return (
+    <li className="arsiv-kitap">
+      <button type="button" className="arsiv-kitap-ac" onClick={onAc} disabled={aciliyor} aria-label={`${doc.title}, ${b.ad}${doc.sayfaSayisi ? `, ${doc.sayfaSayisi} sayfa` : ''}. Aç`} data-serbest="kapak kartı">
+        <span className={cx('arsiv-kapak', aciliyor && 'yukleniyor')}>
+          {kapakUrl && !resimHata ? (
+            <img src={kapakUrl} alt="" loading="lazy" decoding="async" onError={() => setResimHata(true)} />
+          ) : (
+            <span className="arsiv-kapak-duz" aria-hidden="true">
+              <BIcon className="w-7 h-7" />
+              <b>{b.ad}</b>
+            </span>
+          )}
+          {doc.sayfaSayisi && <span className="arsiv-sayfa tabular-nums">{doc.sayfaSayisi} s.</span>}
+        </span>
+        <span className="arsiv-baslik" title={doc.title}>
+          {doc.title}
+        </span>
+      </button>
+      <div className="arsiv-alt">
+        <span className="arsiv-etk">{b.ad}</span>
+        <span className="truncate flex-1 min-w-0" title={`${KLASOR_AD[klasorOf(doc)] || 'Diğer'} · ${doc.authorName || ''}`}>
+          {doc.subject}
+          {yazar ? ` · ${yazar}` : ''}
+        </span>
+        <MoreMenu
+          ariaLabel={`${doc.title}: işlemler`}
+          sheetTitle={doc.title}
+          quiet
+          items={[
+            { label: 'İndir', icon: Download, onClick: onIndir },
+            { label: 'Sil', icon: Trash2, danger: true, show: !!onSil, onClick: () => onSil?.() },
+          ]}
+        />
+      </div>
+    </li>
+  );
+});

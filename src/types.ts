@@ -411,6 +411,8 @@ export interface TeacherDocument {
   }>; // Formatted table rows for Excel preview
   storagePath?: string; // Dosya deposundaki yolu (Aşama 5). Yoksa eski (gömülü) belgedir.
   ownerAuthId?: string; // Belgeyi yükleyen öğretmenin hesap kimliği (silme/düzenleme yetkisi için)
+  kapakYolu?: string; // Aşama 450: PDF'in ilk sayfasının küçük resmi (depoda)
+  sayfaSayisi?: number; // Aşama 450
 }
 
 export interface ExtractedOutcomeItem {

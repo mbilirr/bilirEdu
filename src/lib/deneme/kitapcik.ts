@@ -22,8 +22,8 @@ export interface Kitapcik {
 
 let pdfLib: Promise<any> | null = null;
 
-/** pdf.js yalnızca gerektiğinde yüklenir (uygulamanın açılışını yavaşlatmaz) */
-function loadPdfJs(): Promise<any> {
+/** pdf.js yalnızca gerektiğinde yüklenir (uygulamanın açılışını yavaşlatmaz) · Aşama 450: arşiv kapağı ve okuyucu da kullanır */
+export function loadPdfJs(): Promise<any> {
   if (!pdfLib) {
     pdfLib = (async () => {
       const mod: any = await import('pdfjs-dist');
