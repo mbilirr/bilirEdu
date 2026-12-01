@@ -160,6 +160,8 @@ function olc(ogeler: AkMenuOge[], idOnEk: string): Olcu | null {
   const ikon = ilk.querySelector('.ikon')?.getBoundingClientRect();
   const b0 = ilk.getBoundingClientRect();
   // katman menünün kaydırılan iç kutusuyla hizalanır (ana sayfa kabuğunda iç kutu yapışkandır)
+  // Aşama 448b: sayfa kaydırılınca iç kutunun üstü ekranın dışına taşar (k.top < 0). Katman ekranın üstünden başlar;
+  // taşan kısım kadar katmanın listesi de kaydırılır ki satırlar ekrandaki düğmelerle aynı yerde dursun.
   const ust = Math.max(k.top, 0);
   return {
     sol: n.left,
@@ -168,7 +170,7 @@ function olc(ogeler: AkMenuOge[], idOnEk: string): Olcu | null {
     en: n.width,
     ikonUst: ikon ? ikon.top - b0.top : 2,
     ikonBoy: ikon ? ikon.height : 44,
-    kaydir: kap.scrollTop,
+    kaydir: kap.scrollTop + (ust - k.top),
     satir: ogeler.map((m) => {
       const r = document.getElementById(`${idOnEk}-${m.id}`)?.getBoundingClientRect();
       return { ust: r ? r.top - k.top + kap.scrollTop : 0, boy: r ? r.height : 0 };
@@ -335,7 +337,8 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
       <div className="smg-perde" style={{ top: olcu.ust }} onPointerDown={() => kapat(false)} aria-hidden="true" />
       <div className="smg-yaprak" aria-hidden="true" />
       <div className="smg-liste" ref={liste} role="navigation" aria-label="Bölümler ve alt sayfalar">
-        <div className="smg-liste-in" style={{ paddingTop: olcu.satir[0]?.ust || 0 }}>
+        {/* alt boşluk: katman kısa kaldığında da liste taşan kısım kadar kaydırılabilsin (448b) */}
+        <div className="smg-liste-in" style={{ paddingTop: olcu.satir[0]?.ust || 0, paddingBottom: olcu.boy }}>
           {ogeler.map((m, i) => {
             const Icon = m.icon;
             const g = gruplar.get(m.id);
