@@ -13,6 +13,8 @@ interface KonuEtut {
   id: string;
   ders: string;
   konu: string;
+  // Aşama 458: etüt formundaki "Öğrencilere not" (boş olabilir)
+  not: string;
   tarih: string;
   saat: string;
   durum: 'gonderildi' | 'kaldi' | 'degisti';
@@ -29,6 +31,9 @@ interface KonuData {
 type Karar = { durum: 'kaldi' | 'degisti'; konu: string };
 
 const KONU_MAX = 200;
+const NOT_MAX = 300;
+// Sunucuyla aynı biçim: boşluklar tek, uçlar kırpılı
+const notTemiz = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 async function call(action: 'etut-konu-get' | 'etut-konu-save', payload: Record<string, unknown>) {
   let res: Response;
@@ -56,6 +61,8 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
   const [data, setData] = useState<KonuData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kararlar, setKararlar] = useState<Record<string, Karar>>({});
+  // Aşama 458: düzenlenen öğrenci notları (etüt kimliği → yazılan metin)
+  const [notlar, setNotlar] = useState<Record<string, string>>({});
   const [acikListe, setAcikListe] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -66,6 +73,7 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
       .then((d: KonuData) => {
         setData(d);
         setKararlar({});
+        setNotlar({});
       })
       .catch((e) => setError(e.message));
 
@@ -75,7 +83,16 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const secili = useMemo(() => Object.keys(kararlar).length, [kararlar]);
+  // Aşama 458: değişmiş notlar (yazılan, etüdün kayıtlı notundan farklıysa)
+  const degisenNotlar = useMemo(() => {
+    const out: Record<string, string> = {};
+    if (!data) return out;
+    for (const e of data.etutler) {
+      if (e.acik && notlar[e.id] !== undefined && notTemiz(notlar[e.id]) !== e.not) out[e.id] = notTemiz(notlar[e.id]);
+    }
+    return out;
+  }, [data, notlar]);
+  const secili = useMemo(() => new Set([...Object.keys(kararlar), ...Object.keys(degisenNotlar)]).size, [kararlar, degisenNotlar]);
   const yanitli = data ? data.etutler.filter((e) => e.durum !== 'gonderildi').length : 0;
 
   const sec = (e: KonuEtut, durum: Karar['durum']) => {
@@ -84,6 +101,11 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
     setKararlar((k) => ({ ...k, [e.id]: { durum, konu: durum === 'degisti' ? k[e.id]?.konu ?? e.konu : e.konu } }));
   };
   const konuYaz = (id: string, konu: string) => setKararlar((k) => ({ ...k, [id]: { durum: 'degisti', konu } }));
+  const notYaz = (id: string, not: string) => {
+    setKaydedildi(false);
+    setSaveError(null);
+    setNotlar((n) => ({ ...n, [id]: not }));
+  };
   const hepsiKalsin = () => {
     if (!data) return;
     setKaydedildi(false);
@@ -100,7 +122,11 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
     setSaving(true);
     setSaveError(null);
     try {
-      await call('etut-konu-save', { token, kararlar });
+      // Aşama 458: konu kararı ve (değiştiyse) öğrenci notu etüt başına tek kayıtta gider
+      const gonder: Record<string, { durum?: Karar['durum']; konu?: string; not?: string }> = {};
+      for (const [id, k] of Object.entries(kararlar)) gonder[id] = { durum: k.durum, konu: k.konu };
+      for (const [id, not] of Object.entries(degisenNotlar)) gonder[id] = { ...gonder[id], not };
+      await call('etut-konu-save', { token, kararlar: gonder });
       setKaydedildi(true);
       await yukle();
     } catch (e: any) {
@@ -145,8 +171,8 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
             <section className="ui-card p-4 flex items-start justify-between gap-3" id="etut-konu-ozet">
               <p className="text-sm text-fg-2">
                 {data.ogretmen ? `${data.ogretmen}, ` : ''}
-                {data.rehber} dersine girdiğiniz sınıflara bu etütleri yazdı. Konuyu değiştirebilir ya da “Böyle kalsın” diyebilirsiniz. Bir şey yapmazsanız
-                yazılan konu geçerli olur.
+                {data.rehber} dersine girdiğiniz sınıflara bu etütleri yazdı. Konuyu değiştirebilir ya da “Böyle kalsın” diyebilirsiniz. İsterseniz
+                öğrencilere getirmeleri gereken kitap ya da materyali not olarak yazabilirsiniz. Bir şey yapmazsanız yazılan konu ve not geçerli olur.
               </p>
               <p className="text-right shrink-0">
                 <span className="block text-2xl font-bold tabular-nums" id="etut-konu-sayi">
@@ -238,11 +264,32 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                             />
                           </div>
                         )}
+                        <div className="space-y-1">
+                          <label className="ui-label" htmlFor={`not-${e.id}`}>
+                            Öğrencilere not <span className="font-normal text-muted">(isteğe bağlı)</span>
+                          </label>
+                          <input
+                            id={`not-${e.id}`}
+                            className="ui-field w-full"
+                            value={notlar[e.id] ?? e.not}
+                            maxLength={NOT_MAX}
+                            onChange={(ev) => notYaz(e.id, ev.target.value)}
+                            placeholder="Örn: Soru bankanızı getirin"
+                          />
+                        </div>
                       </>
                     ) : (
-                      <p className="text-xs text-muted flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> Etüt günü geçti; konu değiştirilemez.
-                      </p>
+                      <>
+                        {e.not && (
+                          <div>
+                            <p className="text-xs text-muted">Öğrencilere not</p>
+                            <p className="text-sm text-fg break-words">{e.not}</p>
+                          </div>
+                        )}
+                        <p className="text-xs text-muted flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" /> Etüt günü geçti; konu ve not değiştirilemez.
+                        </p>
+                      </>
                     )}
                   </div>
                 </section>

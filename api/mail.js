@@ -3342,6 +3342,7 @@ async function actionEtutEksik(req, deadline) {
 // Yanıt vermezse rehberliğin yazdığı konu geçerlidir. 423 SQL kurulu değilse sessizce geçer.
 const ETUT_KONU_GUN = 30;
 const ETUT_KONU_MAX = 200;
+const ETUT_NOT_MAX = 300; // Aşama 458: etüt formundaki "Öğrencilere not" ile aynı sınır
 function etutKonuKey(base) {
   const b = base || linkBases()[0];
   return crypto.createHash('sha256').update(`etut-konu:${b}`).digest();
@@ -3943,7 +3944,8 @@ async function loadEtutKonu(token) {
   if (await dondurma.ogretmenDondurulmus(okuServis, ogretmenId)) throw new HttpError(410, dondurma.DONDURMA_SAYFA_YAZI);
   const kurumId = String(kayitlar[0].kurum_id || '');
   const ids = kayitlar.map((k) => String(k.etut_id));
-  const etutRows = await rest(`etuts?select=id,subject,topic,date,time,assigned_student_ids&id=in.${inList(ids)}`, { token: 'service' });
+  // Aşama 458: user_notes = etüt formundaki "Öğrencilere not"; zümre/ders öğretmeni bu sayfada düzenleyebilir
+  const etutRows = await rest(`etuts?select=id,subject,topic,date,time,assigned_student_ids,user_notes&id=in.${inList(ids)}`, { token: 'service' });
   const siniflar = await rest(
     `sinif_ders_ogretmen?select=class_id&teacher_id=eq.${encodeURIComponent(ogretmenId)}&kurum_id=eq.${encodeURIComponent(kurumId)}`,
     { token: 'service' },
@@ -3966,6 +3968,7 @@ async function loadEtutKonu(token) {
         id: String(e.id),
         ders: clean(e.subject),
         konu: clean(e.topic),
+        not: clean(e.user_notes),
         tarih: String(e.date || ''),
         saat: clean(e.time),
         durum: k.durum,
@@ -3995,10 +3998,20 @@ async function actionEtutKonuSave(body, req, deadline) {
   const now = new Date().toISOString();
   const degisen = [];
   let kaydedilen = 0;
+  let notKaydedilen = 0;
   for (const [id, k] of Object.entries(kararlar)) {
     const e = byId.get(String(id));
     if (!e || !k || typeof k !== 'object') continue;
-    if (!e.acik) throw new HttpError(409, `${trDate(e.tarih)} tarihli etüdün günü geçti; konusu artık değiştirilemez.`);
+    if (!e.acik) throw new HttpError(409, `${trDate(e.tarih)} tarihli etüdün günü geçti; konusu ve notu artık değiştirilemez.`);
+    // Aşama 458: öğrencilere not (isteğe bağlı; boş gönderilirse not silinir). Konu kararından bağımsız kaydedilir.
+    if (typeof k.not === 'string') {
+      const not = k.not.replace(/\s+/g, ' ').trim();
+      if (not.length > ETUT_NOT_MAX) throw new HttpError(400, `Not en fazla ${ETUT_NOT_MAX} karakter olabilir.`);
+      if (not !== e.not) {
+        await rest(`etuts?id=eq.${encodeURIComponent(e.id)}`, { token: 'service', method: 'PATCH', body: { user_notes: not }, prefer: 'return=minimal' });
+        notKaydedilen++;
+      }
+    }
     if (k.durum === 'kaldi') {
       await rest(`etut_konu_onay?etut_id=eq.${encodeURIComponent(e.id)}&ogretmen_id=eq.${encodeURIComponent(c.ogretmenId)}&grup=eq.${c.grup}`, {
         token: 'service',
@@ -4033,7 +4046,7 @@ async function actionEtutKonuSave(body, req, deadline) {
     degisen.push({ ...e, eski: e.konu, konu });
     kaydedilen++;
   }
-  if (!kaydedilen) throw new HttpError(400, 'Kaydedilecek seçim yok.');
+  if (!kaydedilen && !notKaydedilen) throw new HttpError(400, 'Kaydedilecek seçim yok.');
   // Değişen konu rehberlik öğretmenine bildirilir (e-posta gitmese de kayıt yapılmıştır)
   if (degisen.length && c.rehber && isEmail(c.rehber.email) && KURUM_ID_RE.test(c.kurumId)) {
     try {
@@ -4062,7 +4075,7 @@ async function actionEtutKonuSave(body, req, deadline) {
       console.error('[mail] etüt konusu değişti bildirimi hatası', err && err.message);
     }
   }
-  return { ok: true, saved: kaydedilen, changed: degisen.length };
+  return { ok: true, saved: kaydedilen, changed: degisen.length, notes: notKaydedilen };
 }
 
 // ----------------------------------------------------------------------------- Aşama 221: geciken DERS yoklaması
