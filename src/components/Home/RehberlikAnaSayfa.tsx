@@ -31,6 +31,8 @@ import { usePlanCanli } from '../../lib/planCanli';
 import { baslikYaz } from '../../lib/baslik'; // Aşama 331: başlıklar tek düzende
 import { HaftamOnerileriKarti } from './HaftamOnerileriKarti'; // Aşama 432
 import { VeliYonlendirmeKarti } from './VeliKartlari'; // Aşama 409
+import { useKapsamliListeler } from '../../lib/takipKapsami'; // Aşama 459
+import { KapsamSecici } from '../ui/KapsamSecici';
 
 // ============================================================================
 // Aşama 249: REHBERLİK ANA SAYFASI (taslak: "rehberlik 2.html" + "Okulun nabzı" v3, Odak renkleri)
@@ -80,7 +82,10 @@ interface DenemeDusus {
   dersler: string[];
 }
 
-export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students, classes, etuts, unreadMessages, onNavigateTab }) => {
+export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students: tumOgrenci, classes: tumSinif, etuts: tumEtut, unreadMessages, onNavigateTab }) => {
+  // Aşama 459: takip ettiği düzeyler (varsayılan) ya da "Tüm okul". Bütün kartlar öğrenci listesinden hesaplandığı için
+  // süzülmüş liste yeterli (masa, ısı haritası, deneme, plan ve etüt aynı kapsamla).
+  const { kapsam, students, classes, etuts } = useKapsamliListeler(tumOgrenci, tumSinif, tumEtut);
   // ---- izinler (bölüm açılıp kapanınca yeniden hesaplanır)
   const [tick, setTick] = useState(0);
   useEffect(() => dataService.subscribe(() => setTick((t) => t + 1), []), []) // Aşama 349b: yalnız okuduğu veriler;
@@ -785,6 +790,7 @@ export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students, c
           <p className="od-lede">{lede}</p>
         </div>
         <div className="rh-hacts">
+          <KapsamSecici kapsam={kapsam} />
           {can.etutVer && (
             <button type="button" className="ak-btn w-24 primary" onClick={() => go('etuts', ['action', 'etut-create', ''])}>
               <Plus aria-hidden="true" />

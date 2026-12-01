@@ -77,6 +77,8 @@ export interface MyKurumState {
   tur: KurumTur;
   /** Aşama 434: oturumdaki Müdür Yardımcısının KAPALI görev alanları (my_kurum.alan_kapali; veritabanındaki idare_alan_kapali ile aynı) */
   alanKapali: string[];
+  /** Aşama 459: oturumdaki kişinin takip ettiği sınıf düzeyleri (my_kurum.takip_duzey; boş = tüm okul). Yalnız Müdür Yrd. ve Rehberlikte kullanılır. */
+  takipDuzey: number[];
 }
 export const EMPTY_KURUM_STATE: MyKurumState = {
   loaded: false,
@@ -97,6 +99,7 @@ export const EMPTY_KURUM_STATE: MyKurumState = {
   grantMove: null,
   tur: 'kurum',
   alanKapali: [],
+  takipDuzey: [],
 };
 export const MY_KURUM_KEY = 'edu_my_kurum_v1';
 // Aşama 243 / 257: PORTAL SEÇİMİ. Kurumda birden çok görevi olan kişi (ör. Öğretmen + Rehberlik, Öğretmen + Ölçme,
@@ -171,10 +174,11 @@ export function kurumStateFrom(d: any, logo: string): MyKurumState {
     grantMove: typeof d.grant_move === 'boolean' ? d.grant_move : null, // Aşama 161 (my_kurum_state)
     tur: d.kurum_tur === 'bireysel' ? 'bireysel' : 'kurum', // Aşama 258
     alanKapali: Array.isArray(d.alan_kapali) ? d.alan_kapali.map(String) : [], // Aşama 434 (434 SQL'i yoksa boş = hepsi açık)
+    takipDuzey: Array.isArray(d.takip_duzey) ? d.takip_duzey.map(Number).filter((n: number) => n >= 1 && n <= 12) : [], // Aşama 459 (SQL yoksa boş = tüm okul)
   };
 }
 
 /** Görünürlüğü belirleyen kurum bilgileri (rol, bölüm izni, modül, rol anahtarı, yönetici) */
 export function kurumAccessKey(k: MyKurumState): string {
-  return JSON.stringify([k.head, k.kurumId, k.kurumAdmin, k.rolesEnabled, [...(k.roles || [])].sort(), k.sections, k.modules, k.grantedClassIds, k.roleSettings, k.tur, k.alanKapali || []]); // Aşama 434: alan değişince ekran güncellenir
+  return JSON.stringify([k.head, k.kurumId, k.kurumAdmin, k.rolesEnabled, [...(k.roles || [])].sort(), k.sections, k.modules, k.grantedClassIds, k.roleSettings, k.tur, k.alanKapali || [], k.takipDuzey || []]); // Aşama 434: alan değişince ekran güncellenir · Aşama 459: takip düzeyi de
 }

@@ -21,6 +21,8 @@ import {
   trSaat,
 } from '../../services/dersService';
 import { DersYoklamaModal, DersYoklamaHedef } from './DersYoklamaModal';
+import { useKapsamliListeler } from '../../lib/takipKapsami'; // Aşama 459
+import { KapsamSecici } from '../ui/KapsamSecici';
 
 // ============================================================================
 // Aşama 240: DERSLER › OKUL GENELİ (yalnız idare) — taslak dersler-v1 "İdareci · Dersler".
@@ -40,12 +42,14 @@ const KARE: Record<GunDurum, string> = {
 const AD: Record<GunDurum, string> = { alindi: 'Alındı', geciken: 'Geciken', bekliyor: 'Bekliyor', sonra: 'Sonra' };
 const trSirala = (a: string, b: string) => a.localeCompare(b, 'tr', { numeric: true });
 
-export const DersOkulGeneli: React.FC<{ students: Student[]; classes: ClassGroup[] }> = ({ students, classes }) => {
+export const DersOkulGeneli: React.FC<{ students: Student[]; classes: ClassGroup[] }> = ({ students: tumOgrenci, classes: tumSinif }) => {
+  // Aşama 459: Müdür Yrd. / Rehberlikte takip ettiği düzeyler (ana sayfadaki yoklama haritasıyla aynı süzgeç)
+  const { kapsam, students, classes } = useKapsamliListeler(tumOgrenci, tumSinif);
   const kurumId = dataService.getMyKurum().kurumId;
   const bugun = trBugun();
   const [gun, setGun] = useState(bugun);
-  const [gt, setGt] = useState<{ ayar: DersAyar | null; hucreler: GunHucre[] } | null>(null);
-  const [izinler, setIzinler] = useState<GunIzin[]>([]);
+  const [gtHam, setGt] = useState<{ ayar: DersAyar | null; hucreler: GunHucre[] } | null>(null);
+  const [izinlerHam, setIzinler] = useState<GunIzin[]>([]);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState<DersYoklamaHedef | null>(null);
   const [suzgec, setSuzgec] = useState<'hepsi' | 'geciken'>('hepsi');
@@ -77,6 +81,15 @@ export const DersOkulGeneli: React.FC<{ students: Student[]; classes: ClassGroup
     };
   }, [kurumId, gun, bugun, yukle]);
 
+  const gt = useMemo(
+    () => (gtHam && kapsam.aktif ? { ...gtHam, hucreler: gtHam.hucreler.filter((h) => kapsam.sinifta(h.classId)) } : gtHam),
+    [gtHam, kapsam]
+  );
+  const izinler = useMemo(() => {
+    if (!kapsam.aktif) return izinlerHam;
+    const ogr = new Set(students.map((s) => s.id));
+    return izinlerHam.filter((x) => ogr.has(x.studentId));
+  }, [izinlerHam, kapsam, students]);
   const ayar = gt?.ayar || null;
   const satirlar = useMemo(() => {
     const m = new Map<string, { classId: string; classAd: string; hucre: Map<number, GunHucre> }>();
@@ -128,6 +141,11 @@ export const DersOkulGeneli: React.FC<{ students: Student[]; classes: ClassGroup
 
   return (
     <div className="space-y-4" id="ders-okul-geneli">
+      {kapsam.duzeyler.length > 0 && (
+        <div className="flex justify-end">
+          <KapsamSecici kapsam={kapsam} />
+        </div>
+      )}
       {/* Günün özeti */}
       <section className="rounded-2xl border border-line bg-surface shadow-card grid grid-cols-2 lg:grid-cols-4">
         <div className="px-5 py-4">

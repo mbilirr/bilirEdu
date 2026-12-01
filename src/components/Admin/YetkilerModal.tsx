@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { InfoTip } from '../ui/Compact'; // Aşama 187
-import { ShieldCheck, Save, Loader2, Lock, AlertTriangle, Info } from 'lucide-react';
+import { ShieldCheck, Save, Loader2, Lock, AlertTriangle, Info, Check } from 'lucide-react';
 import type { Teacher } from '../../types';
 import { dataService } from '../../services/dataService';
 import { Modal, cx } from '../ui/kit';
@@ -25,11 +25,16 @@ import {
   ALAN_DEFS,
   fetchIdareAlan,
   saveIdareAlan,
+  fetchTakipDuzey,
+  saveTakipDuzey,
   type IdareAlan,
   type TeacherRole,
   type SectionAccess,
   type SectionMode,
 } from '../../lib/teacherRoles';
+import { secimCls } from './GradeTicks'; // Aşama 459: düzey seçimi ortak seçim etiketiyle
+import { gradeOptionsFrom } from '../../lib/teacherGrades';
+import { duzeyYazi } from '../../lib/takipKapsami';
 
 // ============================================================================
 // Aşama 143: YETKİLER PENCERESİ — bir kişinin unvanı (rolü), bölümleri ve işlem izinleri tek yerde.
@@ -215,6 +220,32 @@ export const YetkilerModal: React.FC<{
     };
   }, [teacher.id, teacher.kurumId]);
 
+  // Aşama 459: takip ettiği sınıf düzeyleri (Müdür Yardımcısı ve Rehberlik). undefined = okunuyor, null = 459 SQL'i yok
+  const [duzeyIlk, setDuzeyIlk] = useState<number[] | null | undefined>(undefined);
+  const [duzeySec, setDuzeySec] = useState<number[]>([]);
+  useEffect(() => {
+    let iptal = false;
+    if (!teacher.kurumId) {
+      setDuzeyIlk(null);
+      return;
+    }
+    fetchTakipDuzey(teacher.id)
+      .then((d) => {
+        if (iptal) return;
+        setDuzeyIlk(d);
+        setDuzeySec(d || []);
+      })
+      .catch(() => !iptal && setDuzeyIlk(null));
+    return () => {
+      iptal = true;
+    };
+  }, [teacher.id, teacher.kurumId]);
+  const duzeySecenek = useMemo(() => {
+    const kurumun = dataService.getAllClasses().filter((c) => c.kurumId === teacher.kurumId);
+    return Array.from(new Set([...gradeOptionsFrom(kurumun), ...duzeySec])).sort((a, b) => a - b);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teacher.kurumId, duzeyIlk]);
+
   const hasBranch = !!(teacher.branch || '').trim();
   const idare = isIdare(sel, teacher.isAdmin);
   // Aşama 434: görev alanı yalnız Müdür Yardımcısında (Müdür / kurum yöneticisi hesabında bütün işler açık); yalnız Müdür,
@@ -224,9 +255,13 @@ export const YetkilerModal: React.FC<{
     dataService.isHeadAdmin() || dataService.isKurumGecis() || dataService.isCurrentUserAdmin() || dataService.hasRole('mudur');
   const alanChanged =
     alanHedef && alanVerir && Array.isArray(alanIlk) && [...alanKapali].sort().join(',') !== [...alanIlk].sort().join(',');
+  // Aşama 459: yalnız Müdür Yardımcısı / Rehberlikte (Müdür ve kurum yöneticisi hesabı her zaman tüm okulu görür); yazan alanVerir ile aynı
+  const duzeyHedef =
+    (sel.includes('mudur_yardimcisi') || sel.includes('rehberlik')) && !sel.includes('mudur') && !teacher.isAdmin && duzeyIlk !== null;
+  const duzeyChanged = duzeyHedef && alanVerir && Array.isArray(duzeyIlk) && duzeySec.join(',') !== duzeyIlk.join(',');
   const rolesChanged = sortRoles(sel).join(',') !== sortRoles(roles).join(',');
   const accessChanged = Object.keys(initialModes).some((k) => modes[k] !== initialModes[k]);
-  const changed = rolesChanged || accessChanged || alanChanged;
+  const changed = rolesChanged || accessChanged || alanChanged || duzeyChanged;
   const permCount = alanHedef ? alanKapali.length : PERM_DEFS.filter((d) => modes[PERM_PREFIX + d.key] !== 'role').length;
   const secCount = SECTION_DEFS.filter((d) => modes[d.key] !== 'role').length;
 
@@ -277,6 +312,12 @@ export const YetkilerModal: React.FC<{
         const k = await saveIdareAlan(teacher.id, alanKapali);
         setAlanIlk(k);
         setAlanKapali(k);
+      }
+      // Aşama 459: rol kaydından SONRA (yeni verilen Müdür Yardımcısı / Rehberlik rolüne aynı kayıtta düzey verilebilsin)
+      if (duzeyChanged) {
+        const d = await saveTakipDuzey(teacher.id, duzeySec);
+        setDuzeyIlk(d);
+        setDuzeySec(d);
       }
       onSaved({ roles: savedRoles as TeacherRole[], access: savedAccess });
     } catch (e: any) {
@@ -384,6 +425,48 @@ export const YetkilerModal: React.FC<{
                   </li>
                 ))}
               </ul>
+            )}
+            {duzeyHedef && (
+              <div className="space-y-1.5" id="yetkiler-takip">
+                <p className="ui-eyebrow">Takip ettiği sınıflar</p>
+                {duzeySecenek.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Takip ettiği sınıflar">
+                    {duzeySecenek.map((g) => {
+                      const on = duzeySec.includes(g);
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          aria-pressed={on}
+                          disabled={!alanVerir || duzeyIlk === undefined || saving}
+                          onClick={() => {
+                            setError(null);
+                            setDuzeySec((p) => (on ? p.filter((x) => x !== g) : [...p, g].sort((a, b) => a - b)));
+                          }}
+                          className={secimCls(on)}
+                          data-duzey={g}
+                        >
+                          {on && <Check className="w-3.5 h-3.5" />}
+                          {g}. Sınıf
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted">Kurumda henüz sınıf yok.</p>
+                )}
+                {alanVerir ? (
+                  <p className="text-xs text-muted flex items-center gap-1" id="yetkiler-takip-not">
+                    {duzeySec.length ? `Açılışta ${duzeyYazi(duzeySec)} gösterilir; “Tüm okul” tek dokunuşla görünür.` : 'Seçilmezse bütün okul görünür.'}
+                    <InfoTip text="Yalnız ekranı sadeleştirir, yetkiyi değiştirmez. Ana sayfa, Ders › Okul geneli ve Etüt › Takip bu düzeylerle açılır. Yoklama ve devamsızlık uyarı e-postaları (kurumun uyarı listesi boşsa) Müdür Yardımcısına yalnız bu düzeyler için gider; kimseye verilmemiş düzeyin uyarısı bütün Müdür Yardımcılarına gider." />
+                  </p>
+                ) : (
+                  <p className="flex items-start gap-1.5 rounded-lg bg-warning-soft text-warning-fg px-2.5 py-1.5 text-xs font-semibold" id="yetkiler-takip-kilit">
+                    <Lock className="w-3.5 h-3.5 shrink-0 mt-px" />
+                    <span>Takip ettiği sınıfları yalnız Müdür ve kurum yöneticisi seçer.</span>
+                  </p>
+                )}
+              </div>
             )}
           </>
         )}

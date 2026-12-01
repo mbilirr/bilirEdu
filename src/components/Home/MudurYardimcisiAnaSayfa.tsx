@@ -40,6 +40,8 @@ import { AktEtkinlikPencere, takvimdeGoster } from './AktEtkinlikPencere';
 import { akMesaj } from '../../lib/bildirim'; // Aşama 348
 import { VeliIletisimKarti } from './VeliKartlari'; // Aşama 409
 import { TalepKarti } from './TalepKarti'; // Aşama 456
+import { useKapsamliListeler } from '../../lib/takipKapsami'; // Aşama 459
+import { KapsamSecici } from '../ui/KapsamSecici';
 
 // ============================================================================
 // Aşama 247: MÜDÜR YARDIMCISI ANA SAYFASI (taslak: mudur-yardimcisi-v3.html, Odak renkleri)
@@ -115,15 +117,17 @@ interface Veri {
 
 export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
   currentTeacher,
-  students,
-  classes,
-  etuts,
+  students: tumOgrenci,
+  classes: tumSinif,
+  etuts: tumEtut,
   homeworks,
   submissions,
   unreadMessages,
   onNavigateTab,
 }) => {
   const [tick, setTick] = useState(0);
+  // Aşama 459: takip ettiği düzeyler (varsayılan) ya da "Tüm okul"; sayfadaki bütün kart ve sayılar aynı süzgeçten
+  const { kapsam, students, classes, etuts } = useKapsamliListeler(tumOgrenci, tumSinif, tumEtut);
   useEffect(() => dataService.subscribe(() => setTick((t) => t + 1), ['not']), []) // Aşama 349b: yalnız okuduğu veriler;
   const kurumId = dataService.getMyKurum().kurumId || '';
   const can = useMemo(
@@ -150,7 +154,7 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
   const paz = gunEkle(pzt, 6);
 
   // ================================================================ DERS VERİSİ
-  const [veri, setVeri] = useState<Veri | null>(null);
+  const [veriHam, setVeri] = useState<Veri | null>(null);
   const [hata, setHata] = useState('');
   const oku = useCallback(async () => {
     if (!kurumId) return;
@@ -212,6 +216,19 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
     };
   }, [can.deneme, pzt, paz, denemeSurum]);
 
+  // Aşama 459: sunucudan gelen günlük veri kapsama göre süzülür (okul geneli "gelmeyen" sayısı yerine süzülen liste sayılır)
+  const veri = useMemo<Veri | null>(() => {
+    if (!veriHam || !kapsam.aktif) return veriHam;
+    const ogr = new Set(students.map((s) => s.id));
+    return {
+      ...veriHam,
+      hucreler: veriHam.hucreler.filter((h) => kapsam.sinifta(h.classId)),
+      gelmeyen: null,
+      devam: veriHam.devam.filter((r) => ogr.has(r.studentId)),
+      vekil: veriHam.vekil.filter((v) => kapsam.sinifta(v.classId)),
+      izin: veriHam.izin.filter((x) => ogr.has(x.studentId)),
+    };
+  }, [veriHam, kapsam, students]);
   const ayar = veri?.ayar || null;
   const dersHazir = can.ders && !!ayar?.kayitli;
 
@@ -310,6 +327,7 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
     return m;
   }, [veri]);
   const gelmeyenler = useMemo(() => (veri?.devam || []).filter((r) => r.absent > 0).sort((a, b) => b.absent - a.absent || trSirala(a.ad, b.ad)), [veri]);
+  const gelmeyenSayi = veri?.gelmeyen === null || veri?.gelmeyen === undefined ? gelmeyenler.length : veri.gelmeyen; // Aşama 459: başlık ve kutu aynı sayı
 
   // ---- izinler (bugün) ve aralıkları
   const izinBugun = useMemo(() => {
@@ -447,7 +465,7 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
     },
     dersHazir && {
       k: 'Gelmeyen öğrenci',
-      v: veri?.gelmeyen === null || veri?.gelmeyen === undefined ? String(gelmeyenler.length) : String(veri.gelmeyen),
+      v: String(gelmeyenSayi),
       d: 'ders yoklamasından',
       alert: false,
     },
@@ -528,11 +546,11 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
             open
             ilkBolum={rapor}
             onClose={() => setRapor(null)}
-            etuts={etuts}
+            etuts={tumEtut}
             homeworks={homeworks}
             submissions={submissions}
-            students={students}
-            classes={classes}
+            students={tumOgrenci}
+            classes={tumSinif}
           />
         )}
       </Suspense>
@@ -639,9 +657,9 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
               ) : (
                 'Henüz vakti gelen yoklama yok'
               )}
-              {veri?.gelmeyen ? (
+              {gelmeyenSayi ? (
                 <>
-                  , bugün <b>{veri.gelmeyen} öğrenci</b> derse gelmedi.
+                  , bugün <b>{gelmeyenSayi} öğrenci</b> derse gelmedi.
                 </>
               ) : (
                 '.'
@@ -649,11 +667,14 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
             </p>
           )}
         </div>
-        {dersHazir && (
+        {(dersHazir || kapsam.duzeyler.length > 0) && (
           <div className="acts">
-            <button type="button" className="ak-btn dark w-32" onClick={() => setRapor('yoklama')}>
-              Kurum raporu
-            </button>
+            <KapsamSecici kapsam={kapsam} />
+            {dersHazir && (
+              <button type="button" className="ak-btn dark w-32" onClick={() => setRapor('yoklama')}>
+                Kurum raporu
+              </button>
+            )}
           </div>
         )}
       </div>

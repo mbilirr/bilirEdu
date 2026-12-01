@@ -39,7 +39,7 @@
 @keyframes my-ping { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 60%, transparent); } to { box-shadow: 0 0 0 calc(0.5 * var(--ak-rem)) transparent; } }
 .my-hero .od-lede b.bad { color: var(--danger-fg); }
 .my-eye { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); }
-.my-hero .acts { display: flex; gap: calc(0.5 * var(--ak-rem)); }
+.my-hero .acts { display: flex; gap: calc(0.5 * var(--ak-rem)); align-items: center; flex-wrap: wrap; } /* Aşama 459: kapsam seçimi + Kurum raporu */
 
 /* sayılar */
 .my-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(0.75 * var(--ak-rem)); }

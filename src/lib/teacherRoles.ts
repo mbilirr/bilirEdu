@@ -43,6 +43,9 @@ export const roleLabel = (code: string) => {
   // Aşama 434: görev alanı kayıtları (alan+ders açıldı / alan-ders kapandı)
   const g = /^alan([+-])([a-z]+)$/.exec(code);
   if (g) return `${alanLabel(g[2])} görev alanı ${g[1] === '+' ? 'açık' : 'kapalı'}`;
+  // Aşama 459: takip edilen düzey kayıtları (duzey+5 eklendi / duzey-5 çıkarıldı)
+  const d = /^duzey([+-])(\d+)$/.exec(code);
+  if (d) return `${d[2]}. sınıflar takip ${d[1] === '+' ? 'listesine eklendi' : 'listesinden çıktı'}`;
   return (ROLE_BY_CODE as Record<string, RoleDef>)[code]?.label || code;
 };
 
@@ -118,6 +121,31 @@ export async function saveIdareAlan(teacherId: string, kapali: IdareAlan[]): Pro
   if (error) throw new Error(isAlanMissing(error) ? alanMissingMsg : error.message);
   const k = (data as { kapali?: unknown } | null)?.kapali;
   return Array.isArray(k) ? (k.map(String) as IdareAlan[]) : kapali;
+}
+// ----------------------------------------------------------------------------- Aşama 459: TAKİP ETTİĞİ SINIFLAR
+// Müdür Yardımcısı ve Rehberlikte sayfaların varsayılan olarak göstereceği sınıf düzeyleri (takip_duzey, sql/459).
+// Boş = tüm okul. Yalnız görünümü daraltır; yetki aynen kalır. Yalnız Müdür, kurum yöneticisi hesabı ve genel yönetici yazar.
+const duzeyMissingMsg = "Takip tablosu bulunamadı. Supabase SQL Editor'de sql/459_takip_duzey.sql dosyasını çalıştırın.";
+const isDuzeyMissing = (e: { message?: string; code?: string } | null) =>
+  !!e && (/takip_duzey|schema cache|does not exist/i.test(e.message || '') || e.code === '42P01' || e.code === 'PGRST202' || e.code === 'PGRST205');
+const duzeyListe = (v: unknown): number[] =>
+  Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12).sort((a, b) => a - b) : [];
+
+/** Bir kişinin takip ettiği düzeyler (Yetkiler penceresi açılınca bir kez okunur). 459 SQL'i yoksa null. */
+export async function fetchTakipDuzey(teacherId: string): Promise<number[] | null> {
+  const { data, error } = await supabase.from('takip_duzey').select('duzeyler').eq('teacher_id', teacherId).maybeSingle();
+  if (error) {
+    if (isDuzeyMissing(error)) return null;
+    throw new Error(error.message);
+  }
+  return duzeyListe((data as { duzeyler?: unknown } | null)?.duzeyler);
+}
+
+/** Takip düzeylerini kaydeder (veritabanı yetkiyi denetler); kayıtlı hâli döner */
+export async function saveTakipDuzey(teacherId: string, duzeyler: number[]): Promise<number[]> {
+  const { data, error } = await supabase.rpc('takip_duzey_kaydet', { p_teacher_id: teacherId, p_duzeyler: duzeyler });
+  if (error) throw new Error(isDuzeyMissing(error) ? duzeyMissingMsg : error.message);
+  return duzeyListe((data as { duzeyler?: unknown } | null)?.duzeyler);
 }
 export const isPermEntry = (x: string) => x.startsWith(PERM_PREFIX);
 /** İdare (kurum yöneticisi / Müdür / Müdür Yrd.): kişiye özel izin uygulanmaz, her işlem açıktır */

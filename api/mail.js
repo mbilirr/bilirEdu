@@ -4083,6 +4083,20 @@ async function actionEtutKonuSave(body, req, deadline) {
 // (ders_gecikme_tara) kaydedilir; burada kurum başına TEK e-posta ile idareye bildirilir. Her ders bir kez bildirilir
 // (ders_gecikme_isaretle). Alıcılar kurum ayarındaki "Yoklama uyarı e-postaları", boşsa Müdür Yardımcıları.
 // 217/221 SQL kurulu değilse sessizce geçer.
+// Aşama 459: kurumun uyarı listesi BOŞKEN (alıcılar Müdür Yardımcıları) her Müdür Yardımcısına yalnız takip ettiği düzeyler
+// (sql/459 takip_alici_suzgec). Dönüş { eposta: [kimlik] } yalnız düzeyi sınırlı alıcılar için; listede olmayan alıcı hepsini
+// alır. Hiçbir Müdür Yardımcısının takip etmediği düzeyin kaydı herkese gider. SQL kurulu değilse ya da okunamazsa süzgeç yok.
+async function takipSuzgec(kurumId, tur, ids, alicilar) {
+  if (!KURUM_ID_RE.test(String(kurumId || '')) || !ids.length || !alicilar.length) return {};
+  try {
+    const r = await rest('rpc/takip_alici_suzgec', { token: 'service', method: 'POST', body: { p_kurum: kurumId, p_tur: tur, p_ids: ids, p_alicilar: alicilar } });
+    return r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+  } catch {
+    return {};
+  }
+}
+const takipKimlikler = (suz, to) => (Array.isArray(suz[to]) ? new Set(suz[to].map(String)) : null); // null = bütün kayıtlar
+
 async function actionDersYoklamaGecikme(req, deadline) {
   const out = { kurum: 0, ders: 0, sent: 0, failed: 0, skipped: 0, noRecipient: 0 };
   let list = null;
@@ -4116,28 +4130,37 @@ async function actionDersYoklamaGecikme(req, deadline) {
       const saat = clean(d.bas) ? ` (${clean(d.bas)}${clean(d.bit) ? `–${clean(d.bit)}` : ''})` : '';
       return [`${clean(d.class_ad)} · ${Number(d.sira) || ''}. ders${saat}`, `${clean(d.ders)} — ${ogr}`];
     };
-    const rows = dersler.slice(0, 40).map(satir);
-    const fazla = dersler.length > 40 ? dersler.length - 40 : 0;
-    const subject = `Yoklama alınmadı: ${dersler.length} ders – ${trDate(tarih)}`;
-    const refId = `${k.kurum_id}|${tarih}|${crypto.createHash('sha1').update(ids.slice().sort().join(',')).digest('hex').slice(0, 16)}`;
-    const items = alicilar.map((to) => ({
-      event: 'ders-yoklama-gecikme',
-      refId,
-      refTitle: `Ders yoklaması – ${tarih}`,
-      to,
-      toName: '',
-      role: 'ogretmen',
-      subject,
-      ...layout({
-        heading: 'Ders yoklaması alınmadı',
-        greeting: 'Merhaba,',
-        intro: `Aşağıdaki derslerin bitiminden ${Number(k.gecikme_dk) || 40} dakika geçti, yoklamaları henüz alınmadı.${fazla ? ` (+${fazla} ders daha)` : ''}`,
-        rows,
-        buttonLabel: 'Sisteme git',
-        url,
-        footer: 'Her ders için yalnız bir kez bildirilir. Alıcıları Yönetim › Ders programı › Ders saatleri bölümünden değiştirebilirsiniz.',
-      }),
-    }));
+    // Aşama 459: her alıcı kendi dersleriyle (takip ettiği düzeyler); payına ders düşmeyen alıcıya e-posta gitmez
+    const suz = await takipSuzgec(String(k.kurum_id || ''), 'gecikme', ids, alicilar);
+    const items = [];
+    for (const to of alicilar) {
+      const izinli = takipKimlikler(suz, to);
+      const benim = izinli ? dersler.filter((d) => izinli.has(String(d.id))) : dersler;
+      if (!benim.length) continue;
+      const rows = benim.slice(0, 40).map(satir);
+      const fazla = benim.length > 40 ? benim.length - 40 : 0;
+      const subject = `Yoklama alınmadı: ${benim.length} ders – ${trDate(tarih)}`;
+      const benimIds = benim.map((d) => String(d.id));
+      const refId = `${k.kurum_id}|${tarih}|${crypto.createHash('sha1').update(benimIds.sort().join(',')).digest('hex').slice(0, 16)}`;
+      items.push({
+        event: 'ders-yoklama-gecikme',
+        refId,
+        refTitle: `Ders yoklaması – ${tarih}`,
+        to,
+        toName: '',
+        role: 'ogretmen',
+        subject,
+        ...layout({
+          heading: 'Ders yoklaması alınmadı',
+          greeting: 'Merhaba,',
+          intro: `Aşağıdaki derslerin bitiminden ${Number(k.gecikme_dk) || 40} dakika geçti, yoklamaları henüz alınmadı.${fazla ? ` (+${fazla} ders daha)` : ''}`,
+          rows,
+          buttonLabel: 'Sisteme git',
+          url,
+          footer: 'Her ders için yalnız bir kez bildirilir. Alıcıları Yönetim › Ders programı › Ders saatleri bölümünden değiştirebilirsiniz.',
+        }),
+      });
+    }
     const owner = { authId: null, name: '', email: '', kurumId: String(k.kurum_id || '') || null };
     const sender = await resolveSender(owner);
     const summary = await deliver(sender, owner, items, deadline);
@@ -4355,13 +4378,18 @@ async function actionDersDevamsizlikSinir(req, deadline) {
       const items = [];
       // 1) idareye tek özet
       const alicilar = Array.from(new Set((Array.isArray(k.alicilar) ? k.alicilar : []).map((a) => String(a || '').trim().toLowerCase()).filter(isEmail))).slice(0, 5);
-      const ulasan = ogrenciler.filter((o) => Number(o.esik) >= sinir).length;
-      const subjectIdare = `Devamsızlık sınırı: ${ogrenciler.length} öğrenci – ${trDate(tarih)}`;
       const refIdare = `${kurumId}|${tarih}`;
-      const rows = ogrenciler
-        .slice(0, 60)
-        .map((o) => [`${clean(o.ad) || 'Öğrenci'}${clean(o.sinif) ? ` · ${clean(o.sinif)}` : ''}`, `${Number(o.gun) || 0} gün${Number(o.esik) >= sinir ? ' — sınıra ulaştı' : ' — sınıra yaklaştı'}`]);
+      // Aşama 459: her Müdür Yardımcısına yalnız takip ettiği düzeylerin öğrencileri (kurumun uyarı listesi boşken)
+      const suz = await takipSuzgec(kurumId, 'ogrenci', ogrenciler.map((o) => String(o.student_id)), alicilar);
       for (const to of alicilar) {
+        const izinli = takipKimlikler(suz, to);
+        const benim = izinli ? ogrenciler.filter((o) => izinli.has(String(o.student_id))) : ogrenciler;
+        if (!benim.length) continue;
+        const ulasan = benim.filter((o) => Number(o.esik) >= sinir).length;
+        const subjectIdare = `Devamsızlık sınırı: ${benim.length} öğrenci – ${trDate(tarih)}`;
+        const rows = benim
+          .slice(0, 60)
+          .map((o) => [`${clean(o.ad) || 'Öğrenci'}${clean(o.sinif) ? ` · ${clean(o.sinif)}` : ''}`, `${Number(o.gun) || 0} gün${Number(o.esik) >= sinir ? ' — sınıra ulaştı' : ' — sınıra yaklaştı'}`]);
         items.push({
           event: 'ders-devamsizlik-sinir-idare',
           refId: refIdare,
@@ -4373,7 +4401,7 @@ async function actionDersDevamsizlikSinir(req, deadline) {
           ...layout({
             heading: 'Devamsızlık sınırı uyarısı',
             greeting: 'Merhaba,',
-            intro: `Özürsüz devamsızlığı ${sinir} günlük sınıra yaklaşan ya da ulaşan öğrenciler${ulasan ? ` (${ulasan} öğrenci sınıra ulaştı)` : ''}.${ogrenciler.length > 60 ? ` (+${ogrenciler.length - 60} öğrenci daha)` : ''}`,
+            intro: `Özürsüz devamsızlığı ${sinir} günlük sınıra yaklaşan ya da ulaşan öğrenciler${ulasan ? ` (${ulasan} öğrenci sınıra ulaştı)` : ''}.${benim.length > 60 ? ` (+${benim.length - 60} öğrenci daha)` : ''}`,
             rows,
             buttonLabel: 'Sisteme git',
             url,

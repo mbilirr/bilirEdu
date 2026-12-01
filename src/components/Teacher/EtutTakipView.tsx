@@ -23,6 +23,8 @@ import {
   type DatePreset,
   type StudentInfo,
 } from './EtutAnalysisData';
+import { useKapsamliListeler } from '../../lib/takipKapsami'; // Aşama 459
+import { KapsamSecici } from '../ui/KapsamSecici';
 
 // ============================================================================
 // Aşama 111: ETÜT TAKİP (genel yönetici, idare, Rehberlik)
@@ -97,7 +99,9 @@ export const EtutTakipView: React.FC<{
   students: Student[];
   classes: ClassGroup[];
   onOpenEtut: (e: Etut) => void;
-}> = ({ etuts, students, classes, onOpenEtut }) => {
+}> = ({ etuts: tumEtut, students: tumOgrenci, classes: tumSinif, onOpenEtut }) => {
+  // Aşama 459: Müdür Yrd. / Rehberlikte takip ettiği düzeylerin etütleri (ana sayfadaki "Bugünün etütleri" ile aynı süzgeç)
+  const { kapsam, students, classes, etuts } = useKapsamliListeler(tumOgrenci, tumSinif, tumEtut);
   const phone = useMediaQuery('(max-width: 639px)');
   const today = localDateStr(new Date());
   const [preset, setPreset] = useState<DatePreset>('thisWeek');
@@ -305,6 +309,11 @@ export const EtutTakipView: React.FC<{
     <div className="space-y-3" id="etut-takip">
       {/* Süzgeçler: eşit kutular, yazıyla aynı yükseklik */}
       <div className="ui-card p-3 space-y-2" id="etut-takip-filters">
+        {kapsam.duzeyler.length > 0 && (
+          <div className="flex justify-end">
+            <KapsamSecici kapsam={kapsam} />
+          </div>
+        )}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
           <label className="min-w-0 text-xs font-semibold text-muted">
             Dönem

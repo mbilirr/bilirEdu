@@ -742,6 +742,16 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public idareAlan(alan: IdareAlan): boolean {
     return !(this.myKurum.alanKapali || []).includes(alan);
   }
+  /**
+   * Aşama 459: oturumdaki kişinin TAKİP ETTİĞİ sınıf düzeyleri (Yetkiler › Unvan › Takip ettiği sınıflar). Yalnız Müdür
+   * Yardımcısı ve Rehberlik portalında (Müdür ve sistem sahibi değilse) dolu gelir; boş = tüm okul. Yalnız GÖRÜNÜMÜ daraltır
+   * (varsayılan süzgeç), yetkiye dokunmaz; "Tüm okul" tek dokunuşla açılır (lib/takipKapsami).
+   */
+  public takipDuzeyleri(): number[] {
+    if (this.isHeadAdmin() || this.hasRole('mudur')) return [];
+    if (!this.hasRole('mudur_yardimcisi') && !this.hasRole('rehberlik')) return [];
+    return this.myKurum.takipDuzey || [];
+  }
   /** Aşama 435: öğrenci 360° karnesi (ogrenci_360 ile aynı: genel yönetici, idare, Rehberlik) */
   public canOgrenci360(): boolean {
     return this.getAuthSession()?.role === 'teacher' && (this.isHeadAdmin() || this.isKurumAdmin() || this.hasRole('rehberlik'));
