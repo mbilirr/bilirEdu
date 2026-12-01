@@ -692,9 +692,11 @@ export function useOgrenciYonetimi({
       password: cleanPassword,
     };
 
-    // Aynı numara başka bir öğrencide mi? (Numara giriş adıdır, benzersiz olmalı)
-    const numberOwner = students.find(
-      (s) => s.id !== editingStudent?.id && (s.studentNumber || '').trim().toLowerCase() === cleanNumber.toLowerCase()
+    // Aynı numara başka bir öğrencide mi? (Numara giriş adıdır; Aşama 455: yalnız aynı kurumda benzersiz olmalı)
+    const numberOwner = dataService.numaraSahibi(
+      cleanNumber,
+      editingStudent?.id,
+      editingStudent ? editingStudent.kurumId : targetClass.kurumId ?? dataService.getMyKurumId()
     );
     if (numberOwner) {
       const sameName = numberOwner.name.trim().toLocaleLowerCase('tr') === cleanName.toLocaleLowerCase('tr');

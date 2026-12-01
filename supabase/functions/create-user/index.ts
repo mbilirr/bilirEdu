@@ -503,6 +503,44 @@ Deno.serve(async (req: Request) => {
       err?.status === 422 ||
       /already (been )?registered|already exists/i.test(err?.message || '');
 
+    // Aşama 455: öğrenci numarası yalnız KURUM İÇİNDE tektir (SQL ogrenci_no_cakisan: kurum + açılan sınıflar).
+    // Var olan hesabın adresi değişmez. Başka kurumdaki öğrencinin kullandığı numaraya açılan hesap
+    // std_<no>+<6 harf>@okul.internal.net alır ('+' yazılan numaradan üretilemez, çakışmaz). SQL 455 yoksa eski kural.
+    const adresNumarasi = (adres: string | null | undefined): string | null => {
+      const m = /^std_([a-z0-9_-]+)(?:\+[a-z0-9]{6})?@okul\.internal\.net$/.exec(String(adres || '').toLowerCase());
+      return m ? m[1] : null;
+    };
+    const ekAdres = (temiz: string): string => {
+      const harf = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      return `std_${temiz}+${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => harf[b % 36]).join('')}@okul.internal.net`;
+    };
+    const ogrenciAdresi = async (row: Record<string, any>, identifier: string, temelAdres: string, linked: any): Promise<string> => {
+      const temiz = temelAdres.slice(4, temelAdres.indexOf('@'));
+      if (linked && adresNumarasi(linked.email) === temiz) return String(linked.email).toLowerCase(); // numara aynı: adres aynen
+      const { data, error } = await admin.rpc('ogrenci_no_cakisan', { p_ogrenci: String(row.id), p_no: identifier });
+      if (error) {
+        if (/ogrenci_no_cakisan|PGRST202|42883|does not exist|schema cache/i.test(`${error.code || ''} ${error.message || ''}`)) return temelAdres;
+        throw new HttpError(500, `Numara denetlenemedi: ${error.message}`);
+      }
+      const ayni = (data as any[] | null)?.[0];
+      if (ayni) {
+        // Ad yalnız aynı kurumun kaydında söylenir (paylaşılan sınıfa yalnız şifre veren kurum başkasının adını görmez)
+        const adGoster = callerIsHead || !kurumSupported || (!!callerKurumId && String(row.kurum_id || '') === callerKurumId);
+        throw new HttpError(
+          409,
+          adGoster
+            ? `"${identifier}" numarası "${ayni.name}" adlı öğrencide kullanılıyor. Lütfen farklı bir numara verin.`
+            : `"${identifier}" numarası bu sınıfın görüldüğü kurumda başka bir öğrencide kullanılıyor. Lütfen farklı bir numara verin.`
+        );
+      }
+      const sahibi = await findAuthUserByEmail(temelAdres);
+      if (!sahibi || sahibi.id === linked?.id) return temelAdres;
+      if (sahibi.app_metadata?.role !== 'student') return temelAdres; // başvuru / başka tür hesap: aşağıdaki eski uyarılar
+      const { data: owner } = await admin.from('students').select('id').eq('auth_user_id', sahibi.id).neq('id', row.id).limit(1);
+      if (!owner || owner.length === 0) return temelAdres; // sahipsiz eski hesap: aşağıda bu kayda bağlanır (eski davranış)
+      return ekAdres(temiz); // başka kurumdaki öğrencinin hesabı
+    };
+
     // ---------------------------------------------------------------------
     // HESAP OLUŞTUR / GÜNCELLE (tek kayıt)
     // ---------------------------------------------------------------------
@@ -519,7 +557,7 @@ Deno.serve(async (req: Request) => {
       const identifier = String(
         input?.identifier || (type === 'teacher' ? row.username : row.student_number) || ''
       ).trim();
-      const email = generateSyntheticEmail(type, identifier);
+      let email = generateSyntheticEmail(type, identifier);
       const displayName = String(input?.name || row.name || identifier);
       const mustChange = input?.mustChangePassword === false ? false : true;
       // Aşama 145: basit şifre (123456, 111111, yaygın şifre, kendi numarası/adı) sunucuda da reddedilir
@@ -533,6 +571,8 @@ Deno.serve(async (req: Request) => {
       if (linked && linked.email?.toLowerCase() === HEAD_ADMIN_EMAIL) {
         throw new HttpError(400, 'Baş yönetici hesabının şifresi buradan değiştirilemez. Profil menüsündeki "Şifre Değiştir" ekranını kullanınız.');
       }
+      // Aşama 455: öğrencinin giriş adresi (kurum içi numara kuralı); hesap açılmayacaksa (şifresiz, hesapsız) sorulmaz
+      if (type === 'student' && (linked || password)) email = await ogrenciAdresi(row, identifier, email, linked);
 
       if (linked) {
         // Hesap zaten var: giriş adresini (numara/kullanıcı adı değiştiyse) ve şifreyi güncelle

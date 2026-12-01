@@ -550,8 +550,6 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       if (!this.isValidLoginIdentifier(studentNumber)) { fail('Öğrenci numarası yalnızca rakam/harf içermelidir (boşluksuz, en fazla 20 karakter).'); continue; }
       const numKey = studentNumber.toLowerCase();
       if (seenNumbers.has(numKey)) { fail('Bu numara listede birden fazla kez geçiyor.'); continue; }
-      const clash = this.students.find((s) => (s.studentNumber || '').trim().toLowerCase() === numKey);
-      if (clash) { fail(`Bu numara "${clash.name}" adlı öğrenciye ait.`); continue; }
       const password = (item.password || '').trim() || this.generatePassword();
       if (password.length < HesapKatmani.MIN_PASSWORD_LENGTH) { fail(`Şifre en az ${HesapKatmani.MIN_PASSWORD_LENGTH} karakter olmalıdır.`); continue; }
       // Aşama 145: basit şifre (123456, yaygın şifre, kendi numarası/adı) bu satırda reddedilir, diğer satırlar yüklenir
@@ -561,6 +559,8 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       const noClass = item.classId === OkulKayitKatmani.NO_CLASS_ID;
       const cls = noClass ? null : this.classes.find((c) => c.id === item.classId);
       if (!cls && !noClass) { fail('Sınıf seçilmedi veya sınıf bulunamadı.'); continue; }
+      const clash = this.numaraSahibi(numKey, null, (cls && cls.kurumId) ?? this.getMyKurumId()); // Aşama 455: kurum içi
+      if (clash) { fail(`Bu numara "${clash.name}" adlı öğrenciye ait.`); continue; }
       seenNumbers.add(numKey);
 
       const student: Student = {
@@ -763,9 +763,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       if (!this.isValidLoginIdentifier(next.studentNumber)) {
         throw new Error('Öğrenci numarası yalnızca rakam/harf içermelidir (boşluksuz, en fazla 20 karakter).');
       }
-      const clash = this.students.find(
-        (s) => s.id !== id && (s.studentNumber || '').trim().toLowerCase() === next.studentNumber!.toLowerCase()
-      );
+      const clash = this.numaraSahibi(next.studentNumber, id, current.kurumId); // Aşama 455: yalnız kurum içinde tek
       if (clash) throw new Error(`"${next.studentNumber}" numarası "${clash.name}" adlı öğrenciye ait.`);
       next.username = next.studentNumber;
     }
@@ -1315,6 +1313,20 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
   }
 
   // Mükerrer / Çift Kayıt Kontrolü (Aynı öğrencinin iki kez kayıt olmasını engelleme)
+  /** Aşama 455: öğrenci numarası yalnız KURUM İÇİNDE tektir. Kurum kullanıcısının listesi zaten kendi kurumu + kuruma
+   *  açılan sınıflardır; bütün kurumları gören genel yönetici için yalnız aynı kurumdaki öğrenciye bakılır.
+   *  Sunucu (create-user + SQL ogrenci_no_cakisan) aynı kuralı paylaşılan sınıflarla birlikte uygular. */
+  public numaraSahibi(no: string, haricId?: string | null, kurumId?: string | null): Student | null {
+    const key = (no || '').trim().toLowerCase();
+    if (!key) return null;
+    const genel = this.isHeadAdmin();
+    return (
+      this.students.find(
+        (s) => s.id !== haricId && (s.studentNumber || '').trim().toLowerCase() === key && (!genel || (s.kurumId || '') === (kurumId || ''))
+      ) || null
+    );
+  }
+
   public checkDuplicateStudent(
     name: string,
     studentNumber?: string,

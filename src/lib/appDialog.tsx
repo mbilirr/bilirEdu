@@ -5,14 +5,21 @@
 // ============================================================================
 import React, { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { AlertTriangle, Copy, Check } from 'lucide-react';
+import { AlertTriangle, Copy, Check, School } from 'lucide-react';
 import { Modal } from '../components/ui/kit';
 
 const BTN = 'ui-btn ui-btn-sm h-8 w-28 justify-center';
 
 type Req =
   | { kind: 'confirm'; title: string; message: string; confirmText: string; danger: boolean; done: (ok: boolean) => void }
-  | { kind: 'copy'; title: string; text: string; done: () => void };
+  | { kind: 'copy'; title: string; text: string; done: () => void }
+  | { kind: 'secim'; title: string; message: string; secenekler: AppSecenek[]; okText: string; done: (i: number | null) => void }; // Aşama 455
+
+/** Aşama 455: seçim penceresindeki satır (ör. okul adı + sınıf) */
+export interface AppSecenek {
+  ad: string;
+  ek?: string;
+}
 
 let root: Root | null = null;
 
@@ -31,6 +38,55 @@ function hide() {
 
 const DialogView: React.FC<{ req: Req }> = ({ req }) => {
   const [copied, setCopied] = useState(false);
+  const [secili, setSecili] = useState<number | null>(null); // Aşama 455
+  if (req.kind === 'secim') {
+    const close = (i: number | null) => {
+      hide();
+      req.done(i);
+    };
+    return (
+      <Modal
+        open
+        size="sm"
+        id="app-secim"
+        icon={School}
+        title={req.title}
+        onClose={() => close(null)}
+        footer={
+          <>
+            <button type="button" className={`${BTN} ui-btn-secondary`} onClick={() => close(null)}>
+              Vazgeç
+            </button>
+            <button type="button" className={`${BTN} ui-btn-primary`} disabled={secili === null} onClick={() => close(secili)} id="app-secim-ok">
+              {req.okText}
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs text-fg-2 leading-relaxed mb-3">{req.message}</p>
+        <div role="radiogroup" aria-label={req.title} className="app-secim-liste">
+          {req.secenekler.map((o, i) => (
+            <button
+              key={i}
+              type="button"
+              role="radio"
+              aria-checked={secili === i}
+              data-serbest="seçim listesi satırı"
+              className="app-secim-satir"
+              onClick={() => setSecili(i)}
+              onDoubleClick={() => close(i)}
+            >
+              <span className="app-secim-isaret" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold text-fg" title={o.ad}>{o.ad}</span>
+                {o.ek ? <span className="block truncate text-2xs text-muted">{o.ek}</span> : null}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Modal>
+    );
+  }
   if (req.kind === 'confirm') {
     const close = (ok: boolean) => {
       hide();
@@ -119,4 +175,11 @@ export function appConfirm(opts: { title: string; message: string; confirmText?:
 /** Pano kullanılamadığında metni seçilebilir kutuda gösterir */
 export function appCopyFallback(title: string, text: string): Promise<void> {
   return new Promise((resolve) => show({ kind: 'copy', title, text, done: resolve }));
+}
+
+/** Aşama 455: listeden bir seçenek seçtirir (ör. "Okulunu seç"); seçilenin sırasını, vazgeçilirse null döner */
+export function appSecim(opts: { title: string; message: string; secenekler: AppSecenek[]; okText?: string }): Promise<number | null> {
+  return new Promise((resolve) =>
+    show({ kind: 'secim', title: opts.title, message: opts.message, secenekler: opts.secenekler, okText: opts.okText || 'Devam', done: resolve })
+  );
 }

@@ -10,6 +10,9 @@
 //        Aşama 439: ayrıca { uyari: { hatali, hatalar[{t, ip}], yeniAdres, ip } } — önceki girişten bu yana hatalı
 //        denemeler ve "bu ağdan ilk kez giriş". Ağ açık saklanmaz: /24 (IPv6 /48) bloğunun gizli anahtarlı parmak izi
 //        (anahtar: GIRIS_IZ_ANAHTARI, girilmemişse SUPABASE_SERVICE_ROLE_KEY). SQL 439 kurulu değilse eski 339 yolu.
+//   Aşama 455: POST { action: 'adaylar', kimlik } (oturumsuz) -> aynı numaranın '+' ekli öteki öğrenci hesaplarının
+//        giriş adresleri (başka kurumda aynı numara). POST { action: 'okul' } (Bearer) -> o hesabın okul adı + sınıfı
+//        ("Okulunu seç" penceresi; şifre birden çok hesapta tutarsa).
 // Güvenlik:
 //   * Veritabanına yalnız service_role yazar (sql/339). Aynı IP'den 10 dakikada en çok 200 kayıt.
 //   * Vercel'e TURNSTILE_SECRET_KEY girilirse (Cloudflare Turnstile gizli anahtarı) 'hata' isteği robot jetonu
@@ -85,6 +88,36 @@ function adresler(tur, kimlik) {
   return Array.from(new Set([sistemAdresi(tur, trFold(kimlik)), sistemAdresi(tur, term)]));
 }
 
+// Aşama 455: aynı numara başka kurumda da kullanılıyorsa o hesapların '+' ekli giriş adresleri (std_<no>+xxxxxx@…).
+// SQL 455 kurulu değilse boş (eski davranış). Yalnız adres döner; kurum ya da öğrenci adı dönmez.
+async function ekAdresler(e, kimlik) {
+  const term = String(kimlik || '').trim().toLowerCase();
+  if (!term || term.includes('@')) return [];
+  const temizler = Array.from(new Set([trFold(kimlik), term].map((v) => v.replace(/[^a-z0-9_-]/g, '')).filter((v) => v && v.length <= 20)));
+  const out = [];
+  for (const t of temizler) {
+    try {
+      const d = await rpc(e, 'ogrenci_giris_ek_adresleri', { p_temiz: t });
+      if (Array.isArray(d)) out.push(...d.filter((a) => typeof a === 'string'));
+    } catch (err) {
+      if (!err || err.status !== 404) throw err;
+    }
+  }
+  return Array.from(new Set(out)).slice(0, 10);
+}
+
+// shortcut: sınır sunucu örneği başına bellekte; okulda yüzlerce öğrenci aynı IP'den girdiği için geniş tutuldu.
+// Bilgi değeri düşük (yalnız "bu numara başka okulda da var"); kötüye kullanım görülürse SQL'de IP sayacına taşınır.
+const adayIpSayac = new Map();
+function adaySiniriAsildi(ip) {
+  const simdi = Date.now();
+  if (adayIpSayac.size > 5000) adayIpSayac.clear();
+  let r = adayIpSayac.get(ip || '-');
+  if (!r || simdi - r.t > 10 * 60 * 1000) adayIpSayac.set(ip || '-', (r = { t: simdi, n: 0 }));
+  r.n += 1;
+  return r.n > 1500;
+}
+
 function istemciIp(req) {
   const real = String(req.headers['x-real-ip'] || '').trim();
   if (real) return real.slice(0, 64);
@@ -143,10 +176,12 @@ async function actionHata(e, req, body) {
   if (!tur || !kimlik) return { status: 400, json: { ok: false, error: 'Eksik bilgi.' } };
   const ip = istemciIp(req);
   if (!(await robotGecerli(body.robot, ip))) return { status: 400, json: { ok: false, error: 'Robot doğrulaması geçmedi.' } };
+  // Aşama 455: öğrencide aynı numaralı '+' ekli hesaplar da sayılır (kilit, yazılan numaraya bağlı)
+  const ek = tur === 'ogrenci' ? await ekAdresler(e, kimlik).catch(() => []) : [];
   const k = await rpc(e, 'giris_hata_kaydet', {
     p_tur: tur,
     p_kimlik: kimlik,
-    p_emails: adresler(tur, kimlik),
+    p_emails: [...adresler(tur, kimlik), ...ek],
     p_ip: ip || null,
     p_cihaz: String(req.headers['user-agent'] || '').slice(0, 160) || null,
   });
@@ -154,13 +189,40 @@ async function actionHata(e, req, body) {
   return { status: 200, json: { ok: true, kilitli: !!(k && k.kilitli), dakika: (k && k.dakika) || 0 } };
 }
 
-async function actionBasari(e, req) {
+// Aşama 455: öğrenci girişi — numaranın '+' ekli öteki hesapları (oturumsuz; boşsa giriş eskisi gibi)
+async function actionAdaylar(e, req, body) {
+  const kimlik = String(body.kimlik || '').trim().slice(0, 80);
+  if (!kimlik) return { status: 400, json: { ok: false, error: 'Eksik bilgi.' } };
+  if (adaySiniriAsildi(istemciIp(req))) return { status: 429, json: { ok: false, adresler: [] } };
+  return { status: 200, json: { ok: true, adresler: await ekAdresler(e, kimlik) } };
+}
+
+async function oturumKullanici(e, req) {
   const auth = String(req.headers.authorization || '');
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token) return { status: 401, json: { ok: false, error: 'Oturum yok.' } };
+  if (!token) return null;
   const ur = await fetch(`${e.url}/auth/v1/user`, { headers: { apikey: e.anon || e.service, Authorization: `Bearer ${token}` } });
   const user = ur.ok ? await readJson(ur) : null;
-  if (!user || !user.id) return { status: 401, json: { ok: false, error: 'Oturum geçersiz.' } };
+  return user && user.id ? user : null;
+}
+
+// Aşama 455: "Okulunu seç" — şifresi tutan hesabın okul adı ve sınıfı (yalnız o hesabın kendi oturumuyla)
+async function actionOkul(e, req) {
+  const user = await oturumKullanici(e, req);
+  if (!user) return { status: 401, json: { ok: false, error: 'Oturum geçersiz.' } };
+  const rest = smsRest(e);
+  const st = ((await rest(`students?select=class_name,kurum_id&auth_user_id=eq.${encodeURIComponent(user.id)}&limit=1`)) || [])[0] || null;
+  let okul = '';
+  if (st && st.kurum_id) {
+    const k = ((await rest(`kurumlar?select=name&id=eq.${encodeURIComponent(st.kurum_id)}`)) || [])[0];
+    okul = String((k && k.name) || '');
+  }
+  return { status: 200, json: { ok: true, okul, sinif: String((st && st.class_name) || '') } };
+}
+
+async function actionBasari(e, req) {
+  const user = await oturumKullanici(e, req); // Aşama 455: ortak yardımcıya alındı (davranış aynı)
+  if (!user) return { status: 401, json: { ok: false, error: 'Oturum geçersiz.' } };
   // Aşama 439: uyarılar (hatalı deneme, yeni ağ); işlev yoksa (SQL 439 kurulmadı) eski kilit denetimi
   const ip = istemciIp(req);
   let d;
@@ -207,7 +269,12 @@ export default async function handler(req, res) {
     const e = pushEnv();
     if (!e.service) return res.status(503).json({ ok: false, error: 'Sunucu ayarı eksik.' });
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const r = body.action === 'hata' ? await actionHata(e, req, body) : body.action === 'basari' ? await actionBasari(e, req) : { status: 400, json: { ok: false, error: 'Bilinmeyen işlem.' } };
+    const r =
+      body.action === 'hata' ? await actionHata(e, req, body)
+      : body.action === 'basari' ? await actionBasari(e, req)
+      : body.action === 'adaylar' ? await actionAdaylar(e, req, body) // Aşama 455
+      : body.action === 'okul' ? await actionOkul(e, req) // Aşama 455
+      : { status: 400, json: { ok: false, error: 'Bilinmeyen işlem.' } };
     return res.status(r.status).json(r.json);
   } catch (err) {
     // SQL 339 kurulu değilse (404) giriş etkilenmez: istemci kilit yok sayar

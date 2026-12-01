@@ -37,6 +37,7 @@ import { KurumYetkiKatmani } from './kurumYetki';
 import { BulutDepoKatmani } from './bulutDepo';
 import { EsitlemeKatmani } from './esitleme';
 import { cleanStudentEmail, ADMIN_EMAIL, type InitialCredentialInfo } from './ortak';
+import { ogrenciAdaylariylaGir } from '../ogrenciGirisi'; // Aşama 455
 // Bu modülde "localStorage" adı depodaki yönlendiriciyi ifade eder (dataService.ts ile aynı)
 const localStorage = appStorage;
 
@@ -1364,7 +1365,8 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
       if (known?.studentNumber) candidates.push(canonicalAuthEmail('student', known.studentNumber));
     }
 
-    const signed = await signInWithCandidates(candidates, password, 'student');
+    // Aşama 455: numara başka okulda da varsa o hesaplar da denenir; şifre birden çok hesapta tutarsa "Okulunu seç"
+    const signed = await ogrenciAdaylariylaGir(candidates, identifier, password);
     if (!signed) {
       console.warn('Supabase Auth: öğrenci girişi başarısız');
       await girisHatasiniBildir(identifier, 'student'); // Aşama 339: kayıt; 5. hatada kilit mesajı fırlatır
