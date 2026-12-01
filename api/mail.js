@@ -3383,6 +3383,44 @@ function randevuOku(token) {
   if (hex.length !== 32) throw new HttpError(400, bad);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+// Aşama 451: kısa bağlantı /r/<bağlantı>; önizleme (WhatsApp, SMS, iMessage) GÖNDEREN KURUMUN adını ve logosunu gösterir.
+// Eski …/?randevu= bağlantıları aynen çalışır.
+const randevuUrl = (base, davetId) => `${String(base).replace(/\/+$/, '')}/r/${randevuToken(davetId)}`;
+async function randevuOnizlemeAc(req, res, token) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'private, no-store');
+  const vm = await veliMod();
+  if (!vm || !vm.randevuOnizlemeSayfasi) return res.status(503).send('Sayfa şu an açılamıyor.');
+  let davetId;
+  try {
+    davetId = randevuOku(token);
+  } catch {
+    return res.status(400).send(vm.bilgiSayfasi('', 'Bağlantı geçersiz. Bağlantıyı mesajdan eksiksiz açtığınızdan emin olun.'));
+  }
+  const hedef = `/?randevu=${token}`;
+  let kurum = '';
+  let gun = '';
+  let logoUrl = '';
+  try {
+    const d = ((await rest(`veli_toplanti_davet?select=kurum_id,toplanti_id&id=eq.${encodeURIComponent(davetId)}`, { token: 'service' })) || [])[0];
+    if (d && d.kurum_id) {
+      if (await dondurma.kurumDondurulmus(okuServis, d.kurum_id)) return res.status(410).send(vm.bilgiSayfasi('', dondurma.DONDURMA_SAYFA_YAZI)); // Aşama 368
+      const [brand, t] = await Promise.all([
+        kurumBrandFor(d.kurum_id),
+        rest(`veli_toplanti?select=tarih&id=eq.${encodeURIComponent(d.toplanti_id)}`, { token: 'service' }).catch(() => []),
+      ]);
+      kurum = (brand && brand.name) || '';
+      if (brand && brand.logo) logoUrl = kurumLogoUrl(d.kurum_id, brand.logo) || '';
+      if (t && t[0] && t[0].tarih) gun = vm.toplantiGunuTr(String(t[0].tarih));
+    }
+  } catch (err) {
+    console.error('[randevu] önizleme', err && err.message); // önizleme bilgisi okunamazsa yine de sayfaya geçer
+  }
+  const adres = `${String(appUrl(req)).replace(/\/+$/, '')}/r/${token}`;
+  return res.status(200).send(vm.randevuOnizlemeSayfasi({ kurum, gun, logoUrl, hedef, adres }));
+}
 const RANDEVU_HATA = {
   gecersiz: [410, 'Bu bağlantı artık geçerli değil. Yeni bağlantı için okulla iletişime geçin.'],
   iptal: [410, 'Bu veli toplantısı iptal edildi.'],
@@ -3459,7 +3497,7 @@ async function actionRandevuGonder(caller, body, req, deadline) {
   let epostasiz = 0;
   let telsiz = 0;
   for (const h of Array.isArray(hedefler) ? hedefler : []) {
-    const url = `${base}/?randevu=${randevuToken(h.davet_id)}`;
+    const url = randevuUrl(base, h.davet_id); // Aşama 451
     for (const v of arr(h.veliler)) {
       const ref = refOf(h.davet_id, Number(v.sira));
       kim.set(ref, { davet_id: h.davet_id, sira: Number(v.sira) });
@@ -3574,7 +3612,7 @@ async function actionRandevuLinkler(caller, body, req) {
   const base = appUrl(req);
   return {
     ok: true,
-    linkler: (Array.isArray(rows) ? rows : []).map((r) => ({ student_id: r.student_id, davet_id: r.davet_id, url: `${base}/?randevu=${randevuToken(r.davet_id)}` })),
+    linkler: (Array.isArray(rows) ? rows : []).map((r) => ({ student_id: r.student_id, davet_id: r.davet_id, url: randevuUrl(base, r.davet_id) })), // Aşama 451
   };
 }
 
@@ -6512,6 +6550,9 @@ export default async function handler(req, res) {
       // Aşama 367: velinin haftalık özet sayfası (/v/<kod> → /api/mail?v=<kod>; giriş gerektirmez)
       const veliV = (req.query && req.query.v) || new URL(req.url, 'http://x').searchParams.get('v');
       if (veliV) return await veliSayfaAc(req, res, String(veliV));
+      // Aşama 451: veli toplantısı randevu bağlantısı (/r/<bağlantı> → /api/mail?r=…): önizlemede kurum adı + logo
+      const randR = (req.query && req.query.r) || new URL(req.url, 'http://x').searchParams.get('r');
+      if (randR) return await randevuOnizlemeAc(req, res, String(randR));
       const task = (req.query && req.query.task) || new URL(req.url, 'http://x').searchParams.get('task');
       const isCron = /vercel-cron/i.test(String(req.headers['user-agent'] || ''));
       if (task !== 'reminders' && task !== 'etut-reminders' && !isCron) return res.status(200).json({ ok: true, service: 'mail' });

@@ -70,9 +70,9 @@ export const GonderimPaneli: React.FC<{
   const ornekMetin = hat ? randevuHatirlatmaMetni(toplanti.tarih, ornek?.o.saat ?? toplanti.bas_saat) : randevuDavetMetni(toplanti.tarih);
   const ornekSms = hat
     ? randevuHatirlatmaSms(toplanti.tarih, ornek?.o.saat ?? toplanti.bas_saat)
-    : randevuDavetSms(toplanti.tarih, 'https://www.biliredu.com/?randevu=…', toplanti.kapanis_at);
+    : randevuDavetSms(toplanti.tarih, 'https://www.biliredu.com/r/…', toplanti.kapanis_at);
   // karakter sayısı gerçek uzunluktaki bağlantıyla (imzalı bağlantı 45 karakter)
-  const smsUzunluk = hat ? ornekSms.length : randevuDavetSms(toplanti.tarih, `https://www.biliredu.com/?randevu=${'x'.repeat(45)}`, toplanti.kapanis_at).length;
+  const smsUzunluk = hat ? ornekSms.length : randevuDavetSms(toplanti.tarih, `https://www.biliredu.com/r/${'x'.repeat(45)}`, toplanti.kapanis_at).length;
 
   const sonucYaz = (r: RandevuGonderSonuc) => {
     const p: string[] = [];

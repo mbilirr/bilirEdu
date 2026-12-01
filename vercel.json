@@ -87,6 +87,10 @@
       "destination": "/api/mail?v=:t"
     },
     {
+      "source": "/r/:t",
+      "destination": "/api/mail?r=:t"
+    },
+    {
       "source": "/apple-touch-icon.png",
       "destination": "/api/icon?s=180"
     },

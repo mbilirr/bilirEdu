@@ -44,6 +44,10 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
   useEffect(() => {
     void oku();
   }, [oku]);
+  // Aşama 451: sekme başlığında gönderen kurumun adı
+  useEffect(() => {
+    if (veri?.kurum) document.title = `${veri.kurum} · Veli toplantısı randevusu`;
+  }, [veri?.kurum]);
 
   const kaydet = async () => {
     if (secili === null) return;

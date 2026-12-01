@@ -1378,19 +1378,38 @@ html[data-scrolling] .animate-beacon::after {
 }
 
 /* Aşama 414: veli listelerinde satır rengi (aylık arama, randevu daveti, toplantı masası). Kız öğrencinin velisi turuncu,
-   erkek öğrencinin velisi yeşil; iş bitince gri. Sol şerit + hafif zemin; renk token'lardan, geçiş animasyonu yok. */
+   erkek öğrencinin velisi yeşil; iş bitince gri. Sol şerit + hafif zemin; geçiş animasyonu yok.
+   Aşama 451: renkler daha canlı; gece modunda soldan sönen renkli ışık (düz renk koyu zeminde kahverengiye dönüyordu). */
+:root {
+  --veli-kiz: #f97316;
+  --veli-kiz-zemin: #ffedd5;
+  --veli-erkek: #10b981;
+  --veli-erkek-zemin: #d1fae5;
+  --veli-kiz-ad: var(--color-fg);
+  --veli-erkek-ad: var(--color-fg);
+}
+:root[data-theme="dark"] {
+  --veli-kiz: #fb923c;
+  /* koyuda düz turuncu zemin kahverengiye döner: soldan sağa sönen ışık */
+  --veli-kiz-zemin: linear-gradient(90deg, rgba(251, 146, 60, 0.18), rgba(251, 146, 60, 0.04) 40%, rgba(251, 146, 60, 0.02));
+  --veli-erkek: #34d399;
+  --veli-erkek-zemin: linear-gradient(90deg, rgba(52, 211, 153, 0.16), rgba(52, 211, 153, 0.04) 40%, rgba(52, 211, 153, 0.02));
+  /* koyuda renk ada da geçer: canlı ama göz yormayan açık ton */
+  --veli-kiz-ad: #fdba74;
+  --veli-erkek-ad: #6ee7b7;
+}
 @layer components {
   .veli-satir {
-    box-shadow: inset 3px 0 0 var(--vr-serit);
-    background-color: var(--vr-zemin);
+    box-shadow: inset 4px 0 0 var(--vr-serit);
+    background: var(--vr-zemin);
   }
   .veli-kiz {
-    --vr-serit: var(--color-warning);
-    --vr-zemin: color-mix(in srgb, var(--color-warning-soft) 65%, transparent);
+    --vr-serit: var(--veli-kiz);
+    --vr-zemin: var(--veli-kiz-zemin);
   }
   .veli-erkek {
-    --vr-serit: var(--color-success);
-    --vr-zemin: color-mix(in srgb, var(--color-success-soft) 65%, transparent);
+    --vr-serit: var(--veli-erkek);
+    --vr-zemin: var(--veli-erkek-zemin);
   }
   .veli-tamam {
     --vr-serit: var(--color-line-strong);
@@ -1405,6 +1424,12 @@ html[data-scrolling] .animate-beacon::after {
   }
 }
 /* katman dışında: satırdaki text-fg yardımcı sınıfını geçsin (bitmiş satırda ad soluk) */
+.veli-kiz .veli-ad {
+  color: var(--veli-kiz-ad);
+}
+.veli-erkek .veli-ad {
+  color: var(--veli-erkek-ad);
+}
 .veli-tamam .veli-ad {
   color: var(--color-muted);
 }

@@ -237,3 +237,19 @@ test('414 öğretmen hatırlatma metni (Mustafa, aynen) ve tek SMS', async () =>
   assert.ok(sms.length <= 160);
   assert.ok(/^[\x20-\x7E]+$/.test(sms));
 });
+
+// Aşama 451: randevu bağlantısı önizlemesi — gönderen kurumun adı/logosu, öğrenci adı yok, dizine alınmaz
+test('451 randevu önizleme sayfası', async () => {
+  // @ts-expect-error: sunucu modülü (js)
+  const m = await import('../api/_veli.js');
+  const h: string = m.randevuOnizlemeSayfasi({ kurum: 'İsabet <Koleji>', gun: '12 Aralık Cumartesi', logoUrl: 'https://www.biliredu.com/api/mail?logo=k1&v=ab', hedef: '/?randevu=AAA.BBB', adres: 'https://www.biliredu.com/r/AAA.BBB' });
+  assert.ok(h.includes('<title>İsabet &lt;Koleji&gt; · Veli toplantısı randevusu</title>'));
+  assert.ok(h.includes('property="og:site_name" content="İsabet &lt;Koleji&gt;"'));
+  assert.ok(h.includes('property="og:image" content="https://www.biliredu.com/api/mail?logo=k1&amp;v=ab"'));
+  assert.ok(h.includes('12 Aralık Cumartesi veli toplantısı için randevu saatinizi seçin.'));
+  assert.ok(h.includes('name="robots" content="noindex, nofollow"'));
+  assert.ok(h.includes('http-equiv="refresh" content="0;url=/?randevu=AAA.BBB"'));
+  assert.ok(!h.includes('<script'));
+  const bos: string = m.randevuOnizlemeSayfasi({ kurum: '', gun: '', logoUrl: '', hedef: '/?randevu=x', adres: '' });
+  assert.ok(bos.includes('<title>biliredu · Veli toplantısı randevusu</title>') && !bos.includes('og:image'));
+});

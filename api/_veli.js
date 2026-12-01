@@ -445,3 +445,16 @@ export const OGRETMEN_HATIRLATMA_TR = 'Değerli öğretmenim, veli toplantısı 
 export function ogretmenHatirlatmaSms() {
   return asciiTr(OGRETMEN_HATIRLATMA_TR);
 }
+
+// Aşama 451: randevu bağlantısının önizleme sayfası (/r/<bağlantı>). WhatsApp / iMessage / SMS önizlemesi sayfadaki
+// betiği çalıştırmaz, yalnız bu etiketleri okur: başlıkta ve kartta GÖNDEREN KURUMUN adı ve logosu görünür.
+// Öğrenci adı yok. Kişiye özel bağlantı olduğu için arama motoru dizinine alınmaz (noindex). Sayfa hemen asıl randevu
+// sayfasına geçer (meta yenileme; site güvenlik kuralı satır içi betiğe izin vermez).
+export function randevuOnizlemeSayfasi({ kurum, gun, logoUrl, hedef, adres }) {
+  const ad = temiz(kurum) || 'biliredu';
+  const baslik = `${ad} · Veli toplantısı randevusu`;
+  const aciklama = gun ? `${temiz(gun)} veli toplantısı için randevu saatinizi seçin.` : 'Veli toplantısı için randevu saatinizi seçin.';
+  const logo = logoUrl ? `<meta property="og:image" content="${esc(logoUrl)}"><meta name="twitter:image" content="${esc(logoUrl)}"><link rel="icon" href="${esc(logoUrl)}">` : '';
+  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${esc(baslik)}</title><meta name="description" content="${esc(aciklama)}"><meta name="application-name" content="${esc(ad)}"><meta property="og:type" content="website"><meta property="og:locale" content="tr_TR"><meta property="og:site_name" content="${esc(ad)}"><meta property="og:title" content="${esc(baslik)}"><meta property="og:description" content="${esc(aciklama)}">${adres ? `<meta property="og:url" content="${esc(adres)}">` : ''}${logo}<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(baslik)}"><meta name="twitter:description" content="${esc(aciklama)}"><meta http-equiv="refresh" content="0;url=${esc(hedef)}"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f5f9;color:#0f172a;font:15px/1.5 system-ui,-apple-system,sans-serif}@media (prefers-color-scheme:dark){body{background:#0b0f18;color:#e8edf7}}a{color:inherit}</style></head><body><p><a href="${esc(hedef)}">${esc(ad)} · randevu sayfasını aç</a></p></body></html>`;
+}
+
