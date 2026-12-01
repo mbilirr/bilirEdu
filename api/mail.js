@@ -570,8 +570,11 @@ function endTime(time, minutes) {
   return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText = '', buttonLabel, url, footer }) {
+function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText = '', buttonLabel, url, footer, compact = false }) {
   const e = env();
+  // Aşama 453: compact = daha küçük başlık ve yazı (etüt konu e-postası)
+  const hSize = compact ? 17 : 20;
+  const pSize = compact ? 13 : 14;
   const rowsHtml = rows
     .filter((r) => r && r[1] !== undefined && r[1] !== null && String(r[1]).trim() !== '')
     .map(
@@ -585,9 +588,9 @@ function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e6ef;border-radius:16px;overflow:hidden">
 <tr><td style="background:#4f46e5;padding:18px 24px;color:#ffffff;font-size:13px;font-weight:600;letter-spacing:.3px">${esc(e.schoolName)}</td></tr>
 <tr><td style="padding:24px 24px 8px">
-<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#0f172a">${esc(heading)}</h1>
-${greeting ? `<p style="margin:0 0 8px;font-size:14px;color:#334155">${esc(greeting)}</p>` : ''}
-${intro ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155">${esc(intro)}</p>` : ''}
+<h1 style="margin:0 0 12px;font-size:${hSize}px;line-height:1.3;color:#0f172a">${esc(heading)}</h1>
+${greeting ? `<p style="margin:0 0 8px;font-size:${pSize}px;color:#334155">${esc(greeting)}</p>` : ''}
+${intro ? `<p style="margin:0 0 16px;font-size:${pSize}px;line-height:1.6;color:#334155">${esc(intro)}</p>` : ''}
 ${rowsHtml ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eef0f5;border-radius:12px;border-collapse:separate;overflow:hidden">${rowsHtml}</table>` : ''}
 ${extraHtml}
 ${url && buttonLabel ? `<p style="margin:20px 0 4px"><a href="${esc(url)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px">${esc(buttonLabel)}</a></p>` : ''}
@@ -3616,6 +3619,37 @@ async function actionRandevuLinkler(caller, body, req) {
   };
 }
 
+// Aşama 453: etüt KAYDEDİLİRKEN seçilen etüt öğretmen(ler)inin adı (etüdü yazan rehberlik değil); etüt id -> ad listesi
+async function etutOgretmenAdlari(etutIds) {
+  const out = new Map();
+  if (!etutIds.length) return out;
+  let rows = [];
+  try {
+    rows = await rest(`etuts?select=id,notes,etut_teacher_id,etut_teacher_ids&id=in.${inList(etutIds)}`, { token: 'service' });
+  } catch {
+    return out;
+  }
+  const adCache = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const v = etutView(row);
+    const adlar = [];
+    for (const tid of v.teacherIds) {
+      if (!adCache.has(tid)) {
+        let ad = '';
+        try {
+          const t = await resolveEtutTeacher(tid, null);
+          ad = clean(t && t.name);
+        } catch {}
+        adCache.set(tid, ad);
+      }
+      const ad = adCache.get(tid) || (v.teacherIds.length === 1 ? clean(v.teacherName) : '');
+      if (ad && !adlar.includes(ad)) adlar.push(ad);
+    }
+    out.set(String(row.id), adlar);
+  }
+  return out;
+}
+
 async function actionEtutKonuTara(req, deadline) {
   const out = { grup: 0, sent: 0, failed: 0, skipped: 0 };
   const list = await etutRpc('etut_konu_tara', {});
@@ -3630,14 +3664,32 @@ async function actionEtutKonuTara(req, deadline) {
     const grup = crypto.randomUUID();
     const ders = clean(g.ders);
     const rehberAd = clean(r.ad) || 'Rehberlik öğretmeni';
-    const rows = etutler.slice(0, 40).map((e) => {
+    // Aşama 453: her etüt kendi kartında: gün-saat, konu, sınıf ve öğrenci sayısı, öğrenciler (küçük yazı), etüt öğretmeni (etüt kaydedilirken seçilen)
+    const ogrtAdlari = await etutOgretmenAdlari(etutler.slice(0, 40).map((e) => String(e.id)));
+    const kisaAd = (x) => clean(x).toLocaleLowerCase('tr').replace(/(^|[\s.'-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('tr'));
+    const kartlar = etutler.slice(0, 40).map((e) => {
       const siniflar = (Array.isArray(e.siniflar) ? e.siniflar : []).map(clean).filter(Boolean).join(', ');
-      const ogr = (Array.isArray(e.ogrenciler) ? e.ogrenciler : []).map(clean).filter(Boolean);
-      return [
-        `${trDate(e.tarih, clean(e.saat) || undefined)}`,
-        `Konu: ${clean(e.konu) || '-'}\n${siniflar ? `${siniflar} · ` : ''}${ogr.length} öğrenci: ${ogr.join(', ')}`,
-      ];
+      const ogr = (Array.isArray(e.ogrenciler) ? e.ogrenciler : []).map(kisaAd).filter(Boolean);
+      const zaman = trDate(e.tarih, clean(e.saat) || undefined).replace(/ \d{4} /, ' ').replace(', saat ', ' · ');
+      const ogrt = (ogrtAdlari.get(String(e.id)) || []).join(', ');
+      return { zaman, ogrt, konu: clean(e.konu) || '-', ozet: `${siniflar ? `${siniflar} · ` : ''}${ogr.length} öğrenci`, ogr: ogr.join(', ') };
     });
+    const extraHtml =
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eef0f5;border-radius:12px;border-collapse:separate;overflow:hidden">' +
+      kartlar
+        .map(
+          (k, i) =>
+            `<tr><td style="padding:12px 14px;${i ? 'border-top:1px solid #eef0f5' : ''}">` +
+            `<div style="font-size:12px;color:#64748b;margin-bottom:3px">${esc(k.zaman)}</div>` +
+            `<div style="font-size:14px;font-weight:700;line-height:1.4;color:#0f172a">${esc(k.konu)}</div>` +
+            `<div style="font-size:12px;font-weight:600;color:#4f46e5;margin-top:4px">${esc(k.ozet)}</div>` +
+            (k.ogr ? `<div style="font-size:12px;line-height:1.55;color:#475569;margin-top:2px">${esc(k.ogr)}</div>` : '') +
+            (k.ogrt ? `<div style="font-size:12px;color:#64748b;margin-top:6px">Etüt öğretmeni: <span style="font-weight:600;color:#334155">${esc(k.ogrt)}</span></div>` : '') +
+            '</td></tr>',
+        )
+        .join('') +
+      '</table>';
+    const extraText = kartlar.map((k) => `- ${k.zaman}\n  Konu: ${k.konu}\n  ${k.ozet}${k.ogr ? `: ${k.ogr}` : ''}${k.ogrt ? `\n  Etüt öğretmeni: ${k.ogrt}` : ''}`).join('\n\n');
     const fazla = etutler.length > 40 ? ` (+${etutler.length - 40} etüt daha)` : '';
     const items = [
       {
@@ -3651,8 +3703,10 @@ async function actionEtutKonuTara(req, deadline) {
         ...layout({
           heading: 'Etüt konusunu değiştirmek ister misiniz?',
           greeting: clean(o.ad) ? `Merhaba ${clean(o.ad)},` : 'Merhaba,',
-          intro: `${rehberAd}, dersine girdiğiniz sınıfların öğrencilerine aşağıdaki ${ders} etütlerini yazdı ve konularını belirledi.${fazla} Konuyu değiştirebilir ya da "Böyle kalsın" diyebilirsiniz. Bir şey yapmazsanız yazılan konu geçerli olur.`,
-          rows,
+          intro: `${rehberAd}, dersine girdiğiniz sınıflara aşağıdaki ${ders} etütlerini yazdı.${fazla} Konuyu değiştirebilir ya da "Böyle kalsın" diyebilirsiniz; işlem yapmazsanız yazılan konu geçerli olur.`,
+          compact: true,
+          extraHtml,
+          extraText,
           buttonLabel: 'Konuları gör ve değiştir',
           url: etutKonuUrl(url, grup, o.id),
           footer: 'Bağlantı giriş gerektirmez; yalnız size gönderilmiştir, kimseyle paylaşmayın. Etüt gününe kadar değişiklik yapılabilir.',
