@@ -138,7 +138,7 @@ const SAYFA = {
   'sekme:oyunlar': ['components/Teacher/oyunlar/OyunlarSayfasi.tsx', 'OyunlarSayfasi'],
   'sekme:haftam': ['components/Teacher/haftam/HaftamSayfasi.tsx', 'HaftamSayfasi'], // Aşama 430
   'sekme:veli_iletisim': ['components/Teacher/veli/VeliIletisimSayfasi.tsx', 'VeliIletisimSayfasi'], // Aşama 408
-  'sekme:talepler': ['components/Teacher/talep/TalepSayfasi.tsx', 'TalepSayfasi'], // Aşama 456
+  'sekme:talepler': ['components/Teacher/talep/TalepSayfasi.tsx', 'TalepSayfasi'], // Aşama 456 (456b: denetime eklendi)
   'sekme:user_management': ['components/Admin/YonetimSayfasi.tsx', 'YonetimSayfasi'],
   'ana:sistem': ['components/Home/SistemSahibiAnaSayfa.tsx', 'SistemSahibiAnaSayfa'],
   'ana:kurum': ['components/Home/KurumYoneticisiAnaSayfa.tsx', 'KurumYoneticisiAnaSayfa'],
