@@ -215,3 +215,45 @@ export async function veliOgrenciGorusmeleri(studentId: string, bas: string, bit
   }
   return (data || []) as VeliGorusmesi[];
 }
+
+// ---------------------------------------------------------------------------- Aşama 452: paylaşılan sınıflar
+/** Kurum: kendisine açılmış (paylaşılan) sınıflardan veli iletişimi İZNİ OLMAYANLAR. 452 SQL'i yoksa hepsi izinsiz. */
+export async function veliIzinsizPaylasilanSiniflar(): Promise<Set<string>> {
+  const r = await supabase.from('kurum_class_grants').select('class_id,veli_iletisim');
+  if (r.error) {
+    const d = await supabase.from('kurum_class_grants').select('class_id');
+    return new Set((d.data || []).map((x: { class_id: string }) => String(x.class_id)));
+  }
+  return new Set((r.data || []).filter((x: { veli_iletisim: boolean }) => !x.veli_iletisim).map((x: { class_id: string }) => String(x.class_id)));
+}
+
+/** Sistem sahibi: kurum → veli iletişimi izinli sınıflar. null: 452 SQL'i yok. */
+export async function veliPaylasimIzinleri(): Promise<Record<string, string[]> | null> {
+  const { data, error } = await supabase.from('kurum_class_grants').select('kurum_id,class_id').eq('veli_iletisim', true);
+  if (error) return error.code === '42703' ? null : {};
+  const m: Record<string, string[]> = {};
+  for (const r of (data || []) as Array<{ kurum_id: string; class_id: string }>) (m[r.kurum_id] ||= []).push(String(r.class_id));
+  return m;
+}
+
+export async function veliPaylasimIzinKaydet(kurumId: string, siniflar: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc('veli_paylasim_izin_kaydet', { p_kurum: kurumId, p_siniflar: siniflar });
+  if (error) throw hata(error, 'Veli iletişimi izni kaydedilemedi.');
+  return Number(data) || 0;
+}
+
+export interface VeliPaylasimSatiri {
+  kurum_id: string;
+  class_id: string;
+  izin: boolean;
+  ogrenci: number;
+  gorusulen: number;
+  toplanti: { tarih: string; randevu: number; gelen: number } | null;
+}
+/** Sistem sahibi: paylaşılan sınıflarda yalnız sayılar (not, ad, telefon yok) */
+export async function veliPaylasimOzet(): Promise<VeliPaylasimSatiri[]> {
+  const { data, error } = await supabase.rpc('veli_paylasim_ozet');
+  if (error) return [];
+  return (data || []) as VeliPaylasimSatiri[];
+}
+

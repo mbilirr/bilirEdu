@@ -11,6 +11,11 @@ import { loadKurumGrantCred, setKurumGrantCred } from '../../lib/grantCred'; // 
 import { loadKurumGrantMove, setKurumGrantMove } from '../../lib/grantMove'; // Aşama 161
 import { appConfirm } from '../../lib/appDialog';
 import { dondurmaOzeti, kurumEtkinlestir, useKurumDurumlari } from '../../services/kurumDurumu'; // Aşama 368
+import { veliPaylasimIzinKaydet, veliPaylasimIzinleri, veliPaylasimOzet, type VeliPaylasimSatiri } from '../../services/veliIletisimService'; // Aşama 452
+import { VeliPaylasimIzni } from './VeliPaylasimIzni';
+
+// Aşama 452: iki sınıf listesi aynı mı (sıra önemsiz)
+const ayniKume = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 // ============================================================================
 // KURUMLAR (Aşama 18) – yalnızca genel yönetici görür
@@ -82,6 +87,10 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
   // Aşama 161: açılan sınıflarda sınıf değiştirme izni. null = 161 SQL'i henüz yok
   const [moveSrv, setMoveSrv] = useState<Record<string, boolean> | null>({});
   const [moveDraft, setMoveDraft] = useState<Record<string, boolean>>({});
+  // Aşama 452: paylaşılan sınıflarda veli iletişimi izni (sınıf × kurum). null = 452 SQL'i henüz yok
+  const [veliSrv, setVeliSrv] = useState<Record<string, string[]> | null>({});
+  const [veliDraft, setVeliDraft] = useState<Record<string, string[]>>({});
+  const [veliOzet, setVeliOzet] = useState<VeliPaylasimSatiri[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>(() => dataService.getAllTeachersInternal());
   const [students, setStudents] = useState<Student[]>(() => dataService.getAllStudents());
 
@@ -113,6 +122,11 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
         setCredSrv(m);
         if (m) setCredDraft((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id, v]) => m[id] !== undefined && v !== m[id])) }));
       });
+      void veliPaylasimIzinleri().then((m) => {
+        setVeliSrv(m);
+        if (m) setVeliDraft((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id, v]) => !ayniKume(v, m[id] || []))) }));
+      });
+      void veliPaylasimOzet().then(setVeliOzet);
       void loadKurumGrantMove().then((m) => {
         setMoveSrv(m);
         if (m) setMoveDraft((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id, v]) => m[id] !== undefined && v !== m[id])) }));
@@ -220,6 +234,14 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
         const on = await setKurumGrantMove(k.id, !!moveDraft[k.id]);
         setMoveSrv((p) => ({ ...(p || {}), [k.id]: on }));
       }
+      // Aşama 452: yalnız hâlâ paylaşılan sınıflar izinli kalır
+      if (veliSrv && veliDraft[k.id] && !ayniKume(veliDraft[k.id], veliSrv[k.id] || [])) {
+        const izinli = veliDraft[k.id].filter((c) => d.grantedClassIds.includes(c));
+        await veliPaylasimIzinKaydet(k.id, izinli);
+        setVeliSrv((p) => ({ ...(p || {}), [k.id]: izinli }));
+        setVeliDraft((p) => ({ ...p, [k.id]: izinli }));
+        void veliPaylasimOzet().then(setVeliOzet);
+      }
       setMsg({ id: k.id, tone: 'ok', text: 'Kaydedildi. Kurumdaki kullanıcılar bir sonraki yenilemede yeni izinleri görür.' });
       onChanged?.();
       const list = await dataService.listKurumlar();
@@ -297,7 +319,8 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
           const open = openId === k.id || k.id === onlyKurumId;
           const credChanged = !!credSrv && !!credDraft[k.id] !== !!credSrv[k.id];
           const moveChanged = !!moveSrv && !!moveDraft[k.id] !== !!moveSrv[k.id];
-          const dirty = !sameDraft(d, k) || credChanged || moveChanged;
+          const veliChanged = !!veliSrv && !!veliDraft[k.id] && !ayniKume(veliDraft[k.id], veliSrv[k.id] || []);
+          const dirty = !sameDraft(d, k) || credChanged || moveChanged || veliChanged;
           const q = classSearch.trim().toLocaleLowerCase('tr-TR');
           const visibleClasses = ownClasses.filter((c) => !q || c.name.toLocaleLowerCase('tr-TR').includes(q));
           return (
@@ -456,6 +479,18 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
                         <InfoTip className="align-middle" text="Aynı kişiler bu öğrencileri Öğrenciler listesindeki sınıf kutusundan yalnız açtığınız sınıflar arasında taşır; öğrenci sizin kaydınız olarak kalır, adı, numarası ve silme yine yalnız sizde." />
                       </span>
                     </label>
+                    {/* Aşama 452: paylaşılan sınıflarda veli iletişimi izni (sınıf sınıf) */}
+                    <VeliPaylasimIzni
+                      kurumId={k.id}
+                      siniflar={ownClasses
+                        .filter((c) => d.grantedClassIds.includes(c.id))
+                        .map((c) => ({ id: c.id, ad: formatClassDisplayName(c.name, c.branch, c.gradeLevel) }))}
+                      secili={(veliDraft[k.id] || veliSrv?.[k.id] || []).filter((c) => d.grantedClassIds.includes(c))}
+                      onChange={(v) => setVeliDraft((p) => ({ ...p, [k.id]: v }))}
+                      bolumAcik={d.modules.veli_iletisim === true}
+                      sqlYok={veliSrv === null}
+                      ozet={veliOzet}
+                    />
                   </fieldset>
 
                   {/* Aşama 263: hesap türü; tek öğretmenli kurum bireysel (koçluk) hesaba çevrilir */}
@@ -590,6 +625,7 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
                           setDraft(k.id, { name: k.name, modules: { ...k.modules }, grantedClassIds: [...k.grantedClassIds] });
                           if (credSrv) setCredDraft((p) => ({ ...p, [k.id]: !!credSrv[k.id] }));
                           if (moveSrv) setMoveDraft((p) => ({ ...p, [k.id]: !!moveSrv[k.id] }));
+                          if (veliSrv) setVeliDraft((p) => ({ ...p, [k.id]: [...(veliSrv[k.id] || [])] }));
                         }}
                       >
                         Değişiklikleri geri al

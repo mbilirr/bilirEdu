@@ -21,14 +21,28 @@ import { VeliRenkAciklama } from './VeliRenkAciklama';
 import { basHarf, kapanisYazi, saatGorunur, saatYazi, sonGonderim, toplantiGunu, type GonderimOgrenci, type RandevuTablosu, type Toplanti } from '../../../lib/veliRandevu';
 import { kisaGun } from '../../../lib/veliArama';
 import { gunEkle } from '../../../lib/veliArama';
-import { veliGonderimListesi, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiIptal } from '../../../services/veliIletisimService';
+import { veliGonderimListesi, veliIzinsizPaylasilanSiniflar, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiIptal } from '../../../services/veliIletisimService';
 
 const TABLOLAR = ['veli_randevu'] as const;
 
 const bugunTR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
 
 const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: string) => void }> = ({ onClose, onAcildi }) => {
-  const siniflar = useMemo(() => [...dataService.getClasses()].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true })), []);
+  // Aşama 452: paylaşılan sınıflardan yalnız veli iletişimi izni verilenler seçilebilir
+  const [izinsiz, setIzinsiz] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    veliIzinsizPaylasilanSiniflar()
+      .then((s) => !iptal && setIzinsiz(s))
+      .catch(() => !iptal && setIzinsiz(new Set()));
+    return () => {
+      iptal = true;
+    };
+  }, []);
+  const siniflar = useMemo(
+    () => [...dataService.getClasses()].filter((c) => !izinsiz?.has(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true })),
+    [izinsiz]
+  );
   const yarin = gunEkle(bugunTR(), 1);
   const [ad, setAd] = useState('Veli Toplantısı');
   const [tarih, setTarih] = useState('');
