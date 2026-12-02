@@ -570,7 +570,7 @@ function endTime(time, minutes) {
   return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText = '', buttonLabel, url, footer, compact = false }) {
+function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText = '', buttonLabel, url, footer, compact = false, onizleme = '' }) {
   const e = env();
   // Aşama 453: compact = daha küçük başlık ve yazı (etüt konu e-postası)
   const hSize = compact ? 17 : 20;
@@ -583,7 +583,11 @@ function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText
         `<td style="padding:8px 12px;color:#0f172a;font-size:14px;font-weight:600;border-bottom:1px solid #eef0f5">${esc(v).replace(/\n/g, '<br>')}</td></tr>`,
     )
     .join('');
-  const html = `<!doctype html><html lang="tr"><body style="margin:0;padding:0;background:#f5f6fa;font-family:Segoe UI,Arial,sans-serif">
+  // Aşama 468: Gmail'in konu satırının yanında gösterdiği özet; mailde görünmez (okul adı önizlemeyi doldurmasın)
+  const onizlemeHtml = onizleme
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f5f6fa;mso-hide:all">${esc(String(onizleme).slice(0, 140))}${'&#847;&zwnj;&nbsp;'.repeat(40)}</div>`
+    : '';
+  const html = `<!doctype html><html lang="tr"><body style="margin:0;padding:0;background:#f5f6fa;font-family:Segoe UI,Arial,sans-serif">${onizlemeHtml}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6fa;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e6ef;border-radius:16px;overflow:hidden">
 <tr><td style="background:#4f46e5;padding:18px 24px;color:#ffffff;font-size:13px;font-weight:600;letter-spacing:.3px">${esc(e.schoolName)}</td></tr>
@@ -654,6 +658,74 @@ function homeworkMail(hw, student, teacherName, url, reminder) {
   return { subject, ...body };
 }
 
+// Aşama 468: etüt e-postalarının konu satırı (api/_etutMail.js). Dosya yüklenemezse eski konu satırı kullanılır.
+let etutMailModCache;
+async function etutMailMod() {
+  if (etutMailModCache === undefined) {
+    try {
+      etutMailModCache = await import('./_etutMail.js');
+    } catch (err) {
+      console.error('[mail] api/_etutMail.js yüklenemedi:', err && err.message);
+      etutMailModCache = null;
+    }
+  }
+  return etutMailModCache;
+}
+const dersSaatCache = new Map(); // kurum -> { at, saatler }
+const etutKurumCache = new Map(); // öğretmen -> kurum
+async function kurumDersSaatleri(kurumId) {
+  if (!kurumId) return [];
+  const hit = dersSaatCache.get(kurumId);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.saatler;
+  let saatler = [];
+  try {
+    const rows = await rest(`kurum_ders_ayar?select=saatler&kurum_id=eq.${encodeURIComponent(kurumId)}`, { token: 'service' });
+    saatler = rows && rows[0] && Array.isArray(rows[0].saatler) ? rows[0].saatler : [];
+  } catch {
+    saatler = []; // ders saatleri tablosu yoksa ya da okunamazsa yalnız saat yazılır
+  }
+  dersSaatCache.set(kurumId, { at: Date.now(), saatler });
+  return saatler;
+}
+/** Etüdün kurumu: etüdü kaydeden (yoksa ilk) öğretmenin kurumu */
+async function etutKurumId(etut) {
+  const tid = String((etut && (etut.createdById || etut.teacherId || (etut.teacherIds && etut.teacherIds[0]))) || '');
+  if (!tid || tid.startsWith('ext-')) return null;
+  if (etutKurumCache.has(tid)) return etutKurumCache.get(tid);
+  let kid = null;
+  try {
+    const rows = await rest(`teachers?select=kurum_id&id=eq.${encodeURIComponent(tid)}`, { token: 'service' });
+    kid = (rows && rows[0] && rows[0].kurum_id) || null;
+  } catch {
+    kid = null;
+  }
+  etutKurumCache.set(tid, kid);
+  return kid;
+}
+/** Konu satırı için etüde bağlanır: etut.mailBilgi = { mod, saatler, bugun }; hata olursa bağlanmaz (eski konu satırı) */
+async function etutMailBilgiBagla(etut) {
+  try {
+    const mod = await etutMailMod();
+    if (!mod || !etut) return etut;
+    const saatler = await kurumDersSaatleri(await etutKurumId(etut));
+    etut.mailBilgi = { mod, saatler, bugun: istanbulToday() };
+  } catch (err) {
+    console.error('[mail] etüt konu satırı hazırlanamadı', err && err.message);
+  }
+  return etut;
+}
+/** Etüt e-postasının konu satırı; mailBilgi yoksa eski biçim */
+function etutKonu(etut, onEk, ogrenciler, eskiBicim) {
+  const b = etut && etut.mailBilgi;
+  if (!b) return eskiBicim;
+  return b.mod.etutKonuBasligi({ onEk, tarih: etut.date, saat: etut.time, saatler: b.saatler, bugun: b.bugun, ders: clean(etut.subject), sinif: b.mod.sinifOzeti(ogrenciler) });
+}
+function etutOnizlemeYazisi(etut, ogretmen, ogrenciler, ek) {
+  const b = etut && etut.mailBilgi;
+  if (!b) return '';
+  return b.mod.etutOnizleme({ konu: clean(etut.topic), ogretmen, ogrenciSayisi: Array.isArray(ogrenciler) ? ogrenciler.length : 0, yer: clean(etut.location), ek });
+}
+
 function etutRows(etut, teacherName) {
   const end = endTime(etut.time, etut.duration);
   return [
@@ -676,9 +748,11 @@ function etutStudentMail(etut, student, teacherName, url, scheduled) {
     rows: etutRows(etut, teacherName),
     buttonLabel: 'Sistemde görüntüle',
     url,
+    onizleme: etutOnizlemeYazisi(etut, teacherName, null, ''), // Aşama 468
   });
   return {
-    subject: `${scheduled ? 'Etüt hatırlatması' : 'Etüt'}: ${clean(etut.subject)} – ${trDate(etut.date, etut.time)}`,
+    // Aşama 468: ayırt eden bilgi başta (ders saati, saat, ders, sınıf); yıl ve gün adı yok
+    subject: etutKonu(etut, scheduled ? 'Etüt' : 'Yeni etüt', [student], `${scheduled ? 'Etüt hatırlatması' : 'Etüt'}: ${clean(etut.subject)} – ${trDate(etut.date, etut.time)}`),
     ...body,
   };
 }
@@ -725,7 +799,10 @@ function etutTeacherMail(kind, etut, teacher, students, creatorName, url, change
       `Etüt başka öğretmene verildi: ${clean(etut.subject)} – ${trDate(etut.date, etut.time)}`,
     ],
   };
-  const [heading, subject] = titles[kind];
+  const [heading, eskiKonu] = titles[kind];
+  // Aşama 468: ayırt eden bilgi başta; yıl ve gün adı yok
+  const ONEK = { 'etut-created': 'Etüt atandı', 'etut-scheduled': 'Etüt', 'etut-assigned': 'Etüt atandı', 'etut-changed': 'Etüt güncellendi', 'etut-cancelled': 'Etüt iptal', 'etut-attendance': 'Yoklama', 'etut-unassigned': 'Etüt başkasına verildi' };
+  const subject = etutKonu(etut, ONEK[kind], students, eskiKonu);
   const intros = {
     'etut-created': `${creatorName} tarafından size aşağıdaki etüt atandı.`,
     'etut-scheduled': 'Aşağıdaki etüdünüz yakında başlayacak. Etüt sonrası yoklamayı aşağıdaki düğmeyle alabilirsiniz; sisteme giriş yapmanız gerekmez.',
@@ -755,6 +832,7 @@ function etutTeacherMail(kind, etut, teacher, students, creatorName, url, change
     // Aşama 16: her öğretmene bu etüde özel, girişsiz yoklama bağlantısı
     buttonLabel: showStudents ? 'Yoklamayı al' : undefined,
     url: showStudents ? attUrl : undefined,
+    onizleme: etutOnizlemeYazisi(etut, etut.teacherIds && etut.teacherIds.length > 1 && etut.teacherName ? etut.teacherName : teacher.name, kind === 'etut-cancelled' || kind === 'etut-unassigned' ? null : students, kind === 'etut-cancelled' ? 'İptal edildi' : kind === 'etut-changed' ? 'Bilgiler değişti' : ''), // Aşama 468
     extraText: [changesText, showStudents ? list.text : '', showStudents ? ATTENDANCE_HINT : ''].filter(Boolean).join('\n\n'),
     extraHtml:
       changesHtml +
@@ -967,7 +1045,7 @@ async function actionAttendanceSave(body) {
 // Etüdü oluşturan (veya yönetici) atanmış öğretmenlere yoklama bağlantısını yeniden gönderir
 async function actionEtutAttendanceLink(caller, body, req, deadline) {
   const row = await fetchVisible('etuts', body.etutId, caller.token);
-  const etut = etutView(row);
+  const etut = await etutMailBilgiBagla(etutView(row)); // Aşama 468
   if (
     etut.createdById &&
     caller.teacherId &&
@@ -3093,6 +3171,7 @@ async function actionEtutReminders(req, deadline) {
     if (etut.mailMode !== 'scheduled') continue;
     out.scheduled++;
     if (now.minutes < etutMailDueMinute(etut)) continue;
+    await etutMailBilgiBagla(etut); // Aşama 468: yalnız gönderilecek etütler için (önbellekli)
     const st = etutStartMinute(etut);
     // Saati geçmiş (bitmiş) etüt için artık e-posta gitmez
     if (st !== null && now.minutes > st + (Number(etut.duration) || 45)) continue;
@@ -3307,7 +3386,11 @@ async function actionEtutEksik(req, deadline) {
           .filter(Boolean);
         return [`${clean(s.saat) || 'Saatsiz'} · ${clean(s.sinif)}`, `${adlar.length} öğrenci: ${adlar.join(', ')}`];
       });
-      const subject = `Etüde yazılmamış ${eksik} öğrenci – ${trDate(tarih)}`;
+      // Aşama 468: saat (ders saati) konu satırında, yıl ve gün adı yok; önizleme sınıfları söyler
+      const em = await etutMailMod();
+      const saatYazi = em ? em.saatOzeti(satirlar.map((x) => x && x.saat), await kurumDersSaatleri(kurumId)) : '';
+      const subject = em ? `Etüde yazılmamış ${eksik} öğrenci${saatYazi ? ` · ${saatYazi}` : ''}` : `Etüde yazılmamış ${eksik} öğrenci – ${trDate(tarih)}`;
+      const onizlemeEksik = em ? `${em.sinifOzeti(satirlar.map((x) => ({ sinif: clean(x && x.sinif) })))} sınıflarında hiçbir etüde yazılmamış öğrenci var` : '';
       items.push({
         event: 'etut-eksik-ogrenci',
         refId: `${id}|${tarih}`,
@@ -3323,6 +3406,7 @@ async function actionEtutEksik(req, deadline) {
           rows,
           buttonLabel: 'Etütlere git',
           url,
+          onizleme: onizlemeEksik,
           footer: 'Bu e-posta etüt günü 09:30\'da bir kez gönderilir. Öğrenci, o saatte herhangi bir öğretmenin etüdüne yazılmışsa listede yer almaz.',
         }),
       });
@@ -3858,6 +3942,7 @@ async function etutOgretmenAdlari(etutIds) {
 }
 
 async function actionEtutKonuTara(req, deadline) {
+  const em = await etutMailMod(); // Aşama 468
   const out = { grup: 0, sent: 0, failed: 0, skipped: 0 };
   const list = await etutRpc('etut_konu_tara', {});
   const url = appUrl(req);
@@ -3906,9 +3991,13 @@ async function actionEtutKonuTara(req, deadline) {
         to: clean(o.email),
         toName: clean(o.ad),
         role: 'ogretmen',
-        subject: `${rehberAd} ${etutler.length} ${ders} etüdü yazdı – konuyu değiştirmek ister misiniz?`.slice(0, 160),
+        // Aşama 468: kısa ve ayırt edici konu satırı + gizli önizleme
+        subject: em
+          ? `Etüt konusu · ${etutler.length} ${ders} etüdü · ${em.kisaAd(rehberAd)}`.slice(0, 120)
+          : `${rehberAd} ${etutler.length} ${ders} etüdü yazdı – konuyu değiştirmek ister misiniz?`.slice(0, 160),
         ...layout({
           heading: 'Etüt konusunu değiştirmek ister misiniz?',
+          onizleme: em ? 'Konuları gözden geçirin; değiştirmezseniz yazılan konu geçerli olur' : '',
           greeting: clean(o.ad) ? `Merhaba ${clean(o.ad)},` : 'Merhaba,',
           intro: `${rehberAd}, dersine girdiğiniz sınıflara aşağıdaki ${ders} etütlerini yazdı.${fazla} Konuyu değiştirebilir ya da "Böyle kalsın" diyebilirsiniz; işlem yapmazsanız yazılan konu geçerli olur.`,
           compact: true,
@@ -4809,7 +4898,7 @@ async function actionAkademikDurumBildir(req, deadline) {
 
 async function actionEtutCreated(caller, body, req, deadline) {
   const row = await fetchVisible('etuts', body.etutId, caller.token);
-  const etut = etutView(row);
+  const etut = await etutMailBilgiBagla(etutView(row)); // Aşama 468: konu satırı
   // Aşama 19: kopyalanan etütlerde e-posta kaydederken gitmez; etüt gününde otomatik gider (ya da hiç gitmez)
   if (etut.mailMode) return noMailYet(etut);
   // Etüdü yalnızca kaydeden öğretmen (veya yönetici) duyurabilir
@@ -4865,7 +4954,7 @@ async function actionEtutCreated(caller, body, req, deadline) {
 
 async function actionEtutTeacherOnly(kind, caller, body, req, deadline) {
   const row = await fetchVisible('etuts', body.etutId, caller.token);
-  const etut = etutView(row);
+  const etut = await etutMailBilgiBagla(etutView(row)); // Aşama 468: konu satırı
   // Aşama 19: kopyalanan etütte değişiklik e-postası gitmez. İptal e-postası yalnızca etüdün haberi
   // zaten gönderilmişse gider (kimseye haber verilmemiş bir etüdün iptali bildirilmez).
   if (etut.mailMode) {
