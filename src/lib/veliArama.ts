@@ -2,6 +2,8 @@
 // Aşama 408: aylık veli araması — saf hesaplar (ekran ve test aynı kuralı kullanır).
 //  Satırın durumu yalnız sunucudan gelen o ayki kayıtlardan çıkar; ekran kendi başına sayı uydurmaz.
 // ============================================================================
+import { altSayfaIste } from './useHistoryState';
+import { VELI_SEKME_ANAHTARI } from './veliSekme';
 
 export type AramaSonucu = 'gorusuldu' | 'gorusulemedi';
 export type YonlendirmeHedefi = 'idare' | 'rehberlik';
@@ -214,21 +216,9 @@ export function veliGorunumleri(o: VeliOzet | null): VeliGorunum[] {
   if (!o) return [];
   return [o.ogretmen && 'sinifim', o.idare && 'okul', o.hedefler?.length && 'gelen'].filter(Boolean) as VeliGorunum[];
 }
-/** Ana sayfadan "Aç" ile gelinince açılacak görünüm (tek seferlik) */
-const GORUNUM_ANAHTAR = 'veli-gorunum';
+/** Ana sayfadan "Aç" ile gelinince açılacak alt sayfa (Aşama 462: menüyle aynı anahtar, lib/veliSekme.ts) */
 export function veliGorunumIste(g: VeliGorunum | 'masa'): void {
-  try {
-    sessionStorage.setItem(GORUNUM_ANAHTAR, g);
-  } catch {}
-}
-export function veliGorunumAl(): VeliGorunum | 'masa' | null {
-  try {
-    const g = sessionStorage.getItem(GORUNUM_ANAHTAR);
-    sessionStorage.removeItem(GORUNUM_ANAHTAR);
-    return g === 'sinifim' || g === 'okul' || g === 'gelen' || g === 'masa' ? g : null;
-  } catch {
-    return null;
-  }
+  altSayfaIste(VELI_SEKME_ANAHTARI, g);
 }
 /** Yüzde (0–100, tam sayı); toplam 0 ise 0 */
 export const oran = (n: number, toplam: number) => (toplam > 0 ? Math.round((100 * n) / toplam) : 0);

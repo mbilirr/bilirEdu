@@ -24,6 +24,7 @@ import { sayfaKonulari } from './lib/sayfaKonulari'; // Aşama 349b
 import { dataService, type VeriKonusu } from './services/dataService';
 import { lazyNamed, PageLoading, prefetchModules } from './lib/lazyLoad';
 import { pushEsitle } from './lib/push'; // Aşama 461
+import { veliMenuSifirla } from './lib/veliSekme'; // Aşama 462
 import { OgretmenKarnesiHost } from './components/Teacher/OgretmenKarnesiHost'; // Aşama 436
 import { appConfirm } from './lib/appDialog'; // Aşama 343
 // Aşama 103: nadiren açılan pencereler ana dosyada taşınmaz
@@ -622,6 +623,7 @@ export default function App() {
   // izin varsa sessizce onarılır. Ana sayfa kartları aynı sonucu bekler (tek istek). Açılışı yavaşlatmasın diye 3 sn sonra.
   const oturumKimligi = authSession?.user?.id || '';
   useEffect(() => {
+    veliMenuSifirla(); // Aşama 462: menüdeki veli alt sayfaları hesaba bağlı
     if (!oturumKimligi) return;
     const t = setTimeout(() => void pushEsitle(), 3000);
     return () => clearTimeout(t);

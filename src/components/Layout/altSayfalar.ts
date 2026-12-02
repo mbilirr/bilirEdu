@@ -4,11 +4,12 @@
 // buradan okur. Sayfanın üstündeki sekme düğmeleri kaldırıldı; sayfa seçili alt sayfayı kendi geçmiş anahtarından
 // (useHistoryState) okur, menü aynı anahtara yazar (altSayfaIste). Koşullar sayfanın kendi koşullarıyla aynı
 // dataService işlevleridir: kapalı / yetkisiz alt sayfa hiçbir yerde çizilmez.
-// Veli İletişimi bu pakette yok: sekmeleri sunucudaki özete bağlı (veli paketiyle birlikte taşınacak).
+// Aşama 462: Veli İletişimi de burada; alt sayfaları sunucudaki özetten gelir (lib/veliSekme.ts son bilinen liste).
 // ============================================================================
 import type { TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
 import { altSayfaIste, guncelDeger } from '../../lib/useHistoryState';
+import { VELI_SEKME_AD, VELI_SEKME_ANAHTARI, veliMenuSekmeleri, veliMenuYukle } from '../../lib/veliSekme';
 
 export interface AltSayfa {
   id: string;
@@ -98,6 +99,16 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
     ilk: 'taleplerim',
     sayfalar: () => [{ id: 'taleplerim', title: 'Taleplerim' }, dataService.talepIdare() && { id: 'gelen', title: 'Gelen talepler' }],
   }),
+  // Aşama 462: liste henüz okunmadıysa menü alt sayfa açmaz ve arkada okunur (sonraki açılışta görünür)
+  veli_iletisim: () => {
+    const l = veliMenuSekmeleri();
+    if (!l && dataService.canUseTab('veli_iletisim')) void veliMenuYukle();
+    return {
+      anahtar: VELI_SEKME_ANAHTARI,
+      ilk: l?.[0] || 'sinifim',
+      sayfalar: () => (l || []).map((id) => ({ id, title: VELI_SEKME_AD[id] })),
+    };
+  },
   haftam: () => ({
     anahtar: 'haftam.sekme',
     ilk: 'planlarim',
