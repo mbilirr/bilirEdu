@@ -46,7 +46,7 @@ export interface TalepAlici {
 
 export interface TalepOzet {
   idare: boolean;
-  gelen: null | { bekleyen: number; tamamlanacak: number; son: Array<{ id: string; tur: TalepTur; baslik: string; eden_ad: string; created_at: string }> };
+  gelen: null | { bekleyen: number; tamamlanacak: number; toplam?: number /* Aşama 465 */; son: Array<{ id: string; tur: TalepTur; baslik: string; eden_ad: string; created_at: string }> };
   benim: { acik: number };
 }
 

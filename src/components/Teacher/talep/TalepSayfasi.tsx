@@ -23,7 +23,7 @@ export const TalepSayfasi: React.FC = () => {
   const idare = dataService.talepIdare();
   const [sekme] = useHistoryState<Sekme | null>('talep.sekme', null); // sol menüden seçilir
   const gorunen: Sekme = sekme === 'gelen' && idare ? 'gelen' : 'taleplerim';
-  const { surum } = useTalepOzet(true);
+  const { surum, ozet } = useTalepOzet(true);
   const [form, setForm] = useState(false);
   const [birim, setBirim] = useState(false);
   // Aşama 456: form ve ayar penceresi sayfa açıldıktan sonra boşta önceden iner (ilk tıklamada gecikme olmasın)
@@ -55,7 +55,7 @@ export const TalepSayfasi: React.FC = () => {
         }
       />
       <Suspense fallback={<Yukleniyor metin="Yükleniyor…" />}>
-        {gorunen === 'gelen' ? <GelenTalepler surum={surum + yenile} /> : <Taleplerim surum={surum + yenile} onYeni={() => setForm(true)} />}
+        {gorunen === 'gelen' ? <GelenTalepler surum={surum + yenile} toplam={ozet?.gelen?.toplam} /> : <Taleplerim surum={surum + yenile} onYeni={() => setForm(true)} />}
       </Suspense>
       {form && (
         <Suspense fallback={null}>

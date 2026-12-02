@@ -27,7 +27,7 @@ function birimBildirimi(b: BildirimSonucu) {
   else if (b.birim === 'hata') hataBildir('Satın alma birimine e-posta gönderilemedi', 'Talepte "Birime gönder"e tekrar basın.');
 }
 
-export const GelenTalepler: React.FC<{ surum: number }> = ({ surum }) => {
+export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ surum, toplam }) => {
   const [liste, setListe] = useState<Talep[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [ayar, setAyar] = useState<TalepAyar | null>(null);
@@ -51,9 +51,14 @@ export const GelenTalepler: React.FC<{ surum: number }> = ({ surum }) => {
   }, [oku, surum]);
 
   const sayilar = useMemo(() => {
+    // Aşama 465: liste bekleyen ve takipteki talepleri eksiksiz, sonuçlananların en yeni 300'ünü taşır; Tümü / Sonuçlanan
+    // sayıları ana sayfayla aynı kaynaktan (talep_ozet.toplam; eski SQL'de yoksa listeden)
     const l = liste || [];
-    return { bekleyen: l.filter((t) => t.durum === 'bekliyor').length, takip: l.filter(takipte).length, biten: l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)).length, hepsi: l.length };
-  }, [liste]);
+    const bekleyen = l.filter((t) => t.durum === 'bekliyor').length;
+    const takip = l.filter(takipte).length;
+    const hepsi = Math.max(toplam ?? l.length, l.length);
+    return { bekleyen, takip, biten: hepsi - bekleyen - takip, hepsi };
+  }, [liste, toplam]);
   const secili: Filtre = filtre ?? (sayilar.bekleyen ? 'bekleyen' : sayilar.takip ? 'takip' : 'hepsi');
   const gorunen = useMemo(() => {
     const l = liste || [];
