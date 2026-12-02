@@ -1,5 +1,6 @@
 /* ============================================================================
-   Aşama 450: KİTAP OKUYUCU — masa, sayfalar, kıvrılan yaprak. Yalnız transform + opacity.
+   Aşama 450: KİTAP OKUYUCU — masa ve sayfalar.
+   Aşama 472: köşeden kıvrılan yaprak (clip-path + matrix + opacity), köşe ipuçları, normal görünüm.
    ============================================================================ */
 .ko-masa {
   position: relative;
@@ -15,7 +16,7 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.ko-kitap { position: relative; flex: none; perspective: 2200px; touch-action: pan-y; cursor: grab; }
+.ko-kitap { position: relative; flex: none; touch-action: pan-y; cursor: grab; }
 .ko-kitap:active { cursor: grabbing; }
 .ko-golge { position: absolute; inset: 0; border-radius: 0.375rem; box-shadow: 0 18px 48px -12px rgb(0 0 0 / .4); pointer-events: none; }
 .ko-sayfa { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; background: #fff; display: grid; place-items: center; }
@@ -30,24 +31,22 @@
 .ko-kitap:not(.tek) .ko-sayfa.sol::after { right: 0; background: linear-gradient(to left, rgb(15 23 42 / .16), transparent); }
 .ko-kitap:not(.tek) .ko-sayfa.sag::after { left: 0; background: linear-gradient(to right, rgb(15 23 42 / .16), transparent); }
 .ko-sayfa.bos::after { display: none; }
-/* çevirme sırasında alttaki sayfaya düşen gölge */
-.ko-ortu { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 1; }
-.ko-sayfa.sag .ko-ortu, .ko-kitap.tek .ko-ortu { background: linear-gradient(to right, rgb(15 23 42 / .45), transparent 55%); }
-.ko-sayfa.sol .ko-ortu { background: linear-gradient(to left, rgb(15 23 42 / .35), transparent 60%); }
-.ko-kitap.tek .ko-sayfa.sol .ko-ortu { background: linear-gradient(to right, rgb(15 23 42 / .45), transparent 55%); }
 
-.ko-yaprak { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; z-index: 5; }
-.ko-kivrim { position: absolute; top: 0; height: 100%; width: 0; transform-style: preserve-3d; }
-.ko-serit { position: absolute; top: 0; height: 100%; transform-style: preserve-3d; transform-origin: left center; will-change: transform; }
-.ko-yuz { position: absolute; inset: 0; overflow: hidden; background: #fff; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.ko-yuz.arka { transform: rotateY(180deg); }
-.ko-ic { position: absolute; top: 0; left: 0; background-size: 100% 100%; background-repeat: no-repeat; }
-.ko-isik { position: absolute; inset: 0; background: #0f172a; opacity: 0; }
-.ko-parla { position: absolute; inset: 0; background: #fff; opacity: 0; }
-
-/* sağ alt köşe: "buradan çevrilir" ipucu */
-.ko-kose { position: absolute; bottom: 0; right: 0; width: 2.5rem; height: 2.5rem; z-index: 4; pointer-events: none; background: linear-gradient(135deg, transparent 50%, rgb(15 23 42 / .08) 50%, #fff 62%); border-top-left-radius: 0.25rem; opacity: 0; transform-origin: bottom right; transition: opacity .25s cubic-bezier(.22,1,.36,1), transform .35s cubic-bezier(.34,1.56,.64,1); }
-@media (hover: hover) and (pointer: fine) { .ko-kitap:hover .ko-kose { opacity: 1; transform: scale(1.15); } }
+/* Aşama 472: çevirme katmanı. Alttaki sayfa → ön yüz (kırpılmış) → arka yüz (yansımış + kırpılmış) */
+.ko-katman { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.ko-cevirme { position: absolute; inset: 0; }
+.ko-k { position: absolute; top: 0; overflow: hidden; background-color: #fff; background-size: 100% 100%; background-repeat: no-repeat; }
+.ko-k.alt.bos { background-color: transparent; }
+.ko-k.on { will-change: clip-path; }
+.ko-k.arka { transform-origin: 0 0; will-change: transform, clip-path; background-color: #fbfbf8; }
+/* arka yüzde hafif kâğıt ışığı (kalkan kâğıt biraz daha açık görünür) */
+.ko-k.arka::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, rgb(255 255 255 / .18), transparent 60%); pointer-events: none; }
+.ko-arka-kap { position: absolute; inset: 0; filter: drop-shadow(0 0 14px rgb(15 23 42 / .3)); } /* kalkan sayfanın düşürdüğü gölge */
+/* ışık / gölge şeritleri: ortası katlanma çizgisinde, +y yönü köşe (kalkan) tarafı; her yüz kendi yarısını gösterir */
+.ko-golge-serit { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; opacity: 0; }
+.ko-golge-serit.arka { background: linear-gradient(to bottom, transparent 0 50%, rgb(15 23 42 / .42) 50%, rgb(15 23 42 / .12) 56%, rgb(255 255 255 / .55) 64%, rgb(255 255 255 / 0) 82%); }
+.ko-golge-serit.alt { background: linear-gradient(to bottom, transparent 0 50%, rgb(15 23 42 / .9) 50%, rgb(15 23 42 / .35) 62%, transparent 100%); }
+.ko-golge-serit.on { background: linear-gradient(to top, transparent 0 50%, rgb(15 23 42 / .55) 50%, transparent 100%); }
 
 .ko-ok { flex: none; border-radius: 999px; }
 @media (max-width: 699px) {
@@ -57,10 +56,15 @@
   .ko-ok.i { right: 0.75rem; }
 }
 
+/* Aşama 472: normal görünüm — sayfalar alt alta */
+.ko-normal { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--color-canvas); padding: 1rem 0; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.ko-n-sayfa { position: relative; flex: none; background: #fff; border-radius: 0.25rem; box-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 8px 24px -10px rgb(15 23 42 / .25); display: grid; place-items: center; overflow: hidden; }
+.ko-n-sayfa img { width: 100%; height: 100%; object-fit: fill; }
+
 .ko-alt { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 0.5rem 1rem 0.75rem; border-top: 1px solid var(--color-line); font-size: 0.75rem; color: var(--color-muted); }
 .ko-serit-cubuk { width: min(24rem, 50vw); height: 4px; border-radius: 999px; background: var(--color-surface-2); overflow: hidden; }
 .ko-serit-cubuk i { display: block; height: 100%; width: 100%; background: var(--color-brand); border-radius: inherit; transform-origin: left; transition: transform .5s cubic-bezier(.22,1,.36,1); }
 
 .ko-bekle { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid var(--color-line); border-top-color: var(--color-muted); animation: ko-don 1s linear infinite; }
 @keyframes ko-don { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ko-bekle { animation-duration: 3s; } .ko-kose, .ko-serit-cubuk i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ko-bekle { animation-duration: 3s; } .ko-serit-cubuk i { transition: none; } }
