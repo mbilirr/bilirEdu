@@ -12,6 +12,7 @@ import { AnahtarEditor } from './AnahtarEditor';
 import { MaddeAnalizi } from './MaddeAnalizi';
 import { BOOKLET_MIN, bookletConsistency, keyBProblems } from '../../lib/deneme/bKitapcik';
 import { planBRemap, type BChange, type BRemapPlan } from '../../lib/deneme/bYenidenDuzen';
+import { kitapcikDegistir } from '../../lib/deneme/kitapcikDegistir'; // Aşama 466
 
 /** Aşama 336: eşleşmesi değişen kitapçıklar ("B", "B / C") */
 const kitapListesi = (ch: BChange[]) => Array.from(new Set(ch.map((c) => c.kitapcik))).sort().join(' / ');
@@ -22,6 +23,8 @@ import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 
 // Aşama 91: A / B anahtarı penceresi yalnızca açılınca yüklenir (deneme ekranı hafif kalır)
 const CevapAnahtariModal = lazyNamed<React.ComponentProps<typeof import('./CevapAnahtariModal').CevapAnahtariModal>>(() => import('./CevapAnahtariModal'), 'CevapAnahtariModal');
+// Aşama 466: öğrencinin cevapları + kitapçık düzeltme (yalnız açılınca yüklenir)
+const CevapPaneli = lazyNamed<React.ComponentProps<typeof import('./CevapPaneli').CevapPaneli>>(() => import('./CevapPaneli'), 'CevapPaneli');
 
 // Aşama 59: "Denemelere dön" belirgin düğme (marka renginde çerçeveli; üzerine gelince dolu)
 const BACK_BTN =
@@ -55,6 +58,7 @@ export const DenemeSonuclar: React.FC<{
   const [draftKey, setDraftKey] = useState<ExamQuestions>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<DenemeResult | null>(null);
+  const [cevapId, setCevapId] = useState<string | null>(null); // Aşama 466: cevapları açık öğrenci
   const [busy, setBusy] = useState(false);
   // Aşama 306: "Geri al" sonradan bittiğinde ekran hâlâ bu denemede mi (kapandıysa null)
   const acikDeneme = useRef<string | null>(examId);
@@ -293,6 +297,41 @@ export const DenemeSonuclar: React.FC<{
       setNotice('Ortalamalar ve sıralama yeniden hesaplandı: girilmeyen oturumlar hesap dışı.');
     } catch (e: any) {
       setNotice(e?.message || 'Yeniden hesaplanamadı.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Aşama 466: öğrencinin kitapçığını düzelt. Cevaplar yeni kitapçığa göre yeniden sıralanır; özet ve bütün sıralama
+  // yeniden hesaplanıp kaydedilir (denemeden çıkarmadaki gibi). 10 sn içinde "Geri al": deneme ve sonuçlar sunucudan TAZE
+  // okunur, öğrencinin kitapçığı eskisine döndürülür (arada yapılan başka değişiklikler korunur).
+  const kitapcikKaydet = async (r: DenemeResult, yeni: string) => {
+    setBusy(true);
+    try {
+      const sc = exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING;
+      const eski = r.booklet;
+      const next = results.map((x) => (x.id === r.id ? kitapcikDegistir(x, yeni, subs, exam.questions, sc) : x));
+      const summary = rankAndSummarize(next, subs, exam.questions);
+      const saved = await saveExam({ ...exam, summary });
+      await saveResults(exam.id, next, false);
+      setExam(saved);
+      setResults(next);
+      setNotice(`${r.studentName}: kitapçık ${eski || '—'} → ${yeni}; puan ve sıralamalar yeniden hesaplandı.`);
+      const id = exam.id;
+      geriAlGoster(`${r.studentName} kitapçığı ${yeni} yapıldı`, async () => {
+        const [ex, rs] = await Promise.all([getExam(id), listResults(id)]);
+        const sc2 = ex.scoring && ex.scoring.base ? ex.scoring : LGS_SCORING;
+        const geri = rs.map((x) => (x.id === r.id && x.booklet === yeni && eski ? kitapcikDegistir(x, eski, ex.subjects, ex.questions, sc2) : x));
+        const ozet = rankAndSummarize(geri, ex.subjects, ex.questions);
+        const kayitli = await saveExam({ ...ex, summary: ozet });
+        await saveResults(id, geri, false);
+        if (acikDeneme.current !== id) return;
+        setExam(kayitli);
+        setResults(geri);
+        setNotice(`${r.studentName}: kitapçık yeniden ${eski}.`);
+      });
+    } catch (e: any) {
+      setNotice(e?.message || 'Kitapçık değiştirilemedi.');
     } finally {
       setBusy(false);
     }
@@ -569,7 +608,14 @@ export const DenemeSonuclar: React.FC<{
                     <tr key={r.id} className="hover:bg-surface-2/30 transition-colors">
                       <td className="px-3 py-1.5 text-center tabular-nums font-semibold">{(classFilter ? r.stats.rank?.cls : r.stats.rank?.overall) || '—'}</td>
                       <td className="px-3 py-1.5">
-                        <p className="font-semibold text-fg">{r.studentName}</p>
+                        {limited ? (
+                          <p className="font-semibold text-fg">{r.studentName}</p>
+                        ) : (
+                          // Aşama 466: ada tıklayınca öğrencinin cevapları (kitapçık düzeltme burada)
+                          <button type="button" className="ui-link font-semibold text-fg text-left" title="Cevaplarını doğru cevaplarla karşılaştır" onClick={() => setCevapId(r.id)}>
+                            {r.studentName}
+                          </button>
+                        )}
                         {(r.stats.missing?.length || r.stats.bookletGuessed) && (
                           <p className="text-2xs text-warning-fg">
                             {r.stats.missing?.length ? `${r.stats.missing.map((m) => (m === 'sozel' ? 'Sözel' : 'Sayısal')).join(', ')} oturumuna girmedi · sıralama dışı` : ''}
@@ -646,6 +692,23 @@ export const DenemeSonuclar: React.FC<{
       {keyView && (
         <Suspense fallback={null}>
           <CevapAnahtariModal exam={exam} open={keyView} onClose={() => setKeyView(false)} />
+        </Suspense>
+      )}
+
+      {/* Aşama 466: öğrencinin cevapları + kitapçık düzeltme (sonuç listesi her değişince panel güncel kaydı gösterir) */}
+      {cevapId && (
+        <Suspense fallback={null}>
+          <CevapPaneli
+            open
+            onClose={() => setCevapId(null)}
+            result={results.find((x) => x.id === cevapId) || null}
+            subjects={subs}
+            questions={exam.questions}
+            scoring={exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING}
+            readOnly={readOnly}
+            busy={busy}
+            onKitapcik={(r, yeni) => void kitapcikKaydet(r, yeni)}
+          />
         </Suspense>
       )}
 
