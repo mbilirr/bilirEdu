@@ -11,7 +11,6 @@ import { acikKalBitti, acikKalDinle, acikKalGeciste, acikKalSekmesi } from './li
 import { PortalSecimi } from './components/Auth/PortalSecimi'; // Aşama 243
 import { SolMenu, ogretmenMenuOgeleri } from './components/Layout/SolMenu'; // Aşama 260
 import { PasswordRecoveryModal } from './components/Auth/PasswordRecoveryModal';
-import { AdminBackupReminder } from './components/Admin/AdminBackupReminder';
 import { UnattendedEtutBanner } from './components/Admin/UnattendedEtutBanner';
 import { ModuleErrorBoundary } from './components/Common/ModuleErrorBoundary';
 import { NetworkSyncStatusBanner } from './components/Common/NetworkSyncStatusBanner';
@@ -87,6 +86,7 @@ const AkademikTakvim = lazyNamed(PAGE_LOADERS.akademik_takvim, 'AkademikTakvim')
 const OyunlarSayfasi = lazyNamed(PAGE_LOADERS.oyunlar, 'OyunlarSayfasi'); // Aşama 380
 const HaftamSayfasi = lazyNamed(PAGE_LOADERS.haftam, 'HaftamSayfasi'); // Aşama 430
 const VeliIletisimSayfasi = lazyNamed(PAGE_LOADERS.veli_iletisim, 'VeliIletisimSayfasi'); // Aşama 408
+const AdminBackupReminder = lazyNamed(() => import('./components/Admin/AdminBackupReminder'), 'AdminBackupReminder'); // Aşama 464: yalnız genel yönetici
 const TalepSayfasi = lazyNamed(PAGE_LOADERS.talepler, 'TalepSayfasi'); // Aşama 456
 // Aşama 244: yeni tasarımlı ana sayfalar (sol menü + hayalet etiket). Hangisinin açılacağı anaSayfaTuru() ile seçilir.
 const SistemSahibiAnaSayfa = lazyNamed(() => import('./components/Home/SistemSahibiAnaSayfa'), 'SistemSahibiAnaSayfa');
@@ -984,7 +984,9 @@ export default function App() {
 
             {/* Yönetici: veri yedeği hatırlatması (son yedek 7 günden eskiyse) */}
             {dataService.yoneticiKaydi(activeTeacher) && dataService.isHeadAdmin() && teacherTab !== 'user_management' && (
-              <AdminBackupReminder onOpenBackup={() => setTeacherTab('user_management')} />
+              <Suspense fallback={null}>
+                <AdminBackupReminder onOpenBackup={() => setTeacherTab('user_management')} />
+              </Suspense>
             )}
 
             {/* Yönetici (genel ve kurum): etüdü bitmiş ama yoklaması alınmamış etütler */}

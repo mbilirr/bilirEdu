@@ -20,13 +20,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { uploadFile, removeStoredFiles, uploadBlobTo } from '../../lib/fileStorage';
 import { kapakYolu, type Kapak } from '../../lib/belgeKapak'; // Aşama 450
-import {
-  odevAlicilari,
-  etutAlicilari,
-  odevBildirimleriHazirla,
-  etutBildirimleriHazirla,
-  type HazirBildirimler,
-} from '../bildirimService';
+import type { HazirBildirimler } from '../bildirimService'; // Aşama 464: hazırlayan dosya (e-posta şablonlarıyla) gerektiğinde iner
 import { sendBrowserNotification } from '../../lib/browserNotifications';
 import { newId } from '../../lib/ids';
 import { notifyPush } from '../../lib/push';
@@ -1106,12 +1100,18 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
 
   // Aşama 286: bildirimlerin (ve içindeki e-posta önizlemesinin) HAZIRLANMASI bildirimService.ts'e taşındı;
   // burada yalnız sonuç uygulanır (listeye ekleme, buluta yazma, saklama, tarayıcı bildirimi). Davranış aynı.
-  public dispatchHomeworkNotificationsAndEmails(hw: Homework): number {
-    return this.hazirBildirimleriUygula(odevBildirimleriHazirla(hw, odevAlicilari(hw, this.students)));
+  // Aşama 464: hazırlık dosyası (e-posta şablonları ~20 KB) ilk açılış paketinden çıktı; ödev/etüt kaydında iner.
+  // Çağıranlar dönüş değerini kullanmıyor; bildirimler kayıttan hemen sonra (parça inince) eklenir ve ekran yenilenir.
+  public dispatchHomeworkNotificationsAndEmails(hw: Homework): void {
+    void import('../bildirimService').then((m) => {
+      if (this.hazirBildirimleriUygula(m.odevBildirimleriHazirla(hw, m.odevAlicilari(hw, this.students)))) this.notify();
+    });
   }
 
-  public dispatchEtutNotificationsAndEmails(etut: Etut): number {
-    return this.hazirBildirimleriUygula(etutBildirimleriHazirla(etut, etutAlicilari(etut, this.students)));
+  public dispatchEtutNotificationsAndEmails(etut: Etut): void {
+    void import('../bildirimService').then((m) => {
+      if (this.hazirBildirimleriUygula(m.etutBildirimleriHazirla(etut, m.etutAlicilari(etut, this.students)))) this.notify();
+    });
   }
 
   protected hazirBildirimleriUygula(h: HazirBildirimler): number {
