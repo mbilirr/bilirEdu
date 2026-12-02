@@ -81,6 +81,45 @@ export interface ResultStats {
   rank?: { overall: number; overallCount: number; cls: number; clsCount: number };
   missing?: string[]; // girmediği oturumlar (sozel / sayisal)
   bookletGuessed?: boolean;
+  /**
+   * Aşama 466: oturuma göre kitapçık ({ sozel: 'A', sayisal: 'B' }). YALNIZ oturumlarda kitapçık farklıysa yazılır;
+   * yoksa bütün dersler result.booklet ile okunur (eski kayıtlar değişmez). Farklıysa result.booklet ilk oturumunkidir.
+   */
+  kitapcik?: Record<string, string>;
+}
+
+export const OTURUM_ADI: Record<string, string> = { sozel: 'Sözel', sayisal: 'Sayısal' };
+
+/** Aşama 466: dersin okunduğu kitapçık (oturum kitapçığı yoksa öğrencinin kitapçığı; o da yoksa A) */
+export function kitapcikOf(r: { booklet?: string | null; stats?: { kitapcik?: Record<string, string> } | null }, sub: Pick<ExamSubject, 'session'>): Kitapcik {
+  return kitapcikHarfi(r.stats?.kitapcik?.[sub.session]) || kitapcikHarfi(r.booklet) || 'A';
+}
+
+/** Aşama 466: denemedeki oturumlar (ders sırasıyla) */
+export const oturumlarOf = (subjects: ExamSubject[]): string[] => Array.from(new Set(subjects.map((s) => s.session)));
+
+/** Aşama 466: oturum → kitapçık (bütün oturumlar) */
+export function oturumKitapciklari(r: { booklet?: string | null; stats?: { kitapcik?: Record<string, string> } | null }, subjects: ExamSubject[]): Record<string, Kitapcik> {
+  const out: Record<string, Kitapcik> = {};
+  for (const s of subjects) if (!out[s.session]) out[s.session] = kitapcikOf(r, s);
+  return out;
+}
+
+/** Aşama 466: ekranda / PDF'te kitapçık yazısı: tek harf ya da oturumlar farklıysa "Söz. A · Say. B" */
+export function kitapcikEtiketi(r: { booklet?: string | null; stats?: { kitapcik?: Record<string, string> } | null }, uzun = false): string {
+  const k = r.stats?.kitapcik;
+  const harfler = k ? Object.entries(k).filter(([, v]) => kitapcikHarfi(v)) : [];
+  if (harfler.length > 1 && new Set(harfler.map(([, v]) => v)).size > 1) {
+    return harfler.map(([o, v]) => `${uzun ? OTURUM_ADI[o] || o : (OTURUM_ADI[o] || o).slice(0, 3) + '.'} ${v}`).join(' · ');
+  }
+  return kitapcikHarfi(r.booklet) || '';
+}
+
+/** Oturum kitapçıkları farklıysa stats.kitapcik'e yazılacak hâli; aynıysa undefined */
+function farkliysa(m: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!m) return undefined;
+  const e = Object.entries(m).filter(([, v]) => kitapcikHarfi(v));
+  return e.length > 1 && new Set(e.map(([, v]) => v)).size > 1 ? Object.fromEntries(e) : undefined;
 }
 
 // LGS: Türkçe, Matematik, Fen 20 soru ×4; İnkılap, Din, Yabancı Dil 10 soru ×1 (en çok 270 ağırlıklı net)
@@ -268,23 +307,36 @@ export interface ComputedResult {
   score: number;
 }
 
-/** Bir öğrencinin optik cevaplarından (kitapçık sırasında) sonucu hesaplar */
+/**
+ * Bir öğrencinin optik cevaplarından (kitapçık sırasında) sonucu hesaplar.
+ * Aşama 466: kitapDers (ders → kitapçık; o dersin cevabını veren TXT satırının kitapçığı) verilirse her OTURUM kendi
+ * kitapçığıyla okunur (sözel A, sayısal B olabilir). Oturumun kitapçığı bilinmiyorsa yalnız o oturumun dersleriyle
+ * tahmin edilir. kitapDers yoksa eskisi gibi tek kitapçık.
+ */
 export function computeResult(
   raw: Record<string, string>,
   bookletIn: string,
   subjects: ExamSubject[],
   qs: ExamQuestions,
-  s: ScoringSettings = LGS_SCORING
+  s: ScoringSettings = LGS_SCORING,
+  kitapDers?: Record<string, string>
 ): ComputedResult {
-  let booklet: string = kitapcikHarfi(bookletIn);
+  const genel = kitapcikHarfi(bookletIn);
+  const oturumK: Record<string, string> = {};
   let bookletGuessed = false;
-  if (!booklet) {
-    booklet = guessBooklet(raw, subjects, qs);
-    bookletGuessed = true;
+  for (const o of oturumlarOf(subjects)) {
+    const ders = subjects.filter((x) => x.session === o);
+    let k: string = ders.map((x) => kitapcikHarfi(kitapDers?.[x.key])).find(Boolean) || genel;
+    if (!k) {
+      k = guessBooklet(raw, ders, qs);
+      bookletGuessed = true;
+    }
+    oturumK[o] = k;
   }
   const answers: Record<string, string> = {};
-  for (const sub of subjects) answers[sub.key] = toAOrder(raw[sub.key] || '', qs[sub.key] || [], booklet);
-  return recomputeFromAnswers(answers, booklet, subjects, qs, s, bookletGuessed);
+  for (const sub of subjects) answers[sub.key] = toAOrder(raw[sub.key] || '', qs[sub.key] || [], oturumK[sub.session]);
+  const ilk = oturumK[subjects[0]?.session] || genel || 'A';
+  return recomputeFromAnswers(answers, ilk, subjects, qs, s, bookletGuessed, oturumK);
 }
 
 /** Kayıtlı (A sırasındaki) cevaplardan yeniden hesaplar (cevap anahtarı düzeltilince) */
@@ -294,7 +346,9 @@ export function recomputeFromAnswers(
   subjects: ExamSubject[],
   qs: ExamQuestions,
   s: ScoringSettings = LGS_SCORING,
-  bookletGuessed = false
+  bookletGuessed = false,
+  /** Aşama 466: oturum kitapçıkları (farklıysa stats.kitapcik olarak saklanır; kayıtlı sonuçta r.stats.kitapcik verilir) */
+  kitapcik?: Record<string, string>
 ): ComputedResult {
   const subjStats: Record<string, SubjectStat> = {};
   const sessionAnswered: Record<string, boolean> = {};
@@ -308,6 +362,8 @@ export function recomputeFromAnswers(
   const stats: ResultStats = { subjects: subjStats, weighted: sc.weighted };
   if (missing.length) stats.missing = missing;
   if (bookletGuessed) stats.bookletGuessed = true;
+  const fk = farkliysa(kitapcik);
+  if (fk) stats.kitapcik = fk;
   return { booklet, answers, stats, totalNet: sc.totalNet, score: sc.score };
 }
 

@@ -6,7 +6,7 @@ import { otomatikAlanlar } from '../../../lib/deneme/optikOtomatik';
 import { HAZIR_FORMATLAR, hazirMi } from '../../../lib/deneme/hazirFormatlar';
 import { checkBlocksWithKey, fixSessionSubjects, remapFields, remapRows, suggestionMap, type KeySuggestion } from '../../../lib/deneme/oturum';
 import { aliasKeyOf, applyMerge, findSessionPairs, groupRows, matchGroups, nameSimilarity, resultNumber, type MatchItem, type SessionPair } from '../../../lib/deneme/eslestir';
-import { computeResult, examScoring, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
+import { computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
 import { listFormats, listResults, loadAliases, saveAliases, saveExam, saveFormat, deleteFormat, saveResults, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
 import { newId } from '../../../lib/ids';
 import { hashTcs, validTc } from '../../../lib/tcApi';
@@ -792,7 +792,7 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
       if (m.skip || !m.studentId) continue;
       const st = studentById.get(m.studentId);
       if (!st) continue;
-      const r = computeResult(m.group.answers, m.group.booklet, active, qs, scoring);
+      const r = computeResult(m.group.answers, m.group.booklet, active, qs, scoring, m.group.kitapDers); // Aşama 466: oturum kitapçığı
       if (r.stats.bookletGuessed) guessed++;
       list.push({
         id: '',
@@ -840,15 +840,22 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
           const prev = byStudent.get(r.studentId);
           if (!prev) return r;
           const answers: Record<string, string> = {};
-          for (const s of active) answers[s.key] = filled(r.answers[s.key]) ? r.answers[s.key] : prev.answers[s.key] || r.answers[s.key] || '';
-          const re = recomputeFromAnswers(answers, r.booklet || prev.booklet, active, qs, scoring);
+          // Aşama 466: her oturumun kitapçığı cevabı nereden geldiyse oradan (yeni yüklenen oturum yeni kitapçığıyla)
+          const yeniOturum = new Set(active.filter((s) => filled(r.answers[s.key])).map((s) => s.session));
+          const oturumK: Record<string, string> = {};
+          for (const s of active) {
+            answers[s.key] = filled(r.answers[s.key]) ? r.answers[s.key] : prev.answers[s.key] || r.answers[s.key] || '';
+            if (!oturumK[s.session]) oturumK[s.session] = yeniOturum.has(s.session) ? kitapcikOf(r, s) : kitapcikOf(prev, s);
+          }
+          const ilkK = oturumK[active[0]?.session] || r.booklet || prev.booklet;
+          const re = recomputeFromAnswers(answers, ilkK, active, qs, scoring, false, oturumK);
           const kag = { ...(prev.optik?.kag || {}), ...(r.optik?.kag || {}) };
-          return { ...r, answers: re.answers, stats: re.stats, totalNet: re.totalNet, score: re.score, optik: { ...prev.optik, ...r.optik, kag } };
+          return { ...r, booklet: re.booklet, answers: re.answers, stats: re.stats, totalNet: re.totalNet, score: re.score, optik: { ...prev.optik, ...r.optik, kag } };
         });
         const newIds = new Set(results.map((r) => r.studentId));
         for (const prev of old) {
           if (newIds.has(prev.studentId)) continue;
-          const re = recomputeFromAnswers(prev.answers, prev.booklet, active, qs, scoring);
+          const re = recomputeFromAnswers(prev.answers, prev.booklet, active, qs, scoring, !!prev.stats.bookletGuessed, prev.stats.kitapcik);
           results.push({ ...prev, answers: re.answers, stats: re.stats, totalNet: re.totalNet, score: re.score });
         }
       }

@@ -8,9 +8,10 @@
 // Aşama 94: sonuçta kâğıttaki sırayla cevaplar (optik.kag) varsa cevaplar doğrudan ondan kurulur; geçmişteki
 // eşleşmeden bağımsız olarak her zaman doğrudur.
 // Aşama 336: aynı işlem C ve D kitapçıkları (cNo / dNo) için de yapılır.
+// Aşama 466: kitapçık oturuma göre (sözel A, sayısal B olabilir): her ders kendi oturumunun kitapçığıyla.
 // ============================================================================
 import type { DenemeResult } from '../../services/denemeService';
-import { EK_KITAPCIKLAR, kitapNo, recomputeFromAnswers, toAOrder, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject, type ScoringSettings } from './lgs';
+import { EK_KITAPCIKLAR, kitapNo, kitapcikOf, recomputeFromAnswers, toAOrder, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject, type ScoringSettings } from './lgs';
 
 export interface BChange {
   subject: ExamSubject;
@@ -71,7 +72,7 @@ export function planBRemap(subjects: ExamSubject[], oldQs: ExamQuestions, newQs:
   let scoreChanged = 0;
   const next = results.map((r) => {
     let answers = r.answers;
-    const mine = changes.filter((c) => c.kitapcik === r.booklet);
+    const mine = changes.filter((c) => c.kitapcik === kitapcikOf(r, c.subject)); // Aşama 466: dersin oturum kitapçığı
     if (mine.length) {
       const kag = r.optik?.kag || {};
       answers = { ...r.answers };
@@ -85,7 +86,7 @@ export function planBRemap(subjects: ExamSubject[], oldQs: ExamQuestions, newQs:
       }
       if (moved) nB++;
     }
-    const re = recomputeFromAnswers(answers, r.booklet, subjects, newQs, scoring, !!r.stats.bookletGuessed);
+    const re = recomputeFromAnswers(answers, r.booklet, subjects, newQs, scoring, !!r.stats.bookletGuessed, r.stats.kitapcik);
     if (Math.abs((re.score ?? 0) - (r.score ?? 0)) > 0.0005) scoreChanged++;
     return { ...r, answers: re.answers, stats: { ...re.stats, rank: r.stats.rank }, totalNet: re.totalNet, score: re.score };
   });

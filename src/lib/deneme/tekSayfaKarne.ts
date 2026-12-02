@@ -8,7 +8,7 @@
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { examKarneData, percentile } from './karneDetay';
-import { puanAdi, round2 } from './lgs';
+import { kitapcikEtiketi, puanAdi, round2 } from './lgs';
 import { isLgsExam, lgsPercentiles } from './lgsYuzdelik';
 import { denemeKarneAdi, denemeKisaAd } from './karneAdi';
 
@@ -220,7 +220,7 @@ export function tekSayfaData(
     examName: exam.name,
     examDate: exam.examDate,
     publisher: exam.publisher,
-    booklet: result.booklet || '',
+    booklet: kitapcikEtiketi(result, true), // Aşama 466: oturumlarda farklıysa ikisi
     score: k.score,
     prevScore: prev,
     totalNet: k.totalNet,

@@ -6,7 +6,7 @@ import { Modal, Segmented, StatCard, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { geriAlGoster } from '../../lib/geriAl'; // Aşama 306
 import { getExam, listResults, saveExam, saveResults, setExamPublished, deleteExam, deleteResult, type DenemeExam, type DenemeResult } from '../../services/denemeService';
-import { LGS_SCORING, OZET_SURUM, fmtNet, fmtScore, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, tamOturum, type ExamQuestions } from '../../lib/deneme/lgs';
+import { LGS_SCORING, OZET_SURUM, fmtNet, fmtScore, kitapcikEtiketi, normalizeQuestions, oturumKitapciklari, rankAndSummarize, recomputeFromAnswers, tamOturum, type ExamQuestions } from '../../lib/deneme/lgs';
 import { dateTr } from '../../lib/deneme/karneModel';
 import { AnahtarEditor } from './AnahtarEditor';
 import { MaddeAnalizi } from './MaddeAnalizi';
@@ -203,7 +203,7 @@ export const DenemeSonuclar: React.FC<{
         rank ?? '-',
         r.studentName,
         r.className || '-',
-        r.booklet || '-',
+        kitapcikEtiketi(r) || '-', // Aşama 466: oturumlarda farklıysa "Söz. A · Say. B"
         fmtScore(r.score),
         toplu ? (r.stats.rank ? `${r.stats.rank.cls}/${r.stats.rank.clsCount}` : '-') : r.stats.rank ? `${r.stats.rank.overall}/${r.stats.rank.overallCount}` : '-',
         ...subs.map((s) => {
@@ -302,33 +302,43 @@ export const DenemeSonuclar: React.FC<{
     }
   };
 
-  // Aşama 466: öğrencinin kitapçığını düzelt. Cevaplar yeni kitapçığa göre yeniden sıralanır; özet ve bütün sıralama
-  // yeniden hesaplanıp kaydedilir (denemeden çıkarmadaki gibi). 10 sn içinde "Geri al": deneme ve sonuçlar sunucudan TAZE
-  // okunur, öğrencinin kitapçığı eskisine döndürülür (arada yapılan başka değişiklikler korunur).
-  const kitapcikKaydet = async (r: DenemeResult, yeni: string) => {
+  // Aşama 466: öğrencinin kitapçığını düzelt (oturuma göre: sözel ve sayısal ayrı). Cevaplar yeni kitapçığa göre yeniden
+  // sıralanır; özet ve bütün sıralama yeniden hesaplanıp kaydedilir (denemeden çıkarmadaki gibi). 10 sn içinde "Geri al":
+  // deneme ve sonuçlar sunucudan TAZE okunur, öğrencinin oturum kitapçıkları eskisine döndürülür.
+  const kitapcikKaydet = async (r: DenemeResult, degisim: Record<string, string>) => {
     setBusy(true);
     try {
       const sc = exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING;
-      const eski = r.booklet;
-      const next = results.map((x) => (x.id === r.id ? kitapcikDegistir(x, yeni, subs, exam.questions, sc) : x));
+      const eski = oturumKitapciklari(r, subs);
+      const eskiYazi = kitapcikEtiketi(r, true) || 'A';
+      const yeniR = kitapcikDegistir(r, degisim, subs, exam.questions, sc);
+      const next = results.map((x) => (x.id === r.id ? yeniR : x));
       const summary = rankAndSummarize(next, subs, exam.questions);
       const saved = await saveExam({ ...exam, summary });
       await saveResults(exam.id, next, false);
       setExam(saved);
       setResults(next);
-      setNotice(`${r.studentName}: kitapçık ${eski || '—'} → ${yeni}; puan ve sıralamalar yeniden hesaplandı.`);
+      const yeniYazi = kitapcikEtiketi(yeniR, true);
+      setNotice(`${r.studentName}: kitapçık ${eskiYazi} → ${yeniYazi}; puan ve sıralamalar yeniden hesaplandı.`);
       const id = exam.id;
-      geriAlGoster(`${r.studentName} kitapçığı ${yeni} yapıldı`, async () => {
+      geriAlGoster(`${r.studentName} kitapçığı değişti (${yeniYazi})`, async () => {
         const [ex, rs] = await Promise.all([getExam(id), listResults(id)]);
         const sc2 = ex.scoring && ex.scoring.base ? ex.scoring : LGS_SCORING;
-        const geri = rs.map((x) => (x.id === r.id && x.booklet === yeni && eski ? kitapcikDegistir(x, eski, ex.subjects, ex.questions, sc2) : x));
+        const geri = rs.map((x) => {
+          if (x.id !== r.id) return x;
+          try {
+            return kitapcikDegistir(x, eski, ex.subjects, ex.questions, sc2);
+          } catch {
+            return x; // arada zaten eskiye döndürülmüş
+          }
+        });
         const ozet = rankAndSummarize(geri, ex.subjects, ex.questions);
         const kayitli = await saveExam({ ...ex, summary: ozet });
         await saveResults(id, geri, false);
         if (acikDeneme.current !== id) return;
         setExam(kayitli);
         setResults(geri);
-        setNotice(`${r.studentName}: kitapçık yeniden ${eski}.`);
+        setNotice(`${r.studentName}: kitapçık yeniden ${eskiYazi}.`);
       });
     } catch (e: any) {
       setNotice(e?.message || 'Kitapçık değiştirilemedi.');
@@ -624,7 +634,7 @@ export const DenemeSonuclar: React.FC<{
                         )}
                       </td>
                       <td className="px-2 py-1.5">{r.className || '—'}</td>
-                      <td className="px-2 py-1.5 text-center">{r.booklet || '—'}</td>
+                      <td className="px-2 py-1.5 text-center whitespace-nowrap" title={kitapcikEtiketi(r, true) || undefined}>{kitapcikEtiketi(r) || '—'}</td>
                       {subs.map((s) => {
                         const x = r.stats.subjects?.[s.key];
                         return (
@@ -707,7 +717,7 @@ export const DenemeSonuclar: React.FC<{
             scoring={exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING}
             readOnly={readOnly}
             busy={busy}
-            onKitapcik={(r, yeni) => void kitapcikKaydet(r, yeni)}
+            onKitapcik={(r, degisim) => void kitapcikKaydet(r, degisim)}
           />
         </Suspense>
       )}

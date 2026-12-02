@@ -1,8 +1,10 @@
 // ============================================================================
 // DENEME ANALİZİ (Aşama 466) — ÖĞRENCİNİN KİTAPÇIĞINI SONRADAN DÜZELTME + CEVAP ÇİZELGESİ
 // Öğrenci kitapçık türünü yanlış işaretlemişse (B yerine A gibi) kayıtlı sonuç TXT yeniden yüklenmeden düzeltilir.
-// Sonuçlar A sırasında saklanır (çevirme o anki kitapçıkla yapılmıştır). Yeni kitapçığa geçerken:
-//   1) Kâğıttaki sıra (optik.kag, Aşama 94) varsa cevaplar doğrudan ondan yeni kitapçıkla A sırasına çevrilir;
+// Kitapçık OTURUMA göredir: sözel ve sayısal ayrı ayrı değiştirilir (sözel A, sayısal B olabilir).
+// Sonuçlar A sırasında saklanır (çevirme o anki kitapçıkla yapılmıştır). Bir oturumu yeni kitapçığa geçirirken o oturumun
+// her dersinde:
+//   1) kâğıttaki sıra (optik.kag, Aşama 94) varsa cevaplar doğrudan ondan yeni kitapçıkla A sırasına çevrilir;
 //   2) yoksa A sırasındaki cevaplar ESKİ kitapçığın numaralarıyla kâğıttaki sıraya geri konur, sonra YENİ kitapçığın
 //      numaralarıyla A sırasına yerleştirilir (bYenidenDuzen.remapSubject ile aynı yöntem).
 // Puan, net ve "kitapçık tahmin edildi" işareti yeniden hesaplanır; sıralama çağıran tarafta (rankAndSummarize).
@@ -11,10 +13,14 @@ import type { DenemeResult } from '../../services/denemeService';
 import {
   kitapNo,
   kitapcikHarfi,
+  kitapcikOf,
   kitapciklarOf,
   markOf,
+  oturumKitapciklari,
+  oturumlarOf,
   recomputeFromAnswers,
   toAOrder,
+  OTURUM_ADI,
   type ExamQuestion,
   type ExamQuestions,
   type ExamSubject,
@@ -46,18 +52,29 @@ function kagitSirasi(aSirasi: string, list: ExamQuestion[], kitap: string, n: nu
 export class KitapcikHatasi extends Error {}
 
 /**
- * Sonucu yeni kitapçığa göre yeniden kurar. Kitapçık aynıysa ya da numaralar bozuksa hata verir
- * (bozuk numarayla cevaplar yanlış sorulara taşınırdı).
+ * Sonucu yeni oturum kitapçıklarına göre yeniden kurar. degisim: { sozel: 'B' } gibi; verilmeyen oturum aynı kalır.
+ * Hiçbir oturum değişmiyorsa ya da numaralar bozuksa hata verir (bozuk numarayla cevaplar yanlış sorulara taşınırdı).
  */
-export function kitapcikDegistir(r: DenemeResult, yeniIn: string, subjects: ExamSubject[], qs: ExamQuestions, scoring: ScoringSettings): DenemeResult {
-  const eski = kitapcikHarfi(r.booklet) || 'A';
-  const yeni = kitapcikHarfi(yeniIn);
-  if (!yeni) throw new KitapcikHatasi('Geçersiz kitapçık.');
-  if (!kitapciklarOf(qs).includes(yeni)) throw new KitapcikHatasi(`Bu denemede ${yeni} kitapçığının cevap anahtarı yok.`);
-  if (yeni === eski) throw new KitapcikHatasi(`Öğrencinin kitapçığı zaten ${yeni}.`);
+export function kitapcikDegistir(r: DenemeResult, degisim: Record<string, string>, subjects: ExamSubject[], qs: ExamQuestions, scoring: ScoringSettings): DenemeResult {
+  const mevcut = oturumKitapciklari(r, subjects);
+  const kitaplar = kitapciklarOf(qs);
+  const yeniK: Record<string, string> = { ...mevcut };
+  let degisen = 0;
+  for (const [o, v] of Object.entries(degisim)) {
+    if (!(o in mevcut)) continue;
+    const yeni = kitapcikHarfi(v);
+    if (!yeni) throw new KitapcikHatasi('Geçersiz kitapçık.');
+    if (!kitaplar.includes(yeni)) throw new KitapcikHatasi(`Bu denemede ${yeni} kitapçığının cevap anahtarı yok.`);
+    if (yeni !== mevcut[o]) degisen++;
+    yeniK[o] = yeni;
+  }
+  if (!degisen) throw new KitapcikHatasi('Kitapçık değişmedi.');
   const kag = r.optik?.kag || {};
   const answers: Record<string, string> = { ...r.answers };
   for (const s of subjects) {
+    const eski = mevcut[s.session];
+    const yeni = yeniK[s.session];
+    if (eski === yeni) continue;
     const list = qs[s.key] || [];
     if (!list.length) continue;
     const n = Math.max(s.count, list.length);
@@ -70,8 +87,11 @@ export function kitapcikDegistir(r: DenemeResult, yeniIn: string, subjects: Exam
     }
     answers[s.key] = toAOrder(kagitSirasi(r.answers[s.key] || '', list, eski, n), list, yeni);
   }
-  const re = recomputeFromAnswers(answers, yeni, subjects, qs, scoring, false);
-  return { ...r, booklet: yeni, answers: re.answers, stats: { ...re.stats, rank: r.stats.rank }, totalNet: re.totalNet, score: re.score };
+  const ilk = yeniK[subjects[0]?.session] || 'A';
+  // Tahmin işareti: değiştirilmeyen oturumların kitapçığı hâlâ tahminse kalır (ancak hepsi elle seçilince kalkar)
+  const tahminKalir = !!r.stats.bookletGuessed && oturumlarOf(subjects).some((o) => !(o in degisim));
+  const re = recomputeFromAnswers(answers, ilk, subjects, qs, scoring, tahminKalir, yeniK);
+  return { ...r, booklet: ilk, answers: re.answers, stats: { ...re.stats, rank: r.stats.rank }, totalNet: re.totalNet, score: re.score };
 }
 
 export interface KitapcikSecenegi {
@@ -79,30 +99,46 @@ export interface KitapcikSecenegi {
   d: number;
   y: number;
   net: number;
-  score: number | null;
   /** hesaplanamadı (numaralar bozuk) */
   hata?: string;
 }
 
-/** Her kitapçık için "bu kitapçık olsaydı" sonucu (en çok doğru veren, öğrencinin gerçek kitapçığıdır) */
-export function kitapcikSecenekleri(r: DenemeResult, subjects: ExamSubject[], qs: ExamQuestions, scoring: ScoringSettings): KitapcikSecenegi[] {
-  const simdiki = kitapcikHarfi(r.booklet) || 'A';
-  return kitapciklarOf(qs).map((k) => {
-    try {
-      const x = k === simdiki ? r : kitapcikDegistir(r, k, subjects, qs, scoring);
-      let d = 0;
-      let y = 0;
-      for (const s of subjects) {
-        const st = x.stats.subjects?.[s.key];
-        if (st) {
-          d += st.d;
-          y += st.y;
+export interface OturumSecenekleri {
+  oturum: string;
+  ad: string;
+  /** kayıtlı kitapçık */
+  kitap: Kitapcik;
+  secenekler: KitapcikSecenegi[];
+}
+
+/**
+ * Her oturum için "bu kitapçık olsaydı" sonucu (o oturumun dersleri). En çok doğru veren, öğrencinin gerçek
+ * kitapçığıdır. Oturumlar birbirinden bağımsız hesaplanır.
+ */
+export function kitapcikSecenekleri(r: DenemeResult, subjects: ExamSubject[], qs: ExamQuestions, scoring: ScoringSettings): OturumSecenekleri[] {
+  const mevcut = oturumKitapciklari(r, subjects);
+  return oturumlarOf(subjects).map((o) => {
+    const ders = subjects.filter((s) => s.session === o);
+    const secenekler = kitapciklarOf(qs).map((k): KitapcikSecenegi => {
+      try {
+        const x = k === mevcut[o] ? r : kitapcikDegistir(r, { [o]: k }, subjects, qs, scoring);
+        let d = 0;
+        let y = 0;
+        let net = 0;
+        for (const s of ders) {
+          const st = x.stats.subjects?.[s.key];
+          if (st) {
+            d += st.d;
+            y += st.y;
+            net += st.net;
+          }
         }
+        return { kitap: k, d, y, net };
+      } catch (e: any) {
+        return { kitap: k, d: 0, y: 0, net: 0, hata: e?.message || 'Hesaplanamadı.' };
       }
-      return { kitap: k, d, y, net: x.totalNet ?? 0, score: x.score };
-    } catch (e: any) {
-      return { kitap: k, d: 0, y: 0, net: 0, score: null, hata: e?.message || 'Hesaplanamadı.' };
-    }
+    });
+    return { oturum: o, ad: OTURUM_ADI[o] || o, kitap: mevcut[o], secenekler };
   });
 }
 
@@ -116,20 +152,17 @@ export interface CizelgeSorusu {
   durum: 'D' | 'Y' | 'B';
 }
 
-/** Ders ders cevap çizelgesi: öğrencinin kitapçığındaki sırayla, verdiği cevap ve doğru cevap */
-export function cevapCizelgesi(r: DenemeResult, subjects: ExamSubject[], qs: ExamQuestions): { ders: ExamSubject; sorular: CizelgeSorusu[] }[] {
-  const kitap = kitapcikHarfi(r.booklet) || 'A';
+/** Ders ders cevap çizelgesi: dersin oturum kitapçığındaki sırayla, verdiği cevap ve doğru cevap */
+export function cevapCizelgesi(r: DenemeResult, subjects: ExamSubject[], qs: ExamQuestions): { ders: ExamSubject; kitap: Kitapcik; sorular: CizelgeSorusu[] }[] {
   return subjects
     .filter((s) => (qs[s.key] || []).length)
     .map((s) => {
+      const kitap = kitapcikOf(r, s);
       const list = qs[s.key] || [];
       const a = r.answers[s.key] || '';
       const sorular = list
-        .map((q, i) => {
-          const verilen = (a[i] || ' ').trim();
-          return { no: kitapNo(q, kitap), aNo: q.no, verilen, dogru: (q.answer || '').toUpperCase(), durum: markOf(a[i], q) };
-        })
+        .map((q, i) => ({ no: kitapNo(q, kitap), aNo: q.no, verilen: (a[i] || ' ').trim(), dogru: (q.answer || '').toUpperCase(), durum: markOf(a[i], q) }))
         .sort((x, y) => x.no - y.no);
-      return { ders: s, sorular };
+      return { ders: s, kitap, sorular };
     });
 }

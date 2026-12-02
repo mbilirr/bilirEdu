@@ -8,7 +8,7 @@
 //     birbirinden çok farklıysa eşleşme yanlış olabilir; B'deki olası doğru numara önerilir.
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { markOf, NO_ALANI, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject } from './lgs';
+import { kitapcikHarfi, kitapcikOf, markOf, NO_ALANI, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject } from './lgs';
 
 // ----------------------------------------------------------------------------- 1) doğrulama
 /** Bir dersin B eşleşmesindeki sorunlar (boşsa sorun yok). Hiç B numarası yoksa "A ile aynı sıra" sayılır. */
@@ -172,15 +172,21 @@ export const BOOKLET_MIN = 12; // kitapçık başına en az öğrenci
  */
 export function bookletConsistency(exam: DenemeExam, results: DenemeResult[]): BookletCheck {
   // Aşama 336: C / D kitapçıklı öğrenciler A grubuna katılmaz (yalnız A ile B karşılaştırılır)
-  const A = results.filter((r) => !r.booklet || r.booklet === 'A');
-  const B = results.filter((r) => r.booklet === 'B');
-  const enough = A.length >= BOOKLET_MIN && B.length >= BOOKLET_MIN;
+  // Aşama 466: kitapçık oturuma göre olabilir; sayılar ilk oturuma, karşılaştırma her dersin kendi oturumuna göre
+  const ilk = exam.subjects[0];
+  const kOf = (r: DenemeResult, s: ExamSubject | undefined) => (s ? kitapcikOf(r, s) : kitapcikHarfi(r.booklet) || 'A');
+  const A0 = results.filter((r) => kOf(r, ilk) === 'A');
+  const B0 = results.filter((r) => kOf(r, ilk) === 'B');
+  const enough = A0.length >= BOOKLET_MIN && B0.length >= BOOKLET_MIN;
   const issues: BookletIssue[] = [];
   const wholeSubjects: string[] = [];
-  if (!enough) return { nA: A.length, nB: B.length, enough, issues, wholeSubjects };
+  if (!enough) return { nA: A0.length, nB: B0.length, enough, issues, wholeSubjects };
   for (const s of exam.subjects) {
     const qs = exam.questions[s.key] || [];
     if (!qs.length || qs.every((q) => !q.answer)) continue;
+    const A = results.filter((r) => kOf(r, s) === 'A');
+    const B = results.filter((r) => kOf(r, s) === 'B');
+    if (A.length < BOOKLET_MIN || B.length < BOOKLET_MIN) continue;
     // B öğrencilerinin kâğıttaki (B sırasındaki) cevapları
     const rawB = B.map((r) => {
       const a = r.answers[s.key] || '';
@@ -230,5 +236,5 @@ export function bookletConsistency(exam: DenemeExam, results: DenemeResult[]): B
     if (subjIssues.length >= Math.max(3, Math.ceil(qs.length / 2))) wholeSubjects.push(s.name);
     issues.push(...subjIssues);
   }
-  return { nA: A.length, nB: B.length, enough, issues, wholeSubjects };
+  return { nA: A0.length, nB: B0.length, enough, issues, wholeSubjects };
 }

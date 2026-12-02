@@ -20,6 +20,8 @@ export interface RowGroup {
   grade: string;
   section: string;
   booklet: string;
+  /** Aşama 466: ders → kitapçık (o dersin cevabını veren satırın kitapçığı; sözel ve sayısal farklı olabilir) */
+  kitapDers?: Record<string, string>;
   answers: Record<string, string>;
   sources: string[]; // "SAYISAL.txt 12. satır"
   warnings: string[];
@@ -105,7 +107,10 @@ export function groupRows(rows: OptikRow[]): RowGroup[] {
     for (const k of Object.keys(r.answers)) {
       if (filled(r.answers[k])) {
         if (filled(g.answers[k]) && g.answers[k] !== r.answers[k]) g.warnings.push(`${k.toUpperCase()} cevapları iki satırda farklı (${src(r)}); ilk satır kullanıldı.`);
-        else g.answers[k] = r.answers[k];
+        else {
+          g.answers[k] = r.answers[k];
+          if (r.booklet) g.kitapDers = { ...(g.kitapDers || {}), [k]: r.booklet }; // Aşama 466
+        }
       } else if (g.answers[k] === undefined) g.answers[k] = r.answers[k];
     }
     if (!g.number && r.number) g.number = r.number;
@@ -120,8 +125,9 @@ export function groupRows(rows: OptikRow[]): RowGroup[] {
     if (r.name.length > g.name.length) g.name = r.name;
     if (!g.grade && r.grade) g.grade = r.grade;
     if (!g.section && r.section) g.section = r.section;
+    // Aşama 466: oturumlarda farklı kitapçık artık hata değil; her oturum kendi kitapçığıyla okunur (bilgi olarak yazılır)
     if (r.booklet) {
-      if (g.booklet && g.booklet !== r.booklet) g.warnings.push(`Kitapçık türü dosyalarda farklı (${g.booklet} / ${r.booklet}).`);
+      if (g.booklet && g.booklet !== r.booklet) g.warnings.push(`Oturumlarda farklı kitapçık (${g.booklet} / ${r.booklet}); her oturum kendi kitapçığıyla okundu.`);
       else g.booklet = r.booklet;
     }
     g.sources.push(src(r));
@@ -134,6 +140,7 @@ export function groupRows(rows: OptikRow[]): RowGroup[] {
     grade: r.grade,
     section: r.section,
     booklet: r.booklet,
+    ...(r.booklet ? { kitapDers: Object.fromEntries(Object.keys(r.answers).filter((k) => filled(r.answers[k])).map((k) => [k, r.booklet])) } : {}),
     answers: { ...r.answers },
     sources: [src(r)],
     warnings: [],
@@ -466,11 +473,16 @@ export function mergeItems(a: MatchItem, b: MatchItem, studentId: string | null,
   const ga = a.group;
   const gb = b.group;
   const answers: Record<string, string> = { ...ga.answers };
-  for (const [k, v] of Object.entries(gb.answers)) if (filled(v) || answers[k] === undefined) answers[k] = v;
+  const kitapDers: Record<string, string> = { ...(ga.kitapDers || {}) }; // Aşama 466
+  for (const [k, v] of Object.entries(gb.answers))
+    if (filled(v) || answers[k] === undefined) {
+      answers[k] = v;
+      if (filled(v) && gb.kitapDers?.[k]) kitapDers[k] = gb.kitapDers[k];
+    }
   const sn = normNumber(studentNo || '');
   const number = sn && normNumber(gb.number) === sn && normNumber(ga.number) !== sn ? gb.number : ga.number || gb.number;
   const warnings = [...ga.warnings, ...gb.warnings];
-  if (ga.booklet && gb.booklet && ga.booklet !== gb.booklet) warnings.push(`Kitapçık türü dosyalarda farklı (${ga.booklet} / ${gb.booklet}).`);
+  if (ga.booklet && gb.booklet && ga.booklet !== gb.booklet) warnings.push(`Oturumlarda farklı kitapçık (${ga.booklet} / ${gb.booklet}); her oturum kendi kitapçığıyla okundu.`);
   warnings.push(`Oturumlarda farklı numara (${ga.number || '—'} / ${gb.number || '—'}); onayla birleştirildi.`);
   const group: RowGroup = {
     key: `${ga.key}+${gb.key}`,
@@ -479,6 +491,7 @@ export function mergeItems(a: MatchItem, b: MatchItem, studentId: string | null,
     grade: ga.grade || gb.grade,
     section: ga.section || gb.section,
     booklet: ga.booklet || gb.booklet,
+    ...(Object.keys(kitapDers).length ? { kitapDers } : {}),
     answers,
     sources: [...ga.sources, ...gb.sources],
     warnings: Array.from(new Set(warnings)),

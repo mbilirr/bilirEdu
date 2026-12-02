@@ -3,7 +3,7 @@ import { Award, CheckCircle2, ChevronDown, ChevronRight, CircleSlash, Target, XC
 import { cx } from '../ui/kit';
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from '../../lib/deneme/analiz';
-import { examScoring, fmtNet, fmtScore, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
+import { examScoring, fmtNet, kitapcikEtiketi, fmtScore, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
 import { HEAT_MAX_EXAMS, dateRange, dateTr, denemeEtiketleri, gelisimPanoData, isiNoktaData, usedSubjects } from '../../lib/deneme/karneModel';
 import { averageKarneData, type KarneData } from '../../lib/deneme/karneOrtalama';
 import { examKarneData, percentile } from '../../lib/deneme/karneDetay';
@@ -207,7 +207,7 @@ export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; cla
         cipler={
           avg
             ? [avg.scopeLabel, `${avg.n} denemenin ortalaması`, avg.range]
-            : [exam.name, dateTr(exam.examDate), exam.publisher, data.result.booklet ? `${data.result.booklet} kitapçığı` : '']
+            : [exam.name, dateTr(exam.examDate), exam.publisher, kitapcikEtiketi(data.result, true) ? `${kitapcikEtiketi(data.result, true)} kitapçığı` : '']
         }
         daire={{ etiket: avg ? `Ort. ${puanAdi(exam.grade).toLocaleLowerCase('tr-TR')}` : puanAdi(exam.grade), deger: fmtScore(data.score), alt: '/ 500' }}
         yan={yan}
