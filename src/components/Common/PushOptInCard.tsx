@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, Smartphone, X, Share, PlusSquare } from 'lucide-react';
-import { enablePush, getPushState, resyncPush, testPush, type PushState } from '../../lib/push';
+import { enablePush, getPushState, izinKapaliYazi, pushEsitle, testPush, type PushState } from '../../lib/push';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 
 // ============================================================================
@@ -38,10 +38,8 @@ export const PushOptInCard: React.FC<{ role: 'student' | 'teacher' }> = ({ role 
 
   useEffect(() => {
     let alive = true;
-    getPushState().then((s) => {
-      if (!alive) return;
-      setState(s);
-      if (s === 'on') void resyncPush(); // cihaz oturumdaki hesaba bağlı kalsın
+    void pushEsitle().then((s) => {
+      if (alive) setState(s); // Aşama 461: cihaz oturumdaki hesaba bağlanır, kaybolan abonelik sessizce onarılır
     });
     return () => {
       alive = false;
@@ -118,7 +116,7 @@ export const PushOptInCard: React.FC<{ role: 'student' | 'teacher' }> = ({ role 
 
           {state === 'denied' && (
             <p className="text-xs text-danger-fg">
-              Bu cihazda bildirim izni kapalı. Telefon ayarlarından (Ayarlar › Bildirimler › tarayıcı ya da blrEdu) izin verip sayfayı yenileyin.
+              {izinKapaliYazi()}
             </p>
           )}
 

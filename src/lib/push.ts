@@ -24,6 +24,14 @@ const isStandalone = () =>
   typeof window !== 'undefined' &&
   ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (navigator as any).standalone === true);
 
+/** Aşama 461: izin kapalıyken cihaza göre ne yapılacağı (eskiden bilgisayarda da "Telefon ayarlarından" yazıyordu) */
+export function izinKapaliYazi(): string {
+  if (isIos()) return 'Bu cihazda bildirim izni kapalı. iPhone’da Ayarlar › Bildirimler › biliredu’dan izin verip uygulamayı yeniden açın.';
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent))
+    return 'Bu cihazda bildirim izni kapalı. Adres çubuğundaki simgeye dokunup Bildirimler’e izin verin (ya da Ayarlar › Uygulamalar › tarayıcı › Bildirimler), sonra sayfayı yenileyin.';
+  return 'Bu tarayıcıda bildirim izni kapalı. Adres çubuğunun solundaki simgeye tıklayıp Bildirimler’i “İzin ver” yapın, sonra sayfayı yenileyin.';
+}
+
 const supported = () =>
   typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
@@ -110,38 +118,63 @@ export async function enablePush(): Promise<{ ok: boolean; error?: string }> {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key.publicKey).buffer as ArrayBuffer });
     }
     const r = await post({ action: 'subscribe', subscription: sub.toJSON() });
+    esitleme = null; // Aşama 461: sonraki pushEsitle güncel durumu okur
     return r && r.ok ? { ok: true } : { ok: false, error: (r && r.error) || 'Abonelik kaydedilemedi.' };
   } catch (e: any) {
     return { ok: false, error: e?.message || 'Bildirim açılamadı.' };
   }
 }
 
-/** Bu cihazda bildirimleri kapat */
-export async function disablePush(): Promise<void> {
+/**
+ * Aşama 461: elle çıkışta cihaz yalnız SUNUCUDA hesaptan ayrılır (çıkan kişiye bildirim gitmez). Tarayıcı aboneliği
+ * silinmez: eskiden siliniyordu, her çıkıştan sonra "Bildirimleri aç" yeniden soruluyordu. Sonraki girişte
+ * pushEsitle cihazı giren hesaba bağlar.
+ */
+export async function pushHesaptanAyir(): Promise<void> {
+  esitleme = null;
   try {
     const reg = await navigator.serviceWorker.getRegistration('/');
     const sub = reg ? await reg.pushManager.getSubscription() : null;
-    if (sub) {
-      await post({ action: 'unsubscribe', endpoint: sub.endpoint });
-      await sub.unsubscribe();
-    }
+    if (!sub) return;
+    const r = await post({ action: 'unsubscribe', endpoint: sub.endpoint });
+    if (!r || !r.ok) await sub.unsubscribe(); // sunucuya ulaşılamadı: ortak cihazda bildirim sürmesin diye eski yol
   } catch {
     /* sessizce geç */
   }
 }
 
 /**
- * Uygulama açılınca: bildirim zaten açıksa cihazı OTURUMDAKİ kullanıcıya yeniden bağlar
- * (aynı telefonda başka hesapla giriş yapıldıysa bildirimler yeni hesaba gider).
+ * Aşama 461: cihazı OTURUMDAKİ kullanıcıya bağlar ve son durumu verir (girişte bir kez; kartlar aynı sonucu bekler).
+ * İzin verilmiş ama tarayıcı aboneliği yoksa (tarayıcı yeniledi / sildi, eski sürüm çıkışta sildi) izin sormadan yeniden
+ * abone olur. İzin kalktıysa ('default' / 'denied') sessiz yol yoktur: kart sorar.
  */
-export async function resyncPush(): Promise<void> {
+let esitleme: { uid: string; p: Promise<PushState> } | null = null;
+export async function pushEsitle(): Promise<PushState> {
+  let uid = '';
   try {
-    if (!supported() || Notification.permission !== 'granted') return;
-    const reg = await navigator.serviceWorker.getRegistration('/');
-    const sub = reg ? await reg.pushManager.getSubscription() : null;
-    if (sub) await post({ action: 'subscribe', subscription: sub.toJSON() });
+    uid = (await supabase.auth.getSession()).data.session?.user?.id || '';
   } catch {
-    /* sessizce geç */
+    /* oturum okunamadı */
+  }
+  if (!esitleme || esitleme.uid !== uid) esitleme = { uid, p: esitleCalistir(!!uid) };
+  return esitleme.p;
+}
+async function esitleCalistir(oturum: boolean): Promise<PushState> {
+  const st = await getPushState();
+  if (!oturum || !(st === 'on' || (st === 'off' && Notification.permission === 'granted'))) return st;
+  try {
+    const reg = await registration();
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const key = await serverKey();
+      if (!key.publicKey) return st;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key.publicKey).buffer as ArrayBuffer });
+    }
+    const r = await post({ action: 'subscribe', subscription: sub.toJSON() });
+    return r && r.ok ? 'on' : st;
+  } catch {
+    return st; // örn. tarayıcı sessiz aboneliğe izin vermedi: kart "Bildirimleri aç" der
   }
 }
 

@@ -95,6 +95,33 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// Aşama 461: tarayıcı aboneliği yenilerse (Firefox, Edge, Chrome zaman zaman yapar) yeni abonelik sunucuya bildirilir.
+// Eskiden karşılanmıyordu: cihaz bildirimi kesiliyor, uygulama "Bildirimleri aç" diye yeniden soruyordu.
+// Eski adres bilinmiyorsa (bazı tarayıcılar vermez) uygulama açılınca eşitlenir (lib/push.ts pushEsitle).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const eski = event.oldSubscription;
+        let yeni = event.newSubscription;
+        if (!yeni) {
+          const key = eski && eski.options && eski.options.applicationServerKey;
+          if (!key) return;
+          yeni = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+        if (!eski || !eski.endpoint) return;
+        await fetch('/api/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'yenile', eski: eski.endpoint, subscription: yeni.toJSON() }),
+        });
+      } catch {
+        /* uygulama açılınca eşitlenir */
+      }
+    })()
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;

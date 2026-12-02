@@ -11,7 +11,7 @@ import { clearSignedUrlCache } from '../../lib/fileStorage';
 import { detectSchoolLevelFromGrade } from '../../constants/schoolConstants';
 import { setKurumBrand } from '../../lib/kurumBrand';
 import { resetOgrBolum } from '../../lib/ogrenciBolum';
-import { disablePush } from '../../lib/push';
+import { pushHesaptanAyir } from '../../lib/push';
 import { acikKalCikis } from '../../lib/acikKal';
 import { unlockSecureCache } from '../../lib/secureCache';
 import { STORAGE_KEYS, appStorage, purgePersistentPersonalData, clearSessionAppData, saveData, freezeAppStorage } from '../depo';
@@ -1472,8 +1472,9 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
   }
 
   /**
-   * Aşama 290: elle = kullanıcı "Çıkış yap"a bastı. O zaman bu cihazın telefon bildirimi de kapatılır; yoksa ortak
-   * bilgisayarda çıkış yapan kişinin bildirimleri sonraki kullanıcıya görünmeye devam eder. Hareketsizlikten ya da
+   * Aşama 290: elle = kullanıcı "Çıkış yap"a bastı. O zaman bu cihaz hesaptan ayrılır; yoksa ortak
+   * bilgisayarda çıkış yapan kişinin bildirimleri sonraki kullanıcıya görünmeye devam eder. Aşama 461: yalnız sunucudaki
+   * kayıt silinir, tarayıcı izni ve aboneliği kalır (sonraki girişte yeniden sorulmaz; pushEsitle yeni hesaba bağlar). Hareketsizlikten ya da
    * süresi dolan oturumdan çıkışta abonelik durur (kişinin kendi telefonu boşta kalınca bildirimleri kesilmesin).
    */
   public logout(elle = false): void {
@@ -1523,7 +1524,7 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
     // Aşama 290: abonelik silme isteği oturum anahtarıyla gider; bu yüzden oturum ondan SONRA kapanır (en çok 4 sn beklenir)
     acikKalCikis(elle); // Aşama 295: "bu cihazda açık kal" oturumu çıkışta cihazdan da silinir (332: geçişte elle çıkışta da)
     const oturumuKapat = () => supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-    if (elle) void Promise.race([disablePush(), new Promise((r) => setTimeout(r, 4000))]).then(oturumuKapat, oturumuKapat);
+    if (elle) void Promise.race([pushHesaptanAyir(), new Promise((r) => setTimeout(r, 4000))]).then(oturumuKapat, oturumuKapat);
     else void oturumuKapat();
     this.setAuthSession(null);
     try {

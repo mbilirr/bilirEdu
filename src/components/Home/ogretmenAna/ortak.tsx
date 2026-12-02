@@ -4,7 +4,7 @@ import { lazyNamed } from '../../../lib/lazyLoad'; // Aşama 370: yeni sürümde
 import { Bell } from 'lucide-react';
 import { type ClassGroup, type Etut, type Homework, type HomeworkSubmission, type Student, type StudentMessage, type TeacherTabType, type Teacher } from '../../../types';
 import { GUN_ADLARI, isoGun, tarihUzun } from '../../../services/dersService';
-import { enablePush, getPushState, resyncPush, testPush, type PushState } from '../../../lib/push';
+import { enablePush, getPushState, izinKapaliYazi, pushEsitle, testPush, type PushState } from '../../../lib/push';
 import { pushOptInErtele, pushOptInErtelendi } from '../../Common/PushOptInCard';
 import { setQuickFocus } from '../../../lib/quickFocus';
 import { useBildirimKanali } from '../../../lib/bildirim';
@@ -83,10 +83,8 @@ export const BildirimNotu: React.FC<{ yazi: string }> = ({ yazi }) => {
   const setSonuc = useBildirimKanali(); // Aşama 353: ortak bildirim
   useEffect(() => {
     let canli = true;
-    void getPushState().then((s) => {
-      if (!canli) return;
-      setSt(s);
-      if (s === 'on') void resyncPush();
+    void pushEsitle().then((s) => {
+      if (canli) setSt(s); // Aşama 461: cihaz oturumdaki hesaba bağlanır, kaybolan abonelik sessizce onarılır
     });
     return () => {
       canli = false;
@@ -116,7 +114,7 @@ export const BildirimNotu: React.FC<{ yazi: string }> = ({ yazi }) => {
     st === 'ios-install'
       ? 'iPhone’da önce Safari’de Paylaş › Ana Ekrana Ekle’yi seçin; ana ekrandaki simgeden açınca bildirimleri buradan açabilirsiniz.'
       : st === 'denied'
-        ? 'Bu cihazda bildirim izni kapalı. Telefon ayarlarından izin verip sayfayı yenileyin.'
+        ? izinKapaliYazi()
         : yazi;
   return (
     <div className="od-note" id="push-optin" data-state={st}>

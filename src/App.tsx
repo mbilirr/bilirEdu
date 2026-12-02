@@ -23,6 +23,7 @@ import { useVeriSecici } from './lib/useDataVersion'; // Aşama 349b
 import { sayfaKonulari } from './lib/sayfaKonulari'; // Aşama 349b
 import { dataService, type VeriKonusu } from './services/dataService';
 import { lazyNamed, PageLoading, prefetchModules } from './lib/lazyLoad';
+import { pushEsitle } from './lib/push'; // Aşama 461
 import { OgretmenKarnesiHost } from './components/Teacher/OgretmenKarnesiHost'; // Aşama 436
 import { appConfirm } from './lib/appDialog'; // Aşama 343
 // Aşama 103: nadiren açılan pencereler ana dosyada taşınmaz
@@ -541,7 +542,7 @@ export default function App() {
       });
       if (!cik) return;
     }
-    dataService.logout(true); // Aşama 290: elle çıkışta bu cihazın bildirimi de kapanır
+    dataService.logout(true); // Aşama 290/461: elle çıkışta cihaz hesaptan ayrılır (tarayıcı izni kalır)
     resetRouteHash();
     setAuthSession(null);
     setCurrentStudent(null);
@@ -617,6 +618,14 @@ export default function App() {
     const order: Array<keyof typeof PAGE_LOADERS> = ['students', 'homework', 'etuts', 'messages', 'grades', 'question_tracking', 'deneme', 'archive'];
     return prefetchModules(order.filter((t) => dataService.canUseTab(t as TeacherTabType)).map((t) => PAGE_LOADERS[t]));
   }, [sessionRole]);
+  // Aşama 461: girişte (ve hesap değişince) bu cihazın bildirimi oturumdaki hesaba bağlanır; tarayıcı aboneliği kaybolduysa
+  // izin varsa sessizce onarılır. Ana sayfa kartları aynı sonucu bekler (tek istek). Açılışı yavaşlatmasın diye 3 sn sonra.
+  const oturumKimligi = authSession?.user?.id || '';
+  useEffect(() => {
+    if (!oturumKimligi) return;
+    const t = setTimeout(() => void pushEsitle(), 3000);
+    return () => clearTimeout(t);
+  }, [oturumKimligi]);
 
   // Aşama 82: yalnızca Etüt Öğretmeni rolü olan kişi doğrudan Etütler bölümünde açılır (ana sayfa öğrenci özetleri içerir)
   useEffect(() => {

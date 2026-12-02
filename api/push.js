@@ -1208,6 +1208,24 @@ function subscribeOriginOk(req) {
   }
 }
 
+// Aşama 461: tarayıcı aboneliği kendiliğinden yenilenince (servis çalışanındaki 'pushsubscriptionchange') oturum yoktur.
+// Yetki eski adrestir: yalnız o cihazın bildiği rastgele adres veritabanında kayıtlıysa kayıt (aynı kişi) yeni adrese taşınır.
+export async function aboneligiTasi(eski, yeniSub, userAgent, restFn = rest) {
+  const s = cleanSubscription(yeniSub);
+  if (typeof eski !== 'string' || !pushEndpointOk(eski)) return { ok: false };
+  const rows = await restFn(`push_subscriptions?select=user_id,role&endpoint=eq.${encodeURIComponent(eski)}`, { token: 'service' });
+  const r = Array.isArray(rows) ? rows[0] : null;
+  if (!r || !r.user_id) return { ok: false };
+  await restFn('push_subscriptions?on_conflict=endpoint', {
+    token: 'service',
+    method: 'POST',
+    body: [{ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, user_id: r.user_id, role: r.role, user_agent: String(userAgent || '').slice(0, 300), updated_at: new Date().toISOString() }],
+    prefer: 'resolution=merge-duplicates,return=minimal',
+  });
+  if (eski !== s.endpoint) await restFn(`push_subscriptions?endpoint=eq.${encodeURIComponent(eski)}`, { token: 'service', method: 'DELETE' });
+  return { ok: true };
+}
+
 function cleanSubscription(sub) {
   const endpoint = sub && typeof sub.endpoint === 'string' ? sub.endpoint : '';
   const keys = (sub && sub.keys) || {};
@@ -1252,6 +1270,11 @@ export default async function handler(req, res) {
     }
     body = body && typeof body === 'object' ? body : {};
     if (!pushConfigured()) return res.status(200).json({ ok: false, notConfigured: true, error: 'Telefon bildirimleri sunucuda henüz ayarlanmamış (VAPID anahtarları eksik).' });
+    // Aşama 461: servis çalışanından gelir, oturum yoktur (yetki: eski abonelik adresi)
+    if (body.action === 'yenile') {
+      if (!subscribeOriginOk(req)) throw new HttpError(400, 'Bildirimleri www.biliredu.com adresinden açın.');
+      return res.status(200).json(await aboneligiTasi(body.eski, body.subscription, req.headers['user-agent']));
+    }
 
     const caller = await getCaller(req);
     let result;
