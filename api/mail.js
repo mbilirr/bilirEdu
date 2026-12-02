@@ -4048,17 +4048,6 @@ async function loadEtutKonu(token) {
   const rehber = rehberId ? await resolveEtutTeacher(rehberId, null) : null;
   const today = istanbulToday();
   const byId = new Map((etutRows || []).map((e) => [String(e.id), e]));
-  // Aşama 469: sayfada etüt öğretmeni (etüt kaydedilirken seçilen) ve "3. ders" (kurumun Ders saatleri ayarından); hata olursa sayfa yine açılır
-  let ogrtAdlari = new Map();
-  let dersSaatleri = [];
-  let em = null;
-  try {
-    em = await etutMailMod();
-    dersSaatleri = em ? await kurumDersSaatleri(kurumId) : [];
-    ogrtAdlari = await etutOgretmenAdlari(ids.slice(0, 100));
-  } catch (err) {
-    console.error('[mail] etüt konusu sayfası öğretmen/ders saati hazırlanamadı', err && err.message);
-  }
   const etutler = kayitlar
     .map((k) => {
       const e = byId.get(String(k.etut_id));
@@ -4068,8 +4057,6 @@ async function loadEtutKonu(token) {
         id: String(e.id),
         ders: clean(e.subject),
         konu: clean(e.topic),
-        ogretmenler: ogrtAdlari.get(String(e.id)) || [],
-        dersNo: em ? em.dersNo(dersSaatleri, e.time) : 0,
         not: clean(e.user_notes),
         tarih: String(e.date || ''),
         saat: clean(e.time),
