@@ -196,7 +196,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Aşama 228: kurum adı yoksa eski "BAŞARI & EĞİTİM" yerine marka adı bilirEdu
   const kurumBrand = dataService.getBrand();
   const brandName = kurumBrand.name || 'bilirEdu';
-  const brandLogo = kurumBrand.logo || '';
+  // Aşama 460: logo yüklenemezse (silinmiş / ağ hatası) boş beyaz plaka yerine biliredu logosu görünür
+  const [bozukLogo, setBozukLogo] = useState('');
+  const brandLogo = kurumBrand.logo && kurumBrand.logo !== bozukLogo ? kurumBrand.logo : '';
 
   const brand = (
     <button
@@ -208,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {brandLogo ? (
         // Aşama 92: kurum logosu büyük ve oranı korunarak (geniş logolar da sığar)
         <span className="h-10 sm:h-12 min-w-10 sm:min-w-12 max-w-[7.5rem] sm:max-w-[10rem] rounded-xl bg-white border border-line px-1.5 py-1 flex items-center justify-center shadow-sm overflow-hidden">
-          <img src={brandLogo} alt="" className="h-full w-auto max-w-full object-contain" />
+          <img src={brandLogo} alt="" className="h-full w-auto max-w-full object-contain" onError={() => setBozukLogo(brandLogo)} />
         </span>
       ) : (
         <img src="/logo.svg?v=167" alt="" className="w-9 h-9 rounded-xl shadow-sm shrink-0" />

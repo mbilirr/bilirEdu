@@ -781,7 +781,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen text-fg flex flex-col overflow-x-hidden w-full max-w-full ${showTeacherChrome || (role === 'student' && currentStudent) ? 'has-bottom-nav' : ''}`}
+      className={`min-h-screen text-fg flex flex-col overflow-x-clip w-full max-w-full ${showTeacherChrome || (role === 'student' && currentStudent) ? 'has-bottom-nav' : ''}`}
     >
       {/* Aşama 252: kullanıcı gözüyle bakarken üstte şerit (bütün sayfalarda) */}
       <KullaniciGozuSeridi />

@@ -762,6 +762,11 @@ html, body {
   text-size-adjust: 100%;
   touch-action: manipulation;
 }
+/* Aşama 460: body'de "hidden" kaydırma kabı oluşturur, yapışkan (sticky) üst çubuk ve ana sayfa sol menüsü kayıp gider.
+   "clip" yatay taşmayı aynı şekilde keser ama kaydırma kabı oluşturmaz. Desteklemeyen eski tarayıcıda "hidden" kalır. */
+body {
+  overflow-x: clip;
+}
 
 /* Prevent iOS Safari auto-zoom on input focus by ensuring 16px base font on mobile */
 @media screen and (max-width: 768px) {

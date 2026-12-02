@@ -85,15 +85,22 @@ export const AnaSayfaKabuk: React.FC<Props> = ({ currentTeacher, menu, unreadMes
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Sol menü ve panel üst menünün hemen altında sabit durur: üst menünün yüksekliği ölçülür (kurum şeridi vb. dahil)
+  // Aşama 460: alt bilginin yüksekliği de ölçülür (--ak-alt): sayfanın sonunda yapışkan menü alt bilgi kadar yukarı itilip
+  // ilk simge üst menünün altına girmesin.
   useEffect(() => {
     const header = document.querySelector('header');
+    const footer = document.querySelector('footer');
     const root = rootRef.current;
     if (!header || !root) return;
-    const set = () => root.style.setProperty('--ak-top', `${Math.round(header.getBoundingClientRect().height)}px`);
+    const set = () => {
+      root.style.setProperty('--ak-top', `${Math.round(header.getBoundingClientRect().height)}px`);
+      root.style.setProperty('--ak-alt', `${footer ? Math.round(footer.getBoundingClientRect().height) : 0}px`);
+    };
     set();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(set);
     ro.observe(header);
+    if (footer) ro.observe(footer);
     return () => ro.disconnect();
   }, []);
 
