@@ -13,6 +13,9 @@ interface KonuEtut {
   id: string;
   ders: string;
   konu: string;
+  // Aşama 469: etüt öğretmeni adı/adları ve etüt saatinin kaçıncı ders olduğu (0 = ders saatine denk gelmiyor)
+  ogretmenler: string[];
+  dersNo: number;
   // Aşama 458: etüt formundaki "Öğrencilere not" (boş olabilir)
   not: string;
   tarih: string;
@@ -205,6 +208,7 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                   <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line bg-surface-2/60">
                     <p className="text-sm font-bold text-fg min-w-0 truncate">
                       {tarihYazi(e.tarih)}
+                      {e.dersNo > 0 && <span> · {e.dersNo}. ders</span>}
                       {e.saat && <span className="font-medium text-muted"> · {e.saat}</span>}
                     </p>
                     {e.durum !== 'gonderildi' && !k && (
@@ -218,6 +222,12 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                       <p className="text-xs text-muted">Konu</p>
                       <p className="text-sm font-bold text-fg break-words">{e.konu || '-'}</p>
                     </div>
+                    {e.ogretmenler.length > 0 && (
+                      <div>
+                        <p className="text-xs text-muted">Etüt öğretmeni</p>
+                        <p className="text-sm font-semibold text-fg break-words">{e.ogretmenler.join(', ')}</p>
+                      </div>
+                    )}
                     {e.ogrenciler.length > 0 && (
                       <div className="space-y-1">
                         <p className="text-xs text-muted flex items-center gap-1">
