@@ -86,7 +86,7 @@
   --color-fg: #0f172a;
   --color-fg-2: #334155;
   --color-muted: #5b6679;
-  --color-subtle: #94a0b4;
+  --color-subtle: #667184; /* Aşama 463: okunur en soluk yazı (zeminde 4,5:1; eski #94a0b4 2,6:1) */
 
   --color-brand: #4f46e5;
   --color-brand-hover: #4338ca;
@@ -98,7 +98,7 @@
   --color-success-fg: #0f7a54;
   --color-warning: #d97706;
   --color-warning-soft: #fdf1dc;
-  --color-warning-fg: #b45309;
+  --color-warning-fg: #b25109; /* Aşama 463: uyarı zemininde 4,6:1 (eski 4,49) */
   --color-danger: #be123c;
   --color-danger-soft: #fde8ee;
   --color-danger-fg: #be123c;
@@ -145,7 +145,7 @@
   --color-fg: #e8edf7;
   --color-fg-2: #c4ccdb;
   --color-muted: #93a0b8;
-  --color-subtle: #64708a;
+  --color-subtle: #78859e; /* Aşama 463: koyu zeminde 4,7:1 (eski #64708a 3,5:1) */
 
   --color-brand: #6366f1;
   --color-brand-hover: #7c7ff5;
