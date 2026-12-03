@@ -586,6 +586,14 @@ export const PlanRehberi: React.FC<{
             </Panel>
           )}
 
+          {/* Aşama 494: MEB etkinlik setine yalnız bağlantı (içerik sisteme alınmaz; kapsam ve lisansı MEB sayfasından kontrol edin) */}
+          <p className="text-2xs text-muted">
+            Ek etkinlik için:{' '}
+            <a className="ui-link" href="https://www.meb.gov.tr/turkiye-yuzyili-maarif-modeline-uygun-ogrenme-etkinlikleri-seti-yayimlandi/haber/39803/tr" target="_blank" rel="noopener noreferrer">
+              MEB Öğrenme Etkinlikleri Seti
+            </a>
+          </p>
+
           {(ders.sonrasi.ogretmen || ders.olcme || subeler.length > 0) && (
             <Panel title="Ders bitince" icon={ClipboardCheck} tone="success" className="border-t-[3px] border-t-success">
               {ders.olcme && (

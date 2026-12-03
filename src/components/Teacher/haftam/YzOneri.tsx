@@ -153,6 +153,10 @@ export const YzOneri: React.FC<{ satir: HaftamPlanSatir; plan: DersPlani; ders: 
           </div>
         )}
         {hata && <p className="text-xs text-danger-fg">{hata}</p>}
+        {/* Aşama 494: deney önerisinde güvenlik satırı yoksa öğretmen uyarılır */}
+        {liste && tur === 'deney' && liste.some((o) => !/g[üu]venlik/i.test(`${o.baslik} ${o.metin}`)) && (
+          <p className="text-xs text-warning-fg">Bazı deney önerilerinde “Güvenlik” satırı yok. Sınıfta yapmadan önce önlemleri kendiniz denetleyin.</p>
+        )}
         {liste && (
           <ul className="space-y-2">
             {liste.map((o, n) => (
@@ -175,7 +179,7 @@ export const YzOneri: React.FC<{ satir: HaftamPlanSatir; plan: DersPlani; ders: 
           </ul>
         )}
         <div className="rounded-xl bg-surface-2 px-3 py-2 text-2xs text-muted">
-          Yapay zekâya yalnız planın bu dersi gider. Öğrenci, şube ve deneme bilgisi gitmez. Öneriyi kontrol edip siz seçersiniz.
+          <span className="font-semibold text-fg-2">Yapay zekâ önerisidir; derste kullanmadan önce kontrol edin.</span> Yapay zekâya yalnız planın bu dersi gider. Öğrenci, şube ve deneme bilgisi gitmez. Öneriyi kontrol edip siz seçersiniz.
           <button type="button" className="ui-link text-2xs ml-1" onClick={() => setGor((x) => !x)}>
             {gor ? 'Gizle' : 'Ne gidiyor?'}
           </button>
