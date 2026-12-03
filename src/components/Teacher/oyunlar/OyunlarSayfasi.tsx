@@ -14,6 +14,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import { Edit3, Gamepad2, Image as ImageIcon, Plus, Presentation, Search, Sparkles, Trash2, Trophy } from 'lucide-react';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import { useHistoryState } from '../../../lib/useHistoryState';
+import { oyunAraAl } from '../../../lib/haftamGecis'; // Aşama 483
 import { EmptyState, PageHeader, Panel, Segmented, cx } from '../../ui/kit';
 import { Button } from '../../ui/Button';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
@@ -53,6 +54,15 @@ export const OyunlarSayfasi: React.FC = () => {
   const [ara, setAra] = useState('');
   const [adet, setAdet] = useState(SAYFA);
   const [sekme, setSekme] = useHistoryState<'oyunlarim' | 'ogrenciler' | 'turnuva' | 'banka'>('oyun.sekme', 'oyunlarim'); // Aşama 448: sol menüden seçilir
+  // Aşama 483: Haftam › Ders bitince › Oyunla pekiştir: soru bankası kazanım koduyla süzülmüş açılır
+  useEffect(() => {
+    const k = oyunAraAl();
+    if (k) {
+      setSekme('banka');
+      setAra(k);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [yeniOyun, setYeniOyun] = useState(false);
   const [yeniTurnuva, setYeniTurnuva] = useState(false);
   const [tahta, setTahta] = useState(false);

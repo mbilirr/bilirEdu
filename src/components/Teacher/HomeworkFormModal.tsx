@@ -8,6 +8,7 @@ import { removeStoredFiles, storedPathsOf } from '../../lib/fileStorage';
 import { useTaslak } from '../../lib/useTaslak'; // Aşama 344
 import { TaslakCubugu } from '../Common/TaslakCubugu';
 import { normalizeSubject, subjectsForBranch, subjectsForLevel } from '../../lib/subjects';
+import { odevHazirOku, odevHazirTemizle } from '../../lib/haftamGecis'; // Aşama 483
 import {
   FormSection,
   FieldLabel,
@@ -91,6 +92,8 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
   const isEdit = mode === 'edit' && !!source;
 
   // ---- başlangıç değerleri
+  const hazir = useMemo(() => (mode === 'create' && !source ? odevHazirOku() : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => odevHazirTemizle, []);
   const initial = useMemo(() => {
     const knownClass = (id: string) => classes.some((c) => c.id === id);
     let classIds: string[] = [];
@@ -99,6 +102,10 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
       classIds = (source.targetClassIds && source.targetClassIds.length ? source.targetClassIds : source.classId && source.classId !== 'class-default' ? [source.classId] : []).filter(knownClass);
       const inClasses = students.filter((s) => classIds.includes(s.classId)).map((s) => s.id);
       selected = Array.isArray(source.assignedTo) && source.assignedTo.length ? source.assignedTo.filter((id) => inClasses.includes(id)) : inClasses;
+    } else if (mode === 'create' && hazir && knownClass(hazir.classId)) {
+      // Aşama 483: Haftam › Ders bitince › Ödev ver: sınıf seçili gelir
+      classIds = [hazir.classId];
+      selected = students.filter((s) => classIds.includes(s.classId)).map((s) => s.id);
     } else {
       // Yeni ödevde son kullanılan sınıf hatırlanır; kopyada sınıf bilerek yeniden seçilir
       const remembered = mode === 'copy' ? [] : (prefs.classIds || []).filter(knownClass);
@@ -106,14 +113,14 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
       selected = students.filter((s) => classIds.includes(s.classId)).map((s) => s.id);
     }
     const due = isEdit ? splitDue(source!.dueDate) : { date: '', time: '23:59' };
-    const subject = source ? normalizeSubject(source.subject) : '';
+    const subject = source ? normalizeSubject(source.subject) : hazir ? normalizeSubject(hazir.subject) : '';
     return {
       classIds,
       selected,
       subject,
-      title: source ? (mode === 'copy' ? source.title : source.title) : '',
+      title: source ? (mode === 'copy' ? source.title : source.title) : hazir?.title || '',
       description: source?.description || '',
-      outcomes: (source?.outcomes && source.outcomes.length ? source.outcomes : source?.learningOutcomes) || [],
+      outcomes: (source?.outcomes && source.outcomes.length ? source.outcomes : source?.learningOutcomes) || hazir?.outcomes || [],
       dueDate: due.date,
       dueTime: due.time,
       resources: source ? (isEdit ? source.resources || [] : (source.resources || []).filter(isCopyableResource)) : [],
