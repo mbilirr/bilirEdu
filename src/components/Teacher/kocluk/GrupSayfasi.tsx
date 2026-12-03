@@ -7,7 +7,10 @@
 // Senkron: sayfa açılınca, sekmeye dönünce ve deneme / soru verisi değişince (canlı tablo sinyali) yeniden okunur.
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, FileSpreadsheet, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
+import { MoreMenu } from '../../ui/MoreMenu';
+import { dataService } from '../../../services/dataService';
+import { trBugun } from '../../../lib/trSaat';
 import { EmptyState, PageHeader, Panel, Segmented, cx } from '../../ui/kit';
 import { IskeletListe, YuklemeHatasi } from '../../ui/Durum';
 import { lazyNamed } from '../../../lib/lazyLoad';
@@ -128,6 +131,25 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
     [grup.id, oku, onDegisti],
   );
 
+  // Aşama 492: grup raporu (PDF / Excel) — ekrandaki özetin aynısı; kütüphaneler yalnız indirince iner
+  const [raporBekle, setRaporBekle] = useState(false);
+  const rapor = async (tur: 'pdf' | 'excel') => {
+    if (!ozet || raporBekle) return;
+    setRaporBekle(true);
+    try {
+      const m = await import('../../../lib/koclukRapor');
+      const bugun = trBugun();
+      const r = m.raporTablolari(grup, ozet, bugun);
+      const ad = m.raporDosyaKoku(grup.ad, bugun);
+      if (tur === 'pdf') await m.koclukRaporPdf(r, dataService.getMyKurum().kurumName || '', ad);
+      else await m.koclukRaporExcel(r, ad);
+    } catch (e: any) {
+      hataBildir('Rapor hazırlanamadı', e?.message);
+    } finally {
+      setRaporBekle(false);
+    }
+  };
+
   const fy = farkYonu(ort.fark);
   const FarkIkon = fy === 'yukari' ? ArrowUp : fy === 'asagi' ? ArrowDown : Minus;
   const Ekle = (
@@ -149,14 +171,28 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
         title={grup.ad}
         description={[duzeylerYazisi(duzeyler.map((d) => d.duzey)), `${toplam} öğrenci`, grup.koc_ad ? `Koç: ${kisaAd(grup.koc_ad)}` : '', grup.arsiv_at ? 'Arşivde' : ''].filter(Boolean).join(' · ')}
         actions={
-          duzenleyebilir ? (
+          <>
+            {ozet && ozet.ogrenciler.length > 0 && (
+              <MoreMenu
+                id="kocluk-rapor"
+                label={raporBekle ? 'Hazırlanıyor' : 'Rapor'}
+                ariaLabel="Grup raporu"
+                sheetTitle="Grup raporu"
+                items={[
+                  { id: 'kocluk-rapor-pdf', label: 'PDF indir', icon: FileText, title: 'Koç görüşmesi için grup raporu (PDF)', onClick: () => void rapor('pdf') },
+                  { id: 'kocluk-rapor-excel', label: 'Excel indir', icon: FileSpreadsheet, title: 'Grup raporu (Excel)', onClick: () => void rapor('excel') },
+                ]}
+              />
+            )}
+            {duzenleyebilir && (
             <>
               <button type="button" id="kocluk-duzenle" onClick={onDuzenle} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28">
                 <Pencil className="w-3.5 h-3.5" aria-hidden /> Düzenle
               </button>
               {yazar && Ekle}
             </>
-          ) : null
+            )}
+          </>
         }
       />
 

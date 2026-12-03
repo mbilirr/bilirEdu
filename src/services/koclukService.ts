@@ -16,8 +16,9 @@ function hata(e: { code?: string; message?: string } | null, yedek: string): Err
 }
 
 /** Görebildiğim bütün gruplar (açık ve arşiv); ayırma ekranda */
-export async function koclukGruplari(): Promise<KoclukGrup[]> {
-  const { data, error } = await supabase.rpc('kocluk_grup_listesi', { p_arsiv: null });
+export async function koclukGruplari(arsiv: boolean | null = null): Promise<KoclukGrup[]> {
+  // Aşama 492: ana sayfa yalnız açık grupları ister (arsiv = false); sayfa hepsini (null)
+  const { data, error } = await supabase.rpc('kocluk_grup_listesi', { p_arsiv: arsiv });
   if (error) throw hata(error, 'Koçluk grupları okunamadı.');
   return (data || []) as KoclukGrup[];
 }
