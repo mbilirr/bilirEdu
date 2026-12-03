@@ -9,7 +9,7 @@ import { SelectBox } from '../FormParts';
 import { bildir, basariBildir } from '../../../lib/bildirim';
 import { GEZI_NOTU, TALEP_SINIR, TALEP_TURLERI, geziUyari, type TalepAlici, type TalepTur } from '../../../lib/talep';
 import { TALEP_EK, ekTipiUygun, ekDepoAdi } from '../../../lib/talepEk';
-import { talepAlicilari, talepBenzerSay, talepOlustur } from '../../../services/talepService';
+import { talepAlicilari, talepBenzerSay, talepOlustur, talepVarsayilanOku } from '../../../services/talepService';
 
 interface UrunSatiri {
   ad: string;
@@ -43,6 +43,8 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
   const [dosyalar, setDosyalar] = useState<File[]>([]); // Aşama 487: en çok 3
   const [benzer, setBenzer] = useState<{ sayi: number; gun: number } | null>(null);
   const dosyaGirdi = useRef<HTMLInputElement>(null);
+  const [varsayilan, setVarsayilan] = useState<Partial<Record<TalepTur, string>>>({}); // Aşama 489
+  const aliciElle = useRef(false);
 
   // Aşama 487: aynı yer için açık arıza varsa (yer yazıldıktan yarım saniye sonra) form hafifçe uyarır; göndermeyi engellemez
   useEffect(() => {
@@ -78,10 +80,17 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
         if (l.length === 1) setAlici(l[0].id);
       })
       .catch((e) => !iptal && setAlicihata(e instanceof Error ? e.message : 'Yöneticiler okunamadı.'));
+    void talepVarsayilanOku().then((m) => !iptal && setVarsayilan(m));
     return () => {
       iptal = true;
     };
   }, []);
+
+  // Aşama 489: tür değişince kurumun o tür için seçtiği alıcı önceden seçilir (kişi kendi seçtiyse ona dokunulmaz)
+  useEffect(() => {
+    const v = varsayilan[tur];
+    if (!aliciElle.current && v && alicilar?.some((a) => a.id === v)) setAlici(v);
+  }, [tur, varsayilan, alicilar]);
 
   const urunAcik = tur === 'satin_alma' || tur === 'ariza';
   const tarihAcik = tur === 'ders' || tur === 'etkinlik' || tur === 'gezi';
@@ -244,7 +253,7 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
 
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">Kime gidecek</span>
-          <SelectBox id="talep-alici" className="ui-field h-8 cursor-pointer" value={alici} onChange={(e) => setAlici(e.target.value)} disabled={!alicilar?.length}>
+          <SelectBox id="talep-alici" className="ui-field h-8 cursor-pointer" value={alici} onChange={(e) => { aliciElle.current = true; setAlici(e.target.value); }} disabled={!alicilar?.length}>
             <option value="">{alicilar === null ? 'Yükleniyor…' : 'Seçiniz'}</option>
             {(alicilar || []).map((a) => (
               <option key={a.id} value={a.id}>

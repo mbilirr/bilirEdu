@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TALEP_EK, ekDepoAdi, ekTipiUygun } from '../src/lib/talepEk';
+import { raporAraligi, raporHtml, raporSayfalari, varsayilanAralik, type TalepRapor } from '../src/lib/talepRapor';
 import { DURUM_AD, DURUM_TON, GEZI_NOTU, NOT_SINIR, RED_GEREKCE_MIN, beklemeYazi, geziUyari, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
 
 const temel: Talep = {
@@ -85,4 +86,35 @@ test('geziUyari: 15 günden yakın tarihte uyarır', () => {
 test('sonrakiAdim: teslim alınan talep belirtilir', () => {
   assert.equal(sonrakiAdim({ ...temel, durum: 'tamamlandi', teslim_at: '2026-12-03T09:00:00Z' }), 'Ürünler alındı · teslim alındı');
   assert.equal(sonrakiAdim({ ...temel, tur: 'ariza', durum: 'tamamlandi' }), 'Arıza giderildi');
+});
+
+// Aşama 489: rapor sayfaları, yazdırma sayfası, varsayılan aralık
+const rapor: TalepRapor = {
+  bas: '2026-12-01', son: '2026-12-03',
+  sayi: { toplam: 5, bekliyor: 1, onaylandi: 1, reddedildi: 1, tamamlandi: 2, iptal: 0 },
+  turler: [{ tur: 'ariza', sayi: 3 }, { tur: 'satin_alma', sayi: 2 }],
+  ariza: { kapanan: 2, ort_gun: 1.5 },
+  acik_ariza: [{ baslik: 'Tahta <b>', yer: '8/A', eden_ad: 'Ayşe Yılmaz', durum: 'onaylandi', acil: true, gun: 4, created_at: '2026-11-29T08:00:00Z' }],
+  urunler: [{ ad: 'Kalem', adet: 7, talep: 2 }],
+};
+
+test('raporSayfalari: özet, satın alma listesi ve açık arızalar', () => {
+  const [ozet, alim, ariza] = raporSayfalari(rapor);
+  assert.equal(ozet.ad, 'Özet');
+  assert.deepEqual(ozet.satirlar[2], ['Toplam talep', 5]);
+  assert.ok(ozet.satirlar.some((r) => r[0] === 'Arıza ortalama kapanma (gün)' && r[1] === 1.5));
+  assert.deepEqual(alim.satirlar, [['Ürün', 'Toplam adet', 'Kaç talepte'], ['Kalem', 7, 2]]);
+  assert.deepEqual(ariza.satirlar[1], ['Tahta <b>', '8/A', 'Ayşe Yılmaz', 'Onaylandı', 'Evet', 4, '29.11.2026']);
+  assert.equal(raporAraligi(rapor), '01.12.2026 – 03.12.2026');
+});
+
+test('raporHtml: metin kaçırılır, bölümler yazılır', () => {
+  const h = raporHtml(rapor, 'Örnek <Okul>');
+  assert.ok(!h.includes('Tahta <b>') && h.includes('Tahta &lt;b&gt;'));
+  assert.ok(h.includes('Örnek &lt;Okul&gt;') && h.includes('Kalem') && h.includes('Açık arızalar'));
+  assert.ok(raporHtml({ ...rapor, urunler: [], acik_ariza: [] }, '').includes('Kayıt yok.'));
+});
+
+test('varsayilanAralik: ay başından bugüne', () => {
+  assert.deepEqual(varsayilanAralik('2026-12-03'), { bas: '2026-12-01', son: '2026-12-03' });
 });
