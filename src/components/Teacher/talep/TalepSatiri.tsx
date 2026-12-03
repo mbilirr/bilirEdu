@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cx } from '../../ui/kit';
-import { DURUM_AD, DURUM_TON, sonrakiAdim, talepGunu, talepZamani, turAdi, urunSatiri, type Talep } from '../../../lib/talep';
+import { DURUM_AD, DURUM_TON, beklemeYazi, sonrakiAdim, talepGunu, talepZamani, turAdi, urunSatiri, type Talep } from '../../../lib/talep';
 
 export const TalepSatiri: React.FC<{ t: Talep; gelen?: boolean; eylemler?: React.ReactNode }> = ({ t, gelen, eylemler }) => {
   const [acik, setAcik] = useState(false);
@@ -17,6 +17,7 @@ export const TalepSatiri: React.FC<{ t: Talep; gelen?: boolean; eylemler?: React
         <span className="ui-chip ui-chip-neutral">{turAdi(t.tur)}</span>
         <span className={cx('ui-chip', DURUM_TON[t.durum])}>{DURUM_AD[t.durum]}</span>
         <span className="text-2xs text-muted tabular-nums">{talepZamani(t.created_at)}</span>
+        {t.durum === 'bekliyor' && beklemeYazi(t.bekleme_gun) && <span className="ui-chip ui-chip-warning">{beklemeYazi(t.bekleme_gun)}</span>}
       </div>
       <h3 className="text-sm font-semibold text-fg mt-1.5 break-words">{t.baslik}</h3>
       <p className="text-xs text-muted mt-0.5 break-words">{ozet}</p>

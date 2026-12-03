@@ -124,8 +124,8 @@ export const POLICY_CATEGORIES: {
   {
     id: 'talep',
     label: 'Talepler',
-    hint: 'Yeni talep seçilen müdür yardımcısına, onay / red / "teslim alabilirsiniz" bildirimi talep eden öğretmene (SMS varsayılan açık, e-posta isteğe bağlı). Satın alma birimine giden e-posta bu ayardan bağımsızdır; idare onayında kendiliğinden gider.',
-    channels: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] },
+    hint: 'Yeni talep seçilen müdür yardımcısına, onay / red / "teslim alabilirsiniz" bildirimi talep eden öğretmene (SMS ve anlık bildirim varsayılan açık, e-posta isteğe bağlı); karar vermeyen alıcıya 3 iş gününde, müdür ve yöneticilere 5 iş gününde hatırlatma gider. Satın alma birimine giden e-posta bu ayardan bağımsızdır; idare onayında kendiliğinden gider.',
+    channels: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms'] }, // Aşama 486: anlık bildirim eklendi
   },
 ];
 
@@ -136,7 +136,7 @@ export function defaultPolicy(): NotificationPolicy {
     out[c.id] = { ogrenci: {}, veli: {}, ogretmen: {} };
     for (const r of POLICY_RECIPIENTS) {
       for (const ch of c.channels[r.id]) {
-        out[c.id][r.id][ch] = c.id === 'talep' ? ch === 'sms' : r.id !== 'veli' && (ch === 'email' || ch === 'push'); // Aşama 456: talepte SMS açık, e-posta kapalı başlar
+        out[c.id][r.id][ch] = c.id === 'talep' ? ch === 'sms' || ch === 'push' : r.id !== 'veli' && (ch === 'email' || ch === 'push'); // Aşama 456: talepte SMS açık, e-posta kapalı başlar
       }
     }
   }

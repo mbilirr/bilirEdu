@@ -92,6 +92,13 @@ export async function talepTamamla(id: string): Promise<{ talep: Talep; bildirim
   return { talep: data as Talep, bildirim: await bildir('tamamla', id) };
 }
 
+/** Aşama 486: karar bekleyen talebi başka müdür yardımcısı / müdüre devreder (yeni alıcıya bildirim sunucu taramasıyla gider) */
+export async function talepDevret(id: string, alici: string): Promise<Talep> {
+  const { data, error } = await supabase.rpc('talep_devret', { p_id: id, p_alici: alici });
+  if (error) throw hata(error, 'Talep devredilemedi.');
+  return data as Talep;
+}
+
 /** Aşama 485: yazan, karar verilmemiş talebini geri çeker (durum 'iptal'; bildirim gitmez) */
 export async function talepGeriCek(id: string): Promise<Talep> {
   const { data, error } = await supabase.rpc('talep_geri_cek', { p_id: id });

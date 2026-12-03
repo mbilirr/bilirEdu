@@ -24,6 +24,8 @@ export interface Talep {
   eden_ad: string;
   zumre: string;
   alici_ad: string;
+  alici_id: string; // Aşama 486: devretme listesinde mevcut alıcı çıkarılır
+  bekleme_gun: number | null; // Aşama 486: bekleyen talepte hafta içi gün sayısı; karar verilmişse null
   durum: TalepDurum;
   karar_ad: string;
   karar_notu: string;
@@ -46,7 +48,7 @@ export interface TalepAlici {
 
 export interface TalepOzet {
   idare: boolean;
-  gelen: null | { bekleyen: number; tamamlanacak: number; toplam?: number /* Aşama 465 */; son: Array<{ id: string; tur: TalepTur; baslik: string; eden_ad: string; created_at: string }> };
+  gelen: null | { bekleyen: number; tamamlanacak: number; toplam?: number /* Aşama 465 */; son: Array<{ id: string; tur: TalepTur; baslik: string; eden_ad: string; created_at: string; bekleme_gun?: number /* Aşama 486 */ }> };
   benim: { acik: number };
 }
 
@@ -150,6 +152,9 @@ export function birimMesaji(t: Talep, kurumAdi: string, onaylayan: string): stri
   satirlar.push('', `Onaylayan: ${onaylayan}`);
   return satirlar.join('\n');
 }
+
+/** Aşama 486: "N gündür bekliyor" rozeti; 3 iş gününden azsa boş */
+export const beklemeYazi = (gun: number | null | undefined): string => (gun != null && gun >= 3 ? `${gun} gündür bekliyor` : '');
 
 /** Aşama 485: red için en az bu kadar harflik gerekçe (SQL talep_karar ile aynı) */
 export const RED_GEREKCE_MIN = 3;

@@ -19,7 +19,7 @@ const CHANNELS = {
   takvim: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] }, // Aşama 328: yaklaşan zümre etkinliği
   oyun: { ogrenci: ['push'], veli: [], ogretmen: [] }, // Aşama 385: yeni oyun
   veli_iletisim: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 409: tekrar arama günü ve yönlendirilen veli notu
-  talep: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] }, // Aşama 456: talep (yeni, karar, teslim)
+  talep: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms'] }, // Aşama 456: talep (yeni, karar, teslim) · Aşama 486: anlık bildirim + hatırlatma
 };
 
 /** E-posta olayı → kategori. Listede olmayanlar (hesap bilgisi, deneme e-postası) her zaman gönderilir. */
@@ -48,12 +48,14 @@ export const MAIL_EVENT_CATEGORY = {
   'talep-yeni': 'talep', // Aşama 456: seçilen müdür yardımcısına / müdüre
   'talep-karar': 'talep', // Aşama 456: talep eden öğretmene (onay / red)
   'talep-teslim': 'talep', // Aşama 456: talep eden öğretmene (satın alma tamamlandı / arıza giderildi)
+  'talep-hatirlat': 'talep', // Aşama 486: 3 iş günüdür bekleyen talep, seçilen alıcıya
+  'talep-yonetici-ozet': 'talep', // Aşama 486: 5 iş günüdür bekleyen talepler, müdür + kurum yöneticilerine
   'akademik-durum-sor': 'takvim', // Aşama 375: etkinlik yapıldı mı?
   'akademik-durum': 'takvim', // Aşama 375: durum zümre başkanı + idareye
 };
 
 function defaultValue(cat, rec, ch) {
-  if (cat === 'talep') return ch === 'sms'; // Aşama 456: talepte SMS açık, e-posta kapalı başlar
+  if (cat === 'talep') return ch === 'sms' || ch === 'push'; // Aşama 456: talepte SMS açık, e-posta kapalı başlar · Aşama 486: anlık bildirim de açık (ücretsiz)
   return rec !== 'veli' && (ch === 'email' || ch === 'push');
 }
 
