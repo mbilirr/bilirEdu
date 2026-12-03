@@ -38,6 +38,8 @@ interface Props {
   defaultStart: string;
   defaultEnd: string;
   onSaved: (r: TargetFormSaved) => void;
+  /** Aşama 499: koçluk grubundan açılır — yalnız öğrenciye; e-posta seçeneği yok (koç öğrencinin iletişim bilgisini görmez) */
+  yalnizOgrenci?: boolean;
 }
 
 // Soru çözülmeyen dersler hedef listesinde gösterilmez
@@ -86,6 +88,7 @@ const TargetFormContent: React.FC<Props> = ({
   defaultStart,
   defaultEnd,
   onSaved,
+  yalnizOgrenci,
 }) => {
   const isEdit = !!editTarget;
   // Aşama 53: haftalık plandan otomatik açılmış hedef mi?
@@ -137,7 +140,7 @@ const TargetFormContent: React.FC<Props> = ({
   const [multiRows, setMultiRows] = useState<Record<string, string>>(initial.subjects.length > 1 ? initial.subjectRows : {});
   const [subjectToAdd, setSubjectToAdd] = useState('');
   const [notes, setNotes] = useState(initial.notes);
-  const [sendMail, setSendMail] = useState(true);
+  const [sendMail, setSendMail] = useState(!yalnizOgrenci); // Aşama 499
   const [isSaving, setIsSaving] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -773,7 +776,7 @@ const TargetFormContent: React.FC<Props> = ({
         )}
 
         <FormSection title="1. Kime">
-          {!isEdit && (
+          {!isEdit && !yalnizOgrenci && (
             <Segmented
               value={kind}
               onChange={(v) => setKind(v)}
@@ -1155,6 +1158,7 @@ const TargetFormContent: React.FC<Props> = ({
               className={`${inputCls} resize-y`}
             />
           </div>
+          {!yalnizOgrenci && (
           <MailOptIn
             id="qt-send-mail"
             checked={sendMail}
@@ -1162,6 +1166,7 @@ const TargetFormContent: React.FC<Props> = ({
             label={kind === 'class' ? 'Sınıftaki öğrencilere e-posta gönder' : 'Öğrenciye e-posta gönder'}
             hint="E-postası kayıtlı öğrencilere hedef, tarihler ve notunuz gider. Hiçbir şey değişmediyse tekrar gönderilmez."
           />
+          )}
         </FormSection>
 
         {conflict && (

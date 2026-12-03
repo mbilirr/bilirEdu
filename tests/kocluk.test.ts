@@ -194,3 +194,44 @@ test('rapor: düzey başına bölüm, iletişim yok, bölüm kapalıysa sütun y
   assert.equal(kapali.bolumler[1].zayifSatir.length, 0);
   assert.equal(raporDosyaKoku('LGS Koçluğu / 8. Şube', '2026-12-03'), 'kocluk-lgs-koclugu-8-sube-2026-12-03');
 });
+
+// ---------------------------------------------------------------------------- Aşama 499
+import { haftaAraligi, kayitAraligi, kocHedefleri, uyeOgrencisi, uyeSiniflari } from '../src/lib/kocluk';
+
+test('koç: üye öğrenci ve sınıf biçimine çevrilir (iletişim yok)', () => {
+  const u = [
+    { id: 's1', ad: 'Ali', no: '12', sinif: '8/B', duzey: 8, giris_at: '2026-11-01', sinif_id: 'c8b', kurum_id: 'k1' },
+    { id: 's2', ad: 'Can', no: null, sinif: '8/A', duzey: 8, giris_at: '2026-11-01', sinif_id: 'c8a', kurum_id: 'k1' },
+    { id: 's3', ad: 'Ece', no: null, sinif: '8/B', duzey: 8, giris_at: '2026-11-01', sinif_id: 'c8b', kurum_id: 'k1' },
+  ];
+  const o = uyeOgrencisi(u[0]);
+  assert.equal(o.classId, 'c8b');
+  assert.equal(o.className, '8/B');
+  assert.equal(o.email, undefined);
+  assert.equal(o.phone, undefined);
+  assert.deepEqual(uyeSiniflari(u).map((c) => [c.id, c.name, c.kurumId]), [['c8a', '8/A', 'k1'], ['c8b', '8/B', 'k1']]);
+});
+
+test('koç: yalnız kendi gerçek hedefleri, güncel olanlar, yeniden eskiye', () => {
+  const t = (id: string, bas: string, ek: Record<string, unknown> = {}) => ({ id, targetType: 'student' as const, studentId: 's1', weekStartDate: bas, targetDays: 7, targetQuestions: 100, assignedByTeacherId: 'ben', ...ek });
+  const hepsi = [
+    t('a', '2026-11-30'),
+    t('b', '2026-12-07'),
+    t('eski', '2026-10-01'),
+    t('baskasi', '2026-11-30', { assignedByTeacherId: 'o' }),
+    t('konu', '2026-11-30', { fromPlan: true, targetQuestions: 0 }),
+    t('diger', '2026-11-30', { studentId: 's2' }),
+    { ...t('sinif', '2026-11-30'), targetType: 'class' as const },
+  ];
+  const l = kocHedefleri(hepsi, 's1', (x) => x.assignedByTeacherId === 'ben', '2026-12-03');
+  assert.deepEqual(l.map((x) => x.id), ['b', 'a']);
+  assert.deepEqual(kayitAraligi(l, '2026-12-03'), { bas: '2026-11-30', bit: '2026-12-03' });
+  assert.equal(kayitAraligi([], '2026-12-03'), null);
+  assert.deepEqual(kayitAraligi([t('x', '2024-01-01', { targetDays: 732 })], '2026-12-03'), { bas: '2024-11-27', bit: '2026-01-01' }); // 400 gün sınırı
+});
+
+test('koç: haftanın aralığı başlangıç gününe göre', () => {
+  assert.deepEqual(haftaAraligi('2026-12-03'), { bas: '2026-11-30', bit: '2026-12-06' }); // Perşembe → Pazartesi
+  assert.deepEqual(haftaAraligi('2026-11-30'), { bas: '2026-11-30', bit: '2026-12-06' });
+  assert.deepEqual(haftaAraligi('2026-12-03', 0), { bas: '2026-11-29', bit: '2026-12-05' });
+});

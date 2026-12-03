@@ -1,7 +1,10 @@
 // Aşama 491: Koçluk grubu › öğrenci ayrıntısı. Öğrenci başka sınıfta olduğu için Öğrenci 360° penceresi koça açılmaz;
 // bu pencere yalnız akademik başarıyı gösterir: son denemeler, hedef puan (koç yazabilir), son 14 gün soru çözümü, uyarılar.
 // İletişim bilgisi, yoklama, etüt yok.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+// Aşama 499: grubun koçuna "Verdiğiniz soru hedefleri" bölümü (KocSoruHedefleri).
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import type { ClassGroup, Student } from '../../../types';
+import { lazyNamed } from '../../../lib/lazyLoad';
 import { Target, User } from 'lucide-react';
 import { Modal, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
@@ -10,9 +13,11 @@ import { koclukHedefKaydet, koclukOgrenciAyrinti } from '../../../services/koclu
 import { hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, type KoclukAyrinti } from '../../../lib/kocluk';
 import { classBtnCls, classCtrlCls } from '../ogrenciler/ortak';
 
+const KocSoruHedefleri = lazyNamed<React.ComponentProps<typeof import('./KocSoruHedefleri').default>>(() => import('./KocSoruHedefleri'), 'default');
+
 const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 className="ui-eyebrow mb-1.5">{children}</h3>;
 
-export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, onKapat, onDegisti }) => {
+export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState('');
@@ -185,6 +190,12 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
               </div>
               <p className="mt-1 text-xs text-muted">Çubuklar: son 4 hafta (en sağ: bu hafta).</p>
             </section>
+          )}
+
+          {a.soru_acik && koc && koc.ogrenci.id === a.id && (
+            <Suspense fallback={null}>
+              <KocSoruHedefleri grupId={grupId} ogrenci={koc.ogrenci} siniflar={koc.siniflar} />
+            </Suspense>
           )}
         </div>
       )}

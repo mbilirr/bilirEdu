@@ -7,7 +7,7 @@
 // Senkron: sayfa açılınca, sekmeye dönünce ve deneme / soru verisi değişince (canlı tablo sinyali) yeniden okunur.
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, FileSpreadsheet, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, FileSpreadsheet, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { dataService } from '../../../services/dataService';
 import { trBugun } from '../../../lib/trSaat';
@@ -17,10 +17,12 @@ import { lazyNamed } from '../../../lib/lazyLoad';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
-import { koclukGrupOzeti, koclukUyeCikar } from '../../../services/koclukService';
+import { koclukGrupOzeti, koclukUyeCikar, koclukUyeListesi } from '../../../services/koclukService';
+import { useHistoryState } from '../../../lib/useHistoryState';
 import {
   bas, dikkatSirasi, duzeyinZayiflari, duzeylerYazisi, egriNoktalari, farkYaz, farkYonu, grupOrtalamasi, kisaAd, kisaTarih, netYaz, ozetSayilari, rozetSeviyesi, tabloSirasi, uyariAciklamasi,
-  type KoclukGrup, type KoclukOgrenci, type KoclukOzet,
+  uyeOgrencisi, uyeSiniflari,
+  type KoclukGrup, type KoclukOgrenci, type KoclukOzet, type KoclukUye,
 } from '../../../lib/kocluk';
 import { UyeEklePenceresi } from './UyeEklePenceresi';
 import { OgrenciTablosu } from './OgrenciTablosu';
@@ -29,10 +31,12 @@ const yukle = {
   egri: () => import('./GelisimEgrisi'),
   ogrenci: () => import('./OgrenciPenceresi'),
   zayif: () => import('./ZayifKazanimlar'),
+  plan: () => import('./KocPlanGorunumu'),
 };
 const GelisimEgrisi = lazyNamed<React.ComponentProps<typeof import('./GelisimEgrisi').default>>(yukle.egri, 'default');
 const OgrenciPenceresi = lazyNamed<React.ComponentProps<typeof import('./OgrenciPenceresi').default>>(yukle.ogrenci, 'default');
 const ZayifKazanimlar = lazyNamed<React.ComponentProps<typeof import('./ZayifKazanimlar').default>>(yukle.zayif, 'default');
+const KocPlanGorunumu = lazyNamed<React.ComponentProps<typeof import('./KocPlanGorunumu').default>>(yukle.plan, 'default');
 
 const CANLI_TABLOLAR = ['deneme_results', 'deneme_exams', 'question_logs'] as const; // modül düzeyinde sabit
 
@@ -57,6 +61,12 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const [acikOgrenci, setAcikOgrenci] = useState<string | null>(null);
   const istek = useRef(0);
   const yazar = duzenleyebilir && !grup.arsiv_at;
+  // Aşama 499: grubun SAHİBİ koç (açık grupta) üyelere soru hedefi ve haftalık plan verir; okuyan idareci/rehber vermez
+  const koc = grup.benim && !grup.arsiv_at;
+  const planAcilir = koc && dataService.canEditPlans();
+  const hedefVerir = koc && dataService.canUseTab('question_tracking') && (dataService.roleCanTeach() || dataService.sectionExplicitAllow('question_tracking'));
+  const [plan, setPlan] = useHistoryState<boolean>('kocluk.plan', false);
+  const [uyeler, setUyeler] = useState<KoclukUye[] | null>(null);
 
   const oku = useCallback(async () => {
     const no = ++istek.current;
@@ -98,6 +108,19 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
     return () => window.clearTimeout(t);
   }, []);
 
+  // Aşama 499: koçun ortak ekranlara verdiği öğrenci listesi (sınıf kimliğiyle); üyeler değişince (özet yenilenince) yeniden
+  const uyeImza = ozet ? ozet.ogrenciler.map((o) => o.id).sort().join(',') : '';
+  useEffect(() => {
+    if (!koc || (!planAcilir && !hedefVerir) || !uyeImza) return;
+    let iptal = false;
+    koclukUyeListesi(grup.id)
+      .then((v) => !iptal && setUyeler(v))
+      .catch(() => !iptal && setUyeler(null));
+    return () => {
+      iptal = true;
+    };
+  }, [grup.id, koc, planAcilir, hedefVerir, uyeImza]);
+
   // düzeyler: seçili düzey kalmadıysa en yüksek düzey
   const duzeyler = useMemo(() => (ozet?.duzeyler || []).map((d) => ({ ...d, duzey: duzeyDegeri(d.duzey) })).sort((a, b) => a.duzey - b.duzey), [ozet]);
   const duzey = useMemo(() => {
@@ -114,6 +137,9 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const zayiflar = useMemo(() => (duzey === null ? [] : duzeyinZayiflari(ozet, duzey)), [ozet, duzey]);
   const toplam = ozet?.ogrenciler.length ?? grup.uye_sayisi;
   const acik = acikOgrenci ? ozet?.ogrenciler.find((o) => o.id === acikOgrenci) || null : null;
+  const siniflar = useMemo(() => (uyeler ? uyeSiniflari(uyeler) : []), [uyeler]);
+  const acikUye = acik && uyeler ? uyeler.find((u) => u.id === acik.id) || null : null;
+  const kocBilgi = useMemo(() => (hedefVerir && acikUye && acikUye.sinif_id ? { ogrenci: uyeOgrencisi(acikUye), siniflar } : null), [hedefVerir, acikUye, siniflar]);
 
   const cikar = useCallback(
     async (o: KoclukOgrenci) => {
@@ -158,6 +184,14 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
     </button>
   );
 
+  if (plan && planAcilir && uyeler) {
+    return (
+      <Suspense fallback={<IskeletListe satir={6} />}>
+        <KocPlanGorunumu grupAd={grup.ad} uyeler={uyeler} onGeri={() => setPlan(false)} />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -183,6 +217,11 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
                   { id: 'kocluk-rapor-excel', label: 'Excel indir', icon: FileSpreadsheet, title: 'Grup raporu (Excel)', onClick: () => void rapor('excel') },
                 ]}
               />
+            )}
+            {planAcilir && ozet && ozet.ogrenciler.length > 0 && (
+              <button type="button" id="kocluk-plan" onClick={() => setPlan(true)} disabled={!uyeler || !uyeler.some((u) => u.sinif_id)} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28" title="Grup öğrencilerine haftalık plan yaz">
+                <CalendarDays className="w-3.5 h-3.5" aria-hidden /> Haftalık plan
+              </button>
             )}
             {duzenleyebilir && (
             <>
@@ -342,7 +381,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
       )}
 
       <Suspense fallback={null}>
-        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
+        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
       </Suspense>
       <UyeEklePenceresi
         acik={ekle}

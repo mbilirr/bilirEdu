@@ -4,6 +4,8 @@
 // yoklama, ders ve etüt yoktur. Sayılar veritabanında hesaplanır (sql/490 kocluk_sonuc_satirlari / kocluk_uyarilar);
 // burada yalnız yazıya çevirme ve süzme vardır.
 // ============================================================================
+import type { ClassGroup, Student, WeeklyQuestionTarget } from '../types';
+import { isPendingPlanTarget, targetEndDate } from '../utils/targetDays';
 
 export const GRUP_EN_COK_UYE = 150; // sql/490 ile aynı üst sınır
 export const GRUP_AD_EN_COK = 60;
@@ -37,6 +39,9 @@ export interface KoclukUye {
   sinif: string | null;
   duzey: number | null;
   giris_at: string;
+  /** Aşama 499: sınıf kimliği ve kurumu (ders listesi ve öğrenci bazlı bölüm denetimi için; 499 SQL'i yoksa boş) */
+  sinif_id?: string | null;
+  kurum_id?: string | null;
 }
 
 export interface KoclukAday {
@@ -354,4 +359,68 @@ export function egriNoktalari(d: KoclukDuzeyOzeti | undefined, ogr: KoclukOgrenc
     const v = ogr.map((o) => o.net[i]).filter(sayiMi);
     return { sinav: s, ort: sayiMi(s.ort) ? s.ort : null, en: v.length ? Math.min(...v) : null, cok: v.length ? Math.max(...v) : null };
   });
+}
+
+// ---------------------------------------------------------------------------- Aşama 499
+// Koç, grubundaki öğrenciye (sınıfı başka olsa da) soru hedefi ve haftalık plan verir. Var olan "Soru hedefi ver"
+// penceresi ve "Haftalık plan" ekranı kullanılır; onlara grup üyeleri öğrenci listesi olarak verilir.
+// İletişim bilgisi yoktur (e-posta, telefon, veli alanları boş kalır).
+
+/** Grup üyesini ortak ekranların beklediği öğrenci biçimine çevirir */
+export function uyeOgrencisi(u: KoclukUye): Student {
+  return {
+    id: u.id,
+    name: u.ad,
+    username: '',
+    classId: u.sinif_id || '',
+    className: u.sinif || '',
+    gradeLevel: u.duzey != null ? String(u.duzey) : undefined,
+    studentNumber: u.no || undefined,
+    createdAt: u.giris_at,
+    status: 'active',
+  };
+}
+
+/** Üyelerin sınıfları (tekrarsız; ders listesi düzeyden, bölüm denetimi kurumdan) */
+export function uyeSiniflari(uyeler: KoclukUye[]): ClassGroup[] {
+  const m = new Map<string, ClassGroup>();
+  for (const u of uyeler) {
+    if (!u.sinif_id || m.has(u.sinif_id)) continue;
+    m.set(u.sinif_id, { id: u.sinif_id, name: u.sinif || '', gradeLevel: u.duzey != null ? String(u.duzey) : undefined, branch: '', academicYear: '', kurumId: u.kurum_id ?? null });
+  }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+}
+
+const gunEkle = (ymd: string, n: number) => {
+  const [y, a, g] = ymd.split('-').map(Number);
+  const d = new Date(y, a - 1, g + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Koçun bu öğrenciye verdiği gerçek soru hedefleri (plandan gelen konu kayıtları hariç); bitişi son 30 günde ya da ileride olanlar, yeniden eskiye */
+export function kocHedefleri(hepsi: WeeklyQuestionTarget[], ogrenciId: string, benimMi: (t: WeeklyQuestionTarget) => boolean, bugun: string): WeeklyQuestionTarget[] {
+  const sinir = gunEkle(bugun, -30);
+  return hepsi
+    .filter((t) => t.targetType !== 'class' && t.studentId === ogrenciId && !isPendingPlanTarget(t) && benimMi(t) && targetEndDate(t) >= sinir)
+    .sort((a, b) => (b.weekStartDate || '').localeCompare(a.weekStartDate || '') || (b.id || '').localeCompare(a.id || ''));
+}
+
+/** Hedeflerin ilerlemesi için okunacak soru kaydı aralığı (en çok 400 gün; veritabanı sınırı) */
+export function kayitAraligi(hedefler: WeeklyQuestionTarget[], bugun: string): { bas: string; bit: string } | null {
+  if (!hedefler.length) return null;
+  let bas = hedefler.reduce((m, t) => (t.weekStartDate && t.weekStartDate < m ? t.weekStartDate : m), bugun);
+  let bit = hedefler.reduce((m, t) => { const e = targetEndDate(t); return e > m ? e : m; }, bas);
+  if (bit > bugun) bit = bugun;
+  if (bit < bas) bit = bas;
+  const enErken = gunEkle(bit, -400);
+  if (bas < enErken) bas = enErken;
+  return { bas, bit };
+}
+
+/** Bugünün içinde olduğu hafta (başlangıç günü: 0 Pazar … 1 Pazartesi); "Soru hedefi ver" penceresinin varsayılan aralığı */
+export function haftaAraligi(bugun: string, baslangicGunu = 1): { bas: string; bit: string } {
+  const [y, a, g] = bugun.split('-').map(Number);
+  const geri = (new Date(y, a - 1, g).getDay() - baslangicGunu + 7) % 7;
+  const bas = gunEkle(bugun, -geri);
+  return { bas, bit: gunEkle(bas, 6) };
 }

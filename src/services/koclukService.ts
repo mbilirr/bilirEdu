@@ -5,6 +5,8 @@
 //  • Öğrenci iletişim bilgisi (e-posta, telefon, veli) bu hizmetten hiç gelmez.
 // ============================================================================
 import { supabase } from '../lib/supabase';
+import type { StudentQuestionLog } from '../types';
+import { questionLogFromRow } from './satirDonusumleri';
 import type { KoclukAday, KoclukAyrinti, KoclukGrup, KoclukOzet, KoclukUye } from '../lib/kocluk';
 
 const KURULU_DEGIL = "Koçluk grupları için veritabanı kurulu değil. Supabase SQL Editor'de sql/490_kocluk_gruplari.sql dosyasını çalıştırın.";
@@ -97,4 +99,17 @@ export async function koclukHedefKaydet(grup: string, ogrenci: string, puan: num
   if (error) throw hata491(error, 'Hedef kaydedilemedi.');
   const h = (data as { hedef?: number | string | null } | null)?.hedef;
   return h == null ? null : Number(h);
+}
+
+// ---------------------------------------------------------------------------- Aşama 499 (sql/499)
+const KURULU_DEGIL_499 = "Koçluk soru hedefi için veritabanı güncel değil. Supabase SQL Editor'de sql/499_kocluk_hedef_plan.sql dosyasını çalıştırın.";
+
+/** Grup üyesinin tarih aralığındaki soru kayıtları (yalnız sayılar ve dersler); hedef ilerlemesi öğrencinin ekranındaki hesapla aynı */
+export async function koclukSoruKayitlari(grup: string, ogrenci: string, bas: string, bit: string): Promise<StudentQuestionLog[]> {
+  const { data, error } = await supabase.rpc('kocluk_soru_kayitlari', { p_grup: grup, p_ogrenci: ogrenci, p_bas: bas, p_bit: bit });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error(KURULU_DEGIL_499);
+    throw hata(error, 'Soru kayıtları okunamadı.');
+  }
+  return ((data || []) as unknown[]).map(questionLogFromRow);
 }
