@@ -138,3 +138,220 @@ export const duzeyOzetleri = (g: Pick<KoclukGrup, 'duzeyler'>): KoclukDuzey[] =>
   [...(g.duzeyler || [])].sort((a, b) => a.duzey - b.duzey);
 
 export const uyeYazisi = (n: number): string => `${n} öğrenci`;
+
+// ============================================================================
+// Aşama 491: GRUP SAYFASI — sayfanın tek okumasından (kocluk_grup_ozet) gelen veriyi yazıya / çizgiye çeviren saf işlevler.
+// Sayılar veritabanında hesaplanır; burada yalnız gösterim kuralları vardır (liste ve sayfa AYNI kaynaktan beslenir).
+// ============================================================================
+export interface KoclukSinav {
+  id: string;
+  ad: string;
+  tarih: string | null;
+  /** denemeye giren üye sayısı */
+  katilan: number;
+  /** girenlerin net ortalaması; kimse girmediyse null */
+  ort: number | null;
+}
+export interface KoclukDuzeyOzeti {
+  duzey: number;
+  n: number;
+  /** eskiden yeniye */
+  sinavlar: KoclukSinav[];
+}
+export interface KoclukUyariKaydi {
+  kod: KoclukUyariKodu;
+  /** hedef uyarısında hedefe kalan puan */
+  fark?: number;
+  /** katılım uyarısında girilmeyen deneme sayısı */
+  adet?: number;
+}
+export interface KoclukOgrenci {
+  id: string;
+  ad: string;
+  sinif: string | null;
+  duzey: number | null;
+  /** düzeyin son denemeleri, eskiden yeniye; girmediği deneme null */
+  net: Array<number | null>;
+  puan: number | null;
+  hedef: number | null;
+  /** son 14 günde çözülen soru; soru takibi kapalıysa null */
+  soru: number | null;
+  uyarilar: KoclukUyariKaydi[];
+}
+export interface KoclukZayif {
+  duzey: number;
+  ders: string;
+  kod: string | null;
+  ad: string | null;
+  dogru: number;
+  yanlis: number;
+  bos: number;
+  ogrenci: number;
+}
+export interface KoclukOzet {
+  deneme_acik: boolean;
+  soru_acik: boolean;
+  duzeyler: KoclukDuzeyOzeti[];
+  ogrenciler: KoclukOgrenci[];
+  zayif: KoclukZayif[];
+}
+export interface KoclukAyrintiSinav {
+  id: string;
+  ad: string;
+  tarih: string | null;
+  net: number | null;
+  puan: number | null;
+}
+export interface KoclukAyrinti {
+  id: string;
+  ad: string;
+  sinif: string | null;
+  duzey: number | null;
+  deneme_acik: boolean;
+  soru_acik: boolean;
+  /** yeniden eskiye */
+  sinavlar: KoclukAyrintiSinav[];
+  hedef: number | null;
+  soru: { son14: number; dogru: number; yanlis: number; bos: number; hafta: number[] } | null;
+  uyarilar: KoclukUyariKaydi[];
+}
+
+const sayiMi = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const trSirala = (a: string, b: string) => a.localeCompare(b, 'tr');
+
+/** 420 → "420"; 420,5 → "420,5" */
+export const puanYaz = (x: number | null | undefined): string =>
+  x == null || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+
+/** "2026-10-05" → "5 Eki" */
+export function kisaTarih(ymd: string | null | undefined): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(ymd || '')) return '';
+  const [y, m, d] = String(ymd).slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** Girdiği son net (eskiden yeniye dizide sondan ilk dolu); yoksa null */
+export function sonNet(net: Array<number | null>): number | null {
+  for (let i = net.length - 1; i >= 0; i--) if (sayiMi(net[i])) return net[i] as number;
+  return null;
+}
+
+/** Son iki girdiği deneme arasındaki fark (son − önceki); en az iki deneme yoksa null */
+export function netDegisimi(net: Array<number | null>): number | null {
+  const v = net.filter(sayiMi);
+  return v.length >= 2 ? Math.round((v[v.length - 1] - v[v.length - 2]) * 100) / 100 : null;
+}
+
+/** Hedefe kalan puan (artı = henüz ulaşmadı, eksi = aştı); hedef ya da puan yoksa null */
+export const hedefeKalan = (o: Pick<KoclukOgrenci, 'puan' | 'hedef'>): number | null =>
+  sayiMi(o.puan) && sayiMi(o.hedef) ? Math.round((o.hedef - o.puan) * 10) / 10 : null;
+export const hedefteMi = (o: Pick<KoclukOgrenci, 'puan' | 'hedef'>): boolean => {
+  const k = hedefeKalan(o);
+  return k !== null && k <= 0;
+};
+/** Hedef çubuğunun doluluğu 0–1 */
+export const hedefOrani = (o: Pick<KoclukOgrenci, 'puan' | 'hedef'>): number =>
+  sayiMi(o.puan) && sayiMi(o.hedef) && o.hedef > 0 ? Math.max(0, Math.min(1, o.puan / o.hedef)) : 0;
+
+/** Düzeyin grup ortalaması: son deneme, bir önceki ve fark (iki deneme yoksa fark null) */
+export function grupOrtalamasi(d: KoclukDuzeyOzeti | undefined): { son: number | null; onceki: number | null; fark: number | null; sinav: KoclukSinav | null } {
+  const dolu = (d?.sinavlar || []).filter((s) => sayiMi(s.ort));
+  const son = dolu[dolu.length - 1];
+  const onceki = dolu[dolu.length - 2];
+  return {
+    son: son ? (son.ort as number) : null,
+    onceki: onceki ? (onceki.ort as number) : null,
+    fark: son && onceki ? Math.round(((son.ort as number) - (onceki.ort as number)) * 10) / 10 : null,
+    sinav: son || null,
+  };
+}
+
+export interface OzetSayilari {
+  n: number;
+  hedefli: number;
+  hedefte: number;
+  soruCozen: number;
+  dikkat: number;
+  ikiVeUstu: number;
+}
+export function ozetSayilari(liste: KoclukOgrenci[]): OzetSayilari {
+  let hedefli = 0;
+  let hedefte = 0;
+  let soruCozen = 0;
+  let dikkat = 0;
+  let ikiVeUstu = 0;
+  for (const o of liste) {
+    if (hedefeKalan(o) !== null) {
+      hedefli++;
+      if (hedefteMi(o)) hedefte++;
+    }
+    if (sayiMi(o.soru) && o.soru > 0) soruCozen++;
+    if (o.uyarilar.length) dikkat++;
+    if (o.uyarilar.length >= 2) ikiVeUstu++;
+  }
+  return { n: liste.length, hedefli, hedefte, soruCozen, dikkat, ikiVeUstu };
+}
+
+/** Uyarısı olanlar: çok uyarılı önce, eşitse ada göre (karşılaştırma değil, ilgilenme sırası) */
+export const dikkatSirasi = (liste: KoclukOgrenci[]): KoclukOgrenci[] =>
+  liste.filter((o) => o.uyarilar.length).sort((a, b) => b.uyarilar.length - a.uyarilar.length || trSirala(a.ad, b.ad));
+
+/** Tablo sırası: sınıf, sonra ad (sıralama listesi değil) */
+export const tabloSirasi = (liste: KoclukOgrenci[]): KoclukOgrenci[] =>
+  [...liste].sort((a, b) => trSirala(a.sinif || '', b.sinif || '') || trSirala(a.ad, b.ad));
+
+/** 0 = uyarı yok, 1 = tek uyarı, 2 = iki ve üstü (rozet rengi) */
+export const rozetSeviyesi = (adet: number): 0 | 1 | 2 => (adet <= 0 ? 0 : adet === 1 ? 1 : 2);
+
+/** Uyarının ekrandaki açıklaması (kuralın sayısal ayrıntısıyla) */
+export function uyariAciklamasi(u: KoclukUyariKaydi): string {
+  if (u.kod === 'hedef' && sayiMi(u.fark)) return `Hedef puanın ${puanYaz(u.fark)} puan altında`;
+  if (u.kod === 'katilim' && sayiMi(u.adet)) return `Son 3 denemeden ${u.adet} tanesine girmedi`;
+  return uyariYazisi(u.kod);
+}
+
+/** Küçük çizgi grafiği (sparkline): boşluklarda çizgi kopar. Tek nokta varsa yalnız nokta. */
+export function sparkCiz(net: Array<number | null>, w = 64, h = 22): { d: string; son: { x: number; y: number } | null; yon: FarkYonu } {
+  const v = net.filter(sayiMi);
+  if (!v.length) return { d: '', son: null, yon: 'yok' };
+  const mn = Math.min(...v) - 1;
+  const mx = Math.max(...v) + 1;
+  const x = (i: number) => (net.length <= 1 ? w / 2 : 2 + ((w - 4) * i) / (net.length - 1));
+  const y = (n: number) => h - 2 - ((h - 4) * (n - mn)) / (mx - mn);
+  let d = '';
+  let kalem = false;
+  let sonNokta: { x: number; y: number } | null = null;
+  net.forEach((n, i) => {
+    if (!sayiMi(n)) {
+      kalem = false;
+      return;
+    }
+    const px = Math.round(x(i) * 10) / 10;
+    const py = Math.round(y(n) * 10) / 10;
+    d += `${kalem ? 'L' : 'M'}${px} ${py}`;
+    kalem = true;
+    sonNokta = { x: px, y: py };
+  });
+  return { d, son: sonNokta, yon: farkYonu(netDegisimi(net)) };
+}
+
+/** Zayıf kazanımın doğru yüzdesi (boş da başarısız sayılır) */
+export function zayifOran(z: Pick<KoclukZayif, 'dogru' | 'yanlis' | 'bos'>): number {
+  const t = z.dogru + z.yanlis + z.bos;
+  return t > 0 ? Math.round((z.dogru / t) * 100) : 0;
+}
+export const duzeyinZayiflari = (ozet: KoclukOzet | null, duzey: number): KoclukZayif[] => (ozet?.zayif || []).filter((z) => z.duzey === duzey);
+
+/** Grafik: düzeyin sinavlari + her sınavda girenlerin en düşük / en yüksek neti (öğrenci dizisinden) */
+export interface EgriNoktasi {
+  sinav: KoclukSinav;
+  ort: number | null;
+  en: number | null;
+  cok: number | null;
+}
+export function egriNoktalari(d: KoclukDuzeyOzeti | undefined, ogr: KoclukOgrenci[]): EgriNoktasi[] {
+  return (d?.sinavlar || []).map((s, i) => {
+    const v = ogr.map((o) => o.net[i]).filter(sayiMi);
+    return { sinav: s, ort: sayiMi(s.ort) ? s.ort : null, en: v.length ? Math.min(...v) : null, cok: v.length ? Math.max(...v) : null };
+  });
+}
