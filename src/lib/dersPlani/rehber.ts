@@ -18,13 +18,13 @@ export function ilkSoru(d: Ders): string {
 }
 
 /** Kilit kontrol sorusu (ders sonunda herkes cevaplayabilmeli): kapanıştaki çıkış kartı cümlesi, yoksa son soru, yoksa ölçme aracı */
-export function kilitSoru(d: Ders): { metin: string; kaynak: 'cikis' | 'soru' | 'olcme' } | null {
+export function kilitSoru(d: Ders): { metin: string; kaynak: 'cikis' | 'soru' | 'olcme'; cevap?: string } | null {
   const son = d.evreler[d.evreler.length - 1];
   if (son) {
-    for (const a of son.adimlar) if (a.alinti[0] && /cikis|tamamla|karti/.test(katla(a.metin))) return { metin: a.alinti[0], kaynak: 'cikis' };
-    for (const a of [...son.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru' };
+    for (const a of son.adimlar) if (a.alinti[0] && /cikis|tamamla|karti/.test(katla(a.metin))) return { metin: a.alinti[0], kaynak: 'cikis', cevap: a.cevap };
+    for (const a of [...son.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru', cevap: a.cevap };
   }
-  for (const e of [...d.evreler].reverse()) for (const a of [...e.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru' };
+  for (const e of [...d.evreler].reverse()) for (const a of [...e.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru', cevap: a.cevap };
   return d.olcme ? { metin: d.olcme, kaynak: 'olcme' } : null;
 }
 

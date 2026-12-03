@@ -3,6 +3,7 @@
 // Kaydedilince sonraki dersin "Geçen ders bu sınıfta" kutusuna gelir; "yarım / kapanış yok" ise sonraki dersin başına
 // "önce tamamlayın" uyarısı çıkar. Okuyan: öğretmenin kendisi; aynı kurumda Rehberlik ve idare (konu sonu etüt önerisi).
 // Öğrenci listesi yalnız o şubenin öğrencileri (veritabanı da denetler).
+// Aşama 482: dersin kilit sorusu varsa "nasıl geçti?" (Hepsi · Çoğu · Yarısı · Azı); yarısı ve azı sonraki derste 5 dk tekrar uyarısı çıkarır.
 // ============================================================================
 import React, { useMemo, useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
@@ -10,7 +11,8 @@ import { Modal, Segmented, cx } from '../../ui/kit';
 import { basariBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
 import type { Ders } from '../../../lib/dersPlani/okuyucu';
-import { haftamNotKaydet, type DersKaldi, type HaftamDersNotu } from '../../../services/haftamService';
+import { haftamNotKaydet, type DersKaldi, type HaftamDersNotu, type KilitSonuc } from '../../../services/haftamService';
+import { kilitSoru } from '../../../lib/dersPlani/rehber';
 import { BTN } from './parcalar';
 
 export const DersBitti: React.FC<{
@@ -34,13 +36,15 @@ export const DersBitti: React.FC<{
   const [secili, setSecili] = useState<string[]>(() => [...new Set([...(mevcut?.zorlananlar || []), ...dokunulan])]);
   const [kaldi, setKaldi] = useState<DersKaldi>(mevcut?.kaldi || 'tamam');
   const [notu, setNotu] = useState(mevcut?.notu || '');
+  const kilit = useMemo(() => kilitSoru(ders), [ders]);
+  const [kilitSonuc, setKilitSonuc] = useState<KilitSonuc | ''>(mevcut?.kilit_sonuc || '');
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [hata, setHata] = useState('');
   const kaydet = async () => {
     setKaydediliyor(true);
     setHata('');
     try {
-      await haftamNotKaydet({ plan_id: planId, class_id: sube.id, ders_no: ders.no, kaldi, notu: notu.trim(), zorlananlar: secili });
+      await haftamNotKaydet({ plan_id: planId, class_id: sube.id, ders_no: ders.no, kaldi, notu: notu.trim(), zorlananlar: secili, kilit_sonuc: kilitSonuc || null });
       basariBildir('Ders notu kaydedildi', `${sube.ad} · Ders ${ders.no}`);
       onKaydedildi();
       onClose();
@@ -107,8 +111,27 @@ export const DersBitti: React.FC<{
           />
           {kaldi !== 'tamam' && <p className="text-xs text-warning-fg">Ders {ders.no + 1}’in başında “önce bunu tamamlayın” uyarısı çıkar.</p>}
         </div>
+        {kilit && (
+          <div className="space-y-1.5">
+            <div className="ui-eyebrow">3 · Kilit soru nasıl geçti?</div>
+            <p className="text-xs text-fg-2 leading-snug">“{kilit.metin}”</p>
+            <Segmented
+              size="sm"
+              value={kilitSonuc}
+              onChange={(v) => setKilitSonuc(v === kilitSonuc ? '' : v)}
+              items={[
+                { value: 'hepsi', label: 'Hepsi' },
+                { value: 'cogu', label: 'Çoğu' },
+                { value: 'yarisi', label: 'Yarısı' },
+                { value: 'az', label: 'Azı' },
+              ]}
+            />
+            {(kilitSonuc === 'yarisi' || kilitSonuc === 'az') && <p className="text-xs text-warning-fg">Ders {ders.no + 1}’in girişinde “5 dk tekrar” uyarısı çıkar.</p>}
+            {!kilitSonuc && <p className="text-2xs text-muted">Sorulmadıysa boş bırakın.</p>}
+          </div>
+        )}
         <div className="space-y-1.5">
-          <div className="ui-eyebrow">3 · Sonraki ders için not</div>
+          <div className="ui-eyebrow">{kilit ? '4' : '3'} · Sonraki ders için not</div>
           <textarea className="ui-field w-full text-xs min-h-[4.5rem]" maxLength={500} value={notu} onChange={(e) => setNotu(e.target.value)} placeholder="Ör. tablo çok vakit aldı, yarı hazır verilsin" />
           {ders.sonrasi.ogretmen && !notu && (
             <button type="button" className="ui-link text-2xs" onClick={() => setNotu(ders.sonrasi.ogretmen.slice(0, 500))}>

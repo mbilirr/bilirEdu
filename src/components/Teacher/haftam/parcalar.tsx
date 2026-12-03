@@ -94,6 +94,7 @@ export const AdimSatiri: React.FC<{ a: Adim; no: number }> = ({ a, no }) => (
         </div>
       )}
       {a.alinti.length > 0 && a.sor.length === 0 && <Kutu tur="soyle">“{a.alinti.join('” · “')}”</Kutu>}
+      {a.cevap && <p className="text-xs text-success-fg leading-snug">Beklenen cevap: {a.cevap}</p>}
     </div>
   </li>
 );

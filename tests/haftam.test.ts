@@ -204,3 +204,16 @@ test('sınıf araçları: kısa ad, rastgele (tekrarsız), gruplar, yüzde', () 
   assert.deepEqual(yuzdeler([1, 1, 2, 0]), [25, 25, 50, 0]);
   assert.deepEqual(yuzdeler([0, 0]), [0, 0]);
 });
+
+test('adım: "Beklenen cevap" cümlesi önceki sorunun cevabı olur, kendi adımı olmaz (482)', () => {
+  const a = adimlaraBol('Sınıfa “Bitkiler neden ışığa ihtiyaç duyar?” diye sorun. Beklenen cevap: Besin üretmek için. Sonra tahtaya “fotosentez” yazın.');
+  assert.equal(a.length, 2);
+  assert.equal(a[0].cevap, 'Besin üretmek için.');
+  assert.deepEqual(a[0].sor, ['Bitkiler neden ışığa ihtiyaç duyar?']);
+  assert.equal(a[1].cevap, undefined);
+  const b = adimlaraBol('“Madde hangi hâllerde bulunur?” sorusunu sorun (Beklenen cevap: katı, sıvı, gaz).');
+  assert.equal(b.length, 1);
+  assert.equal(b[0].cevap, 'katı, sıvı, gaz');
+  assert.ok(!/Beklenen/.test(b[0].metin));
+  assert.equal(adimlaraBol('Konuyu özetleyin.')[0].cevap, undefined);
+});

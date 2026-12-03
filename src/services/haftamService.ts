@@ -156,6 +156,7 @@ function hata431(e: { code?: string; message?: string } | null, yedek: string): 
   return new Error(e?.message || yedek);
 }
 export type DersKaldi = 'tamam' | 'yarim' | 'kapanis_yok';
+export type KilitSonuc = 'hepsi' | 'cogu' | 'yarisi' | 'az';
 export interface HaftamDersNotu {
   id: string;
   plan_id: string;
@@ -166,6 +167,8 @@ export interface HaftamDersNotu {
   kaldi: DersKaldi;
   notu: string;
   zorlananlar: string[];
+  /** Aşama 482: kilit soru kaç öğrenciye doğru geldi (yoksa boş) */
+  kilit_sonuc?: KilitSonuc | null;
   updated_at: string;
 }
 export interface HaftamEk {
@@ -180,20 +183,17 @@ export interface HaftamEk {
 }
 /** Bir planın ders sonu notları (öğretmen yalnız kendininkini okur; RLS) */
 export async function haftamNotlari(planId: string, ogretmen: string): Promise<HaftamDersNotu[]> {
-  const { data, error } = await supabase
-    .from('haftam_ders_notu')
-    .select('id,plan_id,class_id,ders_no,tarih,ogretmen,kaldi,notu,zorlananlar,updated_at')
-    .eq('plan_id', planId)
-    .eq('ogretmen', ogretmen)
-    .order('ders_no')
-    .limit(500);
+  // Aşama 482: kilit_sonuc sütunu SQL 482 ile gelir; henüz kurulmadıysa sütunsuz okunur (sayfa yine çalışır)
+  const oku = (sutun: string) => supabase.from('haftam_ders_notu').select(sutun).eq('plan_id', planId).eq('ogretmen', ogretmen).order('ders_no').limit(500);
+  let { data, error } = await oku('id,plan_id,class_id,ders_no,tarih,ogretmen,kaldi,notu,zorlananlar,kilit_sonuc,updated_at');
+  if (error && /kilit_sonuc/.test(error.message || '')) ({ data, error } = await oku('id,plan_id,class_id,ders_no,tarih,ogretmen,kaldi,notu,zorlananlar,updated_at'));
   if (error) {
     if (hata431(error, '').message === KURULU_DEGIL_431) return []; // 431 kurulmadan sayfa yine çalışır
     throw hata431(error, 'Ders notları okunamadı.');
   }
-  return (data || []) as HaftamDersNotu[];
+  return (data || []) as unknown as HaftamDersNotu[];
 }
-export async function haftamNotKaydet(g: { plan_id: string; class_id: string; ders_no: number; kaldi: DersKaldi; notu: string; zorlananlar: string[] }): Promise<void> {
+export async function haftamNotKaydet(g: { plan_id: string; class_id: string; ders_no: number; kaldi: DersKaldi; notu: string; zorlananlar: string[]; kilit_sonuc?: KilitSonuc | null }): Promise<void> {
   const { error } = await supabase.rpc('haftam_not_kaydet', { p: g });
   if (error) throw hata431(error, 'Ders notu kaydedilemedi.');
 }

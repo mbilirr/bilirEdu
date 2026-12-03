@@ -28,6 +28,8 @@ export interface Adim {
   tahta: string[]; // tahtaya yazılacak
   sayfa: string[]; // ders kitabı sayfası
   gruplama: boolean;
+  /** Aşama 482: sorunun beklenen cevabı ("Beklenen cevap: …"); yoksa alan yok (eski planlarda da yoktur) */
+  cevap?: string;
 }
 export interface Evre {
   bas: number | null;
@@ -188,7 +190,7 @@ export function adimlaraBol(metin: string): Adim[] {
     .map((c) => c.trim())
     .filter(Boolean);
   const geri = (s: string) => s.replace(/\u0000(\d+)\u0000/g, (_, i) => `“${korunan[Number(i)]}”`);
-  return cumleler.map((c0) => {
+  const adimlar = cumleler.map((c0) => {
     const c = geri(c0);
     const tirnak = Array.from(c.matchAll(/“([^”]+)”/g)).map((m) => m[1].trim());
     const tahta: string[] = [];
@@ -202,8 +204,25 @@ export function adimlaraBol(metin: string): Adim[] {
     const sor = tirnak.filter((x) => /\?\s*$/.test(x) && !tahta.includes(x));
     const alinti = tirnak.filter((x) => !sor.includes(x) && !tahta.includes(x));
     const sayfa = Array.from(c.matchAll(/(\d{1,3}(?:\s*[–-]\s*\d{1,3})?)\.\s*sayfa|s\.\s*(\d{1,3}(?:\s*[–-]\s*\d{1,3})?)/gi)).map((m) => (m[1] || m[2]).replace(/\s/g, ''));
-    return { metin: c, sor, alinti, tahta, sayfa, gruplama: /grup|eşleş|ikişer|üçer|dörder/i.test(c) };
+    return { metin: c, sor, alinti, tahta, sayfa, gruplama: /grup|eşleş|ikişer|üçer|dörder/i.test(c) } as Adim;
   });
+  // Aşama 482: "Beklenen cevap: …" cümlesi kendi adımı olmaz, önceki sorunun cevabı olur; cümle içi "(Beklenen cevap: …)" de ayrılır
+  const out: Adim[] = [];
+  for (const ad of adimlar) {
+    const tam = /^(?:beklenen|olası|olasi|doğru|dogru)\s*(?:cevap|yanıt|yanit)(?:lar|lar[ıi])?\s*[:\-–]\s*(.+)$/i.exec(ad.metin) || /^cevap(?:lar)?\s*[:\-–]\s*(.+)$/i.exec(ad.metin);
+    if (tam && out.length) {
+      const son = out[out.length - 1];
+      son.cevap = son.cevap ? `${son.cevap} ${tam[1].trim()}` : tam[1].trim();
+      continue;
+    }
+    const ic = /\s*[(\[]\s*(?:beklenen|olası|olasi|doğru|dogru)\s*(?:cevap|yanıt|yanit)[^:)\]]*[:\-–]\s*([^)\]]+)[)\]]/i.exec(ad.metin);
+    if (ic) {
+      ad.cevap = ic[1].trim();
+      ad.metin = ad.metin.replace(ic[0], '').trim();
+    }
+    out.push(ad);
+  }
+  return out;
 }
 
 // ----------------------------------------------------------------------------- satırlara açma

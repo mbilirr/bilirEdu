@@ -269,6 +269,12 @@ export const Derste: React.FC<{
                 </Kutu>
               ))}
             {a.sayfa.length > 0 && <Kutu tur="sayfa">Ders kitabı s. {a.sayfa.join(', ')}</Kutu>}
+            {a.cevap && (
+              <p className="sm:col-span-2 text-base text-success-fg leading-snug">
+                <span className="font-semibold">Beklenen cevap: </span>
+                {a.cevap}
+              </p>
+            )}
           </div>
           {kalan < 0 && zaman && (
             <Not ton="warning" Icon={Clock} ad="Süre aşıldı · plandaki öneri">
