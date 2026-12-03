@@ -1,11 +1,11 @@
 // Aşama 456: talep yardımcıları (WhatsApp numarası, birim mesajı, kısa ad, sonraki adım)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DURUM_AD, DURUM_TON, RED_GEREKCE_MIN, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
+import { DURUM_AD, DURUM_TON, RED_GEREKCE_MIN, beklemeYazi, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
 
 const temel: Talep = {
   id: 'x', tur: 'satin_alma', baslik: 'Laboratuvar malzemesi', aciklama: '', yer: '', tarih: null,
-  urunler: [{ ad: 'Beher', adet: 10, not: '250 ml' }], eden_ad: 'Ayşe Yılmaz', zumre: 'Fen Bilimleri', alici_ad: 'Ali Veli',
+  urunler: [{ ad: 'Beher', adet: 10, not: '250 ml' }], eden_ad: 'Ayşe Yılmaz', zumre: 'Fen Bilimleri', alici_ad: 'Ali Veli', alici_id: 'u1', bekleme_gun: null,
   durum: 'onaylandi', karar_ad: 'Ali Veli', karar_notu: '', karar_at: null, birim_at: null, birim_kanal: '', tamam_ad: '', tamam_at: null,
   created_at: '2026-12-02T08:00:00Z', benim: false, karar_verebilir: false, tamamlanabilir: true,
 };
@@ -43,4 +43,13 @@ test('iptal durumu: ad, rozet ve sonraki adım', () => {
   assert.equal(sonrakiAdim(iptal), 'Talep eden geri çekti');
   assert.equal(sonrakiAdim({ ...iptal, tur: 'ariza' }), 'Talep eden geri çekti');
   assert.equal(RED_GEREKCE_MIN, 3);
+});
+
+// Aşama 486: bekleme rozeti 3 iş gününden itibaren görünür
+test('beklemeYazi: 3 iş gününden önce boş, sonra gün sayısı', () => {
+  assert.equal(beklemeYazi(null), '');
+  assert.equal(beklemeYazi(undefined), '');
+  assert.equal(beklemeYazi(2), '');
+  assert.equal(beklemeYazi(3), '3 gündür bekliyor');
+  assert.equal(beklemeYazi(12), '12 gündür bekliyor');
 });

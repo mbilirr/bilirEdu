@@ -43,7 +43,7 @@ export function TalepKarti({ go }: { go: (tab: TeacherTabType) => void }) {
                   {t.baslik}
                 </b>
                 <span className="block text-xs text-muted truncate" title={t.eden_ad}>
-                  {t.oncelik === 'acil' ? 'ACİL · ' : ''}{turAdi(t.tur)} · {talepKisaAd(t.eden_ad)} · {beklemeYazi(t.bekleme_gun) || talepZamani(t.created_at)}
+                  {turAdi(t.tur)} · {talepKisaAd(t.eden_ad)} · {beklemeYazi(t.bekleme_gun) || talepZamani(t.created_at)}
                 </span>
               </span>
               <button type="button" className="ak-btn w-24 primary" onClick={ac}>

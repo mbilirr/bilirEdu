@@ -30,7 +30,6 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'talep-karar': ['Talep kararı', 'diger'], // Aşama 456
   'talep-teslim': ['Talep teslimi', 'diger'], // Aşama 456
   'talep-birim': ['Satın alma birimine talep', 'diger'], // Aşama 456
-  'talep-not': ['Talepte bilgi sorusu / yanıt', 'diger'], // Aşama 488
   'talep-hatirlat': ['Bekleyen talep hatırlatması', 'diger'], // Aşama 486
   'talep-yonetici-ozet': ['Bekleyen talepler özeti', 'diger'], // Aşama 486
   'ders-devamsizlik-ders': ['Derse gelmedi', 'ders'],

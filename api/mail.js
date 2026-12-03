@@ -68,7 +68,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-birim']); // Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet']); // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -3832,6 +3832,17 @@ async function talepBildirimIsaretle(id, op) {
     console.error('[talep] bildirim işareti yazılamadı', err && err.message); // işaret yazılamazsa sonraki turda aynı mesaj tek seferlik kuralla tekrar gitmez
   }
 }
+// Aşama 486: anlık bildirim (Bildirim izinleri › Talepler › Anlık bildirim açıksa; sendToUsers izni kendisi denetler). Hata talebi bozmaz.
+async function talepPush(uids, title, body, tag, dedupe, deadline) {
+  const ids = (Array.isArray(uids) ? uids : [uids]).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    const { sendToUsers } = await import('./push.js');
+    await sendToUsers(ids, { title, body, url: '/#/teacher/talepler', tag }, { dedupe, deadline, policy: ['talep', 'ogretmen'] });
+  } catch (err) {
+    console.error('[talep] anlık bildirim gönderilemedi', err && err.message);
+  }
+}
 async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
   const op = String(body.op || '');
   const id = String(body.id || '');
@@ -3857,19 +3868,22 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
       ['Açıklama', clean(b.aciklama).slice(0, 600)],
     ];
     const ur = urunler.length ? { extraHtml: talepUrlHtml(urunler), extraText: `Ürünler:\n${urunler.map((u) => `- ${u}`).join('\n')}` } : {};
+    const devir = !!b.devir_at; // Aşama 486: devredilen talebin yeni alıcısına ayrı (tek seferlik) bildirim
+    const yeniRef = devir ? `${id}|${b.devir_at}` : id;
+    await talepPush(b.alici_uid, devir ? 'Size bir talep devredildi' : 'Yeni talep', `${eden} · ${tur}: ${baslik}`.slice(0, 160), `talep-${id}`, `talep-yeni:${yeniRef}`, deadline);
     items.push({
       event: 'talep-yeni',
-      refId: id,
+      refId: yeniRef,
       refTitle: baslik,
       to: clean(b.alici_email),
       toName: clean(b.alici_ad),
       role: 'ogretmen',
-      subject: `Yeni talep: ${tur} – ${baslik}`.slice(0, 160),
-      smsText: `Yeni talep: ${eden} - ${tur}: ${baslik.slice(0, 60)}. Onay için: ${url}`.replace(/\s+/g, ' ').slice(0, 300),
+      subject: `${devir ? 'Devredilen talep' : 'Yeni talep'}: ${tur} – ${baslik}`.slice(0, 160),
+      smsText: `${devir ? 'Devredilen talep' : 'Yeni talep'}: ${eden} - ${tur}: ${baslik.slice(0, 60)}. Onay için: ${url}`.replace(/\s+/g, ' ').slice(0, 300),
       ...layout({
-        heading: 'Yeni talep geldi',
+        heading: devir ? 'Size bir talep devredildi' : 'Yeni talep geldi',
         greeting: clean(b.alici_ad) ? `Sayın ${clean(b.alici_ad)},` : 'Merhaba,',
-        intro: `${eden}${zumre ? ` (${zumre} zümresi)` : ''} öğretmenimiz size bir ${tur.toLocaleLowerCase('tr')} talebi gönderdi. Talebi onaylayabilir ya da reddedebilirsiniz.`,
+        intro: `${eden}${zumre ? ` (${zumre} zümresi)` : ''} öğretmenimizin ${tur.toLocaleLowerCase('tr')} talebi ${devir ? 'size devredildi' : 'size gönderildi'}. Talebi onaylayabilir ya da reddedebilirsiniz.`,
         rows,
         ...ur,
         compact: true,
@@ -3888,6 +3902,7 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
     const sms = onay
       ? `Talebiniz ${rol} ${kararAd} tarafından onaylanmıştır.${birim === 'gitti' ? ' Satın alma birimine iletildi.' : ''}`
       : `Talebiniz ${rol} ${kararAd} tarafından uygun görülmemiştir.${clean(b.karar_notu) ? ` Not: ${clean(b.karar_notu).slice(0, 80)}` : ''}`;
+    await talepPush(b.eden_uid, onay ? 'Talebiniz onaylandı' : 'Talebiniz uygun görülmedi', baslik, `talep-${id}`, `talep-karar:${id}`, deadline);
     items.push({
       event: 'talep-karar',
       refId: id,
@@ -3922,6 +3937,7 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
     const sms = satin
       ? 'Satın alma talebinizdeki ürünler alınmıştır, satın alma biriminden teslim alabilirsiniz.'
       : `Bildirdiğiniz arıza giderilmiştir: ${baslik.slice(0, 80)}.`;
+    await talepPush(b.eden_uid, satin ? 'Ürünler alındı' : 'Arıza giderildi', baslik, `talep-${id}`, `talep-teslim:${id}`, deadline);
     items.push({
       event: 'talep-teslim',
       refId: id,
@@ -3980,8 +3996,114 @@ async function actionTalepTara(req, deadline) {
       else console.error('[mail] talep bildirimi tekrar denemesi hatası', err && err.message);
     }
   }
+  // Aşama 486: bekleyen talep hatırlatması (aynı zamanlayıcı turunda)
+  try {
+    await actionTalepHatirlat(req, deadline);
+  } catch (err) {
+    console.error('[mail] talep hatırlatması hatası', err && err.message);
+  }
   return out;
 }
+
+/**
+ * Aşama 486: bekleyen talep hatırlatması (sabah 08:00'den sonra). 3 iş günü: seçilen alıcıya (talep başına bir kez);
+ * 5 iş günü: müdür + kurum yöneticilerine kurum başına tek özet. Kimin ne zaman hatırlatılacağını veritabanı seçer
+ * (talep_hatirlat_tara). Gönderim eksiksizse talepte işaret yazılır; yarım kalırsa sonraki turda yeniden denenir.
+ */
+async function actionTalepHatirlat(req, deadline) {
+  const out = { sent: 0, failed: 0, skipped: 0, alici: 0, yonetici: 0 };
+  if (istSaat() < AKT_SABAH_SAAT) return out;
+  let r = null;
+  try {
+    r = await rest('rpc/talep_hatirlat_tara', { token: 'service', method: 'POST', body: {} });
+  } catch (err) {
+    if (rpcMissing(err) || err.code === '42P01') return out; // 486 kurulu değil
+    throw err;
+  }
+  const url = `${String(appUrl(req)).replace(/\/+$/, '')}/#/teacher/talepler`;
+  const footer = 'Bu e-posta biliredu Talepler bölümünden otomatik gönderilmiştir.';
+  for (const t of Array.isArray(r && r.alici) ? r.alici : []) {
+    if (Date.now() > deadline) break;
+    const id = String((t && t.id) || '');
+    const kurumId = String((t && t.kurum_id) || '');
+    if (!isUuid(id) || !KURUM_ID_RE.test(kurumId)) continue;
+    const b = await rest('rpc/talep_bildirim_bilgi', { token: 'service', method: 'POST', body: { p_id: id } });
+    if (!b || !b.id || b.durum !== 'bekliyor') continue;
+    const tur = TALEP_TUR_AD[b.tur] || 'Talep';
+    const baslik = clean(b.baslik).slice(0, 120);
+    const eden = clean(b.eden_ad) || 'Öğretmen';
+    const refId = `${id}|${b.devir_at || ''}`;
+    const ok = await aktGonder(
+      kurumId,
+      [
+        {
+          event: 'talep-hatirlat',
+          refId,
+          refTitle: baslik,
+          to: clean(b.alici_email),
+          toName: clean(b.alici_ad),
+          role: 'ogretmen',
+          subject: `Onay bekleyen talep: ${tur} – ${baslik}`.slice(0, 160),
+          smsText: `Onay bekleyen talep: ${eden} - ${tur}: ${baslik.slice(0, 60)}. ${url}`.replace(/\s+/g, ' ').slice(0, 300),
+          ...layout({
+            heading: 'Talep kararınızı bekliyor',
+            greeting: clean(b.alici_ad) ? `Sayın ${clean(b.alici_ad)},` : 'Merhaba,',
+            intro: `${eden} öğretmenimizin ${tur.toLocaleLowerCase('tr')} talebi 3 iş gününden uzun süredir kararınızı bekliyor. Onaylayabilir, reddedebilir ya da başka bir yöneticiye devredebilirsiniz.`,
+            rows: [['Talep', baslik], ['Tür', tur]],
+            compact: true,
+            buttonLabel: 'Talebi aç',
+            url,
+            footer,
+          }),
+        },
+      ],
+      deadline,
+      out,
+    );
+    await talepPush(b.alici_uid, 'Talep kararınızı bekliyor', `${eden} · ${baslik}`.slice(0, 160), `talep-h-${id}`, `talep-hatirlat:${refId}`, deadline);
+    out.alici++;
+    if (ok) await rest(`talep?id=eq.${encodeURIComponent(id)}`, { token: 'service', method: 'PATCH', body: { hatirlat1_at: new Date().toISOString() }, prefer: 'return=minimal' }).catch(() => null);
+  }
+  const bugun = istanbulNow().date;
+  for (const g of Array.isArray(r && r.yonetici) ? r.yonetici : []) {
+    if (Date.now() > deadline) break;
+    const kurumId = String((g && g.kurum_id) || '');
+    const liste = (Array.isArray(g && g.talepler) ? g.talepler : []).filter((x) => x && isUuid(x.id)).slice(0, 10);
+    if (!KURUM_ID_RE.test(kurumId) || !liste.length) continue;
+    const n = liste.length;
+    const rows = liste.map((x) => [`${clean(x.eden_ad).slice(0, 40)} · ${Math.max(5, Number(x.gun) || 5)} iş günü`, clean(x.baslik).slice(0, 100)]);
+    const refId = `${kurumId}|${bugun}`;
+    const alicilar = (Array.isArray(g.alicilar) ? g.alicilar : []).filter((a) => a && (isEmail(a.email) || a.uid));
+    const items = alicilar
+      .filter((a) => isEmail(a.email))
+      .map((a) => ({
+        event: 'talep-yonetici-ozet',
+        refId,
+        refTitle: 'Bekleyen talepler',
+        to: clean(a.email),
+        toName: clean(a.ad),
+        role: 'ogretmen',
+        subject: `${n} talep 5 iş gününden uzun süredir bekliyor`,
+        smsText: `${n} talep 5 iş gününden uzun süredir onay bekliyor: ${url}`.slice(0, 300),
+        ...layout({
+          heading: 'Bekleyen talepler',
+          greeting: clean(a.ad) ? `Sayın ${clean(a.ad)},` : 'Merhaba,',
+          intro: `Aşağıdaki ${n} talep 5 iş gününden uzun süredir karar bekliyor.`,
+          rows,
+          compact: true,
+          buttonLabel: 'Talepleri aç',
+          url,
+          footer,
+        }),
+      }));
+    const ok = items.length ? await aktGonder(kurumId, items, deadline, out) : true;
+    await talepPush(alicilar.map((a) => a.uid), 'Bekleyen talepler', `${n} talep 5 iş gününden uzun süredir bekliyor`, `talep-y-${bugun}`, `talep-yonetici-ozet:${refId}`, deadline);
+    out.yonetici++;
+    if (ok) await rest(`talep?id=in.(${liste.map((x) => x.id).join(',')})`, { token: 'service', method: 'PATCH', body: { hatirlat2_at: new Date().toISOString() }, prefer: 'return=minimal' }).catch(() => null);
+  }
+  return out;
+}
+
 
 /** Aşama 412: öğretmen "Toplantı bitti" → idareye e-posta (sayılar; not metni yok). Bir kez (ONCE_EVENTS). */
 async function actionVeliToplantiBitti(caller, body, deadline) {
