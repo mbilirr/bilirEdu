@@ -37,6 +37,7 @@ import {
   PORTAL_KEY,
   PORTAL_TERCIH_KEY,
   loadPortalSecim,
+  portalKaydiBayatMi,
   type MyKurumState,
   type PortalKod,
 } from '../kurumTanimlari';
@@ -607,6 +608,13 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
           } catch {}
         }
       }
+    }
+    // Aşama 473b: geçersiz kalan seçim sekmeden de silinir (veritabanına eski portal başlığı gitmesin)
+    if (portalKaydiBayatMi(p, this.getAuthSession()?.role, this.myKurumRaw.loaded === true)) {
+      this.portalSecim = null;
+      try {
+        sessionStorage.removeItem(PORTAL_KEY);
+      } catch {}
     }
     this.portalAktif = p;
   }

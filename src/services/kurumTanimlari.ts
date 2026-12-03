@@ -134,6 +134,12 @@ export function loadPortalSecim(): { tid: string; p: PortalKod } | null {
     return null;
   }
 }
+// Aşama 473b: portal seçimi artık geçerli değilse (rol alındı, "Rol yetkileri" kapandı, başka kişi) sekmedeki kayıt silinir.
+// Aksi hâlde veritabanına giden x-portal başlığı eski portalla sürer ve kişi o sekmede hiçbir şey göremez.
+// Kurum bilgisi gelmeden (yükleniyor) silinmez: sayfa yenilenince seçim kaybolmasın.
+export function portalKaydiBayatMi(p: PortalKod | null, rol: string | undefined, kurumYuklendi: boolean): boolean {
+  return !p && rol === 'teacher' && kurumYuklendi;
+}
 export function loadMyKurumCache(): Partial<MyKurumState> {
   try {
     const raw = sessionStorage.getItem(MY_KURUM_KEY);
