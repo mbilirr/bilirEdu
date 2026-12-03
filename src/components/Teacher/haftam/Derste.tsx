@@ -4,13 +4,28 @@
 // (akıllı tahtaya yansıtılır). Klavye: ← → ya da boşluk ilerler, T tahtaya geçer. Hiçbir şey kaydedilmez.
 // Aşama 432: "Göz kulak" listesi (denemede kritik / takviye, geçen derslerde zorlanan); zorlanana dokunulur, ders sonu
 // notunda o öğrenciler seçili gelir.
+// Aşama 480: tahta ekranı öğrencinin okuyacağı her şeyi taşır: üstte "Bugünkü hedefimiz", ortada soru / tahta yazısı (yoksa adımın
+// yönergesi), altta kitap sayfası, grup çalışması ve bölümün kalan süresi; yazı boyutu 3 kademe (cihazda hatırlanır, uzun metinde
+// kendiliğinden küçülür). Notlar görünümünde de dersin hedefi en üsttedir. Öğrenci adı ve uyarı tahtada çıkmaz.
 // ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Clock, Presentation, Target } from 'lucide-react';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Clock, Presentation, Target, UsersRound } from 'lucide-react';
 import { Modal, cx } from '../../ui/kit';
 import type { Ders } from '../../../lib/dersPlani/okuyucu';
-import { adimDizisi, adimMetni, dersSuresi, digerOneriler } from '../../../lib/dersPlani/rehber';
+import { adimDizisi, adimMetni, dersSuresi, digerOneriler, tahtaPuntosu } from '../../../lib/dersPlani/rehber';
 import { BTN, EVRE_TON, Kutu, Not } from './parcalar';
+
+const PUNTO = ['text-2xl sm:text-4xl', 'text-3xl sm:text-5xl', 'text-4xl sm:text-6xl'];
+const PUNTO_AD = ['Küçük', 'Orta', 'Büyük'];
+const PUNTO_ANAHTAR = 'haftam.tahtaPunto';
+const puntoOku = () => {
+  try {
+    const n = Number(window.localStorage.getItem(PUNTO_ANAHTAR));
+    return n === 0 || n === 2 ? n : 1;
+  } catch {
+    return 1;
+  }
+};
 
 const mmss = (s: number) => `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, '0')}`;
 
@@ -26,6 +41,17 @@ export const Derste: React.FC<{
   const dizi = useMemo(() => adimDizisi(ders), [ders]);
   const [k, setK] = useState(0);
   const [tahta, setTahta] = useState(false);
+  const [punto, setPunto] = useState(puntoOku);
+  const puntoDegis = () =>
+    setPunto((x) => {
+      const y = (x + 1) % 3;
+      try {
+        window.localStorage.setItem(PUNTO_ANAHTAR, String(y));
+      } catch {
+        /* kayıt yoksa yalnız bu açılışta geçerli */
+      }
+      return y;
+    });
   const basla = useRef(Date.now());
   const [, tik] = useState(0);
   useEffect(() => {
@@ -62,6 +88,10 @@ export const Derste: React.FC<{
   const zaman = digerOneriler(ders).find((o) => /zaman/i.test(o.tur));
   const tahtaMetni = [...a.tahta, ...a.sor.map((s) => `“${s}”`), ...(a.sor.length ? [] : a.alinti.map((s) => `“${s}”`))];
   const son = k === dizi.length - 1;
+  // tahtada gösterilecek metin: soru / tahta yazısı; yoksa adımın kendi yönergesi (boş ekran kalmaz)
+  const tahtaYazi = tahtaMetni.length ? tahtaMetni : [adimMetni(a)].filter((x) => x && x !== 'Sınıfa sorun:');
+  const yaziPuntosu = PUNTO[tahtaPuntosu(tahtaYazi.join(' ').length, punto)];
+  const hedef = ders.hedef || '';
   return (
     <Modal
       open
@@ -77,7 +107,7 @@ export const Derste: React.FC<{
         </span>
       }
       footer={
-        <div className="flex items-center gap-2 w-full">
+        <div className="flex flex-wrap items-center gap-2 w-full">
           <button type="button" className={cx(BTN, 'ui-btn-secondary w-28')} onClick={() => setK((x) => Math.max(0, x - 1))} disabled={k === 0}>
             <ChevronLeft className="w-3.5 h-3.5" />
             Önceki
@@ -86,6 +116,11 @@ export const Derste: React.FC<{
             <Presentation className="w-3.5 h-3.5" />
             {tahta ? 'Notlara dön' : 'Tahtaya göster'}
           </button>
+          {tahta && (
+            <button type="button" className={cx(BTN, 'ui-btn-secondary w-28')} onClick={puntoDegis} title="Tahta yazısının boyutu">
+              Yazı: {PUNTO_AD[punto]}
+            </button>
+          )}
           <span className="ml-auto text-xs text-muted tabular-nums hidden sm:inline">
             {k + 1} / {dizi.length} · ← → ilerle · T tahta
           </span>
@@ -109,17 +144,41 @@ export const Derste: React.FC<{
         ))}
       </div>
       {tahta ? (
-        <div className="hf-tahta min-h-[55vh] rounded-2xl grid place-items-center text-center px-4 py-8">
-          <div className="space-y-6 max-w-4xl">
-            <div className="hf-ad text-xs font-bold uppercase tracking-[0.2em]">{cur.evre.baslik || cur.evre.ad}</div>
-            {tahtaMetni.length ? (
-              tahtaMetni.map((t) => (
-                <p key={t} className={cx('text-3xl sm:text-5xl font-semibold tracking-tight leading-tight', t.startsWith('“') && 'hf-tahta-soru')}>
-                  {t}
-                </p>
-              ))
-            ) : (
-              <p className="text-2xl sm:text-4xl font-semibold">{ders.ad}</p>
+        <div className="hf-tahta min-h-[60vh] rounded-2xl flex flex-col px-4 sm:px-8 py-5 text-center">
+          <div className="hf-ad text-xs font-bold uppercase tracking-[0.2em]">Bugünkü hedefimiz</div>
+          <p className="mt-1 text-base sm:text-xl font-medium leading-snug line-clamp-3 mx-auto max-w-4xl">{hedef || ders.ad}</p>
+          <div className="flex-1 grid place-items-center py-6">
+            <div className="space-y-6 max-w-5xl">
+              <div className="hf-ad text-xs font-bold uppercase tracking-[0.2em]">{cur.evre.baslik || cur.evre.ad}</div>
+              {tahtaYazi.length ? (
+                tahtaYazi.map((t) => (
+                  <p key={t} className={cx(yaziPuntosu, 'font-semibold tracking-tight leading-tight', t.startsWith('“') && 'hf-tahta-soru')}>
+                    {t}
+                  </p>
+                ))
+              ) : (
+                <p className={cx(yaziPuntosu, 'font-semibold')}>{ders.ad}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-base sm:text-xl font-semibold">
+            {a.sayfa.length > 0 && (
+              <span className="inline-flex items-center gap-2 hf-tahta-soru">
+                <BookOpen className="w-5 h-5" />
+                Ders kitabı s. {a.sayfa.join(', ')}
+              </span>
+            )}
+            {a.gruplama && (
+              <span className="inline-flex items-center gap-2">
+                <UsersRound className="w-5 h-5" />
+                Grup çalışması
+              </span>
+            )}
+            {kalan >= 0 && (
+              <span className="inline-flex items-center gap-2 tabular-nums">
+                <Clock className="w-5 h-5" />
+                {mmss(kalan)}
+              </span>
             )}
           </div>
         </div>
@@ -136,6 +195,12 @@ export const Derste: React.FC<{
               {kalan < 0 ? `bu bölüm ${mmss(kalan)} aştı` : `bu bölüme ${mmss(kalan)} kaldı`}
             </span>
           </div>
+          {hedef && (
+            <p className="text-xs text-muted leading-relaxed line-clamp-2" title={hedef}>
+              <span className="font-semibold text-fg-2">Hedef: </span>
+              {hedef}
+            </p>
+          )}
           <p className="text-xl sm:text-2xl font-medium text-fg leading-snug">{adimMetni(a)}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {a.sor.map((s) => (

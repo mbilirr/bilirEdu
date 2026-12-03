@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { docxBloklari } from '../src/lib/dersPlani/docx';
 import { adimlaraBol, dersPlaniOku, listeBol, type Blok } from '../src/lib/dersPlani/okuyucu';
-import { adimMetni, ciktiKisaAd, kilitSoru, kitapSayfalari, sayfaYazi, yanilgilar } from '../src/lib/dersPlani/rehber';
+import { adimMetni, ciktiKisaAd, kilitSoru, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
 import { dersAnahtari, haftaAraligi, haftaMetinden, haftaNo, haftaYazi, isoGun, pazartesi, planDersi, planDurumu, planHaftasi, planOzeti, sinifDuzeyi, tarihAraligiYazi, temaAdi } from '../src/lib/dersPlani/hafta';
 
 // Aşama 430: Haftam — esnek plan okuyucu, rehber kuralları, hafta ↔ tarih
@@ -149,4 +149,13 @@ test('deneme: konu / bağlı kazanım seçimi ve şube özeti', async () => {
   assert.equal(r2.kapsam, 'ders');
   assert.equal(r2.ogrenciler[0].total, 4);
   assert.equal(ilgiliBasari([sinav], [], 'mat', ['FB.6.2.3']).kapsam, 'yok');
+});
+
+test('tahta puntosu: uzun metinde bir/iki kademe küçülür, 0\'ın altına inmez', () => {
+  assert.equal(tahtaPuntosu(40, 1), 1);
+  assert.equal(tahtaPuntosu(150, 1), 0);
+  assert.equal(tahtaPuntosu(150, 2), 1);
+  assert.equal(tahtaPuntosu(300, 2), 0);
+  assert.equal(tahtaPuntosu(300, 0), 0);
+  assert.equal(tahtaPuntosu(10, 9), 2);
 });

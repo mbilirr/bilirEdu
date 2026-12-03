@@ -124,3 +124,13 @@ export function adimMetni(a: { metin: string; sor: string[] }): string {
   if (a.sor.length && m.replace(/“…”/g, '').replace(/[^\p{L}]+/gu, ' ').trim().split(' ').length <= 3) return 'Sınıfa sorun:';
   return m;
 }
+
+/**
+ * Aşama 480: Tahta yazısının punto kademesi (0 küçük, 1 orta, 2 büyük). Seçilen kademe, metin uzunsa bir kademe düşer
+ * (tahtaya sığsın); en küçük kademenin altına inmez.
+ */
+export function tahtaPuntosu(uzunluk: number, secilen: number): number {
+  const s = Math.min(2, Math.max(0, Math.round(secilen)));
+  const kisalt = uzunluk > 220 ? 2 : uzunluk > 120 ? 1 : 0;
+  return Math.max(0, s - kisalt);
+}
