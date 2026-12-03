@@ -12,6 +12,8 @@ import {
   satirDurumu,
   telBaglantisi,
   telKisa,
+  kisaDurumYazi,
+  gorusmeKonuAd,
   veliRenk,
   veliRenkSinif,
   type AramaKaydi,
@@ -264,4 +266,14 @@ test('474 randevu takvim dosyası', async () => {
   assert.ok(s.includes('TRIGGER:-PT1H'));
   assert.ok(s.split('\r\n').every((l: string) => Buffer.byteLength(l) <= 75));
   assert.ok(s.endsWith('END:VCALENDAR\r\n'));
+});
+
+// Aşama 475: kısa durum satırı ve konu adları
+test('475 kısa durum ve konu adı', () => {
+  assert.equal(kisaDurumYazi(null), '');
+  assert.equal(kisaDurumYazi({}), '');
+  assert.equal(kisaDurumYazi({ devamsiz: 0, odev_eksik: 2 }), 'devamsızlık yok · 2 ödev teslim edilmedi');
+  assert.equal(kisaDurumYazi({ devamsiz: 4, deneme: { ad: 'D1', net: 62.75 } }), '4 derste yok · son deneme 62,75 net');
+  assert.equal(gorusmeKonuAd('olumlu'), 'Olumlu bildirim');
+  assert.equal(gorusmeKonuAd('xyz'), 'xyz');
 });

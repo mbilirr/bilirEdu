@@ -11,7 +11,8 @@ import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { hataBildir } from '../../../lib/bildirim';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { kayitZamani, type Yonlendirilen } from '../../../lib/veliArama';
-import { veliYonlendirilenler, veliYonlendirmeGoruldu } from '../../../services/veliIletisimService';
+import { veliNumaraListesi, veliYonlendirilenler, veliYonlendirmeGoruldu, veliYonlendirmeYanitla, type NumaraHatali } from '../../../services/veliIletisimService';
+import { basariBildir } from '../../../lib/bildirim';
 
 const TABLOLAR = ['veli_kurum'] as const;
 const HEDEF_AD = { idare: 'İdareye', rehberlik: 'Rehberliğe' } as const;
@@ -22,11 +23,31 @@ export const Yonlendirilenler: React.FC = () => {
   const [hata, setHata] = useState<string | null>(null);
   const [suzgec, setSuzgec] = useState<'yeni' | 'hepsi' | null>(null);
   const [mesgul, setMesgul] = useState(false);
+  // Aşama 475: aktarılan nota kısa yanıt + numarası güncellenmesi gereken veliler
+  const [yanitAcik, setYanitAcik] = useState<string | null>(null);
+  const [yanit, setYanit] = useState('');
+  const [numaralar, setNumaralar] = useState<NumaraHatali[]>([]);
   const oku = useCallback(() => {
     veliYonlendirilenler()
       .then((l) => (setListe(l), setHata(null)))
       .catch((e) => setHata(e instanceof Error ? e.message : 'Okunamadı.'));
+    veliNumaraListesi().then(setNumaralar);
   }, []);
+  const yanitla = async (id: string) => {
+    if (!yanit.trim()) return;
+    setMesgul(true);
+    try {
+      await veliYonlendirmeYanitla(id, yanit.trim());
+      basariBildir('Yanıt kaydedildi', 'Notu yazan öğretmen görür.');
+      setYanitAcik(null);
+      setYanit('');
+      oku();
+    } catch (e) {
+      hataBildir('Yanıt kaydedilemedi', e instanceof Error ? e.message : undefined);
+    } finally {
+      setMesgul(false);
+    }
+  };
   useEffect(() => {
     oku();
   }, [oku, surum]);
@@ -79,6 +100,27 @@ export const Yonlendirilenler: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {/* Aşama 475: öğretmenlerin "numara hatalı" bildirdiği veliler (numara güncellenince kendiliğinden düşer) */}
+      {numaralar.length > 0 && (
+        <div className="ui-card ui-card-pad" id="veli-numara-guncelle">
+          <p className="text-sm font-semibold text-fg">Numarası güncellenmeli · {numaralar.length}</p>
+          <p className="text-2xs text-muted mt-0.5">Öğretmen aradığında numara hatalı / kullanılmıyor çıktı. Öğrenci kaydında veli numarasını düzeltince listeden düşer.</p>
+          <ul className="mt-2 divide-y divide-line">
+            {numaralar.slice(0, 50).map((n) => (
+              <li key={`${n.student_id}-${n.yakinlik}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                <b className="text-fg">{n.ogrenci}</b>
+                <span className="text-muted tabular-nums">
+                  {n.sinif} · No {n.no}
+                </span>
+                <span className="ui-chip ui-chip-danger">{n.yakinlik}</span>
+                <span className="text-2xs text-muted ml-auto">
+                  {n.ogretmen} · {kayitZamani(n.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           size="sm"
@@ -128,7 +170,43 @@ export const Yonlendirilenler: React.FC = () => {
                   {g.ogretmen_ad || 'Öğretmen'} · {g.gorusulen ? `${g.gorusulen} ile görüştü` : 'görüşülemedi'} · {kayitZamani(g.created_at)}
                 </p>
                 {g.notu ? <p className="text-sm text-fg-2 mt-2 whitespace-pre-line break-words">{g.notu}</p> : <p className="text-xs text-muted mt-2">Not yazılmamış.</p>}
+                {/* Aşama 475: verilen yanıt ya da yanıt kutusu */}
+                {(() => {
+                  const yy = g.yonlendirme.find((h) => h.hedef === y.hedef);
+                  if (yy?.yanit)
+                    return (
+                      <p className="text-xs text-fg-2 mt-2 rounded-lg bg-surface-2 px-2.5 py-1.5">
+                        <b className="font-semibold">Yanıt{yy.yanitlayan ? ` (${yy.yanitlayan})` : ''}:</b> {yy.yanit}
+                      </p>
+                    );
+                  if (yanitAcik !== y.id) return null;
+                  return (
+                    <div className="mt-2 space-y-2">
+                      <textarea
+                        className="ui-field min-h-16 resize-y text-sm"
+                        value={yanit}
+                        maxLength={500}
+                        onChange={(e) => setYanit(e.target.value)}
+                        placeholder="Ne yapıldı? Ör. veliyle görüşme ayarlandı"
+                        aria-label="Öğretmene yanıt"
+                      />
+                      <div className="flex gap-2">
+                        <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-24" disabled={mesgul || !yanit.trim()} onClick={() => void yanitla(y.id)}>
+                          Gönder
+                        </button>
+                        <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" disabled={mesgul} onClick={() => (setYanitAcik(null), setYanit(''))}>
+                          Vazgeç
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
                 <div className="flex items-center gap-2 mt-3">
+                  {!g.yonlendirme.find((h) => h.hedef === y.hedef)?.yanit && yanitAcik !== y.id && (
+                    <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" disabled={mesgul} onClick={() => (setYanitAcik(y.id), setYanit(''))}>
+                      Yanıtla
+                    </button>
+                  )}
                   {y.goruldu ? (
                     <span className="text-2xs text-muted">
                       Görüldü{y.goren_ad ? ` · ${y.goren_ad}` : ''}

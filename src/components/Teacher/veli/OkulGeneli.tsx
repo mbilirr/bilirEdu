@@ -17,8 +17,8 @@ import { RaporPenceresi, ToplantiDurumPaneli } from './ToplantiRaporu';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { hataBildir } from '../../../lib/bildirim';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
-import { ayAdi, kisaAd, oran, type OkulSinifi, type SinifKaydiOgrenci, type SatirDurumu } from '../../../lib/veliArama';
-import { veliOkulTablosu, veliSinifKayitlari } from '../../../services/veliIletisimService';
+import { GORUSME_KONULARI, ayAdi, kisaAd, oran, type OkulSinifi, type SinifKaydiOgrenci, type SatirDurumu } from '../../../lib/veliArama';
+import { veliKonuOzet, veliOkulTablosu, veliSinifKayitlari } from '../../../services/veliIletisimService';
 import { KayitSatiri } from './AramaKaydiPenceresi';
 
 const TABLOLAR = ['veli_kurum'] as const;
@@ -153,10 +153,12 @@ const AramaTakibi: React.FC = () => {
   const [hata, setHata] = useState<string | null>(null);
   const [acik, setAcik] = useState<OkulSinifi | null>(null);
   const [ay, setAy] = useState<string | null>(null); // null: bu ay
+  const [konu, setKonu] = useState<Record<string, number>>({}); // Aşama 475: ayın konu sayıları
   const oku = useCallback(() => {
     veliOkulTablosu(ay || undefined)
       .then((v) => (setVeri(v), setHata(null)))
       .catch((e) => setHata(e instanceof Error ? e.message : 'Okul geneli okunamadı.'));
+    veliKonuOzet(ay || undefined).then(setKonu);
   }, [ay]);
   useEffect(() => {
     oku();
@@ -268,6 +270,17 @@ const AramaTakibi: React.FC = () => {
             <span className="bg-success transition-[width] duration-500" style={{ width: y(top.gorusuldu) }} />
             <span className="bg-warning transition-[width] duration-500" style={{ width: y(top.gorusulemedi) }} />
           </div>
+          {/* Aşama 475: bu ay hangi konular konuşuldu (öğretmenlerin seçtiği etiketlerden) */}
+          {Object.keys(konu).length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-muted">Konular:</span>
+              {GORUSME_KONULARI.filter((x) => konu[x.k]).map((x) => (
+                <span key={x.k} className={x.k === 'olumlu' ? 'ui-chip ui-chip-success' : 'ui-chip ui-chip-neutral'}>
+                  {x.ad} <b className="tabular-nums">{konu[x.k]}</b>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </Panel>
 

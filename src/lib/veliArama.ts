@@ -15,6 +15,8 @@ export interface VeliKisi {
   ad: string;
   /** yalnız rakam ve + */
   tel: string;
+  /** Aşama 475: bu numara "hatalı" bildirildi (numara değişince kalkar) */
+  hatali?: boolean;
 }
 export interface AramaKaydi {
   id: string;
@@ -29,7 +31,7 @@ export interface AramaKaydi {
   created_at: string;
   updated_at: string;
   duzeltilir: boolean;
-  yonlendirme: Array<{ hedef: YonlendirmeHedefi; goruldu: boolean }>;
+  yonlendirme: Array<{ hedef: YonlendirmeHedefi; goruldu: boolean; yanit?: string | null; yanit_at?: string | null; yanitlayan?: string | null }>;
   /** Aşama 409: idare / rehberlik görünümünde kaydı yazan öğretmen */
   ogretmen_ad?: string;
   /** Aşama 412: 'arama' | 'toplanti' */
@@ -37,6 +39,10 @@ export interface AramaKaydi {
   /** Aşama 414: toplantı masasında velinin memnun / şikâyetçi olduğu konular */
   memnun?: string[];
   sikayet?: string[];
+  /** Aşama 475 */
+  konular?: string[];
+  takip_tarihi?: string | null;
+  numara_hatali?: boolean;
 }
 export interface AramaOgrenci {
   id: string;
@@ -242,3 +248,29 @@ export function veliRenkSinif(cinsiyet: Cinsiyet | undefined, tamam: boolean): s
   const r = veliRenk(cinsiyet, tamam);
   return r ? `veli-satir veli-${r}` : '';
 }
+
+// ---------------------------------------------------------------------------- Aşama 475: görüşme konuları (sql/475 ile aynı sıra)
+export const GORUSME_KONULARI: ReadonlyArray<{ k: string; ad: string }> = [
+  { k: 'akademik', ad: 'Akademik' },
+  { k: 'devamsizlik', ad: 'Devamsızlık' },
+  { k: 'davranis', ad: 'Davranış' },
+  { k: 'saglik', ad: 'Sağlık' },
+  { k: 'rehberlik', ad: 'Rehberlik' },
+  { k: 'olumlu', ad: 'Olumlu bildirim' },
+];
+export const gorusmeKonuAd = (k: string) => GORUSME_KONULARI.find((x) => x.k === k)?.ad || k;
+/** Aşama 475: öğrencinin kısa durumu (son 30 gün; yalnız açık bölümler) */
+export interface OgrenciKisa {
+  devamsiz?: number;
+  odev_eksik?: number;
+  deneme?: { ad: string; net: number | null } | null;
+}
+export function kisaDurumYazi(d: OgrenciKisa | null): string {
+  if (!d) return '';
+  const p: string[] = [];
+  if (d.devamsiz !== undefined) p.push(d.devamsiz ? `${d.devamsiz} derste yok` : 'devamsızlık yok');
+  if (d.odev_eksik !== undefined) p.push(d.odev_eksik ? `${d.odev_eksik} ödev teslim edilmedi` : 'eksik ödev yok');
+  if (d.deneme) p.push(`son deneme ${d.deneme.net === null || d.deneme.net === undefined ? '—' : String(Math.round(Number(d.deneme.net) * 100) / 100).replace('.', ',')} net`);
+  return p.join(' · ');
+}
+

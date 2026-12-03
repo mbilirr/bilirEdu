@@ -256,12 +256,12 @@ export const AylikArama: React.FC = () => {
                               href={telBaglantisi(v.tel)}
                               onClick={() => ara(o, v)}
                               className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 justify-start gap-1.5 tabular-nums"
-                              title={`${v.yakinlik || 'Veli'}${v.ad ? ` ${v.ad}` : ''} · ${telKisa(v.tel)} numarasını ara`}
+                              title={v.hatali ? 'Bu numara hatalı bildirildi; idare ya da rehberlik güncelleyince uyarı kalkar' : `${v.yakinlik || 'Veli'}${v.ad ? ` ${v.ad}` : ''} · ${telKisa(v.tel)} numarasını ara`}
                               aria-label={`${v.yakinlik || 'Veli'}${v.ad ? ` ${v.ad}` : ''} numarasını ara`}
                             >
-                              <Phone className="w-3.5 h-3.5 text-success shrink-0" aria-hidden />
+                              <Phone className={cx('w-3.5 h-3.5 shrink-0', v.hatali ? 'text-danger-fg' : 'text-success')} aria-hidden />
                               <span className="truncate">{v.yakinlik || 'Veli'}</span>
-                              <span className="text-muted font-normal ml-auto">••{v.tel.replace(/\D/g, '').slice(-2)}</span>
+                              <span className={cx('font-normal ml-auto', v.hatali ? 'text-danger-fg' : 'text-muted')}>{v.hatali ? 'hatalı' : `••${v.tel.replace(/\D/g, '').slice(-2)}`}</span>
                             </a>
                           ))
                       ) : (
@@ -269,7 +269,15 @@ export const AylikArama: React.FC = () => {
                       )}
                     </div>
                     <div className="row-start-3 md:row-start-auto min-w-0">
-                      <span className={DURUM_CHIP[tur]}>{durumYazi(tur, son, bugun)}</span>
+                      {/* Aşama 475: numara hatalı ve takip günü */}
+                      {tur === 'aranmadi' && o.kayitlar.at(-1)?.numara_hatali ? (
+                        <span className="ui-chip ui-chip-danger">Numara hatalı</span>
+                      ) : tur === 'gorusuldu' && son?.takip_tarihi && son.takip_tarihi <= bugun ? (
+                        <span className="ui-chip ui-chip-warning">Takip · {son.takip_tarihi === bugun ? 'bugün' : `${kisaGun(son.takip_tarihi)} (geçti)`}</span>
+                      ) : (
+                        <span className={DURUM_CHIP[tur]}>{durumYazi(tur, son, bugun)}</span>
+                      )}
+                      {tur === 'gorusuldu' && son?.takip_tarihi && son.takip_tarihi > bugun && <div className="text-2xs text-muted mt-1">Takip {kisaGun(son.takip_tarihi)}</div>}
                       {yonlendi && <div className="text-2xs text-muted mt-1 truncate">{yonlendi} yönlendirildi</div>}
                     </div>
                     <div className="row-start-1 col-start-2 md:row-start-auto md:col-start-auto flex md:justify-end">

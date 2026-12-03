@@ -41,6 +41,10 @@ export interface AramaKaydiGiris {
   notu: string;
   tekrar_tarihi: string | null;
   yonlendir: YonlendirmeHedefi[];
+  /** Aşama 475 */
+  konular?: string[];
+  takip_tarihi?: string | null;
+  numara_hatali?: boolean;
 }
 
 /** Tarih ve saat sunucudan yazılır; dönen satır ekranda doğrudan kullanılır */
@@ -261,5 +265,36 @@ export async function veliPaylasimOzet(): Promise<VeliPaylasimSatiri[]> {
 export async function veliToplantiHatirlatmaAyar(id: string, tur: import('../lib/veliRandevu').OtoHatirlatma): Promise<void> {
   const { error } = await supabase.rpc('veli_toplanti_hatirlatma_ayar', { p_id: id, p_tur: tur });
   if (error) throw hata(error, 'Hatırlatma ayarı kaydedilemedi.');
+}
+
+// ---------------------------------------------------------------------------- Aşama 475
+export async function veliOgrenciKisa(studentId: string): Promise<import('../lib/veliArama').OgrenciKisa | null> {
+  const { data, error } = await supabase.rpc('veli_ogrenci_kisa', { p_student: studentId });
+  if (error) return null; // 475 yoksa ya da yetki yoksa satır çizilmez
+  return (data || {}) as import('../lib/veliArama').OgrenciKisa;
+}
+export async function veliKonuOzet(ay?: string): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('veli_konu_ozet', ay ? { p_ay: ay } : {});
+  if (error) return {};
+  return (data || {}) as Record<string, number>;
+}
+export interface NumaraHatali {
+  student_id: string;
+  ogrenci: string;
+  sinif: string;
+  no: string;
+  yakinlik: string;
+  ogretmen: string;
+  at: string;
+}
+export async function veliNumaraListesi(): Promise<NumaraHatali[]> {
+  const { data, error } = await supabase.rpc('veli_numara_listesi');
+  if (error) return [];
+  return (data || []) as NumaraHatali[];
+}
+export async function veliYonlendirmeYanitla(id: string, yanit: string): Promise<{ yanit: string; yanit_at: string; yanitlayan: string }> {
+  const { data, error } = await supabase.rpc('veli_yonlendirme_yanitla', { p_id: id, p_yanit: yanit });
+  if (error) throw hata(error, 'Yanıt kaydedilemedi.');
+  return data as { yanit: string; yanit_at: string; yanitlayan: string };
 }
 

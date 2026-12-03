@@ -5,7 +5,7 @@
 //  Tarih ve saat sunucudan yazılır. Kendi kaydı 24 saat içinde düzeltilir; sonra kilitlenir.
 //  Alan hataları yerinde kalır; başarı ortak bildirimle ("Kaydedildi").
 // ============================================================================
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { History, PhoneCall } from 'lucide-react';
 import { Modal, Segmented } from '../../ui/kit';
 import { basariBildir } from '../../../lib/bildirim';
@@ -17,12 +17,16 @@ import {
   kayitZamani,
   ayAdi,
   telKisa,
+  GORUSME_KONULARI,
+  gorusmeKonuAd,
+  kisaDurumYazi,
+  type OgrenciKisa,
   type AramaKaydi,
   type AramaOgrenci,
   type AramaSonucu,
   type YonlendirmeHedefi,
 } from '../../../lib/veliArama';
-import { veliAramaGecmis, veliGorusmeKaydet } from '../../../services/veliIletisimService';
+import { veliAramaGecmis, veliGorusmeKaydet, veliOgrenciKisa } from '../../../services/veliIletisimService';
 
 const NOT_SINIR = 2000;
 const HEDEFLER: Array<{ hedef: YonlendirmeHedefi; ad: string }> = [
@@ -47,12 +51,32 @@ export const KayitSatiri: React.FC<{ k: AramaKaydi; onDuzelt?: () => void; ogret
         </button>
       )}
     </div>
+    {/* Aşama 475: konular, takip, numara hatalı */}
+    {(!!k.konular?.length || k.takip_tarihi || k.numara_hatali) && (
+      <div className="flex flex-wrap gap-1 mt-1.5">
+        {k.numara_hatali && <span className="ui-chip ui-chip-danger">Numara hatalı</span>}
+        {k.takip_tarihi && <span className="ui-chip ui-chip-brand">Takip {gunYazi(k.takip_tarihi)}</span>}
+        {(k.konular || []).map((x) => (
+          <span key={x} className="ui-chip ui-chip-neutral">
+            {gorusmeKonuAd(x)}
+          </span>
+        ))}
+      </div>
+    )}
     {k.notu && <p className="text-xs text-fg-2 mt-1.5 whitespace-pre-line break-words">{k.notu}</p>}
     {k.yonlendirme.length > 0 && (
       <p className="text-2xs text-muted mt-1">
         {k.yonlendirme.map((y) => `${y.hedef === 'idare' ? 'İdareye' : 'Rehberliğe'} yönlendirildi${y.goruldu ? ' (görüldü)' : ''}`).join(' · ')}
       </p>
     )}
+    {/* Aşama 475: idare / rehberlik yanıtı (yalnız notu görebilenler) */}
+    {k.yonlendirme
+      .filter((y) => y.yanit)
+      .map((y) => (
+        <p key={y.hedef} className="text-xs text-fg-2 mt-1.5 rounded-lg bg-surface-2 px-2.5 py-1.5">
+          <b className="font-semibold">{y.hedef === 'idare' ? 'İdare' : 'Rehberlik'}{y.yanitlayan ? ` (${y.yanitlayan})` : ''}:</b> {y.yanit}
+        </p>
+      ))}
   </li>
 );
 
@@ -78,6 +102,18 @@ export const AramaKaydiPenceresi: React.FC<{
   const [notu, setNotu] = useState('');
   const [tekrar, setTekrar] = useState(gunEkle(bugun, 1));
   const [hedef, setHedef] = useState<YonlendirmeHedefi[]>([]);
+  // Aşama 475
+  const [konular, setKonular] = useState<string[]>([]);
+  const [takip, setTakip] = useState('');
+  const [hatali, setHatali] = useState(false);
+  const [kisa, setKisa] = useState<OgrenciKisa | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    veliOgrenciKisa(ogrenci.id).then((d) => !iptal && setKisa(d));
+    return () => {
+      iptal = true;
+    };
+  }, [ogrenci.id]);
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
   const [gecmis, setGecmis] = useState<AramaKaydi[] | null>(null);
@@ -91,14 +127,19 @@ export const AramaKaydiPenceresi: React.FC<{
     setNotu(k.notu);
     setTekrar(k.tekrar_tarihi || gunEkle(bugun, 1));
     setHedef(k.yonlendirme.map((y) => y.hedef));
+    setKonular(k.konular || []);
+    setTakip(k.takip_tarihi || '');
+    setHatali(!!k.numara_hatali);
     setHata(null);
     setForm(true);
   };
 
   const kaydet = async () => {
     if (durum === 'gorusuldu' && !kiminle) return setHata('Kiminle görüştüğünüzü seçin.');
-    if (durum === 'gorusulemedi' && (!tekrar || tekrar < bugun || tekrar > gunEkle(bugun, 60)))
+    if (durum === 'gorusulemedi' && hatali && sira === null) return setHata('Hatalı numarayı seçin.');
+    if (durum === 'gorusulemedi' && !hatali && (!tekrar || tekrar < bugun || tekrar > gunEkle(bugun, 60)))
       return setHata('Tekrar arama günü bugünden sonraki 60 gün içinde olmalı.');
+    if (durum === 'gorusuldu' && takip && (takip <= bugun || takip > gunEkle(bugun, 60))) return setHata('Takip günü yarından sonraki 60 gün içinde olmalı.');
     setMesgul(true);
     setHata(null);
     try {
@@ -109,11 +150,14 @@ export const AramaKaydiPenceresi: React.FC<{
         gorusulen: durum === 'gorusuldu' ? kiminle : '',
         veli_sira: sira,
         notu: notu.trim(),
-        tekrar_tarihi: durum === 'gorusulemedi' ? tekrar : null,
+        tekrar_tarihi: durum === 'gorusulemedi' && !hatali ? tekrar : null,
         yonlendir: durum === 'gorusuldu' ? hedef : [],
+        konular: durum === 'gorusuldu' ? konular : [],
+        takip_tarihi: durum === 'gorusuldu' && takip ? takip : null,
+        numara_hatali: durum === 'gorusulemedi' && hatali,
       });
       onKaydedildi(k);
-      basariBildir('Kaydedildi', durum === 'gorusuldu' ? `${ogrenci.ad} · ${kiminle} ile görüşüldü` : `${ogrenci.ad} · tekrar ${gunYazi(tekrar)}`);
+      basariBildir('Kaydedildi', durum === 'gorusuldu' ? `${ogrenci.ad} · ${kiminle} ile görüşüldü` : hatali ? `${ogrenci.ad} · numara hatalı bildirildi` : `${ogrenci.ad} · tekrar ${gunYazi(tekrar)}`);
       onClose();
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Kayıt yapılamadı.');
@@ -168,6 +212,12 @@ export const AramaKaydiPenceresi: React.FC<{
       }
     >
       <div className="px-5 py-4 space-y-4">
+        {/* Aşama 475: görüşmeye hazırlık (son 30 gün; veliye gitmez) */}
+        {kisaDurumYazi(kisa) && (
+          <p className="text-xs text-fg-2 rounded-lg bg-surface-2 px-3 py-2">
+            <b className="font-semibold">Son 30 gün:</b> {kisaDurumYazi(kisa)}
+          </p>
+        )}
         {ogrenci.kayitlar.length > 0 && (
           <section>
             <h3 className="ui-eyebrow mb-1">{ayAdi(ay)} kayıtları</h3>
@@ -234,6 +284,35 @@ export const AramaKaydiPenceresi: React.FC<{
                   />
                 </label>
                 <fieldset>
+                  <legend className="ui-eyebrow mb-1.5">Konu (isteğe bağlı)</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {GORUSME_KONULARI.map((x) => (
+                      <button
+                        key={x.k}
+                        type="button"
+                        className="ui-secim min-w-24 font-medium"
+                        aria-pressed={konular.includes(x.k)}
+                        onClick={() => setKonular((l) => (l.includes(x.k) ? l.filter((y) => y !== x.k) : [...l, x.k]))}
+                      >
+                        {x.ad}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="block">
+                  <span className="ui-eyebrow mb-1.5 block">Takip günü (isteğe bağlı)</span>
+                  <input
+                    id="veli-arama-takip"
+                    type="date"
+                    className="ui-field h-8"
+                    value={takip}
+                    min={gunEkle(bugun, 1)}
+                    max={gunEkle(bugun, 60)}
+                    onChange={(e) => setTakip(e.target.value)}
+                  />
+                  {takip && <span className="text-2xs text-muted mt-1.5 block">{gunYazi(takip)} sabahı yeniden aramanız hatırlatılır.</span>}
+                </label>
+                <fieldset>
                   <legend className="ui-eyebrow mb-1.5">Yönlendir (isteğe bağlı)</legend>
                   <div className="grid grid-cols-2 gap-1.5">
                     {HEDEFLER.map((h) => (
@@ -253,6 +332,14 @@ export const AramaKaydiPenceresi: React.FC<{
               </>
             ) : (
               <>
+                <label className="flex items-start gap-2 text-xs text-fg cursor-pointer">
+                  <input type="checkbox" className="mt-0.5 w-4 h-4" checked={hatali} onChange={(e) => (setHatali(e.target.checked), setHata(null))} />
+                  <span>
+                    <b className="font-semibold">Numara hatalı / kullanılmıyor</b>
+                    <span className="block text-2xs text-muted">İdare ve rehberliğin “numarası güncellenmeli” listesine düşer; numara düzelince kalkar.</span>
+                  </span>
+                </label>
+                {!hatali && (
                 <fieldset>
                   <legend className="ui-eyebrow mb-1.5">Ne zaman tekrar aranacak</legend>
                   <div className="flex flex-wrap gap-1.5 mb-2">
@@ -274,6 +361,7 @@ export const AramaKaydiPenceresi: React.FC<{
                   />
                   {tekrar && <p className="text-2xs text-muted mt-1.5">{gunYazi(tekrar)} günü listenin başına gelir.</p>}
                 </fieldset>
+                )}
                 <label className="block">
                   <span className="ui-eyebrow mb-1.5 block">Not (isteğe bağlı)</span>
                   <textarea
@@ -288,9 +376,9 @@ export const AramaKaydiPenceresi: React.FC<{
               </>
             )}
 
-            {ogrenci.veliler.length > 1 && (
+            {(ogrenci.veliler.length > 1 || (durum === 'gorusulemedi' && hatali)) && (
               <fieldset>
-                <legend className="ui-eyebrow mb-1.5">Aranan numara</legend>
+                <legend className="ui-eyebrow mb-1.5">{durum === 'gorusulemedi' && hatali ? 'Hatalı numara' : 'Aranan numara'}</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {ogrenci.veliler.map((v) => (
                     <button key={v.sira} type="button" className="ui-secim min-w-24 font-medium" aria-pressed={sira === v.sira} onClick={() => setSira(sira === v.sira ? null : v.sira)}>
