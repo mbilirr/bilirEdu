@@ -7,10 +7,16 @@
 // Aşama 480: tahta ekranı öğrencinin okuyacağı her şeyi taşır: üstte "Bugünkü hedefimiz", ortada soru / tahta yazısı (yoksa adımın
 // yönergesi), altta kitap sayfası, grup çalışması ve bölümün kalan süresi; yazı boyutu 3 kademe (cihazda hatırlanır, uzun metinde
 // kendiliğinden küçülür). Notlar görünümünde de dersin hedefi en üsttedir. Öğrenci adı ve uyarı tahtada çıkmaz.
+// Aşama 481: ders durumu (adım, dokunuşlar, süre) bu cihazda saklanır (sayfa yenilense, telefon kilitlense baştan başlamaz; "Dersi bitir"
+// silmeden bırakmaz); ekran uyanık kalır; süre ders saatinden sayılır ve duraklatılır; tahtanın altında sınıf araçları.
 // ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Clock, Presentation, Target, UsersRound } from 'lucide-react';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Clock, Pause, Play, Presentation, Target, UsersRound } from 'lucide-react';
 import { Modal, cx } from '../../ui/kit';
+import { dataService } from '../../../services/dataService';
+import { useEkranUyanik } from '../../../lib/ekranUyanik';
+import { devamEt, duraklat, gecenMs, kayitOku, kayitSil, kayitYaz, sureBaslangic, type SureDurumu } from '../../../lib/dersPlani/dersDurumu';
+import { SinifAraclari } from './SinifAraclari';
 import type { Ders } from '../../../lib/dersPlani/okuyucu';
 import { adimDizisi, adimMetni, dersSuresi, digerOneriler, tahtaPuntosu } from '../../../lib/dersPlani/rehber';
 import { BTN, EVRE_TON, Kutu, Not } from './parcalar';
@@ -36,10 +42,38 @@ export const Derste: React.FC<{
   gozKulak?: Array<{ id: string; ad: string; neden: string }>;
   onClose: () => void;
   onBitti?: (dokunulan: string[]) => void;
-}> = ({ ders, sube, gozKulak = [], onClose, onBitti }) => {
-  const [dokunus, setDokunus] = useState<Record<string, number>>({});
+  /** Aşama 481: durumun cihazda saklanacağı anahtar (plan + şube + ders no) */
+  kayitAnahtar?: string;
+  /** şubenin sınıf kimliği (sınıf araçları için öğrenci listesi) */
+  subeId?: string;
+  /** dersin bugünkü başlangıç saati ("08:30"); verilirse süre ders saatinden sayılır */
+  dersBas?: string | null;
+}> = ({ ders, sube, gozKulak = [], onClose, onBitti, kayitAnahtar, subeId, dersBas }) => {
+  useEkranUyanik(true);
   const dizi = useMemo(() => adimDizisi(ders), [ders]);
-  const [k, setK] = useState(0);
+  const kayitli = useRef(kayitOku(kayitAnahtar)).current;
+  const [dokunus, setDokunus] = useState<Record<string, number>>(kayitli?.dokunus || {});
+  const [k, setKRaw] = useState(() => Math.min(kayitli?.k ?? 0, Math.max(0, dizi.length - 1)));
+  const setK = (f: number | ((x: number) => number)) => setKRaw(f);
+  const [sureDurum, setSureDurum] = useState<SureDurumu>(() =>
+    // kayıtlı süre yalnız ders süresinin biraz üstüne kadar geçerli; çok eskiyse (cihaz günlerce kapalıydı) yeniden başlar
+    kayitli && gecenMs(kayitli.sure, Date.now()) <= (dersSuresi(ders) + 30) * 60000 ? kayitli.sure : sureBaslangic(new Date(), dersBas, dersSuresi(ders), !!dersBas)
+  );
+  const durdu = sureDurum.devam == null;
+  useEffect(() => {
+    kayitYaz(kayitAnahtar, { k, dokunus, sure: sureDurum });
+  }, [kayitAnahtar, k, dokunus, sureDurum]);
+  const ogrenciler = useMemo(
+    () =>
+      subeId
+        ? dataService
+            .getStudents()
+            .filter((o) => o.classId === subeId)
+            .sort((x, y) => x.name.localeCompare(y.name, 'tr'))
+            .map((o) => ({ id: o.id, ad: o.name }))
+        : [],
+    [subeId]
+  );
   const [tahta, setTahta] = useState(false);
   const [punto, setPunto] = useState(puntoOku);
   const puntoDegis = () =>
@@ -52,7 +86,6 @@ export const Derste: React.FC<{
       }
       return y;
     });
-  const basla = useRef(Date.now());
   const [, tik] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => tik((x) => x + 1), 1000);
@@ -82,7 +115,7 @@ export const Derste: React.FC<{
   }
   const cur = dizi[k];
   const a = cur.adim;
-  const gecen = Math.floor((Date.now() - basla.current) / 1000);
+  const gecen = Math.floor(gecenMs(sureDurum, Date.now()) / 1000);
   const sure = dersSuresi(ders) * 60;
   const kalan = (cur.evre.bit ?? dersSuresi(ders)) * 60 - gecen;
   const zaman = digerOneriler(ders).find((o) => /zaman/i.test(o.tur));
@@ -125,7 +158,11 @@ export const Derste: React.FC<{
             {k + 1} / {dizi.length} · ← → ilerle · T tahta
           </span>
           {son ? (
-            <button type="button" className={cx(BTN, 'ui-btn-primary w-32 max-sm:ml-auto')} onClick={() => (onBitti ? onBitti(Object.keys(dokunus)) : onClose())}>
+            <button type="button" className={cx(BTN, 'ui-btn-primary w-32 max-sm:ml-auto')} onClick={() => {
+                kayitSil(kayitAnahtar);
+                if (onBitti) onBitti(Object.keys(dokunus));
+                else onClose();
+              }}>
               <Check className="w-3.5 h-3.5" />
               Dersi bitir
             </button>
@@ -144,6 +181,7 @@ export const Derste: React.FC<{
         ))}
       </div>
       {tahta ? (
+        <>
         <div className="hf-tahta min-h-[60vh] rounded-2xl flex flex-col px-4 sm:px-8 py-5 text-center">
           <div className="hf-ad text-xs font-bold uppercase tracking-[0.2em]">Bugünkü hedefimiz</div>
           <p className="mt-1 text-base sm:text-xl font-medium leading-snug line-clamp-3 mx-auto max-w-4xl">{hedef || ders.ad}</p>
@@ -182,6 +220,8 @@ export const Derste: React.FC<{
             )}
           </div>
         </div>
+        <SinifAraclari ogrenciler={ogrenciler} />
+        </>
       ) : (
         <div className={cx('grid gap-5', gozKulak.length > 0 && 'lg:grid-cols-[1fr_18rem]')}>
         <div className="space-y-4 max-w-4xl min-w-0">
@@ -190,9 +230,18 @@ export const Derste: React.FC<{
               {cur.evre.ad} · {cur.i + 1}/{cur.n}
             </span>
             {cur.evre.baslik && <span className="text-sm font-semibold text-fg">{cur.evre.baslik}</span>}
-            <span className={cx('ml-auto inline-flex items-center gap-1 text-xs font-semibold tabular-nums', kalan < 0 ? 'text-danger-fg' : kalan < 120 ? 'text-warning-fg' : 'text-muted')}>
+            <span className={cx('ml-auto inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums', durdu ? 'text-muted' : kalan < 0 ? 'text-danger-fg' : kalan < 120 ? 'text-warning-fg' : 'text-muted')}>
               <Clock className="w-3.5 h-3.5" />
-              {kalan < 0 ? `bu bölüm ${mmss(kalan)} aştı` : `bu bölüme ${mmss(kalan)} kaldı`}
+              {durdu ? 'Süre duraklatıldı' : kalan < 0 ? `bu bölüm ${mmss(kalan)} aştı` : `bu bölüme ${mmss(kalan)} kaldı`}
+              <button
+                type="button"
+                className="ui-btn-mini"
+                aria-label={durdu ? 'Süreyi devam ettir' : 'Süreyi duraklat'}
+                title={durdu ? 'Devam' : 'Duraklat (zil, kesinti)'}
+                onClick={() => setSureDurum((x) => (x.devam == null ? devamEt(x, Date.now()) : duraklat(x, Date.now())))}
+              >
+                {durdu ? <Play /> : <Pause />}
+              </button>
             </span>
           </div>
           {hedef && (
