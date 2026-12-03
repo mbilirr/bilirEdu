@@ -5,7 +5,7 @@
 //  • Öğrenci iletişim bilgisi (e-posta, telefon, veli) bu hizmetten hiç gelmez.
 // ============================================================================
 import { supabase } from '../lib/supabase';
-import type { KoclukAday, KoclukGrup, KoclukUye } from '../lib/kocluk';
+import type { KoclukAday, KoclukAyrinti, KoclukGrup, KoclukOzet, KoclukUye } from '../lib/kocluk';
 
 const KURULU_DEGIL = "Koçluk grupları için veritabanı kurulu değil. Supabase SQL Editor'de sql/490_kocluk_gruplari.sql dosyasını çalıştırın.";
 const kuruluDegil = (e: { code?: string; message?: string } | null) =>
@@ -66,4 +66,34 @@ export async function koclukUyeListesi(grup: string): Promise<KoclukUye[]> {
   const { data, error } = await supabase.rpc('kocluk_uye_listesi', { p_grup: grup });
   if (error) throw hata(error, 'Üyeler okunamadı.');
   return (data || []) as KoclukUye[];
+}
+
+// ---------------------------------------------------------------------------- Aşama 491 (sql/491)
+const KURULU_DEGIL_491 = "Koçluk grubu sayfası için veritabanı güncel değil. Supabase SQL Editor'de sql/491_kocluk_grup_sayfasi.sql dosyasını çalıştırın.";
+function hata491(e: { code?: string; message?: string } | null, yedek: string): Error {
+  if (e && (e.code === 'PGRST202' || e.code === '42883')) return new Error(KURULU_DEGIL_491);
+  return hata(e, yedek);
+}
+
+/** Grup sayfasının tek okuması: düzey bazında deneme ortalamaları, öğrenci satırları, uyarılar, zayıf kazanımlar */
+export async function koclukGrupOzeti(grup: string): Promise<KoclukOzet> {
+  const { data, error } = await supabase.rpc('kocluk_grup_ozet', { p_grup: grup });
+  if (error) throw hata491(error, 'Grup özeti okunamadı.');
+  const d = (data || {}) as Partial<KoclukOzet>;
+  return { deneme_acik: d.deneme_acik !== false, soru_acik: d.soru_acik === true, duzeyler: d.duzeyler || [], ogrenciler: d.ogrenciler || [], zayif: d.zayif || [] };
+}
+
+/** Bir üyenin son denemeleri, hedef puanı, soru çözümü ve uyarıları (satıra tıklayınca) */
+export async function koclukOgrenciAyrinti(grup: string, ogrenci: string): Promise<KoclukAyrinti> {
+  const { data, error } = await supabase.rpc('kocluk_ogrenci_ayrinti', { p_grup: grup, p_ogrenci: ogrenci });
+  if (error) throw hata491(error, 'Öğrenci bilgisi okunamadı.');
+  return data as KoclukAyrinti;
+}
+
+/** Grup üyesinin hedef puanı (boş = hedefi sil); öğrenci başka sınıfta olsa da koç yazabilir */
+export async function koclukHedefKaydet(grup: string, ogrenci: string, puan: number | null): Promise<number | null> {
+  const { data, error } = await supabase.rpc('kocluk_hedef_kaydet', { p_grup: grup, p_ogrenci: ogrenci, p_puan: puan });
+  if (error) throw hata491(error, 'Hedef kaydedilemedi.');
+  const h = (data as { hedef?: number | string | null } | null)?.hedef;
+  return h == null ? null : Number(h);
 }
