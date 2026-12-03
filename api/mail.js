@@ -2227,6 +2227,23 @@ async function applyMailPolicy(items) {
   return out;
 }
 
+// Aşama 478: verilen adreslerden öğretmen / etüt öğretmeni adresi olanlar (küçük harf). 478 SQL'i kurulu değilse boş küme (eski davranış).
+let personelAdresVar = true;
+async function personelAdresleri(adresler) {
+  const out = new Set();
+  const list = [...new Set((adresler || []).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))];
+  if (!personelAdresVar || !list.length) return out;
+  try {
+    for (let i = 0; i < list.length; i += 200) {
+      const r = await rest('rpc/personel_adresleri', { token: 'service', method: 'POST', body: { p_adresler: list.slice(i, i + 200) } });
+      for (const a of Array.isArray(r) ? r : []) out.add(String(a).toLowerCase());
+    }
+  } catch (err) {
+    if (rpcMissing(err)) personelAdresVar = false; // SQL kurulu değil: bir daha denenmez
+    else console.error('[mail] personel adresi denetimi yapılamadı', err && err.message); // hata: e-posta eskisi gibi gider
+  }
+  return out;
+}
 async function deliver(sender, senderMeta, items, deadline, opts = {}) {
   const summary = {
     sent: 0,
@@ -2245,12 +2262,27 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     return summary;
   }
   items = await applyMailPolicy(items);
-  const valid = [];
+  let valid = [];
   for (const it of items) {
     if (!isEmail(it.to)) {
       summary.noEmail++;
       if (summary.noEmailNames.length < 40) summary.noEmailNames.push(it.toName);
     } else valid.push({ ...it, to: it.to.trim().toLowerCase() });
+  }
+  // Aşama 478: öğrenci rolüyle giden e-postanın adresi bir öğretmene / etüt öğretmenine aitse gönderilmez
+  // (öğrencinin e-postasına yanlışlıkla personel adresi yazılmışsa o öğrencinin bütün postaları o kişiye giderdi). Veli adresleri dışında.
+  {
+    const personel = await personelAdresleri(valid.filter((it) => it.role === 'ogrenci').map((it) => it.to));
+    if (personel.size) {
+      const kalan = [];
+      for (const it of valid) {
+        if (it.role === 'ogrenci' && personel.has(it.to)) {
+          summary.skipped++;
+          console.error('[mail] öğrenci adresi bir personele ait, e-posta gönderilmedi:', it.event, it.toName);
+        } else kalan.push(it);
+      }
+      valid = kalan;
+    }
   }
   // Aşama 291: yarıda kesilmiş bir çağrıdan "gönderiliyor"da kalan kayıtlar o kişiye e-postayı sonsuza dek
   // kapatıyordu (yalnız zamanlanmış etütte temizlik vardı). Tek seferlik e-posta varsa önce onlar açılır.
