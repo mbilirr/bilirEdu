@@ -9,7 +9,7 @@
 //  konu sonu rehberliğe öner.
 // ============================================================================
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Backpack, Gamepad2, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Backpack, Gamepad2, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Eye, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
 import { Panel, Segmented, cx } from '../../ui/kit';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import type { DersPlani } from '../../../lib/dersPlani/okuyucu';
@@ -31,6 +31,7 @@ import { BTN, EvreBlok, KAYNAK_AD, KAYNAK_IKON, Kutu, Not, dersRengi } from './p
 
 const Derste = lazyNamed<React.ComponentProps<typeof import('./Derste').Derste>>(() => import('./Derste'), 'Derste');
 const DersBitti = lazyNamed<React.ComponentProps<typeof import('./DersBitti').DersBitti>>(() => import('./DersBitti'), 'DersBitti'); // Aşama 431
+const OgrenciPaylasim = lazyNamed<React.ComponentProps<typeof import('./OgrenciPaylasim').OgrenciPaylasim>>(() => import('./OgrenciPaylasim'), 'OgrenciPaylasim'); // Aşama 484
 const YzOneri = lazyNamed<React.ComponentProps<typeof import('./YzOneri').YzOneri>>(() => import('./YzOneri'), 'YzOneri'); // Aşama 431
 const KILIT_YAZI: Record<string, string> = { hepsi: 'Hepsi doğru yaptı', cogu: 'Çoğu doğru yaptı', yarisi: 'Yarısı doğru yaptı', az: 'Azı doğru yaptı' }; // Aşama 482
 const KALDI_YAZI: Record<string, string> = { tamam: 'Hepsi tamamlandı', yarim: 'İşleniş yarım kaldı', kapanis_yok: 'Kapanış yapılamadı' };
@@ -137,6 +138,8 @@ export const PlanRehberi: React.FC<{
   const [dokunulan, setDokunulan] = useState<string[]>([]);
   const bittiVar = useEverTrue(bitti);
   const [yz, setYz] = useState(false);
+  const [paylas, setPaylas] = useState(false); // Aşama 484
+  const paylasabilir = satir.kaynak === 'kisisel' || dataService.isKurumAdmin(); // Aşama 484: asıl denetim veritabanında
   const yzVar = useEverTrue(yz);
   const subeAd = subeler.find((s) => s.id === sube)?.ad || `${satir.sinif_duzeyi}. sınıf`;
 
@@ -253,7 +256,15 @@ export const PlanRehberi: React.FC<{
             </span>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {paylasabilir && (
+            <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={() => setPaylas(true)}>
+              <Eye className="w-3.5 h-3.5" />
+              Öğrenciyle paylaş
+            </button>
+          )}
         {subeler.length > 1 && <Segmented size="sm" value={sube} onChange={setSecilen} items={subeler.map((s) => ({ value: s.id, label: s.ad }))} />}
+        </div>
       </section>
 
       {/* sıradaki ders */}
@@ -645,6 +656,7 @@ export const PlanRehberi: React.FC<{
       {bittiVar && bitti && sube && (
         <DersBitti planId={satir.id} ders={ders} sube={{ id: sube, ad: subeAd }} mevcut={dersNotu} dokunulan={dokunulan} onClose={() => { setBitti(false); setDokunulan([]); }} onKaydedildi={() => setTazele((x) => x + 1)} />
       )}
+      {paylas && <OgrenciPaylasim planId={satir.id} plan={plan} onClose={() => setPaylas(false)} />}
       {yzVar && yz && <YzOneri satir={satir} plan={plan} ders={ders} onClose={() => setYz(false)} onEklendi={() => setTazele((x) => x + 1)} />}
     </div>
   );

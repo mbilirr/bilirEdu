@@ -48,6 +48,7 @@ const OYUN_TAZE_MS = 60_000; // sekmeye dönüşte en sık bu aralıkla tazeleni
 // Aşama 396: öğrenci kendi oynar (okulun soru bankasından)
 const KendinOyna = lazyNamed<React.ComponentProps<typeof import('./oyna/KendinOyna').KendinOyna>>(() => import('./oyna/KendinOyna'), 'KendinOyna');
 const OyunOynaPage = lazyNamed<React.ComponentProps<typeof import('../Public/OyunOynaPage').OyunOynaPage>>(() => import('../Public/OyunOynaPage'), 'OyunOynaPage');
+const HaftamOgrenciKarti = lazyNamed<React.ComponentProps<typeof import('./HaftamOgrenciKarti').HaftamOgrenciKarti>>(() => import('./HaftamOgrenciKarti'), 'HaftamOgrenciKarti'); // Aşama 484
 const StudentTodayPlan = lazyNamed<React.ComponentProps<typeof import('./StudentTodayPlan').StudentTodayPlan>>(() => import('./StudentTodayPlan'), 'StudentTodayPlan');
 
 type Hub = 'odev' | 'etut' | 'oyun' | 'mesaj' | 'bild';
@@ -1243,6 +1244,12 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
 
       {(hubKart || programKart) && <div className={'kl-grid2' + (hubKart && programKart ? '' : ' n1')}>{hubKart}{programKart}</div>}
       {(haftaKart || denemeKart) && <div className={'kl-grid2' + (haftaKart && denemeKart ? '' : ' n1')}>{haftaKart}{denemeKart}</div>}
+      {/* Aşama 484: yalnız bölümü açık kurumda; paylaşılan plan yoksa kart çizilmez */}
+      {dataService.haftamAcik() && !preview && (
+        <Suspense fallback={null}>
+          <HaftamOgrenciKarti />
+        </Suspense>
+      )}
       {ek}
       {kendinAcik && (
         <Modal open onClose={() => setKendinAcik(false)} tamEkran closeOnBackdrop={false} icon={Gamepad2} title="Kendin oyna" description="Okulunun soru bankasından, istediğin kadar" id="ogr-kendin-pencere">
