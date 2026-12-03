@@ -357,6 +357,7 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
             : 'Reddedince talep eden öğretmene SMS gider.'}
         </p>
         {onay && t.tur === 'gezi' && <p className="text-2xs text-warning-fg">{GEZI_NOTU}</p>}
+        {onay && (t.tur === 'gezi' || t.tur === 'etkinlik') && t.tarih && <p className="text-2xs text-muted">Akademik takvim bölümü açıksa bu tarih takvime de eklenir.</p>}
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">{onay ? 'Not (isteğe bağlı)' : 'Gerekçe'}</span>
           <textarea className="ui-field min-h-16 resize-y" value={not} maxLength={500} onChange={(e) => setNot(e.target.value)} placeholder={onay ? 'Ör. Cuma gününe kadar alınacak' : 'Ör. Bu dönem bütçe ayrılmadı'} />
