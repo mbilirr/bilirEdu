@@ -6,18 +6,25 @@ import React, { useEffect, useState } from 'react';
 import { Modal } from '../../ui/kit';
 import { Yukleniyor } from '../../ui/Durum';
 import { basariBildir } from '../../../lib/bildirim';
-import type { TalepAyar } from '../../../lib/talep';
-import { talepAyarOku, talepAyarYaz } from '../../../services/talepService';
+import { SelectBox } from '../FormParts';
+import { TALEP_TURLERI, type TalepAlici, type TalepAyar, type TalepTur } from '../../../lib/talep';
+import { talepAliciAdaylari, talepAyarOku, talepAyarYaz, talepVarsayilanOku, talepVarsayilanYaz } from '../../../services/talepService';
 
 export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => void }> = ({ onClose, onKaydedildi }) => {
   const [a, setA] = useState<TalepAyar | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
+  const [adaylar, setAdaylar] = useState<TalepAlici[]>([]); // Aşama 489: tür → varsayılan alıcı
+  const [varsayilan, setVarsayilan] = useState<Partial<Record<TalepTur, string>>>({});
   useEffect(() => {
     let iptal = false;
     talepAyarOku()
       .then((x) => !iptal && setA(x))
       .catch((e) => !iptal && setHata(e instanceof Error ? e.message : 'Ayar okunamadı.'));
+    talepAliciAdaylari()
+      .then((l) => !iptal && setAdaylar(l))
+      .catch(() => undefined); // 489 kurulu değilse bölüm gizli kalır
+    void talepVarsayilanOku().then((m) => !iptal && setVarsayilan(m));
     return () => {
       iptal = true;
     };
@@ -28,6 +35,7 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
     setHata(null);
     try {
       await talepAyarYaz(a);
+      if (adaylar.length) await talepVarsayilanYaz(varsayilan);
       basariBildir('Satın alma birimi kaydedildi');
       onKaydedildi();
       onClose();
@@ -41,8 +49,8 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
       open
       onClose={mesgul ? () => undefined : onClose}
       size="sm"
-      title="Satın alma birimi"
-      description="Onaylanan satın alma ve arıza talepleri buraya iletilir"
+      title="Talep ayarları"
+      description="Satın alma birimi ve türe göre varsayılan alıcı"
       footer={
         <>
           <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>
@@ -76,6 +84,27 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
                 <strong className="text-fg">Onaylayınca e-postayı kendiliğinden gönder.</strong> Kapalıysa her talepte "Birime gönder" düğmesine basılır.
               </span>
             </label>
+            {adaylar.length > 0 && (
+              <fieldset className="border-t border-line pt-3">
+                <legend className="ui-eyebrow mb-1.5">Varsayılan alıcı (türe göre)</legend>
+                <p className="text-2xs text-muted mb-2">Öğretmen yeni talep açarken kutu bu kişiyle dolar; yine değiştirebilir.</p>
+                <div className="space-y-1.5">
+                  {TALEP_TURLERI.map((t) => (
+                    <label key={t.id} className="flex items-center gap-2">
+                      <span className="w-28 shrink-0 text-xs text-fg-2">{t.ad}</span>
+                      <SelectBox className="ui-field h-8 min-w-0 flex-1 cursor-pointer" value={varsayilan[t.id] || ''} onChange={(e) => setVarsayilan((m) => ({ ...m, [t.id]: e.target.value }))}>
+                        <option value="">Seçiniz</option>
+                        {adaylar.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.ad} · {x.rol}
+                          </option>
+                        ))}
+                      </SelectBox>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
           </>
         )}
         {hata && (

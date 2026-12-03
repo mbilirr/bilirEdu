@@ -4,7 +4,7 @@
 //  Her alt sayfa ayrı parça olarak yalnız açılınca iner. Kim neyi görür veritabanında hesaplanır (sql/456).
 // ============================================================================
 import React, { Suspense, useEffect, useState } from 'react';
-import { ClipboardList, Plus, Settings2 } from 'lucide-react';
+import { BarChart3, ClipboardList, Plus, Settings2 } from 'lucide-react';
 import { PageHeader } from '../../ui/kit';
 import { Yukleniyor } from '../../ui/Durum';
 import { lazyNamed, prefetchModules } from '../../../lib/lazyLoad';
@@ -16,6 +16,7 @@ const Taleplerim = lazyNamed(() => import('./Taleplerim'), 'Taleplerim');
 const GelenTalepler = lazyNamed(() => import('./GelenTalepler'), 'GelenTalepler');
 const TalepFormu = lazyNamed(() => import('./TalepFormu'), 'TalepFormu');
 const BirimAyari = lazyNamed(() => import('./BirimAyari'), 'BirimAyari');
+const RaporPenceresi = lazyNamed(() => import('./RaporPenceresi'), 'RaporPenceresi'); // Aşama 489
 
 type Sekme = 'taleplerim' | 'gelen';
 
@@ -26,6 +27,7 @@ export const TalepSayfasi: React.FC = () => {
   const { surum, ozet } = useTalepOzet(true);
   const [form, setForm] = useState(false);
   const [birim, setBirim] = useState(false);
+  const [rapor, setRapor] = useState(false); // Aşama 489
   // Aşama 456: form ve ayar penceresi sayfa açıldıktan sonra boşta önceden iner (ilk tıklamada gecikme olmasın)
   useEffect(() => prefetchModules([() => import('./TalepFormu'), ...(idare ? [() => import('./BirimAyari')] : [])], 1200), [idare]);
   const [yenile, setYenile] = useState(0); // kayıt sonrası listeleri hemen yeniler (canlı sinyal gecikse de)
@@ -44,9 +46,14 @@ export const TalepSayfasi: React.FC = () => {
         }
         actions={
           gorunen === 'gelen' ? (
-            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" onClick={() => setBirim(true)}>
-              <Settings2 className="w-3.5 h-3.5" aria-hidden /> Satın alma birimi
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" onClick={() => setRapor(true)}>
+                <BarChart3 className="w-3.5 h-3.5" aria-hidden /> Rapor
+              </button>
+              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" onClick={() => setBirim(true)}>
+                <Settings2 className="w-3.5 h-3.5" aria-hidden /> Ayarlar
+              </button>
+            </div>
           ) : (
             <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28 text-xs" onClick={() => setForm(true)}>
               <Plus className="w-3.5 h-3.5" aria-hidden /> Yeni talep
@@ -66,6 +73,11 @@ export const TalepSayfasi: React.FC = () => {
               setYenile((n) => n + 1);
             }}
           />
+        </Suspense>
+      )}
+      {rapor && (
+        <Suspense fallback={null}>
+          <RaporPenceresi onClose={() => setRapor(false)} />
         </Suspense>
       )}
       {birim && (

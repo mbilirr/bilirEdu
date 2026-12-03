@@ -6,6 +6,7 @@
 // ============================================================================
 import { supabase } from '../lib/supabase';
 import { callMailOnce, type MailResult } from '../lib/mailApi';
+import type { TalepRapor } from '../lib/talepRapor';
 import type { Talep, TalepAlici, TalepAyar, TalepEk, TalepOncelik, TalepOzet, TalepTur } from '../lib/talep';
 import { ekDepoAdi, ekHazirla } from '../lib/talepEk';
 import { dataService } from './dataService';
@@ -173,6 +174,33 @@ export async function talepYenidenAc(id: string, metin: string): Promise<{ talep
   const { data, error } = await supabase.rpc('talep_yeniden_ac', { p_id: id, p_metin: metin });
   if (error) throw hata(error, 'Arıza yeniden açılamadı.');
   return { talep: data as Talep, bildirim: await bildir('not', id) };
+}
+
+/** Aşama 489: tarih aralığı raporu (yönetici kurumun hepsini, müdür yardımcısı kendisine gelenleri görür) */
+export async function talepRaporu(bas: string, son: string): Promise<TalepRapor> {
+  const { data, error } = await supabase.rpc('talep_rapor', { p_bas: bas, p_son: son });
+  if (error) throw hata(error, 'Rapor hazırlanamadı.');
+  return data as TalepRapor;
+}
+
+/** Aşama 489: tür → varsayılan alıcı (yeni talep formunda önceden seçilir); hata formu engellemez */
+export async function talepVarsayilanOku(): Promise<Partial<Record<TalepTur, string>>> {
+  const { data, error } = await supabase.rpc('talep_varsayilan_oku');
+  if (error) return {};
+  return (data || {}) as Partial<Record<TalepTur, string>>;
+}
+
+export async function talepVarsayilanYaz(m: Partial<Record<TalepTur, string>>): Promise<Partial<Record<TalepTur, string>>> {
+  const { data, error } = await supabase.rpc('talep_varsayilan_yaz', { p: m });
+  if (error) throw hata(error, 'Varsayılan alıcılar kaydedilemedi.');
+  return (data || {}) as Partial<Record<TalepTur, string>>;
+}
+
+/** Aşama 489: ayar penceresi için aday listesi (kişinin kendisi de dahil) */
+export async function talepAliciAdaylari(): Promise<TalepAlici[]> {
+  const { data, error } = await supabase.rpc('talep_alici_adaylari');
+  if (error) throw hata(error, 'Yöneticiler okunamadı.');
+  return (data || []) as TalepAlici[];
 }
 
 /** WhatsApp ile gönderildi işareti (tek tık WhatsApp açıldıktan sonra) */
