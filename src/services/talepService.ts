@@ -6,10 +6,7 @@
 // ============================================================================
 import { supabase } from '../lib/supabase';
 import { callMailOnce, type MailResult } from '../lib/mailApi';
-import type { TalepRapor } from '../lib/talepRapor';
-import type { Talep, TalepAlici, TalepAyar, TalepEk, TalepOncelik, TalepOzet, TalepTur } from '../lib/talep';
-import { ekDepoAdi, ekHazirla } from '../lib/talepEk';
-import { dataService } from './dataService';
+import type { Talep, TalepAlici, TalepAyar, TalepOzet, TalepTur } from '../lib/talep';
 
 const KURULU_DEGIL = "Talepler için veritabanı kurulu değil. Supabase SQL Editor'de sql/456_talepler.sql dosyasını çalıştırın.";
 const kuruluDegil = (e: { code?: string; message?: string } | null) =>
@@ -55,7 +52,6 @@ export interface TalepGiris {
   tarih: string;
   urunler: Array<{ ad: string; adet: number; not: string }>;
   alici: string;
-  oncelik: TalepOncelik; // Aşama 487
 }
 
 export interface BildirimSonucu {
@@ -66,7 +62,7 @@ export interface BildirimSonucu {
 }
 
 /** Sunucuya "ne oldu" bildirilir; alıcıları ve metni sunucu veritabanından bulur */
-async function bildir(op: 'yeni' | 'karar' | 'tamamla' | 'birim' | 'not', id: string): Promise<BildirimSonucu> {
+async function bildir(op: 'yeni' | 'karar' | 'tamamla' | 'birim', id: string): Promise<BildirimSonucu> {
   let r: MailResult;
   try {
     r = await callMailOnce('talep', { op, id });
@@ -77,56 +73,11 @@ async function bildir(op: 'yeni' | 'karar' | 'tamamla' | 'birim' | 'not', id: st
   return { uyari: null, birim: typeof r.birim === 'string' ? r.birim : undefined };
 }
 
-const EK_DEPO = 'talep-ekleri';
-
-/** Aşama 487: talep kaydedilir → dosyalar küçültülüp yüklenir → talebe bağlanır → bildirim gider. Yükleme hatasında talep yine kayıtlıdır. */
-export async function talepOlustur(g: TalepGiris, dosyalar: File[] = []): Promise<{ talep: Talep; bildirim: BildirimSonucu; ekUyari: string | null }> {
+export async function talepOlustur(g: TalepGiris): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
   const { data, error } = await supabase.rpc('talep_olustur', { p: g });
   if (error) throw hata(error, 'Talep gönderilemedi.');
-  let talep = data as Talep;
-  let ekUyari: string | null = null;
-  if (dosyalar.length) {
-    try {
-      const kurum = dataService.getMyKurumId();
-      if (!kurum) throw new Error('Kurum bulunamadı.');
-      const ekler: TalepEk[] = [];
-      for (const d of dosyalar.slice(0, 3)) {
-        const h = await ekHazirla(d);
-        const yol = `${kurum}/${talep.id}/${Math.random().toString(36).slice(2, 8)}-${ekDepoAdi(h.ad, h.tip)}`;
-        const { error: yerr } = await supabase.storage.from(EK_DEPO).upload(yol, h.blob, { contentType: h.tip, upsert: false });
-        if (yerr) throw new Error(yerr.message || 'Dosya yüklenemedi.');
-        ekler.push({ yol, ad: h.ad.slice(0, 120), tip: h.tip, boyut: h.blob.size });
-      }
-      const { data: ekli, error: eerr } = await supabase.rpc('talep_ek_yaz', { p_id: talep.id, p_ekler: ekler });
-      if (eerr) throw hata(eerr, 'Dosyalar talebe bağlanamadı.');
-      talep = ekli as Talep;
-    } catch (e) {
-      ekUyari = e instanceof Error ? e.message : 'Dosyalar yüklenemedi.';
-    }
-  }
-  return { talep, bildirim: await bildir('yeni', talep.id), ekUyari };
-}
-
-/** Aşama 487: ek dosyayı kısa süreli imzalı bağlantıyla yeni sekmede açar */
-export async function talepEkAc(yol: string): Promise<void> {
-  const sekme = window.open('about:blank', '_blank'); // tıklama anında açılır (açılır pencere engelleyiciye takılmasın)
-  const { data, error } = await supabase.storage.from(EK_DEPO).createSignedUrl(yol, 120);
-  if (error || !data?.signedUrl) {
-    sekme?.close();
-    throw new Error('Dosya açılamadı.');
-  }
-  if (sekme) {
-    sekme.opener = null;
-    sekme.location.href = data.signedUrl;
-  }
-}
-
-/** Aşama 487: aynı yer için açık arıza sayısı (başlık ve yazan gösterilmez) */
-export async function talepBenzerSay(tur: TalepTur, yer: string): Promise<{ sayi: number; gun: number }> {
-  const { data, error } = await supabase.rpc('talep_benzer_say', { p_tur: tur, p_yer: yer });
-  if (error) return { sayi: 0, gun: 0 }; // uyarı yardımcıdır; hata formu engellemez
-  const d = data as { sayi?: number; gun?: number } | null;
-  return { sayi: Number(d?.sayi) || 0, gun: Number(d?.gun) || 0 };
+  const talep = data as Talep;
+  return { talep, bildirim: await bildir('yeni', talep.id) };
 }
 
 export async function talepKarar(id: string, karar: 'onay' | 'red', not: string): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
@@ -141,66 +92,11 @@ export async function talepTamamla(id: string): Promise<{ talep: Talep; bildirim
   return { talep: data as Talep, bildirim: await bildir('tamamla', id) };
 }
 
-/** Aşama 486: karar bekleyen talebi başka müdür yardımcısı / müdüre devreder (yeni alıcıya bildirim sunucu taramasıyla gider) */
-export async function talepDevret(id: string, alici: string): Promise<Talep> {
-  const { data, error } = await supabase.rpc('talep_devret', { p_id: id, p_alici: alici });
-  if (error) throw hata(error, 'Talep devredilemedi.');
-  return data as Talep;
-}
-
 /** Aşama 485: yazan, karar verilmemiş talebini geri çeker (durum 'iptal'; bildirim gitmez) */
 export async function talepGeriCek(id: string): Promise<Talep> {
   const { data, error } = await supabase.rpc('talep_geri_cek', { p_id: id });
   if (error) throw hata(error, 'Talep geri çekilemedi.');
   return data as Talep;
-}
-
-/** Aşama 488: idare bilgi sorar / yazan yanıtlar (karar bekleyen talepte); karşı tarafa bildirim gider */
-export async function talepNotEkle(id: string, metin: string): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
-  const { data, error } = await supabase.rpc('talep_not_ekle', { p_id: id, p_metin: metin });
-  if (error) throw hata(error, 'Not kaydedilemedi.');
-  return { talep: data as Talep, bildirim: await bildir('not', id) };
-}
-
-/** Aşama 488: tamamlanan satın alma / arızayı yazan teslim aldığını bildirir */
-export async function talepTeslimAl(id: string): Promise<Talep> {
-  const { data, error } = await supabase.rpc('talep_teslim_al', { p_id: id });
-  if (error) throw hata(error, 'Teslim kaydedilemedi.');
-  return data as Talep;
-}
-
-/** Aşama 488: giderildi denen arıza sürüyorsa yazan gerekçesiyle yeniden açar; alıcıya bildirim gider */
-export async function talepYenidenAc(id: string, metin: string): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
-  const { data, error } = await supabase.rpc('talep_yeniden_ac', { p_id: id, p_metin: metin });
-  if (error) throw hata(error, 'Arıza yeniden açılamadı.');
-  return { talep: data as Talep, bildirim: await bildir('not', id) };
-}
-
-/** Aşama 489: tarih aralığı raporu (yönetici kurumun hepsini, müdür yardımcısı kendisine gelenleri görür) */
-export async function talepRaporu(bas: string, son: string): Promise<TalepRapor> {
-  const { data, error } = await supabase.rpc('talep_rapor', { p_bas: bas, p_son: son });
-  if (error) throw hata(error, 'Rapor hazırlanamadı.');
-  return data as TalepRapor;
-}
-
-/** Aşama 489: tür → varsayılan alıcı (yeni talep formunda önceden seçilir); hata formu engellemez */
-export async function talepVarsayilanOku(): Promise<Partial<Record<TalepTur, string>>> {
-  const { data, error } = await supabase.rpc('talep_varsayilan_oku');
-  if (error) return {};
-  return (data || {}) as Partial<Record<TalepTur, string>>;
-}
-
-export async function talepVarsayilanYaz(m: Partial<Record<TalepTur, string>>): Promise<Partial<Record<TalepTur, string>>> {
-  const { data, error } = await supabase.rpc('talep_varsayilan_yaz', { p: m });
-  if (error) throw hata(error, 'Varsayılan alıcılar kaydedilemedi.');
-  return (data || {}) as Partial<Record<TalepTur, string>>;
-}
-
-/** Aşama 489: ayar penceresi için aday listesi (kişinin kendisi de dahil) */
-export async function talepAliciAdaylari(): Promise<TalepAlici[]> {
-  const { data, error } = await supabase.rpc('talep_alici_adaylari');
-  if (error) throw hata(error, 'Yöneticiler okunamadı.');
-  return (data || []) as TalepAlici[];
 }
 
 /** WhatsApp ile gönderildi işareti (tek tık WhatsApp açıldıktan sonra) */

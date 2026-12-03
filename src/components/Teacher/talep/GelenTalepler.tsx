@@ -5,16 +5,14 @@
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Mail, MessageCircle } from 'lucide-react';
-import { NotPenceresi } from './NotPenceresi';
 import { EmptyState, Modal, Segmented } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, bildir, hataBildir } from '../../../lib/bildirim';
 import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
-import { SelectBox } from '../FormParts';
-import { GEZI_NOTU, RED_GEREKCE_MIN, birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAlici, type TalepAyar } from '../../../lib/talep';
+import { RED_GEREKCE_MIN, birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAyar } from '../../../lib/talep';
 import { dataService } from '../../../services/dataService';
-import { gelenTalepler, talepAlicilari, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepDevret, talepKarar, talepNotEkle, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
+import { gelenTalepler, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepKarar, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
 import { TalepSatiri } from './TalepSatiri';
 
 type Filtre = 'bekleyen' | 'takip' | 'biten' | 'hepsi';
@@ -35,8 +33,6 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
   const [ayar, setAyar] = useState<TalepAyar | null>(null);
   const [filtre, setFiltre] = useState<Filtre | null>(null);
   const [karar, setKarar] = useState<{ t: Talep; onay: boolean } | null>(null);
-  const [devret, setDevret] = useState<Talep | null>(null); // Aşama 486
-  const [soru, setSoru] = useState<Talep | null>(null); // Aşama 488: bilgi iste
   const [mesgul, setMesgul] = useState<string | null>(null);
 
   const oku = useCallback(() => {
@@ -66,9 +62,7 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
   const secili: Filtre = filtre ?? (sayilar.bekleyen ? 'bekleyen' : sayilar.takip ? 'takip' : 'hepsi');
   const gorunen = useMemo(() => {
     const l = liste || [];
-    const acil = (t: Talep) => t.oncelik === 'acil' && t.durum === 'bekliyor';
-    const suz = secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)) : l;
-    return [...suz.filter(acil), ...suz.filter((t) => !acil(t))]; // Aşama 487: acil bekleyen talep her görünümde en üstte
+    return secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)) : l;
   }, [liste, secili]);
   const sayfa = usePagedList(gorunen, secili + (liste ? liste.length : 0));
 
@@ -173,14 +167,6 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
                       )}
                       {t.karar_verebilir && (
                         <>
-                          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setDevret(t)} title="Başka bir müdür yardımcısı ya da müdüre devret">
-                            Devret
-                          </button>
-                          {!t.bilgi_bekliyor && t.notlar.length < 20 && (
-                            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setSoru(t)} title="Talep edene kısa bir soru sor">
-                              Bilgi iste
-                            </button>
-                          )}
                           <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: false })}>
                             Reddet
                           </button>
@@ -198,31 +184,6 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
           <ShowMoreBar remaining={sayfa.remaining} total={sayfa.total} shown={sayfa.visible.length} onMore={sayfa.showMore} onAll={sayfa.showAll} />
         </>
       )}
-      {devret && (
-        <DevretPenceresi
-          t={devret}
-          onClose={() => setDevret(null)}
-          onBitti={(ad) => {
-            setDevret(null);
-            basariBildir('Talep devredildi', `${ad} bilgilendirilecek.`);
-            oku(); // devreden yöneticinin listesinden düşebilir
-          }}
-        />
-      )}
-      {soru && (
-        <NotPenceresi
-          t={soru}
-          onClose={() => setSoru(null)}
-          ayar={{ baslik: 'Bilgi iste', etiket: 'Sorunuz', yerTutucu: 'Ör. Kaç sınıf etkileniyor?', dugme: 'Gönder', aciklama: 'Soru talep edene iletilir; yanıtlayınca bildirim gelir. Talep karar beklemeye devam eder.' }}
-          gonder={async (m) => {
-            const r = await talepNotEkle(soru.id, m);
-            degistir(r.talep);
-            setSoru(null);
-            basariBildir('Sorunuz gönderildi');
-            uyar(r.bildirim);
-          }}
-        />
-      )}
       {karar && (
         <KararPenceresi
           t={karar.t}
@@ -239,76 +200,6 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
         />
       )}
     </div>
-  );
-};
-
-// Aşama 486: karar bekleyen talebi başka bir müdür yardımcısı / müdüre devreder (yeni alıcıya bildirim sunucudan gider)
-const DevretPenceresi: React.FC<{ t: Talep; onClose: () => void; onBitti: (ad: string) => void }> = ({ t, onClose, onBitti }) => {
-  const [alicilar, setAlicilar] = useState<TalepAlici[] | null>(null);
-  const [alici, setAlici] = useState('');
-  const [hata, setHata] = useState<string | null>(null);
-  const [mesgul, setMesgul] = useState(false);
-  useEffect(() => {
-    let iptal = false;
-    talepAlicilari()
-      .then((l) => !iptal && setAlicilar(l.filter((a) => a.id !== t.alici_id)))
-      .catch((e) => !iptal && setHata(e instanceof Error ? e.message : 'Yöneticiler okunamadı.'));
-    return () => {
-      iptal = true;
-    };
-  }, [t.alici_id]);
-  const yolla = async () => {
-    if (!alici) return setHata('Devredilecek yöneticiyi seçin.');
-    setMesgul(true);
-    setHata(null);
-    try {
-      await talepDevret(t.id, alici);
-      onBitti(alicilar?.find((a) => a.id === alici)?.ad || 'Yeni alıcı');
-    } catch (e) {
-      setHata(e instanceof Error ? e.message : 'Talep devredilemedi.');
-      setMesgul(false);
-    }
-  };
-  return (
-    <Modal
-      open
-      onClose={mesgul ? () => undefined : onClose}
-      size="sm"
-      title="Talebi devret"
-      description={`${t.eden_ad} · ${turAdi(t.tur)}`}
-      footer={
-        <>
-          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>
-            Vazgeç
-          </button>
-          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28 text-xs" onClick={() => void yolla()} disabled={mesgul || !alici}>
-            {mesgul ? 'Devrediliyor…' : 'Devret'}
-          </button>
-        </>
-      }
-    >
-      <div className="px-5 py-4 space-y-3">
-        <p className="text-sm font-semibold text-fg break-words">{t.baslik}</p>
-        <p className="text-xs text-muted">Talep seçtiğiniz yöneticinin listesine geçer ve ona bildirim gider; karar onundur.</p>
-        <label className="block">
-          <span className="ui-eyebrow mb-1.5 block">Kime devredilsin</span>
-          <SelectBox className="ui-field h-8 cursor-pointer" value={alici} onChange={(e) => setAlici(e.target.value)} disabled={!alicilar?.length}>
-            <option value="">{alicilar === null ? 'Yükleniyor…' : 'Seçiniz'}</option>
-            {(alicilar || []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.ad} · {a.rol}
-              </option>
-            ))}
-          </SelectBox>
-          {alicilar && !alicilar.length && <p className="text-2xs text-danger-fg mt-1">Devredilebilecek başka müdür yardımcısı ya da müdür yok.</p>}
-        </label>
-        {hata && (
-          <p className="text-xs text-danger-fg" role="alert">
-            {hata}
-          </p>
-        )}
-      </div>
-    </Modal>
   );
 };
 
@@ -356,7 +247,6 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
               : 'Onaylayınca talep eden öğretmene SMS gider.'
             : 'Reddedince talep eden öğretmene SMS gider.'}
         </p>
-        {onay && t.tur === 'gezi' && <p className="text-2xs text-warning-fg">{GEZI_NOTU}</p>}
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">{onay ? 'Not (isteğe bağlı)' : 'Gerekçe'}</span>
           <textarea className="ui-field min-h-16 resize-y" value={not} maxLength={500} onChange={(e) => setNot(e.target.value)} placeholder={onay ? 'Ör. Cuma gününe kadar alınacak' : 'Ör. Bu dönem bütçe ayrılmadı'} />
