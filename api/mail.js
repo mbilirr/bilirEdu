@@ -3866,11 +3866,14 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
       ['Yer', clean(b.yer)],
       ['Tarih', b.tarih ? trDate(b.tarih) : ''],
       ['Açıklama', clean(b.aciklama).slice(0, 600)],
+      ['Öncelik', b.oncelik === 'acil' ? 'ACİL' : ''], // Aşama 487
+      ['Ek dosya', Number(b.ek_sayi) > 0 ? `${Number(b.ek_sayi)} dosya (talepte görünür)` : ''],
     ];
     const ur = urunler.length ? { extraHtml: talepUrlHtml(urunler), extraText: `Ürünler:\n${urunler.map((u) => `- ${u}`).join('\n')}` } : {};
+    const acil = b.oncelik === 'acil'; // Aşama 487
     const devir = !!b.devir_at; // Aşama 486: devredilen talebin yeni alıcısına ayrı (tek seferlik) bildirim
     const yeniRef = devir ? `${id}|${b.devir_at}` : id;
-    await talepPush(b.alici_uid, devir ? 'Size bir talep devredildi' : 'Yeni talep', `${eden} · ${tur}: ${baslik}`.slice(0, 160), `talep-${id}`, `talep-yeni:${yeniRef}`, deadline);
+    await talepPush(b.alici_uid, `${acil ? 'ACİL: ' : ''}${devir ? 'Size bir talep devredildi' : 'Yeni talep'}`, `${eden} · ${tur}: ${baslik}`.slice(0, 160), `talep-${id}`, `talep-yeni:${yeniRef}`, deadline);
     items.push({
       event: 'talep-yeni',
       refId: yeniRef,
@@ -3878,8 +3881,8 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
       to: clean(b.alici_email),
       toName: clean(b.alici_ad),
       role: 'ogretmen',
-      subject: `${devir ? 'Devredilen talep' : 'Yeni talep'}: ${tur} – ${baslik}`.slice(0, 160),
-      smsText: `${devir ? 'Devredilen talep' : 'Yeni talep'}: ${eden} - ${tur}: ${baslik.slice(0, 60)}. Onay için: ${url}`.replace(/\s+/g, ' ').slice(0, 300),
+      subject: `${acil ? 'ACİL ' : ''}${devir ? 'Devredilen talep' : 'Yeni talep'}: ${tur} – ${baslik}`.slice(0, 160),
+      smsText: `${acil ? 'ACİL ' : ''}${devir ? 'Devredilen talep' : 'Yeni talep'}: ${eden} - ${tur}: ${baslik.slice(0, 60)}. Onay için: ${url}`.replace(/\s+/g, ' ').slice(0, 300),
       ...layout({
         heading: devir ? 'Size bir talep devredildi' : 'Yeni talep geldi',
         greeting: clean(b.alici_ad) ? `Sayın ${clean(b.alici_ad)},` : 'Merhaba,',

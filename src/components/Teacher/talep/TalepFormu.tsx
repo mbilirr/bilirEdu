@@ -2,13 +2,14 @@
 // Aşama 456: YENİ TALEP — küçük pencere. Tür seçilir; satın alma ve arızada ürün satırları açılır.
 //  Alıcıyı (müdür yardımcısı / müdür) öğretmen seçer. Alan hataları yerinde kalır; başarı ortak bildirimle.
 // ============================================================================
-import React, { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Paperclip, Plus, X } from 'lucide-react';
 import { Modal } from '../../ui/kit';
 import { SelectBox } from '../FormParts';
 import { bildir, basariBildir } from '../../../lib/bildirim';
 import { TALEP_SINIR, TALEP_TURLERI, type TalepAlici, type TalepTur } from '../../../lib/talep';
-import { talepAlicilari, talepOlustur } from '../../../services/talepService';
+import { TALEP_EK, ekTipiUygun, ekDepoAdi } from '../../../lib/talepEk';
+import { talepAlicilari, talepBenzerSay, talepOlustur } from '../../../services/talepService';
 
 interface UrunSatiri {
   ad: string;
@@ -38,6 +39,35 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
   const [alicihata, setAlicihata] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
+  const [acil, setAcil] = useState(false); // Aşama 487: yalnız arıza
+  const [dosyalar, setDosyalar] = useState<File[]>([]); // Aşama 487: en çok 3
+  const [benzer, setBenzer] = useState<{ sayi: number; gun: number } | null>(null);
+  const dosyaGirdi = useRef<HTMLInputElement>(null);
+
+  // Aşama 487: aynı yer için açık arıza varsa (yer yazıldıktan yarım saniye sonra) form hafifçe uyarır; göndermeyi engellemez
+  useEffect(() => {
+    setBenzer(null);
+    if (tur !== 'ariza' || yer.trim().length < 3) return;
+    let iptal = false;
+    const z = window.setTimeout(() => {
+      void talepBenzerSay(tur, yer.trim()).then((b) => !iptal && setBenzer(b.sayi > 0 ? b : null));
+    }, 500);
+    return () => {
+      iptal = true;
+      window.clearTimeout(z);
+    };
+  }, [tur, yer]);
+
+  const dosyaSec = (liste: FileList | null) => {
+    if (!liste) return;
+    setHata(null);
+    const secilen = Array.from(liste);
+    const gecersiz = secilen.find((d) => !ekTipiUygun(d.type || (/\.pdf$/i.test(d.name) ? 'application/pdf' : '')));
+    if (gecersiz) setHata(`"${gecersiz.name}" eklenemez: yalnız fotoğraf ve PDF.`);
+    const uygun = secilen.filter((d) => ekTipiUygun(d.type || (/\.pdf$/i.test(d.name) ? 'application/pdf' : '')));
+    setDosyalar((l) => [...l, ...uygun].slice(0, TALEP_EK.en));
+    if (dosyaGirdi.current) dosyaGirdi.current.value = '';
+  };
 
   useEffect(() => {
     let iptal = false;
@@ -66,7 +96,7 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
     if (!alici) return setHata('Talebin gideceği yöneticiyi seçin.');
     setMesgul(true);
     try {
-      const { bildirim } = await talepOlustur({
+      const { bildirim, ekUyari } = await talepOlustur({
         tur,
         baslik: baslik.trim(),
         aciklama: aciklama.trim(),
@@ -74,9 +104,11 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
         tarih: tarihAcik ? tarih : '',
         urunler: dolu.map((u) => ({ ad: u.ad.trim(), adet: Math.max(1, Math.min(TALEP_SINIR.adet, parseInt(u.adet, 10) || 1)), not: u.not.trim() })),
         alici,
-      });
+        oncelik: tur === 'ariza' && acil ? 'acil' : 'normal',
+      }, dosyalar);
       const secilen = alicilar?.find((a) => a.id === alici);
-      if (bildirim.uyari) bildir({ tur: 'bilgi', baslik: 'Talebiniz kaydedildi', ayrinti: `Yöneticinin ana sayfasına düştü. Bildirim gönderilemedi: ${bildirim.uyari}` });
+      if (ekUyari) bildir({ tur: 'bilgi', baslik: 'Talebiniz gönderildi, dosyalar eklenemedi', ayrinti: `${ekUyari} Talep dosyasız iletildi.` });
+      else if (bildirim.uyari) bildir({ tur: 'bilgi', baslik: 'Talebiniz kaydedildi', ayrinti: `Yöneticinin ana sayfasına düştü. Bildirim gönderilemedi: ${bildirim.uyari}` });
       else basariBildir('Talebiniz gönderildi', secilen ? `${secilen.ad} bilgilendirildi.` : undefined);
       onGonderildi();
     } catch (e) {
@@ -120,6 +152,15 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
           <input id="talep-baslik" className="ui-field h-8" value={baslik} maxLength={TALEP_SINIR.baslik} onChange={(e) => setBaslik(e.target.value)} placeholder={BASLIK_IPUCU[tur]} autoComplete="off" />
         </label>
 
+        {tur === 'ariza' && (
+          <div>
+            <button type="button" className="ui-secim font-medium w-28" aria-pressed={acil} onClick={() => setAcil((a) => !a)}>
+              Acil
+            </button>
+            <p className="text-2xs text-muted mt-1">Güvenlik riski varsa ya da ders aksıyorsa işaretleyin; yöneticide üstte görünür.</p>
+          </div>
+        )}
+
         {urunAcik && (
           <fieldset>
             <legend className="ui-eyebrow mb-1.5">{tur === 'satin_alma' ? 'Ürünler' : 'Gerekli parça / ürün (isteğe bağlı)'}</legend>
@@ -148,6 +189,11 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
             <input className="ui-field h-8" value={yer} maxLength={TALEP_SINIR.yer} onChange={(e) => setYer(e.target.value)} autoComplete="off" />
           </label>
         )}
+        {benzer && (
+          <p className="text-2xs text-warning-fg" role="status">
+            Bu yer için {benzer.sayi} açık arıza talebi var (en yenisi {benzer.gun === 0 ? 'bugün' : `${benzer.gun} gün önce`}). Aynı arıza ise yeniden yazmanız gerekmeyebilir; yine de gönderebilirsiniz.
+          </p>
+        )}
         {tarihAcik && (
           <label className="block">
             <span className="ui-eyebrow mb-1.5 block">Planlanan tarih (isteğe bağlı)</span>
@@ -164,6 +210,30 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
           </span>
           <textarea className="ui-field min-h-20 resize-y leading-relaxed" value={aciklama} maxLength={TALEP_SINIR.aciklama} onChange={(e) => setAciklama(e.target.value)} placeholder="Neden gerekli, ne zaman?" />
         </label>
+
+        <fieldset>
+          <legend className="ui-eyebrow mb-1.5">Fotoğraf / dosya (isteğe bağlı)</legend>
+          <input ref={dosyaGirdi} type="file" className="sr-only" tabIndex={-1} accept="image/*,application/pdf" multiple onChange={(e) => dosyaSec(e.target.files)} aria-label="Dosya seç" />
+          {dosyalar.length > 0 && (
+            <ul className="mb-1.5 space-y-1">
+              {dosyalar.map((d, i) => (
+                <li key={`${d.name}-${i}`} className="flex items-center gap-1.5 text-xs text-fg-2">
+                  <Paperclip className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate" title={d.name}>
+                    {ekDepoAdi(d.name, d.type)}
+                  </span>
+                  <button type="button" className="ui-btn ui-btn-ghost ui-btn-icon h-8 w-8 shrink-0" onClick={() => setDosyalar((l) => l.filter((_, j) => j !== i))} aria-label={`${d.name} dosyasını kaldır`}>
+                    <X className="w-3.5 h-3.5" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" disabled={dosyalar.length >= TALEP_EK.en || mesgul} onClick={() => dosyaGirdi.current?.click()}>
+            <Paperclip className="w-3.5 h-3.5" aria-hidden /> Dosya ekle
+          </button>
+          <p className="text-2xs text-muted mt-1">En çok {TALEP_EK.en} dosya, fotoğraf ya da PDF. Fotoğraflar küçültülür. Kişi ve öğrenci görüntüsü yüklemeyin.</p>
+        </fieldset>
 
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">Kime gidecek</span>
