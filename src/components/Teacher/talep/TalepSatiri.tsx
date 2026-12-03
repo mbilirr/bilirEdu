@@ -21,7 +21,7 @@ export const TalepSatiri: React.FC<{ t: Talep; gelen?: boolean; eylemler?: React
       <h3 className="text-sm font-semibold text-fg mt-1.5 break-words">{t.baslik}</h3>
       <p className="text-xs text-muted mt-0.5 break-words">{ozet}</p>
 
-      {t.durum !== 'bekliyor' && (
+      {t.durum !== 'bekliyor' && t.durum !== 'iptal' && (
         <p className="text-xs text-fg-2 mt-1.5 break-words">
           {t.durum === 'reddedildi' ? 'Reddeden' : 'Onaylayan'}: {t.karar_ad}
           {t.karar_at ? ` · ${talepZamani(t.karar_at)}` : ''}
@@ -33,7 +33,7 @@ export const TalepSatiri: React.FC<{ t: Talep; gelen?: boolean; eylemler?: React
           {t.tur === 'satin_alma' ? 'Satın alma tamamlandı' : 'Arıza giderildi'}: {t.tamam_ad} · {talepZamani(t.tamam_at)}
         </p>
       )}
-      {(t.tur === 'satin_alma' || t.tur === 'ariza') && t.durum !== 'bekliyor' && t.durum !== 'reddedildi' && (
+      {(t.tur === 'satin_alma' || t.tur === 'ariza') && t.durum !== 'bekliyor' && t.durum !== 'reddedildi' && t.durum !== 'iptal' && (
         <p className="text-2xs text-muted mt-0.5">
           {sonrakiAdim(t)}
           {t.birim_at ? ` · ${t.birim_kanal === 'whatsapp' ? 'WhatsApp' : 'e-posta'} ${talepZamani(t.birim_at)}` : ''}

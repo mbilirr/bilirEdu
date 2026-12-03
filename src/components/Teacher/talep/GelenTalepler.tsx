@@ -10,7 +10,7 @@ import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, bildir, hataBildir } from '../../../lib/bildirim';
 import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
-import { birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAyar } from '../../../lib/talep';
+import { RED_GEREKCE_MIN, birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAyar } from '../../../lib/talep';
 import { dataService } from '../../../services/dataService';
 import { gelenTalepler, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepKarar, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
 import { TalepSatiri } from './TalepSatiri';
@@ -207,7 +207,9 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
   const [not, setNot] = useState('');
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
+  const gerekceEksik = !onay && not.trim().length < RED_GEREKCE_MIN; // Aşama 485: red için gerekçe zorunlu
   const yolla = async () => {
+    if (gerekceEksik) return setHata('Red için kısa bir gerekçe yazın.');
     setMesgul(true);
     setHata(null);
     try {
@@ -230,7 +232,7 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
           <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>
             Vazgeç
           </button>
-          <button type="button" className={`ui-btn ui-btn-sm h-8 w-28 text-xs ${onay ? 'ui-btn-primary' : 'ui-btn-danger'}`} onClick={() => void yolla()} disabled={mesgul}>
+          <button type="button" className={`ui-btn ui-btn-sm h-8 w-28 text-xs ${onay ? 'ui-btn-primary' : 'ui-btn-danger'}`} onClick={() => void yolla()} disabled={mesgul || gerekceEksik}>
             {mesgul ? 'Kaydediliyor…' : onay ? 'Onayla' : 'Reddet'}
           </button>
         </>
@@ -246,8 +248,8 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
             : 'Reddedince talep eden öğretmene SMS gider.'}
         </p>
         <label className="block">
-          <span className="ui-eyebrow mb-1.5 block">Not (isteğe bağlı)</span>
-          <textarea className="ui-field min-h-16 resize-y" value={not} maxLength={500} onChange={(e) => setNot(e.target.value)} placeholder={onay ? 'Ör. Cuma gününe kadar alınacak' : 'Gerekçe'} />
+          <span className="ui-eyebrow mb-1.5 block">{onay ? 'Not (isteğe bağlı)' : 'Gerekçe'}</span>
+          <textarea className="ui-field min-h-16 resize-y" value={not} maxLength={500} onChange={(e) => setNot(e.target.value)} placeholder={onay ? 'Ör. Cuma gününe kadar alınacak' : 'Ör. Bu dönem bütçe ayrılmadı'} />
         </label>
         {hata && (
           <p className="text-xs text-danger-fg" role="alert">

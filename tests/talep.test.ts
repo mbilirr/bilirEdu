@@ -1,7 +1,7 @@
 // Aşama 456: talep yardımcıları (WhatsApp numarası, birim mesajı, kısa ad, sonraki adım)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
+import { DURUM_AD, DURUM_TON, RED_GEREKCE_MIN, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
 
 const temel: Talep = {
   id: 'x', tur: 'satin_alma', baslik: 'Laboratuvar malzemesi', aciklama: '', yer: '', tarih: null,
@@ -33,4 +33,14 @@ test('talepKisaAd ve sonrakiAdim', () => {
   assert.equal(sonrakiAdim({ ...temel, birim_at: '2026-12-02T09:00:00Z' }), 'Birime iletildi · alım bekleniyor');
   assert.equal(sonrakiAdim({ ...temel, durum: 'tamamlandi' }), 'Ürünler alındı');
   assert.equal(sonrakiAdim({ ...temel, tur: 'gezi' }), 'Onaylandı');
+});
+
+// Aşama 485: geri çekilen talep her ekranda "Geri çekildi" olarak görünür, birime gitmiş gibi yazılmaz
+test('iptal durumu: ad, rozet ve sonraki adım', () => {
+  const iptal: Talep = { ...temel, durum: 'iptal', tamamlanabilir: false };
+  assert.equal(DURUM_AD.iptal, 'Geri çekildi');
+  assert.ok(DURUM_TON.iptal);
+  assert.equal(sonrakiAdim(iptal), 'Talep eden geri çekti');
+  assert.equal(sonrakiAdim({ ...iptal, tur: 'ariza' }), 'Talep eden geri çekti');
+  assert.equal(RED_GEREKCE_MIN, 3);
 });

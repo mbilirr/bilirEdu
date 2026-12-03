@@ -5,7 +5,7 @@
 // ============================================================================
 
 export type TalepTur = 'satin_alma' | 'ariza' | 'ders' | 'etkinlik' | 'gezi' | 'diger';
-export type TalepDurum = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'tamamlandi';
+export type TalepDurum = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'tamamlandi' | 'iptal'; // Aşama 485: iptal = yazan geri çekti
 
 export interface TalepUrun {
   ad: string;
@@ -76,6 +76,7 @@ export const DURUM_AD: Record<TalepDurum, string> = {
   onaylandi: 'Onaylandı',
   reddedildi: 'Reddedildi',
   tamamlandi: 'Tamamlandı',
+  iptal: 'Geri çekildi',
 };
 
 /** Durum rozeti (ui-chip tonu) */
@@ -84,12 +85,14 @@ export const DURUM_TON: Record<TalepDurum, string> = {
   onaylandi: 'ui-chip-success',
   reddedildi: 'ui-chip-danger',
   tamamlandi: 'ui-chip-info',
+  iptal: 'ui-chip-neutral',
 };
 
 /** Onaylı satın alma / arıza talebinde bir sonraki adım (idare ekranında satır altı) */
 export function sonrakiAdim(t: Talep): string {
   if (t.durum === 'bekliyor') return 'Karar bekliyor';
   if (t.durum === 'reddedildi') return 'Reddedildi';
+  if (t.durum === 'iptal') return 'Talep eden geri çekti'; // Aşama 485
   if (t.durum === 'tamamlandi') return t.tur === 'satin_alma' ? 'Ürünler alındı' : 'Arıza giderildi';
   if (!birimeGiderMi(t.tur)) return 'Onaylandı';
   return t.birim_at ? (t.tur === 'satin_alma' ? 'Birime iletildi · alım bekleniyor' : 'Birime iletildi · giderilmesi bekleniyor') : 'Birime henüz iletilmedi';
@@ -147,5 +150,8 @@ export function birimMesaji(t: Talep, kurumAdi: string, onaylayan: string): stri
   satirlar.push('', `Onaylayan: ${onaylayan}`);
   return satirlar.join('\n');
 }
+
+/** Aşama 485: red için en az bu kadar harflik gerekçe (SQL talep_karar ile aynı) */
+export const RED_GEREKCE_MIN = 3;
 
 export const TALEP_SINIR = { baslik: 120, aciklama: 2000, yer: 80, urun: 30, urunAd: 120, urunNot: 120, adet: 9999 } as const;

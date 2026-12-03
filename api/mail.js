@@ -3823,7 +3823,16 @@ async function talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden,
   }
   return 'gitti';
 }
-async function actionTalep(caller, body, req, deadline) {
+// Aşama 485: zamanlayıcı (zamanlayici=true) gönderilmemiş bildirimleri sunucudan yeniden dener; çağıran yoktur, kayıt veritabanından gelir.
+const TALEP_ISARET = { yeni: 'bildirim_yeni_at', karar: 'bildirim_karar_at', tamamla: 'bildirim_tamam_at' };
+async function talepBildirimIsaretle(id, op) {
+  try {
+    await rest(`talep?id=eq.${encodeURIComponent(id)}`, { token: 'service', method: 'PATCH', body: { [TALEP_ISARET[op]]: new Date().toISOString() }, prefer: 'return=minimal' });
+  } catch (err) {
+    console.error('[talep] bildirim işareti yazılamadı', err && err.message); // işaret yazılamazsa sonraki turda aynı mesaj tek seferlik kuralla tekrar gitmez
+  }
+}
+async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
   const op = String(body.op || '');
   const id = String(body.id || '');
   if (!['yeni', 'karar', 'tamamla', 'birim'].includes(op) || !isUuid(id)) throw new HttpError(400, 'Geçersiz istek.');
@@ -3839,7 +3848,7 @@ async function actionTalep(caller, body, req, deadline) {
   const items = [];
   let birim = 'yok';
   if (op === 'yeni') {
-    if (b.eden_uid !== caller.authId || b.durum !== 'bekliyor') throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
+    if ((!zamanlayici && b.eden_uid !== caller.authId) || b.durum !== 'bekliyor') throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
     const rows = [
       ['Talep', baslik],
       ['Tür', tur],
@@ -3870,7 +3879,7 @@ async function actionTalep(caller, body, req, deadline) {
       }),
     });
   } else if (op === 'karar') {
-    if (b.karar_uid !== caller.authId || !['onaylandi', 'reddedildi'].includes(b.durum)) throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
+    if ((!zamanlayici && b.karar_uid !== caller.authId) || !['onaylandi', 'reddedildi'].includes(b.durum)) throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
     const onay = b.durum === 'onaylandi';
     const rol = clean(b.karar_rol) || 'yönetici';
     const kararAd = clean(b.karar_ad);
@@ -3908,7 +3917,7 @@ async function actionTalep(caller, body, req, deadline) {
     if (!['satin_alma', 'ariza'].includes(b.tur) || !['onaylandi', 'tamamlandi'].includes(b.durum)) throw new HttpError(400, 'Yalnız onaylanmış satın alma ya da arıza talebi birime gönderilir.');
     birim = await talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden, zumre, urunler, zorla: true });
   } else {
-    if (b.tamam_uid !== caller.authId || b.durum !== 'tamamlandi') throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
+    if ((!zamanlayici && b.tamam_uid !== caller.authId) || b.durum !== 'tamamlandi') throw new HttpError(403, 'Bu talep için bildirim gönderilemez.');
     const satin = b.tur === 'satin_alma';
     const sms = satin
       ? 'Satın alma talebinizdeki ürünler alınmıştır, satın alma biriminden teslim alabilirsiniz.'
@@ -3939,7 +3948,39 @@ async function actionTalep(caller, body, req, deadline) {
     });
   }
   const summary = items.length ? await deliver(sender, caller, items, deadline) : { sent: 0, failed: 0, skipped: 0 };
+  // Aşama 485: eksiksiz işlendiyse "gitti" işareti yazılır; hata / yarım kalma varsa işaretsiz kalır, zamanlayıcı yeniden dener
+  if (items.length && TALEP_ISARET[op] && !(summary.notConfigured || (summary.remaining || 0) > 0 || (summary.failed || 0) > 0)) await talepBildirimIsaretle(id, op);
   return { ok: true, ...summary, birim };
+}
+
+/** Aşama 485: işareti olmayan talep bildirimlerini (3 dakikadan eski, 3 günden yeni) sunucudan yeniden gönderir. */
+async function actionTalepTara(req, deadline) {
+  const out = { sent: 0, failed: 0, skipped: 0, islenen: 0 };
+  let list = null;
+  try {
+    list = await rest('rpc/talep_bildirim_bekleyen', { token: 'service', method: 'POST', body: {} });
+  } catch (err) {
+    if (err && (err.status === 404 || err.code === 'PGRST202' || err.code === '42883' || err.code === '42P01')) return out; // 478 kurulu değil
+    throw err;
+  }
+  for (const t of Array.isArray(list) ? list : []) {
+    if (Date.now() > deadline) break;
+    const id = String((t && t.id) || '');
+    const op = String((t && t.op) || '');
+    const kurumId = String((t && t.kurum_id) || '');
+    if (!isUuid(id) || !TALEP_ISARET[op] || !KURUM_ID_RE.test(kurumId)) continue;
+    out.islenen++;
+    try {
+      const r = await actionTalep({ authId: null, name: '', email: '', kurumId }, { op, id }, req, deadline, true);
+      out.sent += r.sent || 0;
+      out.failed += r.failed || 0;
+      out.skipped += r.skipped || 0;
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 403) await talepBildirimIsaretle(id, op); // durum bu arada değişti: bu bildirim artık gerekmez
+      else console.error('[mail] talep bildirimi tekrar denemesi hatası', err && err.message);
+    }
+  }
+  return out;
 }
 
 /** Aşama 412: öğretmen "Toplantı bitti" → idareye e-posta (sayılar; not metni yok). Bir kez (ONCE_EVENTS). */
@@ -7234,6 +7275,12 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] veli otomatik hatırlatma hatası', err && err.message);
         }
+        // Aşama 485: gitmemiş talep bildirimlerini yeniden dene
+        try {
+          await actionTalepTara(req, cronDeadline);
+        } catch (err) {
+          console.error('[mail] talep bildirimi tarama hatası', err && err.message);
+        }
         return res.status(200).json({ veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
       }
       const r = await actionReminders(req, cronDeadline);
@@ -7296,6 +7343,12 @@ export default async function handler(req, res) {
         await actionVeliOtoHatirlat(req, cronDeadline);
       } catch (err) {
         console.error('[mail] günlük veli otomatik hatırlatma hatası', err && err.message);
+      }
+      // Aşama 485: 10 dakikalık zamanlayıcı kurulmadıysa talep bildirimi tekrar denemesi günlük görevde gider
+      try {
+        await actionTalepTara(req, cronDeadline);
+      } catch (err) {
+        console.error('[mail] günlük talep bildirimi tarama hatası', err && err.message);
       }
       // Aşama 101: süresi dolan karne linkleri ve PDF'leri
       let karneCleaned = 0;

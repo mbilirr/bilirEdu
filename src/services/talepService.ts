@@ -92,6 +92,13 @@ export async function talepTamamla(id: string): Promise<{ talep: Talep; bildirim
   return { talep: data as Talep, bildirim: await bildir('tamamla', id) };
 }
 
+/** Aşama 485: yazan, karar verilmemiş talebini geri çeker (durum 'iptal'; bildirim gitmez) */
+export async function talepGeriCek(id: string): Promise<Talep> {
+  const { data, error } = await supabase.rpc('talep_geri_cek', { p_id: id });
+  if (error) throw hata(error, 'Talep geri çekilemedi.');
+  return data as Talep;
+}
+
 /** WhatsApp ile gönderildi işareti (tek tık WhatsApp açıldıktan sonra) */
 export async function talepBirimIsaretle(id: string, kanal: 'whatsapp' | 'eposta'): Promise<Talep> {
   const { data, error } = await supabase.rpc('talep_birim_isaretle', { p_id: id, p_kanal: kanal });
