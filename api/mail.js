@@ -3776,7 +3776,8 @@ function talepUrlHtml(urunler) {
 async function talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden, zumre, urunler, zorla }) {
   const bAyar = b.birim && typeof b.birim === 'object' ? b.birim : null;
   if (b.birim_at) return 'gitti';
-  if (!bAyar || !isEmail(bAyar.eposta)) return 'ayar_yok';
+  const adresler = bAyar ? String(bAyar.eposta || '').split(/[\s,;]+/).map((x) => x.trim()).filter((x) => isEmail(x)).slice(0, 3) : []; // Aşama 497: en çok 3 adres
+  if (!bAyar || !adresler.length) return 'ayar_yok';
   if (bAyar.otomatik === false && !zorla) return 'elle';
   const satin = b.tur === 'satin_alma';
   const rows = [
@@ -3791,12 +3792,12 @@ async function talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden,
   const sum = await deliver(
     sender,
     caller,
-    [
+    adresler.map((adres, i) => (
       {
         event: 'talep-birim',
-        refId: id,
+        refId: i === 0 ? id : `${id}|${i}`, // Aşama 497: her adres ayrı tek seferlik gönderim
         refTitle: baslik,
-        to: clean(bAyar.eposta),
+        to: clean(adres),
         toName: clean(bAyar.ad) || 'Satın alma birimi',
         role: 'ogretmen',
         subject: `${satin ? 'Satın alma' : 'Arıza'} talebi: ${zumre ? `${zumre} – ` : ''}${eden}`.slice(0, 160),
@@ -3811,8 +3812,8 @@ async function talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden,
           compact: true,
           footer: 'Bu e-posta biliredu Talepler bölümünden, idarenin onayıyla gönderilmiştir.',
         }),
-      },
-    ],
+      }
+    )),
     deadline,
   );
   if ((sum.sent || 0) < 1) return 'hata';

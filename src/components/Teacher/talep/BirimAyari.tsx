@@ -72,7 +72,8 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
             </label>
             <label className="block">
               <span className="ui-eyebrow mb-1.5 block">Birim e-postası</span>
-              <input type="email" className="ui-field h-8" value={a.birim_eposta} maxLength={160} onChange={(e) => setA({ ...a, birim_eposta: e.target.value })} placeholder="birim@okul.com" autoComplete="off" />
+              <input type="text" inputMode="email" className="ui-field h-8" value={a.birim_eposta} maxLength={240} onChange={(e) => setA({ ...a, birim_eposta: e.target.value })} placeholder="birim@okul.com" autoComplete="off" />
+              <span className="text-2xs text-muted mt-1 block">Birden fazla adres için virgülle ayırın (en çok 3).</span>
             </label>
             <label className="block">
               <span className="ui-eyebrow mb-1.5 block">WhatsApp telefonu (isteğe bağlı)</span>
