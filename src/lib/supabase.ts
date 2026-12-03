@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { oturumDeposu } from './acikKal';
+import { portalFetchYap } from './portalBasligi'; // Aşama 473
 
 // Safe placeholder key for initialisation when VITE_SUPABASE_ANON_KEY is not yet set in environment.
 // This prevents @supabase/supabase-js from throwing fatal synchronous "Error: supabaseKey is required." during module startup.
@@ -45,6 +46,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     autoRefreshToken: true,
     storage: oturumDeposu,
   },
+  // Aşama 473: seçili portal her veri isteğine başlıkla eklenir; veritabanı rolleri o portala göre keser (sql/473)
+  global: { fetch: portalFetchYap((...a) => fetch(...a)) },
 });
 
 // --- ŞİFRE SIFIRLAMA (PASSWORD RECOVERY) DURUMU ---
