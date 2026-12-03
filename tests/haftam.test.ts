@@ -6,7 +6,7 @@ import { adimlaraBol, dersPlaniOku, listeBol, type Blok } from '../src/lib/dersP
 import { odevHazirla, odevHazirOku, odevHazirTemizle, oyunAraAl, oyunAraHazirla } from '../src/lib/haftamGecis';
 import { devamEt, duraklat, gecenMs, saatDakika, sureBaslangic } from '../src/lib/dersPlani/dersDurumu';
 import { gruplaBol, kisaAd, rastgeleSec, yuzdeler } from '../src/lib/dersPlani/sinifAraclari';
-import { adimMetni, ciktiKisaAd, kilitSoru, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
+import { adimMetni, ciktiKisaAd, kilitSoru, ogrenciOzeti, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
 import { dersAnahtari, haftaAraligi, haftaMetinden, haftaNo, haftaYazi, isoGun, pazartesi, planDersi, planDurumu, planHaftasi, planOzeti, sinifDuzeyi, tarihAraligiYazi, temaAdi } from '../src/lib/dersPlani/hafta';
 
 // Aşama 430: Haftam — esnek plan okuyucu, rehber kuralları, hafta ↔ tarih
@@ -240,4 +240,19 @@ test('Haftam → Ödev / Oyunlar köprüsü: bir kez okunur, süresi dolunca yok
   } finally {
     Date.now = gercek;
   }
+});
+
+test('Aşama 484: öğrenci özeti yalnız izinli alanları taşır (öğretmen notu, öneri, beklenen cevap sızmaz)', () => {
+  const plan = dersPlaniOku([
+    p('Fen Bilimleri 6. Sınıf 3. Hafta'),
+    p('Ders 1: Hücre'),
+    p('Hedef: Hücrenin bölümlerini söyler.'),
+    p('Ders öncesi (öğretmen): GİZLİ-OGRETMEN-HAZIRLIGI'),
+    p('Ders öncesi (öğrenci): Defterini getir.'),
+  ]);
+  const o = ogrenciOzeti(plan);
+  const json = JSON.stringify(o);
+  assert.ok(!json.includes('GİZLİ-OGRETMEN-HAZIRLIGI'));
+  for (const d of o.dersler) assert.deepEqual(Object.keys(d).sort(), ['ad', 'hazirlik', 'hedef', 'kilit', 'kitap', 'no']);
+  assert.ok(o.dersler.length <= 40);
 });

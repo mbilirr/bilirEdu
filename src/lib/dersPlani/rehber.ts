@@ -134,3 +134,25 @@ export function tahtaPuntosu(uzunluk: number, secilen: number): number {
   const kisalt = uzunluk > 220 ? 2 : uzunluk > 120 ? 1 : 0;
   return Math.max(0, s - kisalt);
 }
+
+/** Aşama 484: öğrencinin göreceği özet. YALNIZ şunlar çıkar: dersin adı, hedefi, kitap sayfası, öğrenci hazırlığı, kilit soru (cevapsız).
+ *  Öğretmen önerisi, yanılgı, not, destek/zenginleştirme, beklenen cevap, sınıf verisi ASLA girmez. */
+export interface OgrenciDers { no: number; ad: string; hedef: string; kitap: string; hazirlik: string; kilit: string }
+export interface OgrenciOzeti { tema: string; dersler: OgrenciDers[] }
+const kes = (x: string | undefined, n: number) => (x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+export function ogrenciOzeti(plan: DersPlani): OgrenciOzeti {
+  return {
+    tema: kes(plan.genel?.tema, 120),
+    dersler: plan.dersler.slice(0, 40).map((d) => {
+      const sf = kitapSayfalari(d);
+      return {
+        no: d.no,
+        ad: kes(d.ad, 160),
+        hedef: kes(d.hedef, 300),
+        kitap: sf.length ? `s. ${sayfaYazi(sf)}` : '',
+        hazirlik: kes(d.oncesi.ogrenci, 300),
+        kilit: kes(kilitSoru(d)?.metin, 220),
+      };
+    }),
+  };
+}
