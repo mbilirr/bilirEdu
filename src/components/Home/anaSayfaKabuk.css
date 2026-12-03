@@ -147,10 +147,13 @@
 .ak-kcard .tx { flex: 1; min-width: 0; font-size: calc(0.8125 * var(--ak-rem)); }
 .ak-kcard .tx b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ak-kcard .tx span { display: block; font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ak-kcard dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: calc(0.375 * var(--ak-rem)) calc(0.75 * var(--ak-rem)); font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); align-items: center; }
+/* Aşama 500: sütun minmax(0,1fr) (içerik sütunu taşırmaz), etiket tek satır, nokta dizisi kendi satırında (kartın sağ kenarından taşıyordu) */
+.ak-kcard dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: calc(0.375 * var(--ak-rem)) calc(0.75 * var(--ak-rem)); font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); align-items: center; }
 .ak-kcard dd { margin: 0; color: var(--fg); font-weight: 600; text-align: right; display: inline-flex; align-items: center; justify-content: flex-end; gap: calc(0.5 * var(--ak-rem)); }
+.ak-kcard dt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ak-kcard dd.ak-mrow { grid-column: 1 / -1; justify-content: flex-start; margin-top: calc(-0.125 * var(--ak-rem)); }
 .ak-av { width: calc(2.25 * var(--ak-rem)); height: calc(2.25 * var(--ak-rem)); border-radius: 50%; display: grid; place-items: center; font: 400 calc(1.125 * var(--ak-rem)) var(--serif); background: var(--paper-3); color: var(--fg); flex-shrink: 0; }
-.ak-mdots { display: inline-flex; gap: calc(0.1875 * var(--ak-rem)); }
+.ak-mdots { display: inline-flex; flex-wrap: wrap; gap: calc(0.1875 * var(--ak-rem)); }
 .ak-mdots i { width: calc(0.375 * var(--ak-rem)); height: calc(0.375 * var(--ak-rem)); border-radius: 50%; background: var(--green); }
 .ak-mdots i.off { background: var(--line-2); }
 /* Aşama 368: dondurulmuş kurum kartı (düğme dipte: kartlar eşit boy kalır) */

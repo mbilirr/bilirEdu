@@ -491,7 +491,10 @@ const KurumKarti: React.FC<{
         <dt>Açık bölüm</dt>
         <dd className="tnum" title={acikAdlar.join(', ') || 'Açık bölüm yok'}>
           {acikSay}/{KURUM_MODULES.length}
-          <span className="ak-mdots" aria-hidden="true">
+        </dd>
+        {/* Aşama 500: nokta dizisi kendi satırında (dar kartta etiketi sarıp kartın dışına taşıyordu) */}
+        <dd className="ak-mrow" aria-hidden="true">
+          <span className="ak-mdots">
             {x.acik.map((on, i) => (
               <i key={i} className={on ? '' : 'off'} />
             ))}

@@ -25,6 +25,7 @@ import { isPendingPlanTarget, isPlanTopicRecord } from '../../utils/targetDays';
 import { appStorage } from '../depo';
 import { isClassQuestionTarget } from '../satirDonusumleri';
 import { parseKurumRpc, kurumStateFrom, kurumAccessKey } from '../kurumTanimlari';
+import { portalOkumalariniBirak } from '../../lib/portalBasligi'; // Aşama 500
 import { hasCloudSession } from '../bulutIslemleri';
 import { isRedactedRow } from '../kayitKurallari';
 import {
@@ -517,9 +518,14 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     next = this.portalUygula(raw);
     const changed = JSON.stringify(next) !== JSON.stringify(this.myKurum) || oncekiPortal !== this.portalAktif;
     const accessChanged = this.myKurum.loaded && kurumAccessKey(this.myKurum) !== kurumAccessKey(next);
+    const portalDegisti = oncekiPortal !== this.portalAktif;
     this.myKurum = next;
-    if (accessChanged) this.resyncAfterAccessChange();
-    if (oncekiPortal !== this.portalAktif) void this.syncMyTeacherAccess();
+    // Aşama 500: portal, sayfa açılışındaki büyük okuma sürerken (kurum bilgisi ilk kez gelince, hatırlanan portal) belli olursa
+    // o okumalar eski (başlıksız = tüm roller) görünümle başlamıştır: iptal edilir ve yeni portalla baştan eşitlenir.
+    // Eskiden eşitleme (kurum bilgisi önbellekte yoksa) hiç yenilenmiyordu; eski görünüm bir sonraki yoklamaya (~30 sn) kalıyordu.
+    if (portalDegisti) portalOkumalariniBirak();
+    if (accessChanged || portalDegisti) this.resyncAfterAccessChange();
+    if (portalDegisti) void this.syncMyTeacherAccess();
     // Aşama 82: kurum adı ve logosu (karne PDF'leri ve üst menü)
     setKurumBrand(next.kurumId ? { name: next.kurumName, logo: next.logo } : null);
     try {
@@ -651,7 +657,10 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     this.myKurum = this.portalUygula(this.myKurumRaw);
     this.myTeacherAccess = { classIds: new Set(), studentIds: new Set(), loaded: false };
     this.portalDersSiniflari = new Set();
-    if (onceki.loaded && kurumAccessKey(onceki) !== kurumAccessKey(this.myKurum)) this.resyncAfterAccessChange();
+    // Aşama 500: eski portalla başlamış okumalar iptal edilir; yoksa yeni eşitleme onların (büyük, idare görünümlü) bitmesini
+    // bekliyor, bitince eski görünümün verisi ekrana düşüyordu (portal değişince bütün etütler ~30 sn görünüyordu).
+    const iptal = portalOkumalariniBirak();
+    if ((onceki.loaded && kurumAccessKey(onceki) !== kurumAccessKey(this.myKurum)) || iptal > 0) this.resyncAfterAccessChange();
     void this.syncMyTeacherAccess();
     this.notify();
   }
