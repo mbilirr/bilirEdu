@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TALEP_EK, ekDepoAdi, ekTipiUygun } from '../src/lib/talepEk';
 import { raporAraligi, raporHtml, raporSayfalari, varsayilanAralik, type TalepRapor } from '../src/lib/talepRapor';
-import { DURUM_AD, DURUM_TON, GEZI_NOTU, NOT_SINIR, RED_GEREKCE_MIN, beklemeYazi, geziUyari, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
+import { DURUM_AD, DURUM_TON, GEZI_NOTU, NOT_SINIR, RED_GEREKCE_MIN, YER_LISTE, yerListesiCoz, beklemeYazi, geziUyari, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
 
 const temel: Talep = {
   id: 'x', tur: 'satin_alma', baslik: 'Laboratuvar malzemesi', aciklama: '', yer: '', tarih: null,
@@ -117,4 +117,12 @@ test('raporHtml: metin kaçırılır, bölümler yazılır', () => {
 
 test('varsayilanAralik: ay başından bugüne', () => {
   assert.deepEqual(varsayilanAralik('2026-12-03'), { bas: '2026-12-01', son: '2026-12-03' });
+});
+
+// Aşama 498: yer listesi metni
+test('yerListesiCoz: satırlar sadeleşir, tekrar ve boşluk atılır', () => {
+  assert.deepEqual(yerListesiCoz('  8/A \n\nFen   laboratuvarı\r\n8/a\tKütüphane;İdare'), ['8/A', 'Fen laboratuvarı', 'Kütüphane', 'İdare']);
+  assert.deepEqual(yerListesiCoz(''), []);
+  assert.deepEqual(yerListesiCoz('ıŞık\nIşık'), ['ıŞık'], 'Türkçe harf kuralıyla aynı ad');
+  assert.equal(YER_LISTE.en, 300);
 });

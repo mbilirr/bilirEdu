@@ -203,6 +203,20 @@ export async function talepAliciAdaylari(): Promise<TalepAlici[]> {
   return (data || []) as TalepAlici[];
 }
 
+/** Aşama 498: kurumun yer / derslik listesi (boşsa arıza formunda serbest yazı kalır); hata formu engellemez */
+export async function talepYerler(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('talep_yerler');
+  if (error) return [];
+  return Array.isArray(data) ? (data as string[]) : [];
+}
+
+/** Aşama 498: listeyi bütünüyle değiştirir (idare) */
+export async function talepYerYaz(adlar: string[]): Promise<string[]> {
+  const { data, error } = await supabase.rpc('talep_yer_yaz', { p_adlar: adlar });
+  if (error) throw hata(error, 'Yer listesi kaydedilemedi.');
+  return Array.isArray(data) ? (data as string[]) : [];
+}
+
 /** WhatsApp ile gönderildi işareti (tek tık WhatsApp açıldıktan sonra) */
 export async function talepBirimIsaretle(id: string, kanal: 'whatsapp' | 'eposta'): Promise<Talep> {
   const { data, error } = await supabase.rpc('talep_birim_isaretle', { p_id: id, p_kanal: kanal });

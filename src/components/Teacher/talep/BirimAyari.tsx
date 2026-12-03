@@ -7,8 +7,8 @@ import { Modal } from '../../ui/kit';
 import { Yukleniyor } from '../../ui/Durum';
 import { basariBildir } from '../../../lib/bildirim';
 import { SelectBox } from '../FormParts';
-import { TALEP_TURLERI, type TalepAlici, type TalepAyar, type TalepTur } from '../../../lib/talep';
-import { talepAliciAdaylari, talepAyarOku, talepAyarYaz, talepVarsayilanOku, talepVarsayilanYaz } from '../../../services/talepService';
+import { TALEP_TURLERI, YER_LISTE, yerListesiCoz, type TalepAlici, type TalepAyar, type TalepTur } from '../../../lib/talep';
+import { talepAliciAdaylari, talepAyarOku, talepAyarYaz, talepVarsayilanOku, talepVarsayilanYaz, talepYerYaz, talepYerler } from '../../../services/talepService';
 
 export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => void }> = ({ onClose, onKaydedildi }) => {
   const [a, setA] = useState<TalepAyar | null>(null);
@@ -16,6 +16,8 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
   const [mesgul, setMesgul] = useState(false);
   const [adaylar, setAdaylar] = useState<TalepAlici[]>([]); // Aşama 489: tür → varsayılan alıcı
   const [varsayilan, setVarsayilan] = useState<Partial<Record<TalepTur, string>>>({});
+  const [yerMetni, setYerMetni] = useState(''); // Aşama 498: her satıra bir yer
+  const [yerIlk, setYerIlk] = useState('');
   useEffect(() => {
     let iptal = false;
     talepAyarOku()
@@ -25,6 +27,11 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
       .then((l) => !iptal && setAdaylar(l))
       .catch(() => undefined); // 489 kurulu değilse bölüm gizli kalır
     void talepVarsayilanOku().then((m) => !iptal && setVarsayilan(m));
+    void talepYerler().then((l) => {
+      if (iptal) return;
+      setYerMetni(l.join('\n'));
+      setYerIlk(l.join('\n'));
+    });
     return () => {
       iptal = true;
     };
@@ -36,6 +43,7 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
     try {
       await talepAyarYaz(a);
       if (adaylar.length) await talepVarsayilanYaz(varsayilan);
+      if (yerMetni !== yerIlk) await talepYerYaz(yerListesiCoz(yerMetni)); // Aşama 498: yalnız değiştiyse
       basariBildir('Satın alma birimi kaydedildi');
       onKaydedildi();
       onClose();
@@ -105,6 +113,18 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
                   ))}
                 </div>
               </fieldset>
+            )}
+            {adaylar.length > 0 && (
+              <label className="block border-t border-line pt-3">
+                <span className="ui-eyebrow mb-1.5 flex justify-between">
+                  <span>Yerler / derslikler</span>
+                  <span className="normal-case tracking-normal font-normal tabular-nums">
+                    {yerListesiCoz(yerMetni).length}/{YER_LISTE.en}
+                  </span>
+                </span>
+                <textarea className="ui-field min-h-20 resize-y leading-relaxed" value={yerMetni} onChange={(e) => setYerMetni(e.target.value)} placeholder={'8/A\nFen laboratuvarı\nKütüphane'} />
+                <span className="text-2xs text-muted mt-1 block">Her satıra bir yer (Excel sütunu yapıştırılabilir). Doluysa arıza formunda seçim kutusu çıkar; boşsa öğretmen yazar.</span>
+              </label>
             )}
           </>
         )}

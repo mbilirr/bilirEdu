@@ -191,6 +191,25 @@ export function geziUyari(tarih: string, bugun: string): string {
   return fark < GEZI_ONCEDEN_GUN ? `Gezi planı en az ${GEZI_ONCEDEN_GUN} gün önce verilmeli; seçtiğiniz tarihe ${Math.max(fark, 0)} gün var.` : '';
 }
 
+/** Aşama 498: kurumun yer / derslik listesi sınırları (SQL talep_yer_yaz ile aynı) */
+export const YER_LISTE = { en: 300, ad: 40 } as const;
+
+/** Aşama 498: ayar kutusundaki metni (her satıra bir yer; Excel sütunu yapıştırılabilir) listeye çevirir.
+ *  Boşluklar sadeleşir, boş satır atılır, aynı ad (büyük/küçük harf farkı) bir kez kalır, ilk yazılan korunur. */
+export function yerListesiCoz(metin: string): string[] {
+  const gorulen = new Set<string>();
+  const out: string[] = [];
+  for (const ham of (metin || '').split(/[\r\n\t;]+/)) {
+    const ad = ham.replace(/\s+/g, ' ').trim();
+    if (!ad) continue;
+    const k = ad.toLocaleLowerCase('tr');
+    if (gorulen.has(k)) continue;
+    gorulen.add(k);
+    out.push(ad);
+  }
+  return out;
+}
+
 /** Aşama 485: red için en az bu kadar harflik gerekçe (SQL talep_karar ile aynı) */
 export const RED_GEREKCE_MIN = 3;
 

@@ -9,7 +9,7 @@ import { SelectBox } from '../FormParts';
 import { bildir, basariBildir } from '../../../lib/bildirim';
 import { GEZI_NOTU, TALEP_SINIR, TALEP_TURLERI, geziUyari, type TalepAlici, type TalepTur } from '../../../lib/talep';
 import { TALEP_EK, ekTipiUygun, ekDepoAdi } from '../../../lib/talepEk';
-import { talepAlicilari, talepBenzerSay, talepOlustur, talepVarsayilanOku } from '../../../services/talepService';
+import { talepAlicilari, talepBenzerSay, talepOlustur, talepVarsayilanOku, talepYerler } from '../../../services/talepService';
 
 interface UrunSatiri {
   ad: string;
@@ -45,6 +45,8 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
   const dosyaGirdi = useRef<HTMLInputElement>(null);
   const [varsayilan, setVarsayilan] = useState<Partial<Record<TalepTur, string>>>({}); // Aşama 489
   const aliciElle = useRef(false);
+  const [yerler, setYerler] = useState<string[]>([]); // Aşama 498: kurumun yer / derslik listesi (boşsa serbest yazı)
+  const [yerDiger, setYerDiger] = useState(false);
 
   // Aşama 487: aynı yer için açık arıza varsa (yer yazıldıktan yarım saniye sonra) form hafifçe uyarır; göndermeyi engellemez
   useEffect(() => {
@@ -81,6 +83,7 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
       })
       .catch((e) => !iptal && setAlicihata(e instanceof Error ? e.message : 'Yöneticiler okunamadı.'));
     void talepVarsayilanOku().then((m) => !iptal && setVarsayilan(m));
+    void talepYerler().then((l) => !iptal && setYerler(l));
     return () => {
       iptal = true;
     };
@@ -193,11 +196,35 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
           </fieldset>
         )}
 
-        {YER_AD[tur] && (
+        {YER_AD[tur] && tur === 'ariza' && yerler.length > 0 ? (
           <label className="block">
             <span className="ui-eyebrow mb-1.5 block">{YER_AD[tur]} (isteğe bağlı)</span>
-            <input className="ui-field h-8" value={yer} maxLength={TALEP_SINIR.yer} onChange={(e) => setYer(e.target.value)} autoComplete="off" />
+            <SelectBox
+              className="ui-field h-8 cursor-pointer"
+              value={yerDiger ? '__diger' : yerler.includes(yer) ? yer : ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setYerDiger(v === '__diger');
+                setYer(v === '__diger' ? '' : v);
+              }}
+            >
+              <option value="">Seçiniz</option>
+              {yerler.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+              <option value="__diger">Başka yer…</option>
+            </SelectBox>
+            {yerDiger && <input className="ui-field h-8 mt-1.5" value={yer} maxLength={TALEP_SINIR.yer} onChange={(e) => setYer(e.target.value)} placeholder="Yeri yazın" aria-label="Başka yer" autoComplete="off" />}
           </label>
+        ) : (
+          YER_AD[tur] && (
+            <label className="block">
+              <span className="ui-eyebrow mb-1.5 block">{YER_AD[tur]} (isteğe bağlı)</span>
+              <input className="ui-field h-8" value={yer} maxLength={TALEP_SINIR.yer} onChange={(e) => setYer(e.target.value)} autoComplete="off" />
+            </label>
+          )
         )}
         {benzer && (
           <p className="text-2xs text-warning-fg" role="status">
