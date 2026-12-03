@@ -48,6 +48,7 @@ export const MAIL_EVENT_CATEGORY = {
   'talep-yeni': 'talep', // Aşama 456: seçilen müdür yardımcısına / müdüre
   'talep-karar': 'talep', // Aşama 456: talep eden öğretmene (onay / red)
   'talep-teslim': 'talep', // Aşama 456: talep eden öğretmene (satın alma tamamlandı / arıza giderildi)
+  'talep-not': 'talep', // Aşama 488: bilgi sorusu (yazana) / yanıt (alıcıya)
   'talep-hatirlat': 'talep', // Aşama 486: 3 iş günüdür bekleyen talep, seçilen alıcıya
   'talep-yonetici-ozet': 'talep', // Aşama 486: 5 iş günüdür bekleyen talepler, müdür + kurum yöneticilerine
   'akademik-durum-sor': 'takvim', // Aşama 375: etkinlik yapıldı mı?

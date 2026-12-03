@@ -65,7 +65,7 @@ export interface BildirimSonucu {
 }
 
 /** Sunucuya "ne oldu" bildirilir; alıcıları ve metni sunucu veritabanından bulur */
-async function bildir(op: 'yeni' | 'karar' | 'tamamla' | 'birim', id: string): Promise<BildirimSonucu> {
+async function bildir(op: 'yeni' | 'karar' | 'tamamla' | 'birim' | 'not', id: string): Promise<BildirimSonucu> {
   let r: MailResult;
   try {
     r = await callMailOnce('talep', { op, id });
@@ -152,6 +152,27 @@ export async function talepGeriCek(id: string): Promise<Talep> {
   const { data, error } = await supabase.rpc('talep_geri_cek', { p_id: id });
   if (error) throw hata(error, 'Talep geri çekilemedi.');
   return data as Talep;
+}
+
+/** Aşama 488: idare bilgi sorar / yazan yanıtlar (karar bekleyen talepte); karşı tarafa bildirim gider */
+export async function talepNotEkle(id: string, metin: string): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
+  const { data, error } = await supabase.rpc('talep_not_ekle', { p_id: id, p_metin: metin });
+  if (error) throw hata(error, 'Not kaydedilemedi.');
+  return { talep: data as Talep, bildirim: await bildir('not', id) };
+}
+
+/** Aşama 488: tamamlanan satın alma / arızayı yazan teslim aldığını bildirir */
+export async function talepTeslimAl(id: string): Promise<Talep> {
+  const { data, error } = await supabase.rpc('talep_teslim_al', { p_id: id });
+  if (error) throw hata(error, 'Teslim kaydedilemedi.');
+  return data as Talep;
+}
+
+/** Aşama 488: giderildi denen arıza sürüyorsa yazan gerekçesiyle yeniden açar; alıcıya bildirim gider */
+export async function talepYenidenAc(id: string, metin: string): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
+  const { data, error } = await supabase.rpc('talep_yeniden_ac', { p_id: id, p_metin: metin });
+  if (error) throw hata(error, 'Arıza yeniden açılamadı.');
+  return { talep: data as Talep, bildirim: await bildir('not', id) };
 }
 
 /** WhatsApp ile gönderildi işareti (tek tık WhatsApp açıldıktan sonra) */

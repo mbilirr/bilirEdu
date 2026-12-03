@@ -5,15 +5,16 @@
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Mail, MessageCircle } from 'lucide-react';
+import { NotPenceresi } from './NotPenceresi';
 import { EmptyState, Modal, Segmented } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, bildir, hataBildir } from '../../../lib/bildirim';
 import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
 import { SelectBox } from '../FormParts';
-import { RED_GEREKCE_MIN, birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAlici, type TalepAyar } from '../../../lib/talep';
+import { GEZI_NOTU, RED_GEREKCE_MIN, birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAlici, type TalepAyar } from '../../../lib/talep';
 import { dataService } from '../../../services/dataService';
-import { gelenTalepler, talepAlicilari, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepDevret, talepKarar, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
+import { gelenTalepler, talepAlicilari, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepDevret, talepKarar, talepNotEkle, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
 import { TalepSatiri } from './TalepSatiri';
 
 type Filtre = 'bekleyen' | 'takip' | 'biten' | 'hepsi';
@@ -35,6 +36,7 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
   const [filtre, setFiltre] = useState<Filtre | null>(null);
   const [karar, setKarar] = useState<{ t: Talep; onay: boolean } | null>(null);
   const [devret, setDevret] = useState<Talep | null>(null); // Aşama 486
+  const [soru, setSoru] = useState<Talep | null>(null); // Aşama 488: bilgi iste
   const [mesgul, setMesgul] = useState<string | null>(null);
 
   const oku = useCallback(() => {
@@ -174,6 +176,11 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
                           <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setDevret(t)} title="Başka bir müdür yardımcısı ya da müdüre devret">
                             Devret
                           </button>
+                          {!t.bilgi_bekliyor && t.notlar.length < 20 && (
+                            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setSoru(t)} title="Talep edene kısa bir soru sor">
+                              Bilgi iste
+                            </button>
+                          )}
                           <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: false })}>
                             Reddet
                           </button>
@@ -199,6 +206,20 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
             setDevret(null);
             basariBildir('Talep devredildi', `${ad} bilgilendirilecek.`);
             oku(); // devreden yöneticinin listesinden düşebilir
+          }}
+        />
+      )}
+      {soru && (
+        <NotPenceresi
+          t={soru}
+          onClose={() => setSoru(null)}
+          ayar={{ baslik: 'Bilgi iste', etiket: 'Sorunuz', yerTutucu: 'Ör. Kaç sınıf etkileniyor?', dugme: 'Gönder', aciklama: 'Soru talep edene iletilir; yanıtlayınca bildirim gelir. Talep karar beklemeye devam eder.' }}
+          gonder={async (m) => {
+            const r = await talepNotEkle(soru.id, m);
+            degistir(r.talep);
+            setSoru(null);
+            basariBildir('Sorunuz gönderildi');
+            uyar(r.bildirim);
           }}
         />
       )}
@@ -335,6 +356,7 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
               : 'Onaylayınca talep eden öğretmene SMS gider.'
             : 'Reddedince talep eden öğretmene SMS gider.'}
         </p>
+        {onay && t.tur === 'gezi' && <p className="text-2xs text-warning-fg">{GEZI_NOTU}</p>}
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">{onay ? 'Not (isteğe bağlı)' : 'Gerekçe'}</span>
           <textarea className="ui-field min-h-16 resize-y" value={not} maxLength={500} onChange={(e) => setNot(e.target.value)} placeholder={onay ? 'Ör. Cuma gününe kadar alınacak' : 'Ör. Bu dönem bütçe ayrılmadı'} />

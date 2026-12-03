@@ -15,6 +15,14 @@ export interface TalepEk {
   boyut: number;
 }
 
+export interface TalepNot {
+  k: 'i' | 'o'; // Aşama 488: i = idarenin sorusu, o = yazanın yanıtı
+  uid: string;
+  ad: string;
+  m: string;
+  t: string;
+}
+
 export interface TalepUrun {
   ad: string;
   adet: number;
@@ -34,6 +42,9 @@ export interface Talep {
   alici_ad: string;
   oncelik: TalepOncelik; // Aşama 487
   ekler: TalepEk[]; // Aşama 487: en çok 3 dosya (depo 'talep-ekleri')
+  notlar: TalepNot[]; // Aşama 488: bilgi iste / yanıtla akışı (en çok 20)
+  bilgi_bekliyor: boolean; // Aşama 488: son not idarenin sorusu, yanıt bekleniyor
+  teslim_at: string | null; // Aşama 488: yazan "teslim aldım" dedi
   alici_id: string; // Aşama 486: devretme listesinde mevcut alıcı çıkarılır
   bekleme_gun: number | null; // Aşama 486: bekleyen talepte hafta içi gün sayısı; karar verilmişse null
   durum: TalepDurum;
@@ -105,7 +116,7 @@ export function sonrakiAdim(t: Talep): string {
   if (t.durum === 'bekliyor') return 'Karar bekliyor';
   if (t.durum === 'reddedildi') return 'Reddedildi';
   if (t.durum === 'iptal') return 'Talep eden geri çekti'; // Aşama 485
-  if (t.durum === 'tamamlandi') return t.tur === 'satin_alma' ? 'Ürünler alındı' : 'Arıza giderildi';
+  if (t.durum === 'tamamlandi') return `${t.tur === 'satin_alma' ? 'Ürünler alındı' : 'Arıza giderildi'}${t.teslim_at ? ' · teslim alındı' : ''}`;
   if (!birimeGiderMi(t.tur)) return 'Onaylandı';
   return t.birim_at ? (t.tur === 'satin_alma' ? 'Birime iletildi · alım bekleniyor' : 'Birime iletildi · giderilmesi bekleniyor') : 'Birime henüz iletilmedi';
 }
@@ -165,6 +176,20 @@ export function birimMesaji(t: Talep, kurumAdi: string, onaylayan: string): stri
 
 /** Aşama 486: "N gündür bekliyor" rozeti; 3 iş gününden azsa boş */
 export const beklemeYazi = (gun: number | null | undefined): string => (gun != null && gun >= 3 ? `${gun} gündür bekliyor` : '');
+
+/** Aşama 488: bilgi sorusu / yanıt / yeniden açma notu için sınırlar (SQL talep_not_ekle ile aynı) */
+export const NOT_SINIR = { min: 3, en: 500 } as const;
+
+/** Aşama 488: gezi okul içi onaydır; il / ilçe MEM izni ayrıca alınır (mevzuat süresi resmî kaynaktan teyit edilmelidir) */
+export const GEZI_NOTU = 'Okul içi onaydır; il/ilçe MEM izni ayrıca alınır.';
+export const GEZI_ONCEDEN_GUN = 15;
+
+/** Aşama 488: gezi tarihi bugünden {GEZI_ONCEDEN_GUN} günden yakınsa uyarı metni; değilse boş. bugun / tarih: YYYY-AA-GG */
+export function geziUyari(tarih: string, bugun: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih) || !/^\d{4}-\d{2}-\d{2}$/.test(bugun)) return '';
+  const fark = Math.round((Date.parse(`${tarih}T00:00:00Z`) - Date.parse(`${bugun}T00:00:00Z`)) / 86400000);
+  return fark < GEZI_ONCEDEN_GUN ? `Gezi planı en az ${GEZI_ONCEDEN_GUN} gün önce verilmeli; seçtiğiniz tarihe ${Math.max(fark, 0)} gün var.` : '';
+}
 
 /** Aşama 485: red için en az bu kadar harflik gerekçe (SQL talep_karar ile aynı) */
 export const RED_GEREKCE_MIN = 3;

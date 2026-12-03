@@ -7,7 +7,7 @@ import { Paperclip, Plus, X } from 'lucide-react';
 import { Modal } from '../../ui/kit';
 import { SelectBox } from '../FormParts';
 import { bildir, basariBildir } from '../../../lib/bildirim';
-import { TALEP_SINIR, TALEP_TURLERI, type TalepAlici, type TalepTur } from '../../../lib/talep';
+import { GEZI_NOTU, TALEP_SINIR, TALEP_TURLERI, geziUyari, type TalepAlici, type TalepTur } from '../../../lib/talep';
 import { TALEP_EK, ekTipiUygun, ekDepoAdi } from '../../../lib/talepEk';
 import { talepAlicilari, talepBenzerSay, talepOlustur } from '../../../services/talepService';
 
@@ -93,6 +93,7 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
     const dolu = urunAcik ? urunler.filter((u) => u.ad.trim()) : [];
     if (baslik.trim().length < 3) return setHata('Başlık en az 3 karakter olmalı.');
     if (tur === 'satin_alma' && !dolu.length) return setHata('En az bir ürün yazın.');
+    if (tur === 'gezi' && !tarih) return setHata('Gezi için planlanan tarihi seçin.');
     if (!alici) return setHata('Talebin gideceği yöneticiyi seçin.');
     setMesgul(true);
     try {
@@ -196,8 +197,14 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
         )}
         {tarihAcik && (
           <label className="block">
-            <span className="ui-eyebrow mb-1.5 block">Planlanan tarih (isteğe bağlı)</span>
+            <span className="ui-eyebrow mb-1.5 block">Planlanan tarih{tur === 'gezi' ? '' : ' (isteğe bağlı)'}</span>
             <input type="date" className="ui-field h-8" value={tarih} min={bugun} onChange={(e) => setTarih(e.target.value)} />
+            {tur === 'gezi' && (
+              <p className="text-2xs text-muted mt-1">
+                {GEZI_NOTU}
+                {tarih && geziUyari(tarih, bugun) ? <span className="block text-warning-fg">{geziUyari(tarih, bugun)}</span> : null}
+              </p>
+            )}
           </label>
         )}
 

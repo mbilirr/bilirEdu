@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TALEP_EK, ekDepoAdi, ekTipiUygun } from '../src/lib/talepEk';
-import { DURUM_AD, DURUM_TON, RED_GEREKCE_MIN, beklemeYazi, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
+import { DURUM_AD, DURUM_TON, GEZI_NOTU, NOT_SINIR, RED_GEREKCE_MIN, beklemeYazi, geziUyari, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
 
 const temel: Talep = {
   id: 'x', tur: 'satin_alma', baslik: 'Laboratuvar malzemesi', aciklama: '', yer: '', tarih: null,
-  urunler: [{ ad: 'Beher', adet: 10, not: '250 ml' }], eden_ad: 'Ayşe Yılmaz', zumre: 'Fen Bilimleri', alici_ad: 'Ali Veli', alici_id: 'u1', bekleme_gun: null, oncelik: 'normal', ekler: [],
+  urunler: [{ ad: 'Beher', adet: 10, not: '250 ml' }], eden_ad: 'Ayşe Yılmaz', zumre: 'Fen Bilimleri', alici_ad: 'Ali Veli', alici_id: 'u1', notlar: [], bilgi_bekliyor: false, teslim_at: null, bekleme_gun: null, oncelik: 'normal', ekler: [],
   durum: 'onaylandi', karar_ad: 'Ali Veli', karar_notu: '', karar_at: null, birim_at: null, birim_kanal: '', tamam_ad: '', tamam_at: null,
   created_at: '2026-12-02T08:00:00Z', benim: false, karar_verebilir: false, tamamlanabilir: true,
 };
@@ -69,4 +69,20 @@ test('ekDepoAdi: Türkçe karakter, boşluk ve uzantı', () => {
   assert.equal(ekDepoAdi('IMG_0001.HEIC', 'image/heic'), 'IMG_0001.heic');
   assert.equal(ekDepoAdi('...', 'image/jpeg'), 'dosya.jpg');
   assert.ok(ekDepoAdi('a'.repeat(200) + '.jpg', 'image/jpeg').length <= 44);
+});
+
+// Aşama 488: gezi uyarısı, not sınırı, teslim alındı yazısı
+test('geziUyari: 15 günden yakın tarihte uyarır', () => {
+  assert.equal(geziUyari('2026-12-30', '2026-12-03'), '');
+  assert.equal(geziUyari('2026-12-18', '2026-12-03'), '');
+  assert.match(geziUyari('2026-12-17', '2026-12-03'), /en az 15 gün önce.*14 gün var/);
+  assert.match(geziUyari('2026-12-03', '2026-12-03'), /0 gün var/);
+  assert.equal(geziUyari('', '2026-12-03'), '');
+  assert.match(GEZI_NOTU, /MEM izni ayrıca/);
+  assert.equal(NOT_SINIR.min, 3);
+});
+
+test('sonrakiAdim: teslim alınan talep belirtilir', () => {
+  assert.equal(sonrakiAdim({ ...temel, durum: 'tamamlandi', teslim_at: '2026-12-03T09:00:00Z' }), 'Ürünler alındı · teslim alındı');
+  assert.equal(sonrakiAdim({ ...temel, tur: 'ariza', durum: 'tamamlandi' }), 'Arıza giderildi');
 });
