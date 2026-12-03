@@ -253,3 +253,15 @@ test('451 randevu önizleme sayfası', async () => {
   const bos: string = m.randevuOnizlemeSayfasi({ kurum: '', gun: '', logoUrl: '', hedef: '/?randevu=x', adres: '' });
   assert.ok(bos.includes('<title>biliredu · Veli toplantısı randevusu</title>') && !bos.includes('og:image'));
 });
+
+// Aşama 474: "Takvime ekle" dosyası — Türkiye saati doğru, satırlar ≤75 bayt, öğrenci adı yok
+test('474 randevu takvim dosyası', async () => {
+  // @ts-expect-error: sunucu modülü (js)
+  const m = await import('../api/_veli.js');
+  const s: string = m.randevuIcs({ uid: 'u1', kurum: 'Okul; A, B', toplanti: 'Veli Toplantısı', tarih: '2026-12-12', saat: 10, sinif: '7/A', url: 'https://www.biliredu.com/r/x' });
+  assert.ok(s.includes('DTSTART:20261212T070000Z') && s.includes('DTEND:20261212T080000Z'));
+  assert.ok(s.includes(String.raw`SUMMARY:Okul\; A\, B`));
+  assert.ok(s.includes('TRIGGER:-PT1H'));
+  assert.ok(s.split('\r\n').every((l: string) => Buffer.byteLength(l) <= 75));
+  assert.ok(s.endsWith('END:VCALENDAR\r\n'));
+});

@@ -23,7 +23,11 @@ export interface Toplanti {
   durum: 'acik' | 'iptal';
   olusturan_ad: string;
   siniflar: ToplantiSinif[];
+  /** Aşama 474: bir gün önce velilere otomatik hatırlatma */
+  oto_hatirlatma?: OtoHatirlatma;
 }
+export type OtoHatirlatma = 'yok' | 'eposta' | 'eposta_sms';
+export const OTO_HATIRLATMA_AD: Record<OtoHatirlatma, string> = { eposta: 'E-posta', eposta_sms: 'E-posta + SMS', yok: 'Gönderme' };
 export interface SaatDurum {
   saat: number;
   dolu: number;
@@ -41,6 +45,9 @@ export interface RandevuOgrenci {
   saat_secildi_at: string | null;
   davet_at: string | null;
   iptal: boolean;
+  /** Aşama 474: veli "Katılamayacağım" dedi (isteğe bağlı neden) */
+  katilmayacak?: boolean;
+  katilmama_neden?: string;
 }
 export interface RandevuTablosu {
   gonderir: boolean;
@@ -58,6 +65,8 @@ export interface VeliRandevuSayfa {
   sinif: string;
   saat: number | null;
   saatler: Array<{ saat: number; bos: number; acik: boolean }>;
+  /** Aşama 474 */
+  katilmayacak?: boolean;
 }
 
 /**
@@ -151,6 +160,8 @@ export interface GonderimOgrenci {
   no: string;
   davet_id: string | null;
   saat: number | null;
+  /** Aşama 474 */
+  katilmayacak?: boolean;
   veliler: GonderimVelisi[];
   gonderimler: Array<{ veli_sira: number; tur: 'davet' | 'hatirlatma'; kanal: 'eposta' | 'whatsapp'; durum: string; at: string }>;
 }
@@ -169,6 +180,8 @@ export interface MasaOgrenci {
   no: string;
   class_id: string;
   saat: number | null;
+  /** Aşama 474 */
+  katilmayacak?: boolean;
   veliler: string[];
   /** yalnız bu öğretmenin notu (başkasınınki hiç gelmez) */
   not: import('./veliArama').AramaKaydi | null;

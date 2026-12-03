@@ -328,6 +328,8 @@ export const OgretmenMasasi: React.FC<{ toplantilar: Toplanti[]; idare: boolean 
                     <button type="button" className="ui-link-satir min-w-0 text-left" onClick={() => setAcik(o)}>
                       <span className="veli-ad block text-sm font-semibold text-fg truncate">{o.ad}</span>
                       <span className="block md:hidden text-2xs text-muted">{sinifAd.get(o.class_id)}</span>
+                      {/* Aşama 474: veli bağlantıdan "Katılamayacağım" dedi; gelirse yine "Geldi" işaretlenir */}
+                      {o.katilmayacak && !o.not && <span className="block text-2xs font-semibold text-danger-fg">Katılamayacağını bildirdi</span>}
                       {o.not && konuYazi(o.not.memnun, o.not.sikayet) && <span className="block text-2xs text-muted truncate">{konuYazi(o.not.memnun, o.not.sikayet)}</span>}
                     </button>
                     <span className="hidden md:block text-xs text-fg-2">{sinifAd.get(o.class_id)}</span>

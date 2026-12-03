@@ -18,10 +18,12 @@ import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { dataService } from '../../../services/dataService';
 import { veliRenkSinif } from '../../../lib/veliArama';
 import { VeliRenkAciklama } from './VeliRenkAciklama';
+import { OTO_HATIRLATMA_AD, type OtoHatirlatma } from '../../../lib/veliRandevu';
+import { SelectBox } from '../FormParts';
 import { basHarf, kapanisYazi, saatGorunur, saatYazi, sonGonderim, toplantiGunu, type GonderimOgrenci, type RandevuTablosu, type Toplanti } from '../../../lib/veliRandevu';
 import { kisaGun } from '../../../lib/veliArama';
 import { gunEkle } from '../../../lib/veliArama';
-import { veliGonderimListesi, veliIzinsizPaylasilanSiniflar, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiIptal } from '../../../services/veliIletisimService';
+import { veliGonderimListesi, veliIzinsizPaylasilanSiniflar, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiHatirlatmaAyar, veliToplantiIptal } from '../../../services/veliIletisimService';
 
 const TABLOLAR = ['veli_randevu'] as const;
 
@@ -47,6 +49,7 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
   const [ad, setAd] = useState('Veli Toplantısı');
   const [tarih, setTarih] = useState('');
   const [secili, setSecili] = useState<string[]>([]);
+  const [oto, setOto] = useState<OtoHatirlatma>('eposta'); // Aşama 474
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
   const kaydet = async () => {
@@ -57,6 +60,7 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
     setHata(null);
     try {
       const id = await veliToplantiAc({ ad: ad.trim(), tarih, siniflar: secili });
+      if (oto !== 'eposta') await veliToplantiHatirlatmaAyar(id, oto).catch(() => undefined); // varsayılan e-posta; ayar sonra panelden de değişir
       basariBildir('Toplantı açıldı', `${toplantiGunu(tarih)} · ${secili.length} sınıf`);
       onAcildi(id);
     } catch (e) {
@@ -114,6 +118,17 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
             ))}
           </div>
         </fieldset>
+        <label className="block">
+          <span className="ui-eyebrow mb-1.5 block">Bir gün önce velilere hatırlatma</span>
+          <SelectBox id="veli-toplanti-oto" className="ui-field h-8" value={oto} onChange={(e) => setOto(e.target.value as OtoHatirlatma)}>
+            {(['eposta', 'eposta_sms', 'yok'] as const).map((k) => (
+              <option key={k} value={k}>
+                {OTO_HATIRLATMA_AD[k]}
+              </option>
+            ))}
+          </SelectBox>
+          <span className="text-2xs text-muted mt-1.5 block">E-posta ücretsiz, SMS okulun kontöründen. Yalnız randevu alan ve "Katılamayacağım" demeyen velilere; o gün elle hatırlatma gittiyse tekrar gitmez.</span>
+        </label>
         {tarih && (
           <p className="text-xs text-fg-2 bg-brand-soft rounded-lg px-3 py-2">
             Randevular <b>{toplantiGunu(gunEkle(tarih, -1))} 19:00</b>'da kendiliğinden kapanır.
@@ -285,6 +300,34 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
             <p className="text-xs text-muted mt-0.5">
               {t.durum === 'iptal' ? 'İptal edildi' : t.kapandi ? 'Randevular kapandı' : `Randevular ${kapanisYazi(t.kapanis_at)}'da kapanır`}
             </p>
+            {/* Aşama 474: bir gün önce velilere otomatik hatırlatma */}
+            {t.durum === 'acik' && t.oto_hatirlatma && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span>Bir gün önce velilere hatırlatma:</span>
+                {idare ? (
+                  <SelectBox
+                    id="veli-toplanti-oto-ayar"
+                    className="ui-field h-8 w-full sm:w-56"
+                    aria-label="Bir gün önce velilere hatırlatma"
+                    value={t.oto_hatirlatma}
+                    onChange={(e) => {
+                      const v = e.target.value as OtoHatirlatma;
+                      veliToplantiHatirlatmaAyar(t.id, v)
+                        .then(() => (basariBildir('Hatırlatma ayarı kaydedildi', OTO_HATIRLATMA_AD[v]), onDegisti()))
+                        .catch((err) => hataBildir('Kaydedilemedi', err instanceof Error ? err.message : undefined));
+                    }}
+                  >
+                    {(['eposta', 'eposta_sms', 'yok'] as const).map((k) => (
+                      <option key={k} value={k}>
+                        {OTO_HATIRLATMA_AD[k]}
+                      </option>
+                    ))}
+                  </SelectBox>
+                ) : (
+                  <b className="text-fg-2 font-semibold">{OTO_HATIRLATMA_AD[t.oto_hatirlatma]}</b>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
             <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={() => setRapor(true)}>
@@ -425,7 +468,13 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                             {davetAt ? <span className="ui-chip ui-chip-success">{kisaGun(davetAt.slice(0, 10))} gitti</span> : <span className="ui-chip ui-chip-neutral">Gönderilmedi</span>}
                           </span>
                           <span className="row-start-1 col-start-3 md:row-start-auto md:col-start-auto">
-                            {o.saat !== null ? <span className="ui-chip ui-chip-brand tabular-nums">{saatYazi(o.saat)}</span> : <span className="ui-chip ui-chip-warning">Saat yok</span>}
+                            {o.saat !== null ? (
+                              <span className="ui-chip ui-chip-brand tabular-nums">{saatYazi(o.saat)}</span>
+                            ) : o.katilmayacak ? (
+                              <span className="ui-chip ui-chip-danger">Katılamayacak</span>
+                            ) : (
+                              <span className="ui-chip ui-chip-warning">Saat yok</span>
+                            )}
                           </span>
                           <span className="hidden md:flex justify-end">
                             {t.durum === 'acik' && !t.kapandi && (
@@ -492,6 +541,10 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                       <span className="row-start-2 sm:row-start-auto">
                         {o.saat !== null ? (
                           <span className="ui-chip ui-chip-brand tabular-nums">{saatYazi(o.saat)}</span>
+                        ) : o.katilmayacak ? (
+                          <span className="ui-chip ui-chip-danger" title={o.katilmama_neden || undefined}>
+                            Katılamayacak{o.katilmama_neden ? ' · ' + o.katilmama_neden : ''}
+                          </span>
                         ) : o.davet_id && !o.iptal ? (
                           <span className="ui-chip ui-chip-warning">Saat seçmedi</span>
                         ) : (

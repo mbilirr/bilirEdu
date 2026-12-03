@@ -458,3 +458,42 @@ export function randevuOnizlemeSayfasi({ kurum, gun, logoUrl, hedef, adres }) {
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${esc(baslik)}</title><meta name="description" content="${esc(aciklama)}"><meta name="application-name" content="${esc(ad)}"><meta property="og:type" content="website"><meta property="og:locale" content="tr_TR"><meta property="og:site_name" content="${esc(ad)}"><meta property="og:title" content="${esc(baslik)}"><meta property="og:description" content="${esc(aciklama)}">${adres ? `<meta property="og:url" content="${esc(adres)}">` : ''}${logo}<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(baslik)}"><meta name="twitter:description" content="${esc(aciklama)}"><meta http-equiv="refresh" content="0;url=${esc(hedef)}"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f5f9;color:#0f172a;font:15px/1.5 system-ui,-apple-system,sans-serif}@media (prefers-color-scheme:dark){body{background:#0b0f18;color:#e8edf7}}a{color:inherit}</style></head><body><p><a href="${esc(hedef)}">${esc(ad)} · randevu sayfasını aç</a></p></body></html>`;
 }
 
+// Aşama 474: "Takvime ekle" dosyası (iCalendar). Türkiye saati sabit UTC+3 (2016'dan beri yaz saati yok): saatler UTC
+// yazılır, her takvim doğru gösterir. Öğrencinin adı YOK (yalnız kurum, toplantı, sınıf); 1 saat önce uyarı.
+const icsKac = (s) => temiz(s).replace(/[\\;,]/g, (c) => `\\${c}`);
+export function randevuIcs({ uid, kurum, toplanti, tarih, saat, sinif, url }) {
+  const [y, m, d] = String(tarih).slice(0, 10).split('-').map(Number);
+  const bas = new Date(Date.UTC(y, m - 1, d, Number(saat) - 3, 0, 0));
+  const bit = new Date(bas.getTime() + 3600000);
+  const z = (t) => t.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ad = temiz(kurum) || 'Okul';
+  const satirlar = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//biliredu//veli toplantisi//TR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${uid}@biliredu.com`,
+    `DTSTAMP:${z(new Date())}`,
+    `DTSTART:${z(bas)}`,
+    `DTEND:${z(bit)}`,
+    `SUMMARY:${icsKac(`${ad} · ${temiz(toplanti) || 'Veli toplantısı'}`)}`,
+    `LOCATION:${icsKac(ad)}`,
+    `DESCRIPTION:${icsKac(`${sinif ? `Sınıf: ${sinif}. ` : ''}Randevu ${saatYaziTr(saat)}–${saatYaziTr(Number(saat) + 1)}. Değiştirmek için: ${url || ''}`)}`,
+    ...(url ? [`URL:${url}`] : []),
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Veli toplantısı', 'TRIGGER:-PT1H', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR',
+  ];
+  // satır en çok 75 bayt (iCalendar kuralı): uzun satır katlanır
+  const katla = (l) => {
+    const out = [];
+    let cur = '';
+    for (const ch of l) {
+      if (Buffer.byteLength(cur + ch) > 73) {
+        out.push(cur);
+        cur = ' ' + ch;
+      } else cur += ch;
+    }
+    out.push(cur);
+    return out.join('\r\n');
+  };
+  return satirlar.map(katla).join('\r\n') + '\r\n';
+}
+

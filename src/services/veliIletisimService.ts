@@ -257,3 +257,9 @@ export async function veliPaylasimOzet(): Promise<VeliPaylasimSatiri[]> {
   return (data || []) as VeliPaylasimSatiri[];
 }
 
+/** Aşama 474: toplantıdan bir gün önce velilere otomatik hatırlatma seçimi (yalnız idare) */
+export async function veliToplantiHatirlatmaAyar(id: string, tur: import('../lib/veliRandevu').OtoHatirlatma): Promise<void> {
+  const { error } = await supabase.rpc('veli_toplanti_hatirlatma_ayar', { p_id: id, p_tur: tur });
+  if (error) throw hata(error, 'Hatırlatma ayarı kaydedilemedi.');
+}
+

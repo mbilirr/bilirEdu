@@ -1,15 +1,17 @@
 // ============================================================================
 // Aşama 410: VELİ TOPLANTISI RANDEVU SAYFASI (girişsiz; …/?randevu=<imzalı bağlantı>).
+// Aşama 474: randevu kartında tarih + sınıf ve "Takvime ekle"; "Katılamayacağım" (yer boşalır, öğretmen görür);
+//  bütün saatler doluysa ne yapılacağı yazılır.
 //  Veli saatini seçer, kaydeder; kapanışa kadar değiştirebilir. Sayfada yalnız kendi çocuğunun kısaltılmış adı ve
 //  saatlerdeki boş yer sayısı vardır; başka öğrenci, öğretmen notu, telefon yoktur (367 kuralı).
 //  Karar sunucudadır: dolu saatte "Bu saat doldu, başka saat seçin." yazılır, saatler yeniden okunur.
 // ============================================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CalendarCheck, CheckCircle2, Lock } from 'lucide-react';
+import { AlertCircle, CalendarCheck, CalendarPlus, CheckCircle2, Lock, UserX } from 'lucide-react';
 import { cx } from '../ui/kit';
 import { kapanisYazi, saatAraligi, saatYazi, toplantiGunu, type VeliRandevuSayfa } from '../../lib/veliRandevu';
 
-async function call(action: 'veli-randevu-get' | 'veli-randevu-save', payload: Record<string, unknown>) {
+async function call(action: 'veli-randevu-get' | 'veli-randevu-save' | 'veli-randevu-birak', payload: Record<string, unknown>) {
   let res: Response;
   try {
     res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
@@ -31,6 +33,9 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
   const [secili, setSecili] = useState<number | null>(null);
   const [degistir, setDegistir] = useState(false);
   const [mesgul, setMesgul] = useState(false);
+  // Aşama 474: "Katılamayacağım" (isteğe bağlı kısa neden)
+  const [birakAcik, setBirakAcik] = useState(false);
+  const [neden, setNeden] = useState('');
 
   const oku = useCallback(async () => {
     try {
@@ -70,7 +75,52 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
     }
   };
 
-  const secimEkrani = veri && !veri.kapandi && (veri.saat === null || degistir);
+  const birak = async () => {
+    setMesgul(true);
+    setUyari(null);
+    try {
+      const d = await call('veli-randevu-birak', { token, neden: neden.trim() });
+      setVeri(d);
+      setBirakAcik(false);
+      setDegistir(false);
+      setSecili(null);
+      setNeden('');
+    } catch (e) {
+      setUyari(e instanceof Error ? e.message : 'Bildirilemedi.');
+      if ((e as { code?: string }).code === 'kapandi') await oku();
+    } finally {
+      setMesgul(false);
+    }
+  };
+
+  // Aşama 474: veli katılamayacağını bildirdiyse önce bu durum gösterilir; "Saat seç" ile seçime döner
+  const katilmayacakEkrani = !!veri && !veri.kapandi && !!veri.katilmayacak && veri.saat === null && !degistir;
+  const secimEkrani = veri && !veri.kapandi && !katilmayacakEkrani && (veri.saat === null || degistir);
+  // Aşama 474: bütün saatler doluysa veli ne yapacağını bilsin
+  const hepsiDolu = !!veri && veri.saatler.length > 0 && veri.saatler.every((s) => s.bos <= 0 && veri.saat !== s.saat);
+  const birakKutusu = (
+    <div className="ui-card p-4 space-y-3" id="veli-randevu-birak">
+      <label className="block">
+        <span className="text-sm font-semibold text-fg block">Katılamayacağınızı okula bildirin</span>
+        <span className="text-xs text-muted block mt-0.5">Saatiniz başka veliye açılır. Nedeni yazmak isteğe bağlıdır.</span>
+        <textarea
+          className="ui-field mt-2 min-h-20 resize-y text-sm"
+          value={neden}
+          maxLength={200}
+          onChange={(e) => setNeden(e.target.value)}
+          placeholder="Ör. o gün şehir dışındayım"
+        />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="ui-btn ui-btn-secondary ui-btn-lg w-full" disabled={mesgul} onClick={() => (setBirakAcik(false), setNeden(''))}>
+          Vazgeç
+        </button>
+        <button type="button" className="ui-btn ui-btn-primary ui-btn-lg w-full" disabled={mesgul} onClick={() => void birak()}>
+          {mesgul ? 'Bildiriliyor…' : 'Bildir'}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-canvas text-fg" id="veli-randevu-page">
@@ -119,10 +169,21 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                 <div>
                   <p className="text-sm font-semibold text-fg">Randevular kapandı</p>
                   <p className="text-sm text-muted mt-1">
-                    {veri.saat !== null ? `Randevunuz: ${saatAraligi(veri.saat)}. ` : ''}Saat değişikliği için okulu arayın.
+                    {veri.saat !== null ? `Randevunuz: ${saatAraligi(veri.saat)}. ` : veri.katilmayacak ? 'Katılamayacağınızı bildirmiştiniz. ' : ''}Saat değişikliği için okulu arayın.
                   </p>
                 </div>
               </div>
+            ) : katilmayacakEkrani ? (
+              <>
+                <div className="ui-card p-6 text-center" role="status">
+                  <UserX className="w-8 h-8 text-muted mx-auto" aria-hidden />
+                  <p className="text-sm font-semibold text-fg mt-2">Katılamayacağınızı bildirdiniz</p>
+                  <p className="text-sm text-muted mt-1">Okulunuz bilgilendirildi. Fikriniz değişirse saat seçebilirsiniz.</p>
+                </div>
+                <button type="button" className="ui-btn ui-btn-secondary ui-btn-lg w-full" onClick={() => (setDegistir(true), setUyari(null))}>
+                  Saat seç
+                </button>
+              </>
             ) : !secimEkrani && veri.saat !== null ? (
               <>
                 <div className="ui-card p-6 text-center" role="status">
@@ -131,9 +192,28 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                   <p className="text-4xl font-bold tracking-tight text-fg tabular-nums mt-2">{saatYazi(veri.saat)}</p>
                   <p className="text-sm text-muted mt-1">{saatAraligi(veri.saat)} arası</p>
                 </div>
-                <button type="button" className="ui-btn ui-btn-secondary ui-btn-lg w-full" onClick={() => (setDegistir(true), setUyari(null))}>
-                  Saati değiştir
-                </button>
+                {/* Aşama 474: telefonun takvimine ekleme dosyası (1 saat önce uyarır; öğrencinin adı yok) */}
+                <a className="ui-btn ui-btn-primary ui-btn-lg w-full" href={`/api/mail?ics=${encodeURIComponent(token)}`} download="veli-toplantisi.ics">
+                  <CalendarPlus className="w-4 h-4" aria-hidden />
+                  Takvime ekle
+                </a>
+                {birakAcik ? (
+                  birakKutusu
+                ) : (
+                  <>
+                    <button type="button" className="ui-btn ui-btn-secondary ui-btn-lg w-full" onClick={() => (setDegistir(true), setUyari(null))}>
+                      Saati değiştir
+                    </button>
+                    <button type="button" className="ui-link w-full justify-center text-danger-fg" onClick={() => (setBirakAcik(true), setUyari(null))}>
+                      Katılamayacağım
+                    </button>
+                  </>
+                )}
+                {uyari && (
+                  <p role="alert" className="text-xs text-danger-fg text-center">
+                    {uyari}
+                  </p>
+                )}
                 <p className="text-xs text-muted text-center">{kapanisYazi(veri.kapanis_at)}'a kadar değiştirebilirsiniz.</p>
               </>
             ) : (
@@ -142,6 +222,14 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                   <div role="alert" className="rounded-2xl bg-danger-soft text-danger-fg px-4 py-3 text-sm font-semibold flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
                     {uyari}
+                  </div>
+                )}
+                {hepsiDolu && (
+                  <div className="rounded-2xl bg-warning-soft text-warning-fg px-4 py-3 text-sm flex items-start gap-2" role="status">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
+                    <span>
+                      <b className="font-semibold">Bütün saatler doldu.</b> Toplantı günü okula gelebilir ya da sınıf öğretmeninizle görüşebilirsiniz.
+                    </span>
                   </div>
                 )}
                 <fieldset className="space-y-2">
@@ -186,6 +274,20 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                     Vazgeç, {saatYazi(veri.saat)} kalsın
                   </button>
                 )}
+                {veri.saat === null && degistir && veri.katilmayacak && (
+                  <button type="button" className="ui-link w-full justify-center" onClick={() => (setDegistir(false), setSecili(null), setUyari(null))}>
+                    Vazgeç
+                  </button>
+                )}
+                {/* Aşama 474: saat seçmeden de "katılamayacağım" denebilir */}
+                {veri.saat === null && !veri.katilmayacak &&
+                  (birakAcik ? (
+                    birakKutusu
+                  ) : (
+                    <button type="button" className="ui-link w-full justify-center text-danger-fg" onClick={() => (setBirakAcik(true), setUyari(null))}>
+                      Katılamayacağım
+                    </button>
+                  ))}
                 <p className="text-xs text-muted text-center">Randevu {kapanisYazi(veri.kapanis_at)}'da kapanır.</p>
               </>
             )}
