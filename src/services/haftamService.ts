@@ -318,28 +318,3 @@ export async function haftamOneriKapat(ids: string[]): Promise<number> {
   if (error) throw new Error(kuruluDegil432(error) ? KURULU_DEGIL_432 : error.message || 'Öneri kapatılamadı.');
   return Number(data) || 0;
 }
-
-
-// ----------------------------------------------------------------------------- Aşama 484: öğrenci tarafı (sql/484)
-export interface HaftamOgrenciDers { no: number; ad: string; hedef: string; kitap: string; hazirlik: string; isledi: boolean; kilit: string }
-export interface HaftamOgrenciHafta { id: string; ders: string; hafta_bas: string; hafta_bit: string; tema: string; dersler: HaftamOgrenciDers[] }
-
-/** Planın öğrenciyle paylaşılıp paylaşılmadığı (sütun yoksa = 484 kurulu değil → false) */
-export async function haftamPaylasimDurumu(planId: string): Promise<boolean> {
-  const { data, error } = await supabase.from('haftalik_ders_plani').select('ogrenci_acik').eq('id', planId).maybeSingle();
-  if (error) return false;
-  return !!(data as { ogrenci_acik?: boolean } | null)?.ogrenci_acik;
-}
-
-export async function haftamOgrenciPaylas(planId: string, acik: boolean, ozet: unknown): Promise<boolean> {
-  const { data, error } = await supabase.rpc('haftam_ogrenci_paylas', { p_plan: planId, p_acik: acik, p_ozet: acik ? ozet : null });
-  if (error) throw hata(error, 'Paylaşım kaydedilemedi.');
-  return data === true;
-}
-
-/** Öğrencinin bu haftası (yalnız kendi sınıfı, yalnız paylaşılan planlar; kurulu değilse boş) */
-export async function haftamOgrenciBuHafta(): Promise<HaftamOgrenciHafta[]> {
-  const { data, error } = await supabase.rpc('haftam_ogrenci_bu_hafta');
-  if (error) return [];
-  return Array.isArray(data) ? (data as HaftamOgrenciHafta[]) : [];
-}

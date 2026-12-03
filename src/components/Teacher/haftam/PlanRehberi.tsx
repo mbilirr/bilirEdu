@@ -30,6 +30,7 @@ import { BTN, EvreBlok, KAYNAK_AD, KAYNAK_IKON, Kutu, Not, dersRengi } from './p
 const Derste = lazyNamed<React.ComponentProps<typeof import('./Derste').Derste>>(() => import('./Derste'), 'Derste');
 const DersBitti = lazyNamed<React.ComponentProps<typeof import('./DersBitti').DersBitti>>(() => import('./DersBitti'), 'DersBitti'); // Aşama 431
 const YzOneri = lazyNamed<React.ComponentProps<typeof import('./YzOneri').YzOneri>>(() => import('./YzOneri'), 'YzOneri'); // Aşama 431
+const KILIT_YAZI: Record<string, string> = { hepsi: 'Hepsi doğru yaptı', cogu: 'Çoğu doğru yaptı', yarisi: 'Yarısı doğru yaptı', az: 'Azı doğru yaptı' }; // Aşama 482
 const KALDI_YAZI: Record<string, string> = { tamam: 'Hepsi tamamlandı', yarim: 'İşleniş yarım kaldı', kapanis_yok: 'Kapanış yapılamadı' };
 const GUN_KISA = ['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
@@ -259,6 +260,12 @@ export const PlanRehberi: React.FC<{
                 {KALDI_YAZI[gecen.kaldi]}. Derse geçmeden 3–5 dk onu bitirin.
               </Not>
             )}
+            {gecen && (gecen.kilit_sonuc === 'yarisi' || gecen.kilit_sonuc === 'az') && durum === 'bu' && (
+              <Not ton="warning" Icon={Target} ad={`Girişte 5 dk tekrar · Ders ${gecen.ders_no} kilit sorusu`}>
+                {KILIT_YAZI[gecen.kilit_sonuc]}.{' '}
+                {kilitSoru(plan.dersler.find((x) => x.no === gecen.ders_no) || ders)?.metin ? `Önce şunu tekrar sorun: “${kilitSoru(plan.dersler.find((x) => x.no === gecen.ders_no) || ders)?.metin}”` : 'Konuyu girişte 5 dk tekrar edin.'}
+              </Not>
+            )}
             {ilkSoru(siradaki) && <Kutu tur="sor">Sınıfa ilk soru: “{ilkSoru(siradaki)}”</Kutu>}
             <div className="flex flex-wrap gap-2 pt-1">
               <button
@@ -286,6 +293,7 @@ export const PlanRehberi: React.FC<{
                   {gecen.notu ? `. ${gecen.notu}` : '.'}
                 </p>
                 {gecen.zorlananlar.length > 0 && <p className="text-2xs text-muted">{gecen.zorlananlar.length} öğrenci zorlandı</p>}
+                {gecen.kilit_sonuc && <p className="text-2xs text-muted">Kilit soru: {KILIT_YAZI[gecen.kilit_sonuc].toLocaleLowerCase('tr-TR')}</p>}
               </div>
             )}
             {gozKulak.length > 0 && (
@@ -462,7 +470,8 @@ export const PlanRehberi: React.FC<{
           {kilit && (
             <Panel title="Kilit soru" icon={Target} tone="danger" description="Ders bitmeden herkes cevaplayabilmeli" className="hf-kilit">
               <p className="hf-kilit-yazi text-base font-semibold leading-relaxed">“{kilit.metin}”</p>
-              <p className="mt-1.5 text-2xs text-muted">{kilit.kaynak === 'cikis' ? 'Çıkış kartından. ' : ''}Yarısından azı doğruysa sonraki dersin girişinde 5 dk tekrar edin.</p>
+              {kilit.cevap && <p className="mt-1 text-sm text-success-fg">Beklenen cevap: {kilit.cevap}</p>}
+              <p className="mt-1.5 text-2xs text-muted">{kilit.kaynak === 'cikis' ? 'Çıkış kartından. ' : ''}Yarısı ya da azı doğruysa sonraki dersin girişinde 5 dk tekrar edin; sonucu “Ders bitti”de işaretleyin.</p>
             </Panel>
           )}
 
