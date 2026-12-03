@@ -9,7 +9,7 @@
 //  konu sonu rehberliğe öner.
 // ============================================================================
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Backpack, Gamepad2, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Eye, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Backpack, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
 import { Panel, Segmented, cx } from '../../ui/kit';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import type { DersPlani } from '../../../lib/dersPlani/okuyucu';
@@ -18,11 +18,8 @@ import { haftaYazi, isoGun, planDurumu, tarihAraligiYazi } from '../../../lib/de
 import { haftamEkSil, haftamEkler, haftamIlerleme, haftamNotlari, type HaftamBenim, type HaftamDersNotu, type HaftamEk, type HaftamPlanSatir, type SubeIlerleme } from '../../../services/haftamService';
 import { dataService } from '../../../services/dataService';
 import { hataBildir } from '../../../lib/bildirim';
-import { setQuickFocus } from '../../../lib/quickFocus';
-import { odevHazirla, oyunAraHazirla } from '../../../lib/haftamGecis';
 import type { TeacherTabType } from '../../../types';
 import { subeOnerisi } from '../../../lib/dersPlani/rehber';
-import { hazirlikAnahtari, hazirlikOku, hazirlikYaz } from '../../../lib/dersPlani/dersDurumu';
 import type { IlgiSonuc } from '../../../lib/dersPlani/denemeIlgi';
 import { haftamDenemeOzeti, haftamOnerilerim, type EtutOnerisi } from '../../../services/haftamService';
 import { SubeDikkat } from './SubeDikkat';
@@ -31,9 +28,7 @@ import { BTN, EvreBlok, KAYNAK_AD, KAYNAK_IKON, Kutu, Not, dersRengi } from './p
 
 const Derste = lazyNamed<React.ComponentProps<typeof import('./Derste').Derste>>(() => import('./Derste'), 'Derste');
 const DersBitti = lazyNamed<React.ComponentProps<typeof import('./DersBitti').DersBitti>>(() => import('./DersBitti'), 'DersBitti'); // Aşama 431
-const OgrenciPaylasim = lazyNamed<React.ComponentProps<typeof import('./OgrenciPaylasim').OgrenciPaylasim>>(() => import('./OgrenciPaylasim'), 'OgrenciPaylasim'); // Aşama 484
 const YzOneri = lazyNamed<React.ComponentProps<typeof import('./YzOneri').YzOneri>>(() => import('./YzOneri'), 'YzOneri'); // Aşama 431
-const KILIT_YAZI: Record<string, string> = { hepsi: 'Hepsi doğru yaptı', cogu: 'Çoğu doğru yaptı', yarisi: 'Yarısı doğru yaptı', az: 'Azı doğru yaptı' }; // Aşama 482
 const KALDI_YAZI: Record<string, string> = { tamam: 'Hepsi tamamlandı', yarim: 'İşleniş yarım kaldı', kapanis_yok: 'Kapanış yapılamadı' };
 const GUN_KISA = ['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
@@ -121,16 +116,6 @@ export const PlanRehberi: React.FC<{
   const sonrakiSaat = il?.program.find((p) => p.gun > isoGun(bugun)) || il?.program[0];
   const [secNo, setSecNo] = useState<number | null>(null);
   const ders = plan.dersler.find((d) => d.no === (secNo ?? siradakiNo)) || plan.dersler[0];
-  // Aşama 481: "Derse girmeden" işaretleri bu cihazda ders bazında saklanır (sayfa yenilenince kaybolmaz)
-  const hazirAnahtar = hazirlikAnahtari(satir.id, ders?.no ?? 0);
-  const [hazirIsaret, setHazirIsaret] = useState<string[]>(() => hazirlikOku(hazirAnahtar));
-  useEffect(() => setHazirIsaret(hazirlikOku(hazirAnahtar)), [hazirAnahtar]);
-  const hazirDegis = (h: string) =>
-    setHazirIsaret((l) => {
-      const y = l.includes(h) ? l.filter((x) => x !== h) : [...l, h];
-      hazirlikYaz(hazirAnahtar, y);
-      return y;
-    });
   const siradaki = plan.dersler.find((d) => d.no === siradakiNo) || plan.dersler[0];
   const [derste, setDerste] = useState(!!ilkDerste);
   const dersteVar = useEverTrue(derste);
@@ -138,8 +123,6 @@ export const PlanRehberi: React.FC<{
   const [dokunulan, setDokunulan] = useState<string[]>([]);
   const bittiVar = useEverTrue(bitti);
   const [yz, setYz] = useState(false);
-  const [paylas, setPaylas] = useState(false); // Aşama 484
-  const paylasabilir = satir.kaynak === 'kisisel' || dataService.isKurumAdmin(); // Aşama 484: asıl denetim veritabanında
   const yzVar = useEverTrue(yz);
   const subeAd = subeler.find((s) => s.id === sube)?.ad || `${satir.sinif_duzeyi}. sınıf`;
 
@@ -175,27 +158,6 @@ export const PlanRehberi: React.FC<{
     } catch (e) {
       hataBildir('Not kaldırılamadı', e instanceof Error ? e.message : undefined);
     }
-  };
-  // Aşama 483: Ders bitince › Pekiştirme — Ödev formu ya da Oyunlar soru bankası bu dersin kazanımıyla açılır (bölüm kapalıysa düğme yok)
-  const odevVar = dataService.canUseTab('homework') && dataService.canGiveHomework();
-  const oyunVar = dataService.canUseTab('oyunlar');
-  const pekistirmeCikti = plan.ciktilar.find((c) => c.kod === dersinCiktisi(plan, ders)) || plan.ciktilar[0];
-  const pekistirmeKod = pekistirmeCikti?.kod || '';
-  const odevVer = () => {
-    if (!onNavigate) return;
-    odevHazirla({
-      classId: sube,
-      subject: satir.ders,
-      title: `${satir.ozet.kisa || ders.ad} · pekiştirme`.slice(0, 120),
-      outcomes: pekistirmeCikti ? [`${pekistirmeCikti.kod ? pekistirmeCikti.kod + ' ' : ''}${pekistirmeCikti.ad}`.trim()] : [],
-    });
-    onNavigate('homework');
-    setTimeout(() => setQuickFocus('action', 'homework-create', ''), 0);
-  };
-  const oyunla = () => {
-    if (!onNavigate) return;
-    oyunAraHazirla(pekistirmeKod || satir.ders);
-    onNavigate('oyunlar');
   };
   const kilit = kilitSoru(ders);
   const yan = yanilgilar(ders);
@@ -256,15 +218,7 @@ export const PlanRehberi: React.FC<{
             </span>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {paylasabilir && (
-            <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={() => setPaylas(true)}>
-              <Eye className="w-3.5 h-3.5" />
-              Öğrenciyle paylaş
-            </button>
-          )}
         {subeler.length > 1 && <Segmented size="sm" value={sube} onChange={setSecilen} items={subeler.map((s) => ({ value: s.id, label: s.ad }))} />}
-        </div>
       </section>
 
       {/* sıradaki ders */}
@@ -294,12 +248,6 @@ export const PlanRehberi: React.FC<{
                 {KALDI_YAZI[gecen.kaldi]}. Derse geçmeden 3–5 dk onu bitirin.
               </Not>
             )}
-            {gecen && (gecen.kilit_sonuc === 'yarisi' || gecen.kilit_sonuc === 'az') && durum === 'bu' && (
-              <Not ton="warning" Icon={Target} ad={`Girişte 5 dk tekrar · Ders ${gecen.ders_no} kilit sorusu`}>
-                {KILIT_YAZI[gecen.kilit_sonuc]}.{' '}
-                {kilitSoru(plan.dersler.find((x) => x.no === gecen.ders_no) || ders)?.metin ? `Önce şunu tekrar sorun: “${kilitSoru(plan.dersler.find((x) => x.no === gecen.ders_no) || ders)?.metin}”` : 'Konuyu girişte 5 dk tekrar edin.'}
-              </Not>
-            )}
             {ilkSoru(siradaki) && <Kutu tur="sor">Sınıfa ilk soru: “{ilkSoru(siradaki)}”</Kutu>}
             <div className="flex flex-wrap gap-2 pt-1">
               <button
@@ -327,7 +275,6 @@ export const PlanRehberi: React.FC<{
                   {gecen.notu ? `. ${gecen.notu}` : '.'}
                 </p>
                 {gecen.zorlananlar.length > 0 && <p className="text-2xs text-muted">{gecen.zorlananlar.length} öğrenci zorlandı</p>}
-                {gecen.kilit_sonuc && <p className="text-2xs text-muted">Kilit soru: {KILIT_YAZI[gecen.kilit_sonuc].toLocaleLowerCase('tr-TR')}</p>}
               </div>
             )}
             {gozKulak.length > 0 && (
@@ -482,7 +429,7 @@ export const PlanRehberi: React.FC<{
                 {hazirlik(ders).map((h) => (
                   <li key={h}>
                     <label className="flex gap-2 text-sm text-fg-2 leading-snug cursor-pointer">
-                      <input type="checkbox" className="mt-0.5 accent-[var(--color-brand)]" checked={hazirIsaret.includes(h)} onChange={() => hazirDegis(h)} />
+                      <input type="checkbox" className="mt-0.5 accent-[var(--color-brand)]" />
                       {h}
                     </label>
                   </li>
@@ -504,8 +451,7 @@ export const PlanRehberi: React.FC<{
           {kilit && (
             <Panel title="Kilit soru" icon={Target} tone="danger" description="Ders bitmeden herkes cevaplayabilmeli" className="hf-kilit">
               <p className="hf-kilit-yazi text-base font-semibold leading-relaxed">“{kilit.metin}”</p>
-              {kilit.cevap && <p className="mt-1 text-sm text-success-fg">Beklenen cevap: {kilit.cevap}</p>}
-              <p className="mt-1.5 text-2xs text-muted">{kilit.kaynak === 'cikis' ? 'Çıkış kartından. ' : ''}Yarısı ya da azı doğruysa sonraki dersin girişinde 5 dk tekrar edin; sonucu “Ders bitti”de işaretleyin.</p>
+              <p className="mt-1.5 text-2xs text-muted">{kilit.kaynak === 'cikis' ? 'Çıkış kartından. ' : ''}Yarısından azı doğruysa sonraki dersin girişinde 5 dk tekrar edin.</p>
             </Panel>
           )}
 
@@ -586,14 +532,6 @@ export const PlanRehberi: React.FC<{
             </Panel>
           )}
 
-          {/* Aşama 494: MEB etkinlik setine yalnız bağlantı (içerik sisteme alınmaz; kapsam ve lisansı MEB sayfasından kontrol edin) */}
-          <p className="text-2xs text-muted">
-            Ek etkinlik için:{' '}
-            <a className="ui-link" href="https://www.meb.gov.tr/turkiye-yuzyili-maarif-modeline-uygun-ogrenme-etkinlikleri-seti-yayimlandi/haber/39803/tr" target="_blank" rel="noopener noreferrer">
-              MEB Öğrenme Etkinlikleri Seti
-            </a>
-          </p>
-
           {(ders.sonrasi.ogretmen || ders.olcme || subeler.length > 0) && (
             <Panel title="Ders bitince" icon={ClipboardCheck} tone="success" className="border-t-[3px] border-t-success">
               {ders.olcme && (
@@ -612,25 +550,6 @@ export const PlanRehberi: React.FC<{
                   {dersNotu && <span className="text-2xs text-muted">{subeAd}: {KALDI_YAZI[dersNotu.kaldi].toLocaleLowerCase('tr-TR')}</span>}
                 </div>
               )}
-              {subeler.length > 0 && onNavigate && (odevVar || oyunVar) && (
-                <div className="mt-3 pt-3 border-t border-line">
-                  <div className="ui-eyebrow">Pekiştirme · {pekistirmeKod || satir.ders}</div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    {odevVar && (
-                      <button type="button" className={cx(BTN, 'ui-btn-secondary w-28')} onClick={odevVer} title={`${subeAd} için ödev formu, kazanım seçili gelir`}>
-                        <BookOpen className="w-3.5 h-3.5" />
-                        Ödev ver
-                      </button>
-                    )}
-                    {oyunVar && (
-                      <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={oyunla} title="Soru bankası bu kazanımla süzülür">
-                        <Gamepad2 className="w-3.5 h-3.5" />
-                        Oyunla pekiştir
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
             </Panel>
           )}
         </div>
@@ -647,9 +566,6 @@ export const PlanRehberi: React.FC<{
           sube={subeler.length ? subeAd : `${satir.sinif_duzeyi}. sınıf`}
           onClose={() => setDerste(false)}
           gozKulak={gozKulak}
-          kayitAnahtar={`${satir.id}.${sube || 'x'}.${ders.no}`}
-          subeId={sube || undefined}
-          dersBas={ders.no === siradakiNo && durum === 'bu' ? bugunSaat?.bas : null}
           onBitti={
             subeler.length
               ? (d) => {
@@ -664,7 +580,6 @@ export const PlanRehberi: React.FC<{
       {bittiVar && bitti && sube && (
         <DersBitti planId={satir.id} ders={ders} sube={{ id: sube, ad: subeAd }} mevcut={dersNotu} dokunulan={dokunulan} onClose={() => { setBitti(false); setDokunulan([]); }} onKaydedildi={() => setTazele((x) => x + 1)} />
       )}
-      {paylas && <OgrenciPaylasim planId={satir.id} plan={plan} onClose={() => setPaylas(false)} />}
       {yzVar && yz && <YzOneri satir={satir} plan={plan} ders={ders} onClose={() => setYz(false)} onEklendi={() => setTazele((x) => x + 1)} />}
     </div>
   );
