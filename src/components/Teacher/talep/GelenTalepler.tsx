@@ -64,7 +64,9 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
   const secili: Filtre = filtre ?? (sayilar.bekleyen ? 'bekleyen' : sayilar.takip ? 'takip' : 'hepsi');
   const gorunen = useMemo(() => {
     const l = liste || [];
-    return secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)) : l;
+    const acil = (t: Talep) => t.oncelik === 'acil' && t.durum === 'bekliyor';
+    const suz = secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)) : l;
+    return [...suz.filter(acil), ...suz.filter((t) => !acil(t))]; // Aşama 487: acil bekleyen talep her görünümde en üstte
   }, [liste, secili]);
   const sayfa = usePagedList(gorunen, secili + (liste ? liste.length : 0));
 

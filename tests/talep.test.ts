@@ -1,11 +1,12 @@
 // Aşama 456: talep yardımcıları (WhatsApp numarası, birim mesajı, kısa ad, sonraki adım)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TALEP_EK, ekDepoAdi, ekTipiUygun } from '../src/lib/talepEk';
 import { DURUM_AD, DURUM_TON, RED_GEREKCE_MIN, beklemeYazi, birimMesaji, sonrakiAdim, talepKisaAd, whatsappNumara, type Talep } from '../src/lib/talep';
 
 const temel: Talep = {
   id: 'x', tur: 'satin_alma', baslik: 'Laboratuvar malzemesi', aciklama: '', yer: '', tarih: null,
-  urunler: [{ ad: 'Beher', adet: 10, not: '250 ml' }], eden_ad: 'Ayşe Yılmaz', zumre: 'Fen Bilimleri', alici_ad: 'Ali Veli', alici_id: 'u1', bekleme_gun: null,
+  urunler: [{ ad: 'Beher', adet: 10, not: '250 ml' }], eden_ad: 'Ayşe Yılmaz', zumre: 'Fen Bilimleri', alici_ad: 'Ali Veli', alici_id: 'u1', bekleme_gun: null, oncelik: 'normal', ekler: [],
   durum: 'onaylandi', karar_ad: 'Ali Veli', karar_notu: '', karar_at: null, birim_at: null, birim_kanal: '', tamam_ad: '', tamam_at: null,
   created_at: '2026-12-02T08:00:00Z', benim: false, karar_verebilir: false, tamamlanabilir: true,
 };
@@ -52,4 +53,20 @@ test('beklemeYazi: 3 iş gününden önce boş, sonra gün sayısı', () => {
   assert.equal(beklemeYazi(2), '');
   assert.equal(beklemeYazi(3), '3 gündür bekliyor');
   assert.equal(beklemeYazi(12), '12 gündür bekliyor');
+});
+
+// Aşama 487: ek kuralları (sql/487 ile aynı sınırlar) ve depo adı
+test('ek: tür ve sınır kuralları', () => {
+  assert.equal(TALEP_EK.en, 3);
+  assert.equal(TALEP_EK.boyut, 5 * 1024 * 1024);
+  assert.ok(ekTipiUygun('image/jpeg') && ekTipiUygun('application/pdf') && ekTipiUygun('image/heic'));
+  assert.ok(!ekTipiUygun('application/x-msdownload') && !ekTipiUygun('video/mp4') && !ekTipiUygun(''));
+});
+
+test('ekDepoAdi: Türkçe karakter, boşluk ve uzantı', () => {
+  assert.equal(ekDepoAdi('Kırık Sıra Fotoğrafı.PNG', 'image/png'), 'Kirik_Sira_Fotografi.png');
+  assert.equal(ekDepoAdi('teklif (1).pdf', 'application/pdf'), 'teklif_1.pdf');
+  assert.equal(ekDepoAdi('IMG_0001.HEIC', 'image/heic'), 'IMG_0001.heic');
+  assert.equal(ekDepoAdi('...', 'image/jpeg'), 'dosya.jpg');
+  assert.ok(ekDepoAdi('a'.repeat(200) + '.jpg', 'image/jpeg').length <= 44);
 });

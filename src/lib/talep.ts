@@ -7,6 +7,14 @@
 export type TalepTur = 'satin_alma' | 'ariza' | 'ders' | 'etkinlik' | 'gezi' | 'diger';
 export type TalepDurum = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'tamamlandi' | 'iptal'; // Aşama 485: iptal = yazan geri çekti
 
+export type TalepOncelik = 'normal' | 'acil'; // Aşama 487: acil yalnız arıza talebinde
+export interface TalepEk {
+  yol: string;
+  ad: string;
+  tip: string;
+  boyut: number;
+}
+
 export interface TalepUrun {
   ad: string;
   adet: number;
@@ -24,6 +32,8 @@ export interface Talep {
   eden_ad: string;
   zumre: string;
   alici_ad: string;
+  oncelik: TalepOncelik; // Aşama 487
+  ekler: TalepEk[]; // Aşama 487: en çok 3 dosya (depo 'talep-ekleri')
   alici_id: string; // Aşama 486: devretme listesinde mevcut alıcı çıkarılır
   bekleme_gun: number | null; // Aşama 486: bekleyen talepte hafta içi gün sayısı; karar verilmişse null
   durum: TalepDurum;
@@ -48,7 +58,7 @@ export interface TalepAlici {
 
 export interface TalepOzet {
   idare: boolean;
-  gelen: null | { bekleyen: number; tamamlanacak: number; toplam?: number /* Aşama 465 */; son: Array<{ id: string; tur: TalepTur; baslik: string; eden_ad: string; created_at: string; bekleme_gun?: number /* Aşama 486 */ }> };
+  gelen: null | { bekleyen: number; tamamlanacak: number; toplam?: number /* Aşama 465 */; son: Array<{ id: string; tur: TalepTur; baslik: string; eden_ad: string; created_at: string; bekleme_gun?: number /* Aşama 486 */; oncelik?: TalepOncelik /* Aşama 487 */ }> };
   benim: { acik: number };
 }
 

@@ -6,7 +6,9 @@
 // ============================================================================
 import { supabase } from '../lib/supabase';
 import { callMailOnce, type MailResult } from '../lib/mailApi';
-import type { Talep, TalepAlici, TalepAyar, TalepOzet, TalepTur } from '../lib/talep';
+import type { Talep, TalepAlici, TalepAyar, TalepEk, TalepOncelik, TalepOzet, TalepTur } from '../lib/talep';
+import { ekDepoAdi, ekHazirla } from '../lib/talepEk';
+import { dataService } from './dataService';
 
 const KURULU_DEGIL = "Talepler için veritabanı kurulu değil. Supabase SQL Editor'de sql/456_talepler.sql dosyasını çalıştırın.";
 const kuruluDegil = (e: { code?: string; message?: string } | null) =>
@@ -52,6 +54,7 @@ export interface TalepGiris {
   tarih: string;
   urunler: Array<{ ad: string; adet: number; not: string }>;
   alici: string;
+  oncelik: TalepOncelik; // Aşama 487
 }
 
 export interface BildirimSonucu {
@@ -73,11 +76,56 @@ async function bildir(op: 'yeni' | 'karar' | 'tamamla' | 'birim', id: string): P
   return { uyari: null, birim: typeof r.birim === 'string' ? r.birim : undefined };
 }
 
-export async function talepOlustur(g: TalepGiris): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {
+const EK_DEPO = 'talep-ekleri';
+
+/** Aşama 487: talep kaydedilir → dosyalar küçültülüp yüklenir → talebe bağlanır → bildirim gider. Yükleme hatasında talep yine kayıtlıdır. */
+export async function talepOlustur(g: TalepGiris, dosyalar: File[] = []): Promise<{ talep: Talep; bildirim: BildirimSonucu; ekUyari: string | null }> {
   const { data, error } = await supabase.rpc('talep_olustur', { p: g });
   if (error) throw hata(error, 'Talep gönderilemedi.');
-  const talep = data as Talep;
-  return { talep, bildirim: await bildir('yeni', talep.id) };
+  let talep = data as Talep;
+  let ekUyari: string | null = null;
+  if (dosyalar.length) {
+    try {
+      const kurum = dataService.getMyKurumId();
+      if (!kurum) throw new Error('Kurum bulunamadı.');
+      const ekler: TalepEk[] = [];
+      for (const d of dosyalar.slice(0, 3)) {
+        const h = await ekHazirla(d);
+        const yol = `${kurum}/${talep.id}/${Math.random().toString(36).slice(2, 8)}-${ekDepoAdi(h.ad, h.tip)}`;
+        const { error: yerr } = await supabase.storage.from(EK_DEPO).upload(yol, h.blob, { contentType: h.tip, upsert: false });
+        if (yerr) throw new Error(yerr.message || 'Dosya yüklenemedi.');
+        ekler.push({ yol, ad: h.ad.slice(0, 120), tip: h.tip, boyut: h.blob.size });
+      }
+      const { data: ekli, error: eerr } = await supabase.rpc('talep_ek_yaz', { p_id: talep.id, p_ekler: ekler });
+      if (eerr) throw hata(eerr, 'Dosyalar talebe bağlanamadı.');
+      talep = ekli as Talep;
+    } catch (e) {
+      ekUyari = e instanceof Error ? e.message : 'Dosyalar yüklenemedi.';
+    }
+  }
+  return { talep, bildirim: await bildir('yeni', talep.id), ekUyari };
+}
+
+/** Aşama 487: ek dosyayı kısa süreli imzalı bağlantıyla yeni sekmede açar */
+export async function talepEkAc(yol: string): Promise<void> {
+  const sekme = window.open('about:blank', '_blank'); // tıklama anında açılır (açılır pencere engelleyiciye takılmasın)
+  const { data, error } = await supabase.storage.from(EK_DEPO).createSignedUrl(yol, 120);
+  if (error || !data?.signedUrl) {
+    sekme?.close();
+    throw new Error('Dosya açılamadı.');
+  }
+  if (sekme) {
+    sekme.opener = null;
+    sekme.location.href = data.signedUrl;
+  }
+}
+
+/** Aşama 487: aynı yer için açık arıza sayısı (başlık ve yazan gösterilmez) */
+export async function talepBenzerSay(tur: TalepTur, yer: string): Promise<{ sayi: number; gun: number }> {
+  const { data, error } = await supabase.rpc('talep_benzer_say', { p_tur: tur, p_yer: yer });
+  if (error) return { sayi: 0, gun: 0 }; // uyarı yardımcıdır; hata formu engellemez
+  const d = data as { sayi?: number; gun?: number } | null;
+  return { sayi: Number(d?.sayi) || 0, gun: Number(d?.gun) || 0 };
 }
 
 export async function talepKarar(id: string, karar: 'onay' | 'red', not: string): Promise<{ talep: Talep; bildirim: BildirimSonucu }> {

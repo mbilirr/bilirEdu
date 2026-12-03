@@ -7,9 +7,9 @@ import { Paperclip, Plus, X } from 'lucide-react';
 import { Modal } from '../../ui/kit';
 import { SelectBox } from '../FormParts';
 import { bildir, basariBildir } from '../../../lib/bildirim';
-import { GEZI_NOTU, TALEP_SINIR, TALEP_TURLERI, geziUyari, type TalepAlici, type TalepTur } from '../../../lib/talep';
+import { TALEP_SINIR, TALEP_TURLERI, type TalepAlici, type TalepTur } from '../../../lib/talep';
 import { TALEP_EK, ekTipiUygun, ekDepoAdi } from '../../../lib/talepEk';
-import { talepAlicilari, talepBenzerSay, talepOlustur, talepVarsayilanOku } from '../../../services/talepService';
+import { talepAlicilari, talepBenzerSay, talepOlustur } from '../../../services/talepService';
 
 interface UrunSatiri {
   ad: string;
@@ -43,8 +43,6 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
   const [dosyalar, setDosyalar] = useState<File[]>([]); // Aşama 487: en çok 3
   const [benzer, setBenzer] = useState<{ sayi: number; gun: number } | null>(null);
   const dosyaGirdi = useRef<HTMLInputElement>(null);
-  const [varsayilan, setVarsayilan] = useState<Partial<Record<TalepTur, string>>>({}); // Aşama 489
-  const aliciElle = useRef(false);
 
   // Aşama 487: aynı yer için açık arıza varsa (yer yazıldıktan yarım saniye sonra) form hafifçe uyarır; göndermeyi engellemez
   useEffect(() => {
@@ -80,17 +78,10 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
         if (l.length === 1) setAlici(l[0].id);
       })
       .catch((e) => !iptal && setAlicihata(e instanceof Error ? e.message : 'Yöneticiler okunamadı.'));
-    void talepVarsayilanOku().then((m) => !iptal && setVarsayilan(m));
     return () => {
       iptal = true;
     };
   }, []);
-
-  // Aşama 489: tür değişince kurumun o tür için seçtiği alıcı önceden seçilir (kişi kendi seçtiyse ona dokunulmaz)
-  useEffect(() => {
-    const v = varsayilan[tur];
-    if (!aliciElle.current && v && alicilar?.some((a) => a.id === v)) setAlici(v);
-  }, [tur, varsayilan, alicilar]);
 
   const urunAcik = tur === 'satin_alma' || tur === 'ariza';
   const tarihAcik = tur === 'ders' || tur === 'etkinlik' || tur === 'gezi';
@@ -102,7 +93,6 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
     const dolu = urunAcik ? urunler.filter((u) => u.ad.trim()) : [];
     if (baslik.trim().length < 3) return setHata('Başlık en az 3 karakter olmalı.');
     if (tur === 'satin_alma' && !dolu.length) return setHata('En az bir ürün yazın.');
-    if (tur === 'gezi' && !tarih) return setHata('Gezi için planlanan tarihi seçin.');
     if (!alici) return setHata('Talebin gideceği yöneticiyi seçin.');
     setMesgul(true);
     try {
@@ -206,14 +196,8 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
         )}
         {tarihAcik && (
           <label className="block">
-            <span className="ui-eyebrow mb-1.5 block">Planlanan tarih{tur === 'gezi' ? '' : ' (isteğe bağlı)'}</span>
+            <span className="ui-eyebrow mb-1.5 block">Planlanan tarih (isteğe bağlı)</span>
             <input type="date" className="ui-field h-8" value={tarih} min={bugun} onChange={(e) => setTarih(e.target.value)} />
-            {tur === 'gezi' && (
-              <p className="text-2xs text-muted mt-1">
-                {GEZI_NOTU}
-                {tarih && geziUyari(tarih, bugun) ? <span className="block text-warning-fg">{geziUyari(tarih, bugun)}</span> : null}
-              </p>
-            )}
           </label>
         )}
 
@@ -253,7 +237,7 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
 
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">Kime gidecek</span>
-          <SelectBox id="talep-alici" className="ui-field h-8 cursor-pointer" value={alici} onChange={(e) => { aliciElle.current = true; setAlici(e.target.value); }} disabled={!alicilar?.length}>
+          <SelectBox id="talep-alici" className="ui-field h-8 cursor-pointer" value={alici} onChange={(e) => setAlici(e.target.value)} disabled={!alicilar?.length}>
             <option value="">{alicilar === null ? 'Yükleniyor…' : 'Seçiniz'}</option>
             {(alicilar || []).map((a) => (
               <option key={a.id} value={a.id}>
