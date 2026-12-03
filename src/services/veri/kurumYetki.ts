@@ -1180,6 +1180,21 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public talepAcik(): boolean {
     return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.tur !== 'bireysel' && this.myKurum.modules?.talep === true;
   }
+  /**
+   * Aşama 490: Koçluk grupları yalnız kurum içinde ve genel yöneticinin bölümü AÇTIĞI kurumda çalışır (varsayılan kapalı).
+   * Veritabanı da aynı kuralı uygular (sql/490: kocluk_acik / kocluk_bolum_ok).
+   */
+  public koclukAcik(): boolean {
+    return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.modules?.kocluk === true;
+  }
+  /** Aşama 490: Kişiler altında "Koçluk grupları" sayfasını kullanabilir mi (öğretmen oturumu; asıl denetim veritabanında) */
+  public canKocluk(): boolean {
+    return this.getAuthSession()?.role === 'teacher' && this.koclukAcik();
+  }
+  /** Aşama 490: bütün grupları okuyan kişi (kurum yöneticisi + "sinav" görev alanı açık, ya da Rehberlik); sql/490 kocluk_okur_hepsi ile aynı */
+  public koclukHepsiniOkur(): boolean {
+    return this.koclukAcik() && ((this.isKurumAdmin() && this.idareAlan('sinav')) || this.hasRole('rehberlik'));
+  }
   /** Aşama 456: gelen talepleri gören idare (kurum yöneticisi, Müdür, Müdür Yrd.); veritabanında talep_gelen aynı kuralı uygular */
   public talepIdare(): boolean {
     return this.talepAcik() && (this.isKurumAdmin() || this.hasRole('mudur') || this.hasRole('mudur_yardimcisi'));

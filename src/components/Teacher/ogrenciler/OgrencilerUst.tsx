@@ -6,10 +6,11 @@ import { MoreMenu } from '../../ui/MoreMenu';
 import { useOgrenciBaglam } from './useOgrenciYonetimi';
 
 // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı, sayısı yanında
-const AD = { students: 'Öğrenciler', classes: 'Sınıflar', teachers: 'Öğretmenler', zumreler: 'Zümreler' } as const;
+const AD = { students: 'Öğrenciler', classes: 'Sınıflar', teachers: 'Öğretmenler', zumreler: 'Zümreler', kocluk: 'Koçluk grupları' } as const;
 
 export function OgrencilerUst() {
   const { students, classes, setCredPickOpen, canSendAnyCred, activeTab, kisilerOgretmen, zumrelerAcik, canAddStudents, canAddClasses, setIsAddStudentOpen, setIsExcelModalOpen, setIsExcelUpdateOpen, setIsListExportOpen, setIsExcelClassModalOpen, setEditingStudent, setIsAddClassOpen, setIsGenderFillOpen, genderCounts, resetStudentForm, resetClassForm } = useOgrenciBaglam();
+  if (activeTab === 'kocluk') return null; // Aşama 490: Koçluk grupları kendi başlığını çizer
   return (
     <>
       <PageHeader

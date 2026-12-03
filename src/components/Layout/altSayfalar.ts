@@ -50,6 +50,7 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
       { id: 'classes', title: 'Sınıflar' },
       dataService.canKisilerOgretmen() && { id: 'teachers', title: 'Öğretmenler' },
       dataService.canZumreler() && { id: 'zumreler', title: 'Zümreler' },
+      dataService.canKocluk() && { id: 'kocluk', title: 'Koçluk grupları' }, // Aşama 490
     ],
   }),
   homework: () => ({

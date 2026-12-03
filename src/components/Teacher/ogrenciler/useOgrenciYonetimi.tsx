@@ -24,7 +24,7 @@ import { useBildirimKanali } from '../../../lib/bildirim';
 import { StudentManagementProps, QuickClassOption } from './ortak';
 
 /** Aşama 438: Kişiler sayfasının sekmeleri */
-export type KisilerSekme = 'students' | 'classes' | 'teachers' | 'zumreler';
+export type KisilerSekme = 'students' | 'classes' | 'teachers' | 'zumreler' | 'kocluk';
 
 export function useOgrenciYonetimi({
   students,
@@ -58,7 +58,8 @@ export function useOgrenciYonetimi({
   // Aşama 438: Öğretmenler (idare) ve Zümreler (idare + zümre başkanı); yetkisi olmayan sekme kayıttan gelse de Öğrenciler açılır
   const kisilerOgretmen = dataService.canKisilerOgretmen();
   const zumrelerAcik = dataService.canZumreler();
-  const activeTab: KisilerSekme = (sekme === 'teachers' && !kisilerOgretmen) || (sekme === 'zumreler' && !zumrelerAcik) ? 'students' : sekme;
+  const koclukAcik = dataService.canKocluk(); // Aşama 490: Koçluk grupları alt sayfası
+  const activeTab: KisilerSekme = (sekme === 'teachers' && !kisilerOgretmen) || (sekme === 'zumreler' && !zumrelerAcik) || (sekme === 'kocluk' && !koclukAcik) ? 'students' : sekme;
   const [expandedClassId, setExpandedClassId] = useState<string | null>(null); // Aşama 21: açık sınıf şeridi
   // Aşama 274: sınıf ayrıntısındaki öğrenci ızgarasının sırası (okul no / alfabetik); seçim bütün sınıflarda geçerli
   const [classDetailSort, setClassDetailSort] = useState<'no' | 'ad'>('no');

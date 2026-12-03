@@ -527,7 +527,8 @@ export type KurumModule =
   | 'oyun' // Aşama 380: Oyunlar (soru bankası ve sınıf oyunları), varsayılan kapalı
   | 'haftam' // Aşama 430: Haftam (haftalık ders planı), varsayılan kapalı
   | 'veli_iletisim' // Aşama 408: Veli İletişimi (aylık veli araması), varsayılan kapalı
-  | 'talep'; // Aşama 456: Talepler (öğretmenden idareye talep formu, satın alma birimi), varsayılan kapalı
+  | 'talep' // Aşama 456: Talepler (öğretmenden idareye talep formu, satın alma birimi), varsayılan kapalı
+  | 'kocluk'; // Aşama 490: Koçluk grupları (farklı sınıflardan öğrencilerin akademik başarı takibi), varsayılan kapalı
 
 export interface KurumInfo {
   id: string;

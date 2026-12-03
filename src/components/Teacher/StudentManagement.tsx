@@ -20,6 +20,7 @@ const yukle = {
   siniflar: () => import('./ogrenciler/SiniflarSekmesi'),
   ogretmenler: () => import('./ogrenciler/OgretmenlerSekmesi'),
   zumreler: () => import('./ogrenciler/ZumrelerSekmesi'),
+  kocluk: () => import('./kocluk/KoclukSayfasi'), // Aşama 490
   ogrenciFormu: () => import('./ogrenciler/OgrenciFormPenceresi'),
   sinifFormu: () => import('./ogrenciler/SinifFormPenceresi'),
   sinifOgrencileri: () => import('./ogrenciler/SinifOgrencileriPenceresi'),
@@ -30,6 +31,7 @@ const OgrenciListesiSekmesi = lazyNamed<React.ComponentProps<typeof import('./og
 const SiniflarSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SiniflarSekmesi').default>>(yukle.siniflar, 'default');
 const OgretmenlerSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgretmenlerSekmesi').default>>(yukle.ogretmenler, 'default');
 const ZumrelerSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/ZumrelerSekmesi').default>>(yukle.zumreler, 'default');
+const KoclukSayfasi = lazyNamed<React.ComponentProps<typeof import('./kocluk/KoclukSayfasi').default>>(yukle.kocluk, 'default');
 const OgrenciFormPenceresi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgrenciFormPenceresi').default>>(yukle.ogrenciFormu, 'default');
 const SinifFormPenceresi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SinifFormPenceresi').default>>(yukle.sinifFormu, 'default');
 const SinifOgrencileriPenceresi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SinifOgrencileriPenceresi').default>>(yukle.sinifOgrencileri, 'default');
@@ -55,7 +57,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = (props) => {
         <OgrencilerUst />
 
         <Suspense fallback={<IskeletListe satir={6} />}>
-          {s.activeTab === 'students' ? <OgrenciListesiSekmesi /> : s.activeTab === 'classes' ? <SiniflarSekmesi /> : s.activeTab === 'teachers' ? <OgretmenlerSekmesi /> : <ZumrelerSekmesi onNavigate={props.onNavigate} />}
+          {s.activeTab === 'students' ? <OgrenciListesiSekmesi /> : s.activeTab === 'classes' ? <SiniflarSekmesi /> : s.activeTab === 'teachers' ? <OgretmenlerSekmesi /> : s.activeTab === 'kocluk' ? <KoclukSayfasi /> : <ZumrelerSekmesi onNavigate={props.onNavigate} />}
         </Suspense>
 
         {/* her pencere kendi bekleme sınırında: biri yüklenirken açık olan öbürü kaybolmaz */}
