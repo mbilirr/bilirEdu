@@ -157,3 +157,40 @@ test('egriNoktalari: en düşük / en yüksek öğrenci dizisinden', () => {
   assert.equal(p[1].cok, 60);
   assert.deepEqual(egriNoktalari(undefined, []), []);
 });
+
+// ---------------------------------------------------------------------------- Aşama 492
+import { raporDosyaKoku, raporTablolari } from '../src/lib/koclukRapor';
+
+test('rapor: düzey başına bölüm, iletişim yok, bölüm kapalıysa sütun yok', () => {
+  const ozet: KoclukOzet = {
+    deneme_acik: true,
+    soru_acik: true,
+    duzeyler: [
+      { duzey: 8, n: 2, sinavlar: [{ id: 'a', ad: 'D1', tarih: '2026-10-05', katilan: 2, ort: 50 }, { id: 'b', ad: 'D2', tarih: '2026-10-19', katilan: 1, ort: 55 }] },
+      { duzey: 7, n: 1, sinavlar: [] },
+    ],
+    ogrenciler: [
+      o('1', 'Zeki Ak', '8/B', [48, null], { puan: 400, hedef: 470, soru: 12, uyarilar: [{ kod: 'hedef', fark: 70 }] }),
+      o('2', 'Ali Can', '8/A', [52, 55], { puan: 420, hedef: 410, soru: 0 }),
+      { ...o('3', 'Ece Su', '7/A', []), duzey: 7 },
+    ],
+    zayif: [{ duzey: 8, ders: 'Matematik', kod: 'M.2', ad: 'Kareköklü', dogru: 1, yanlis: 3, bos: 0, ogrenci: 2 }],
+  };
+  const r = raporTablolari({ ad: 'LGS Koçluğu', koc_ad: 'Ayşe Koç' }, ozet, '2026-12-03');
+  assert.equal(r.bolumler.length, 2);
+  assert.equal(r.bolumler[0].baslik, '7. sınıf');
+  const b8 = r.bolumler[1];
+  assert.deepEqual(b8.ogrBaslik, ['Öğrenci', 'Sınıf', '5 Eki', '19 Eki', 'Değişim', 'Son puan', 'Hedef', 'Soru (14 gün)', 'Uyarılar']);
+  assert.equal(b8.ogrSatir[0][0], 'Ali Can'); // sınıf sırası, sıralama listesi değil
+  assert.equal(b8.ogrSatir[0][6], '410 (hedefte)');
+  assert.equal(b8.ogrSatir[1][3], '–'); // girmediği deneme
+  assert.equal(b8.ogrSatir[1][6], '470 (70 kaldı)');
+  assert.equal(b8.ogrSatir[1][8], 'Hedef puanın 70 puan altında');
+  assert.equal(b8.sinavSatir[0][0], 'D2'); // yeniden eskiye
+  assert.equal(b8.zayifSatir[0][2], '%25');
+  assert.ok(!JSON.stringify(r).match(/telefon|e-posta|veli/i));
+  const kapali = raporTablolari({ ad: 'X', koc_ad: null }, { ...ozet, deneme_acik: false, soru_acik: false }, '2026-12-03');
+  assert.deepEqual(kapali.bolumler[1].ogrBaslik, ['Öğrenci', 'Sınıf', 'Uyarılar']);
+  assert.equal(kapali.bolumler[1].zayifSatir.length, 0);
+  assert.equal(raporDosyaKoku('LGS Koçluğu / 8. Şube', '2026-12-03'), 'kocluk-lgs-koclugu-8-sube-2026-12-03');
+});
