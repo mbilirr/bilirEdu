@@ -107,7 +107,10 @@ export const PlanRehberi: React.FC<{
   }, [satir.id, benimAuth, surum, tazele]);
   const n = plan.dersler.length;
   const il = ilerleme.find((i) => i.id === sube);
-  const islenen = durum === 'bitti' ? n : Math.min(il?.islenen ?? 0, n);
+  // Aşama 479: işlenen sayı geçmiş planda da gerçek sayıdır (yoklama ya da ders sonu notu); veri yoksa geçmiş plan işlenmiş sayılır
+  const gercek = il ? Math.min(il.islenen, n) : null;
+  const islenen = gercek ?? (durum === 'bitti' ? n : 0);
+  const kalanVar = durum === 'bitti' && gercek !== null && gercek < n;
   const siradakiNo = Math.min(islenen + 1, n);
   const bugunSaat = il?.program.find((p) => p.gun === isoGun(bugun));
   const sonrakiSaat = il?.program.find((p) => p.gun > isoGun(bugun)) || il?.program[0];
@@ -168,7 +171,9 @@ export const PlanRehberi: React.FC<{
     return b;
   });
   const tumSayfa = plan.genel.kullanilan_meb_sayfalari || plan.genel.kitapSayfa || '';
-  const sirChip = durum === 'bitti'
+  const sirChip = kalanVar
+    ? `${n - islenen} ders işlenmemiş görünüyor`
+    : durum === 'bitti'
     ? 'Bu plan işlendi · tekrar için açık'
     : durum === 'sirada'
       ? `${haftaYazi(yilBas, satir.hafta_bas, satir.hafta_bit)} başlayınca`
@@ -221,7 +226,7 @@ export const PlanRehberi: React.FC<{
         <div className="grid lg:grid-cols-[1.25fr_1fr]">
           <div className="hf-ders-zemin p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className={cx('ui-chip', bugunSaat && durum === 'bu' ? 'ui-chip-brand' : 'ui-chip-neutral')}>
+              <span className={cx('ui-chip', kalanVar ? 'ui-chip-warning' : bugunSaat && durum === 'bu' ? 'ui-chip-brand' : 'ui-chip-neutral')}>
                 <Clock className="w-3 h-3" />
                 {sirChip}
               </span>
@@ -229,7 +234,7 @@ export const PlanRehberi: React.FC<{
             </div>
             <div>
               <div className="ui-eyebrow">
-                {durum === 'bitti' ? 'Son ders' : 'Sıradaki ders'} · {siradaki.no} / {n}
+                {durum === 'bitti' && !kalanVar ? 'Son ders' : 'Sıradaki ders'} · {siradaki.no} / {n}
               </div>
               <h2 className="text-xl font-bold tracking-tight text-fg mt-0.5">{siradaki.ad}</h2>
               {siradaki.hedef && (

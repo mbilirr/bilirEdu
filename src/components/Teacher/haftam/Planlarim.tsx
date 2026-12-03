@@ -69,9 +69,12 @@ const PlanKarti: React.FC<{ k: HaftamPlanSatir; yilBas: string; durum: PlanDurum
 };
 
 /** Bu haftanın planı: kazanımlar, şube şube işlenen ders, sıradaki ders, iki düğme */
-const BuHaftaKarti: React.FC<{ k: HaftamPlanSatir; benim: HaftamBenim; surum: number; onAc: (derste?: boolean) => void }> = ({ k, benim, surum, onAc }) => {
-  const [il, setIl] = useState<SubeIlerleme[] | null>(null);
+// Aşama 479: geciken = geçen haftadan kalan plan (üstte "kaldı" etiketi); ilk = kartı çizen üst bileşenin okuduğu ilerleme (ikinci okuma yok)
+const BuHaftaKarti: React.FC<{ k: HaftamPlanSatir; benim: HaftamBenim; surum: number; onAc: (derste?: boolean) => void; geciken?: boolean; ilk?: SubeIlerleme[] }> = ({ k, benim, surum, onAc, geciken, ilk }) => {
+  const [okunan, setIl] = useState<SubeIlerleme[] | null>(null);
+  const il = ilk || okunan;
   useEffect(() => {
+    if (ilk) return;
     let iptal = false;
     haftamIlerleme(k.ders, k.sinif_duzeyi, k.hafta_bas, k.hafta_bit)
       .then((l) => !iptal && setIl(l))
@@ -91,6 +94,7 @@ const BuHaftaKarti: React.FC<{ k: HaftamPlanSatir; benim: HaftamBenim; surum: nu
         <div className="hf-ders-yazi text-xs font-bold uppercase tracking-wider">
           {haftaYazi(benim.yil_bas, k.hafta_bas, k.hafta_bit)} · {tarihAraligiYazi(k.hafta_bas, k.hafta_bit)} · {k.ders} {k.sinif_duzeyi}
         </div>
+        {geciken && <span className="ui-chip ui-chip-warning mt-1">Geçen haftadan kaldı</span>}
         <h3 className="mt-1 text-lg font-bold tracking-tight text-fg leading-snug">{k.ozet.kisa || k.dosya_adi}</h3>
       </div>
       <ul className="space-y-1">
@@ -144,6 +148,22 @@ const BuHaftaKarti: React.FC<{ k: HaftamPlanSatir; benim: HaftamBenim; surum: nu
   );
 };
 
+/** Aşama 479: geçen haftanın (son 2 haftanın) planında işlenmemiş ders kalan şube varsa "Bu hafta"da görünür; kalan yoksa hiçbir şey çizmez */
+const KalanKarti: React.FC<{ k: HaftamPlanSatir; benim: HaftamBenim; surum: number; onAc: (derste?: boolean) => void }> = ({ k, benim, surum, onAc }) => {
+  const [il, setIl] = useState<SubeIlerleme[] | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    haftamIlerleme(k.ders, k.sinif_duzeyi, k.hafta_bas, k.hafta_bit)
+      .then((l) => !iptal && setIl(l))
+      .catch(() => !iptal && setIl(null));
+    return () => {
+      iptal = true;
+    };
+  }, [k.ders, k.sinif_duzeyi, k.hafta_bas, k.hafta_bit, surum]);
+  if (!il || !il.some((s) => s.islenen < (k.ozet.dersSayisi || 1))) return null;
+  return <BuHaftaKarti k={k} benim={benim} surum={surum} onAc={onAc} geciken ilk={il} />;
+};
+
 export const Planlarim: React.FC<{
   planlar: HaftamPlanSatir[];
   benim: HaftamBenim;
@@ -162,6 +182,9 @@ export const Planlarim: React.FC<{
     [planlar, sec]
   );
   const buHafta = sirali.filter((k) => durumlar.get(k.id) === 'bu');
+  // Aşama 479: geçen iki haftanın planları (kalan ders var mı kartın kendisi bakar)
+  const gecmisSinir = gunEkle(pazartesi(benim.bugun), -14);
+  const gecikenler = sirali.filter((k) => durumlar.get(k.id) === 'bitti' && k.hafta_bit >= gecmisSinir);
   const ray = useRef<HTMLDivElement>(null);
   const [kenar, setKenar] = useState({ sol: false, sag: false });
   const olc = () => {
@@ -252,11 +275,15 @@ export const Planlarim: React.FC<{
           <h2 className="text-base font-semibold text-fg">Bu hafta</h2>
           <span className="text-xs text-muted">{haftaYazi(benim.yil_bas, benim.bugun, benim.bugun)} · {tarihAraligiYazi(pazartesi(benim.bugun), gunEkle(pazartesi(benim.bugun), 4))}</span>
         </div>
-        {buHafta.length ? (
+        {buHafta.length > 0 || gecikenler.length > 0 ? (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {gecikenler.map((k) => (
+              <KalanKarti key={k.id} k={k} benim={benim} surum={surum} onAc={(d) => onAc(k.id, d)} />
+            ))}
             {buHafta.map((k) => (
               <BuHaftaKarti key={k.id} k={k} benim={benim} surum={surum} onAc={(d) => onAc(k.id, d)} />
             ))}
+            {buHafta.length === 0 && <p className="text-xs text-muted md:col-span-2 xl:col-span-3">Bu haftaya ait plan yok; yukarıdaki kart geçen haftadan kalan derslerdir.</p>}
           </div>
         ) : (
           <div className="ui-card ui-card-pad text-center text-sm text-muted">Bu haftaya ait plan yok. İdare gönderince burada görünür{onYukle ? '; isterseniz kendi planınızı yükleyin' : ''}.</div>
