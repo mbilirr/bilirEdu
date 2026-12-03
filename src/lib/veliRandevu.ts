@@ -48,6 +48,8 @@ export interface RandevuOgrenci {
   /** Aşama 474: veli "Katılamayacağım" dedi (isteğe bağlı neden) */
   katilmayacak?: boolean;
   katilmama_neden?: string;
+  /** Aşama 476 */
+  telefonla?: boolean;
 }
 export interface RandevuTablosu {
   gonderir: boolean;
@@ -67,6 +69,9 @@ export interface VeliRandevuSayfa {
   saatler: Array<{ saat: number; bos: number; acik: boolean }>;
   /** Aşama 474 */
   katilmayacak?: boolean;
+  /** Aşama 476: telefonla görüşme tercihi; aynı velinin bu toplantıdaki diğer çocukları (yalnız sınıf + saat) */
+  telefonla?: boolean;
+  kardesler?: Array<{ sinif: string; saat: number | null }>;
 }
 
 /**
@@ -182,6 +187,8 @@ export interface MasaOgrenci {
   saat: number | null;
   /** Aşama 474 */
   katilmayacak?: boolean;
+  /** Aşama 476 */
+  telefonla?: boolean;
   veliler: string[];
   /** yalnız bu öğretmenin notu (başkasınınki hiç gelmez) */
   not: import('./veliArama').AramaKaydi | null;

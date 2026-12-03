@@ -330,6 +330,8 @@ export const OgretmenMasasi: React.FC<{ toplantilar: Toplanti[]; idare: boolean 
                       <span className="block md:hidden text-2xs text-muted">{sinifAd.get(o.class_id)}</span>
                       {/* Aşama 474: veli bağlantıdan "Katılamayacağım" dedi; gelirse yine "Geldi" işaretlenir */}
                       {o.katilmayacak && !o.not && <span className="block text-2xs font-semibold text-danger-fg">Katılamayacağını bildirdi</span>}
+                      {/* Aşama 476: veli telefonla görüşmek istedi (randevu saatinde sınıf öğretmeni arar) */}
+                      {o.telefonla && !o.not && <span className="block text-2xs font-semibold text-warning-fg">Telefonla görüşecek · sınıf öğretmeni arar</span>}
                       {o.not && konuYazi(o.not.memnun, o.not.sikayet) && <span className="block text-2xs text-muted truncate">{konuYazi(o.not.memnun, o.not.sikayet)}</span>}
                     </button>
                     <span className="hidden md:block text-xs text-fg-2">{sinifAd.get(o.class_id)}</span>

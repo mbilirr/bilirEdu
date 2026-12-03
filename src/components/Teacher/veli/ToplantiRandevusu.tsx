@@ -540,7 +540,15 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
                       </span>
                       <span className="row-start-2 sm:row-start-auto">
                         {o.saat !== null ? (
-                          <span className="ui-chip ui-chip-brand tabular-nums">{saatYazi(o.saat)}</span>
+                          <span className="inline-flex flex-wrap gap-1">
+                            <span className="ui-chip ui-chip-brand tabular-nums">{saatYazi(o.saat)}</span>
+                            {/* Aşama 476 */}
+                            {o.telefonla && (
+                              <span className="ui-chip ui-chip-warning" title="Veli okula gelemeyecek; bu saatte sınıf öğretmeni arar">
+                                Telefonla
+                              </span>
+                            )}
+                          </span>
                         ) : o.katilmayacak ? (
                           <span className="ui-chip ui-chip-danger" title={o.katilmama_neden || undefined}>
                             Katılamayacak{o.katilmama_neden ? ' · ' + o.katilmama_neden : ''}

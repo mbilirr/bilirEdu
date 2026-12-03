@@ -1,5 +1,6 @@
 // ============================================================================
 // Aşama 410: VELİ TOPLANTISI RANDEVU SAYFASI (girişsiz; …/?randevu=<imzalı bağlantı>).
+// Aşama 476: aynı velinin diğer çocuğunun sınıfı ve saati (ad yok); "telefonla görüşmek istiyorum".
 // Aşama 474: randevu kartında tarih + sınıf ve "Takvime ekle"; "Katılamayacağım" (yer boşalır, öğretmen görür);
 //  bütün saatler doluysa ne yapılacağı yazılır.
 //  Veli saatini seçer, kaydeder; kapanışa kadar değiştirebilir. Sayfada yalnız kendi çocuğunun kısaltılmış adı ve
@@ -11,7 +12,7 @@ import { AlertCircle, CalendarCheck, CalendarPlus, CheckCircle2, Lock, UserX } f
 import { cx } from '../ui/kit';
 import { kapanisYazi, saatAraligi, saatYazi, toplantiGunu, type VeliRandevuSayfa } from '../../lib/veliRandevu';
 
-async function call(action: 'veli-randevu-get' | 'veli-randevu-save' | 'veli-randevu-birak', payload: Record<string, unknown>) {
+async function call(action: 'veli-randevu-get' | 'veli-randevu-save' | 'veli-randevu-birak' | 'veli-randevu-tercih', payload: Record<string, unknown>) {
   let res: Response;
   try {
     res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
@@ -36,6 +37,19 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
   // Aşama 474: "Katılamayacağım" (isteğe bağlı kısa neden)
   const [birakAcik, setBirakAcik] = useState(false);
   const [neden, setNeden] = useState('');
+  // Aşama 476: telefonla görüşme tercihi
+  const tercih = async (telefonla: boolean) => {
+    setMesgul(true);
+    setUyari(null);
+    try {
+      setVeri(await call('veli-randevu-tercih', { token, telefonla }));
+    } catch (e) {
+      setUyari(e instanceof Error ? e.message : 'Kaydedilemedi.');
+      if ((e as { code?: string }).code === 'kapandi') await oku();
+    } finally {
+      setMesgul(false);
+    }
+  };
 
   const oku = useCallback(async () => {
     try {
@@ -162,6 +176,14 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                 {veri.ogrenci} · {veri.sinif}
               </p>
             </section>
+            {/* Aşama 476: aynı velinin bu toplantıdaki diğer çocukları (yalnız sınıf ve saat) */}
+            {!!veri.kardesler?.length && (
+              <div className="rounded-2xl bg-brand-soft px-4 py-3 text-sm text-fg" role="note">
+                <b className="font-semibold">Diğer çocuğunuz:</b>{' '}
+                {veri.kardesler.map((k) => `${k.sinif} · ${k.saat === null ? 'saat seçilmedi' : saatYazi(k.saat)}`).join(', ')}
+                <span className="block text-xs text-muted mt-0.5">Saatleri çakışmayacak şekilde seçebilirsiniz.</span>
+              </div>
+            )}
 
             {veri.kapandi ? (
               <div className="ui-card p-5 flex items-start gap-3" role="status">
@@ -191,7 +213,16 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                   <p className="text-sm font-semibold text-fg mt-2">Randevunuz alındı</p>
                   <p className="text-4xl font-bold tracking-tight text-fg tabular-nums mt-2">{saatYazi(veri.saat)}</p>
                   <p className="text-sm text-muted mt-1">{saatAraligi(veri.saat)} arası</p>
+                  {veri.telefonla && <p className="text-sm font-semibold text-fg mt-2">Öğretmeniniz bu saatte sizi telefonla arayacak.</p>}
                 </div>
+                {/* Aşama 476: okula gelemeyecek veli için telefonla görüşme */}
+                <label className="ui-card px-4 py-3 flex items-start gap-3 cursor-pointer">
+                  <input type="checkbox" className="mt-1 w-4 h-4" checked={!!veri.telefonla} disabled={mesgul} onChange={(e) => void tercih(e.target.checked)} />
+                  <span className="text-sm text-fg">
+                    Okula gelemeyeceğim, telefonla görüşmek istiyorum
+                    <span className="block text-xs text-muted mt-0.5">Randevu saatinizde sınıf öğretmeni kayıtlı numaranızdan arar.</span>
+                  </span>
+                </label>
                 {/* Aşama 474: telefonun takvimine ekleme dosyası (1 saat önce uyarır; öğrencinin adı yok) */}
                 <a className="ui-btn ui-btn-primary ui-btn-lg w-full" href={`/api/mail?ics=${encodeURIComponent(token)}`} download="veli-toplantisi.ics">
                   <CalendarPlus className="w-4 h-4" aria-hidden />
@@ -253,7 +284,10 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                         )}
                       >
                         <span className="text-lg font-bold tabular-nums text-fg w-14">{saatYazi(s.saat)}</span>
-                        <span className="flex-1 text-xs text-muted">{saatAraligi(s.saat)}</span>
+                        <span className="flex-1 text-xs text-muted">
+                          {saatAraligi(s.saat)}
+                          {veri.kardesler?.some((k) => k.saat === s.saat) && <span className="block text-warning-fg font-semibold">Diğer çocuğunuzun saati</span>}
+                        </span>
                         <span
                           className={cx(
                             'ui-chip',

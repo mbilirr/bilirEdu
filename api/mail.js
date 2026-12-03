@@ -3569,6 +3569,22 @@ async function actionRandevuBirak(body) {
   }
   return { ok: true, ...r };
 }
+// Aşama 476: veli "telefonla görüşmek istiyorum" (randevu saatinde sınıf öğretmeni arar)
+async function actionRandevuTercih(body) {
+  const id = randevuOku(body.token);
+  let r;
+  try {
+    r = await rest('rpc/veli_randevu_tercih', { token: 'service', method: 'POST', body: { p_davet: id, p_telefonla: body.telefonla === true } });
+  } catch (err) {
+    const m = String((err && err.message) || '');
+    if (/SAATYOK/.test(m)) throw new HttpError(409, 'Önce saat seçin.', { code: 'saatyok' });
+    if (/KAPANDI/.test(m)) throw new HttpError(409, 'Randevular kapandı. Değişiklik için okulu arayın.', { code: 'kapandi' });
+    if (/GECERSIZ/.test(m)) throw new HttpError(410, RANDEVU_HATA.gecersiz[1]);
+    if (err && (err.status === 404 || err.code === 'PGRST202')) throw new HttpError(503, 'Bu işlem şu an kullanılamıyor.');
+    throw err;
+  }
+  return { ok: true, ...r };
+}
 // Aşama 474: "Takvime ekle" — yalnız randevusu olan geçerli bağlantıya; dondurulmuş / kapalı kurumda verilmez (sayfa kuralı)
 async function randevuIcsAc(req, res, token) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -7326,9 +7342,10 @@ export default async function handler(req, res) {
       return res.status(200).json(r);
     }
     // Aşama 410: veli toplantısı randevu sayfası (giriş gerektirmez; imzalı bağlantı denetlenir)
-    if (body.action === 'veli-randevu-get' || body.action === 'veli-randevu-save' || body.action === 'veli-randevu-birak') {
+    if (body.action === 'veli-randevu-get' || body.action === 'veli-randevu-save' || body.action === 'veli-randevu-birak' || body.action === 'veli-randevu-tercih') {
       if (!env().service) throw new HttpError(503, 'Sunucu ayarları eksik.');
       if (body.action === 'veli-randevu-birak') return res.status(200).json(await actionRandevuBirak(body)); // Aşama 474
+      if (body.action === 'veli-randevu-tercih') return res.status(200).json(await actionRandevuTercih(body)); // Aşama 476
       return res.status(200).json(body.action === 'veli-randevu-get' ? await actionRandevuGet(body) : await actionRandevuSave(body));
     }
     // Aşama 262: şifremi unuttum (giriş gerektirmez; yanıt her durumda aynı)
