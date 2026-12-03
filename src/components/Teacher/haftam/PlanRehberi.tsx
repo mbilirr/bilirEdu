@@ -20,6 +20,7 @@ import { dataService } from '../../../services/dataService';
 import { hataBildir } from '../../../lib/bildirim';
 import type { TeacherTabType } from '../../../types';
 import { subeOnerisi } from '../../../lib/dersPlani/rehber';
+import { hazirlikAnahtari, hazirlikOku, hazirlikYaz } from '../../../lib/dersPlani/dersDurumu';
 import type { IlgiSonuc } from '../../../lib/dersPlani/denemeIlgi';
 import { haftamDenemeOzeti, haftamOnerilerim, type EtutOnerisi } from '../../../services/haftamService';
 import { SubeDikkat } from './SubeDikkat';
@@ -116,6 +117,16 @@ export const PlanRehberi: React.FC<{
   const sonrakiSaat = il?.program.find((p) => p.gun > isoGun(bugun)) || il?.program[0];
   const [secNo, setSecNo] = useState<number | null>(null);
   const ders = plan.dersler.find((d) => d.no === (secNo ?? siradakiNo)) || plan.dersler[0];
+  // Aşama 481: "Derse girmeden" işaretleri bu cihazda ders bazında saklanır (sayfa yenilenince kaybolmaz)
+  const hazirAnahtar = hazirlikAnahtari(satir.id, ders?.no ?? 0);
+  const [hazirIsaret, setHazirIsaret] = useState<string[]>(() => hazirlikOku(hazirAnahtar));
+  useEffect(() => setHazirIsaret(hazirlikOku(hazirAnahtar)), [hazirAnahtar]);
+  const hazirDegis = (h: string) =>
+    setHazirIsaret((l) => {
+      const y = l.includes(h) ? l.filter((x) => x !== h) : [...l, h];
+      hazirlikYaz(hazirAnahtar, y);
+      return y;
+    });
   const siradaki = plan.dersler.find((d) => d.no === siradakiNo) || plan.dersler[0];
   const [derste, setDerste] = useState(!!ilkDerste);
   const dersteVar = useEverTrue(derste);
@@ -429,7 +440,7 @@ export const PlanRehberi: React.FC<{
                 {hazirlik(ders).map((h) => (
                   <li key={h}>
                     <label className="flex gap-2 text-sm text-fg-2 leading-snug cursor-pointer">
-                      <input type="checkbox" className="mt-0.5 accent-[var(--color-brand)]" />
+                      <input type="checkbox" className="mt-0.5 accent-[var(--color-brand)]" checked={hazirIsaret.includes(h)} onChange={() => hazirDegis(h)} />
                       {h}
                     </label>
                   </li>
@@ -566,6 +577,9 @@ export const PlanRehberi: React.FC<{
           sube={subeler.length ? subeAd : `${satir.sinif_duzeyi}. sınıf`}
           onClose={() => setDerste(false)}
           gozKulak={gozKulak}
+          kayitAnahtar={`${satir.id}.${sube || 'x'}.${ders.no}`}
+          subeId={sube || undefined}
+          dersBas={ders.no === siradakiNo && durum === 'bu' ? bugunSaat?.bas : null}
           onBitti={
             subeler.length
               ? (d) => {
