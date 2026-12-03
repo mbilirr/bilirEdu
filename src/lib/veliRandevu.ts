@@ -25,6 +25,8 @@ export interface Toplanti {
   siniflar: ToplantiSinif[];
   /** Aşama 474: bir gün önce velilere otomatik hatırlatma */
   oto_hatirlatma?: OtoHatirlatma;
+  /** Aşama 477: öğle arası (saat; yoksa null) */
+  mola_saat?: number | null;
 }
 export type OtoHatirlatma = 'yok' | 'eposta' | 'eposta_sms';
 export const OTO_HATIRLATMA_AD: Record<OtoHatirlatma, string> = { eposta: 'E-posta', eposta_sms: 'E-posta + SMS', yok: 'Gönderme' };
@@ -72,6 +74,9 @@ export interface VeliRandevuSayfa {
   /** Aşama 476: telefonla görüşme tercihi; aynı velinin bu toplantıdaki diğer çocukları (yalnız sınıf + saat) */
   telefonla?: boolean;
   kardesler?: Array<{ sinif: string; saat: number | null }>;
+  /** Aşama 477: öğle arası saati ve (öğle arasından hemen önceki saatteyse) veliye not */
+  mola?: number | null;
+  mola_notu?: string | null;
 }
 
 /**
@@ -79,12 +84,33 @@ export interface VeliRandevuSayfa {
  * taban × kapasite − 1 randevu olunca (39.) ilk ek saat (13:00) açılır; her ek saat önceki ek saat %100 dolunca açılır.
  * İçinde randevu olan saat kapanmaz; dolu saat seçilemez.
  */
-export function saatAcik(dolu: number[], kapasite: number, taban: number, i: number): boolean {
+export function saatAcik(dolu: number[], kapasite: number, taban: number, i: number, mola: number | null = null): boolean {
+  // Aşama 477 (sql/477 veli_saat_acik_m ile aynı): öğle arası (mola = saat sırası) hiç açılmaz ve atlanır
+  if (mola !== null && i === mola) return false;
   const d = dolu[i] || 0;
   if (d >= kapasite) return false;
   if (i < taban || d > 0) return true;
-  if (i === taban) return dolu.slice(0, taban).reduce((a, b) => a + (b || 0), 0) >= taban * kapasite - 1;
-  return (dolu[i - 1] || 0) >= kapasite;
+  const ilkEk = mola !== null && mola === taban ? taban + 1 : taban;
+  if (i === ilkEk) {
+    let top = 0;
+    for (let j = 0; j < taban; j++) if (mola === null || j !== mola) top += dolu[j] || 0;
+    return top >= (taban - (mola !== null && mola < taban ? 1 : 0)) * kapasite - 1;
+  }
+  if (i < ilkEk) return false;
+  const onceki = mola !== null && i - 1 === mola ? i - 2 : i - 1;
+  return (dolu[onceki] || 0) >= kapasite;
+}
+/** Aşama 477: görünen saatlerin arasına "Öğle arası" satırı (yalnız sonrasında görünen saat varsa) */
+export function ogleArasiyla<T extends { saat: number }>(gorunen: T[], mola: number | null | undefined): Array<T | { ogle: true; saat: number }> {
+  const liste = gorunen.filter((s) => s.saat !== mola);
+  if (mola === null || mola === undefined || !liste.some((s) => s.saat > mola)) return liste;
+  const i = liste.findIndex((s) => s.saat > mola);
+  return [...liste.slice(0, i), { ogle: true as const, saat: mola }, ...liste.slice(i)];
+}
+/** Aşama 477: öğle arasından hemen önceki saate randevusu olan veliye not (sql/477 veli_mola_notu ile aynı) */
+export function molaNotu(saat: number | null | undefined, mola: number | null | undefined): string {
+  if (mola === null || mola === undefined || saat === null || saat === undefined || saat !== mola - 1) return '';
+  return `Öğretmenlerimiz saat ${saatYazi(mola)}'${saatEki(mola)} öğle arasına çıkacaktır; toplantıya tam saatinde gelmenizi rica ederiz.`;
 }
 /** Ekranda gösterilecek saat: taban saatler hep; ek saat yalnız açıksa ya da içinde randevu varsa */
 export const saatGorunur = (s: SaatDurum) => !s.ek || s.acik || s.dolu > 0;

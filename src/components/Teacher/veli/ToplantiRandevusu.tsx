@@ -20,12 +20,19 @@ import { veliRenkSinif } from '../../../lib/veliArama';
 import { VeliRenkAciklama } from './VeliRenkAciklama';
 import { OTO_HATIRLATMA_AD, type OtoHatirlatma } from '../../../lib/veliRandevu';
 import { SelectBox } from '../FormParts';
+import { ogleArasiyla } from '../../../lib/veliRandevu';
 import { basHarf, kapanisYazi, saatGorunur, saatYazi, sonGonderim, toplantiGunu, type GonderimOgrenci, type RandevuTablosu, type Toplanti } from '../../../lib/veliRandevu';
 import { kisaGun } from '../../../lib/veliArama';
 import { gunEkle } from '../../../lib/veliArama';
-import { veliGonderimListesi, veliIzinsizPaylasilanSiniflar, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiHatirlatmaAyar, veliToplantiIptal } from '../../../services/veliIletisimService';
+import { veliGonderimListesi, veliIzinsizPaylasilanSiniflar, veliRandevuLinkleri, veliRandevuTablosu, veliToplantiAc, veliToplantiHatirlatmaAyar, veliToplantiIptal, veliToplantiMolaAyar } from '../../../services/veliIletisimService';
 
 const TABLOLAR = ['veli_randevu'] as const;
+// Aşama 477: öğle arası seçenekleri (değer boşsa öğle arası yok)
+const MOLA_SECENEK: ReadonlyArray<[string, string]> = [
+  ['13', '13:00–14:00'],
+  ['12', '12:00–13:00'],
+  ['', 'Öğle arası yok'],
+];
 
 const bugunTR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
 
@@ -50,6 +57,7 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
   const [tarih, setTarih] = useState('');
   const [secili, setSecili] = useState<string[]>([]);
   const [oto, setOto] = useState<OtoHatirlatma>('eposta'); // Aşama 474
+  const [mola, setMola] = useState<string>('13'); // Aşama 477: öğle arası (varsayılan 13:00–14:00)
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
   const kaydet = async () => {
@@ -61,6 +69,7 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
     try {
       const id = await veliToplantiAc({ ad: ad.trim(), tarih, siniflar: secili });
       if (oto !== 'eposta') await veliToplantiHatirlatmaAyar(id, oto).catch(() => undefined); // varsayılan e-posta; ayar sonra panelden de değişir
+      if (mola !== '13') await veliToplantiMolaAyar(id, mola ? Number(mola) : null).catch(() => undefined); // varsayılan 13:00; sonra başlıktan da değişir
       basariBildir('Toplantı açıldı', `${toplantiGunu(tarih)} · ${secili.length} sınıf`);
       onAcildi(id);
     } catch (e) {
@@ -95,7 +104,7 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">Tarih</span>
           <input id="veli-toplanti-tarih" type="date" className="ui-field h-8" value={tarih} min={yarin} onChange={(e) => setTarih(e.target.value)} />
-          <span className="text-2xs text-muted mt-1.5 block">09:00–13:00 arası 4 saatin hepsi açık, her saatte sınıf başına 10 veli. Sınıfta 39. randevu alınınca 13:00, o saat dolunca sıradaki saat kendiliğinden açılır.</span>
+          <span className="text-2xs text-muted mt-1.5 block">09:00–13:00 arası saatlerin hepsi açık, her saatte sınıf başına 10 veli. Sınıfta son 1 yer kalınca öğle arasından sonraki saat, o dolunca sıradaki saat kendiliğinden açılır.</span>
         </label>
         <fieldset>
           <legend className="ui-eyebrow mb-1.5 flex items-center justify-between w-full">
@@ -118,6 +127,17 @@ const YeniToplantiPenceresi: React.FC<{ onClose: () => void; onAcildi: (id: stri
             ))}
           </div>
         </fieldset>
+        <label className="block">
+          <span className="ui-eyebrow mb-1.5 block">Öğle arası</span>
+          <SelectBox id="veli-toplanti-mola" className="ui-field h-8" value={mola} onChange={(e) => setMola(e.target.value)}>
+            {MOLA_SECENEK.map(([v, ad]) => (
+              <option key={v} value={v}>
+                {ad}
+              </option>
+            ))}
+          </SelectBox>
+          <span className="text-2xs text-muted mt-1.5 block">Bu saate randevu verilmez; ek saatler öğle arasından sonra açılır. Öğle arasından önceki saatin velilerine "tam saatinde gelin" notu gider.</span>
+        </label>
         <label className="block">
           <span className="ui-eyebrow mb-1.5 block">Bir gün önce velilere hatırlatma</span>
           <SelectBox id="veli-toplanti-oto" className="ui-field h-8" value={oto} onChange={(e) => setOto(e.target.value as OtoHatirlatma)}>
@@ -300,6 +320,34 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
             <p className="text-xs text-muted mt-0.5">
               {t.durum === 'iptal' ? 'İptal edildi' : t.kapandi ? 'Randevular kapandı' : `Randevular ${kapanisYazi(t.kapanis_at)}'da kapanır`}
             </p>
+            {/* Aşama 477: öğle arası */}
+            {t.durum === 'acik' && t.mola_saat !== undefined && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span>Öğle arası:</span>
+                {idare ? (
+                  <SelectBox
+                    id="veli-toplanti-mola-ayar"
+                    className="ui-field h-8 w-full sm:w-56"
+                    aria-label="Öğle arası"
+                    value={t.mola_saat === null ? '' : String(t.mola_saat)}
+                    onChange={(e) => {
+                      const v = e.target.value ? Number(e.target.value) : null;
+                      veliToplantiMolaAyar(t.id, v)
+                        .then(() => (basariBildir('Öğle arası kaydedildi', v === null ? 'Öğle arası yok' : `${saatYazi(v)}–${saatYazi(v + 1)}`), onDegisti()))
+                        .catch((err) => hataBildir('Kaydedilemedi', err instanceof Error ? err.message : undefined));
+                    }}
+                  >
+                    {MOLA_SECENEK.map(([v, ad]) => (
+                      <option key={v} value={v}>
+                        {ad}
+                      </option>
+                    ))}
+                  </SelectBox>
+                ) : (
+                  <b className="text-fg-2 font-semibold">{t.mola_saat === null ? 'Yok' : `${saatYazi(t.mola_saat)}–${saatYazi(t.mola_saat + 1)}`}</b>
+                )}
+              </div>
+            )}
             {/* Aşama 474: bir gün önce velilere otomatik hatırlatma */}
             {t.durum === 'acik' && t.oto_hatirlatma && (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -383,7 +431,18 @@ export const ToplantiRandevusu: React.FC<{ toplantilar: Toplanti[]; idare: boole
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {tablo.saatler.filter(saatGorunur).map((s) => {
+            {ogleArasiyla(tablo.saatler.filter(saatGorunur), t.mola_saat).map((s) => {
+              // Aşama 477: öğle arası satırı (randevu verilmez)
+              if ('ogle' in s)
+                return (
+                  <div key="ogle" className="ui-card px-4 py-3 min-w-0 bg-surface-2 border-dashed">
+                    <div className="flex items-center gap-2">
+                      <b className="text-base text-muted tabular-nums">{saatYazi(s.saat)}</b>
+                      <span className="ui-chip ui-chip-neutral ml-auto">Öğle arası</span>
+                    </div>
+                    <p className="text-2xs text-muted mt-1.5">Öğretmenler mola verir; randevu verilmez.</p>
+                  </div>
+                );
               const dolu = s.dolu >= s.kapasite;
               const ad = adlar.get(s.saat) || [];
               return (

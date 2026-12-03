@@ -3658,7 +3658,7 @@ async function actionRandevuGonder(caller, body, req, deadline) {
         const em = String((v && v.email) || '').trim().toLowerCase();
         if (!isEmail(em)) epostasiz++;
         else {
-          const metin = hat ? vm.randevuHatirlatmaMetni(h.tarih, h.saat) : vm.randevuDavetMetni(h.tarih);
+          const metin = hat ? `${vm.randevuHatirlatmaMetni(h.tarih, h.saat)}${vm.molaNotuTr ? ` ${vm.molaNotuTr(h.saat, h.mola)}`.trimEnd() : ''}` : vm.randevuDavetMetni(h.tarih); // Aşama 477: öğle arası notu
           const { html, text } = layout({
             heading: hat ? 'Veli toplantısı hatırlatması' : 'Veli toplantısı randevusu',
             intro: metin,
@@ -3673,7 +3673,7 @@ async function actionRandevuGonder(caller, body, req, deadline) {
       if (wantSms && !bugunGitti.includes('sms')) {
         const ph = sm.normPhone(v && v.tel);
         if (!ph) telsiz++;
-        else jobs.push({ event: ev, refId: ref, once: true, role: 'veli', phone: ph, text: hat ? vm.randevuHatirlatmaSms(h.tarih, h.saat) : vm.randevuDavetSms(h.tarih, url, h.kapanis_at) });
+        else jobs.push({ event: ev, refId: ref, once: true, role: 'veli', phone: ph, text: hat ? vm.randevuHatirlatmaSms(h.tarih, h.saat, h.mola) : vm.randevuDavetSms(h.tarih, url, h.kapanis_at) });
       }
     }
   }
@@ -4667,7 +4667,7 @@ async function actionVeliOtoHatirlat(req, deadline) {
         if (!gitti.includes('eposta') && isEmail(em)) {
           const { html, text } = layout({
             heading: 'Veli toplantısı hatırlatması',
-            intro: vm.randevuHatirlatmaMetni(t.tarih, h.saat),
+            intro: `${vm.randevuHatirlatmaMetni(t.tarih, h.saat)}${vm.molaNotuTr ? ` ${vm.molaNotuTr(h.saat, t.mola)}`.trimEnd() : ''}`, // Aşama 477
             rows: [['Tarih', vm.toplantiGunuTr(t.tarih)], ['Saat', `${vm.saatYaziTr(h.saat)} – ${vm.saatYaziTr(Number(h.saat) + 1)}`]],
             buttonLabel: 'Randevuyu gör',
             url,
@@ -4677,7 +4677,7 @@ async function actionVeliOtoHatirlat(req, deadline) {
         }
         if (wantSms && !gitti.includes('sms')) {
           const ph = sm.normPhone(v && v.tel);
-          if (ph) jobs.push({ event: ev, refId: ref, once: true, role: 'veli', phone: ph, text: vm.randevuHatirlatmaSms(t.tarih, h.saat) });
+          if (ph) jobs.push({ event: ev, refId: ref, once: true, role: 'veli', phone: ph, text: vm.randevuHatirlatmaSms(t.tarih, h.saat, t.mola) });
         }
       }
     }

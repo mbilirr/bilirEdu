@@ -1,5 +1,6 @@
 // ============================================================================
 // Aşama 410: VELİ TOPLANTISI RANDEVU SAYFASI (girişsiz; …/?randevu=<imzalı bağlantı>).
+// Aşama 477: öğle arası satırı; öğle arasından önceki saatte "tam saatinde gelin" notu.
 // Aşama 476: aynı velinin diğer çocuğunun sınıfı ve saati (ad yok); "telefonla görüşmek istiyorum".
 // Aşama 474: randevu kartında tarih + sınıf ve "Takvime ekle"; "Katılamayacağım" (yer boşalır, öğretmen görür);
 //  bütün saatler doluysa ne yapılacağı yazılır.
@@ -10,7 +11,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CalendarCheck, CalendarPlus, CheckCircle2, Lock, UserX } from 'lucide-react';
 import { cx } from '../ui/kit';
-import { kapanisYazi, saatAraligi, saatYazi, toplantiGunu, type VeliRandevuSayfa } from '../../lib/veliRandevu';
+import { kapanisYazi, molaNotu, ogleArasiyla, saatAraligi, saatYazi, toplantiGunu, type VeliRandevuSayfa } from '../../lib/veliRandevu';
 
 async function call(action: 'veli-randevu-get' | 'veli-randevu-save' | 'veli-randevu-birak' | 'veli-randevu-tercih', payload: Record<string, unknown>) {
   let res: Response;
@@ -111,7 +112,7 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
   const katilmayacakEkrani = !!veri && !veri.kapandi && !!veri.katilmayacak && veri.saat === null && !degistir;
   const secimEkrani = veri && !veri.kapandi && !katilmayacakEkrani && (veri.saat === null || degistir);
   // Aşama 474: bütün saatler doluysa veli ne yapacağını bilsin
-  const hepsiDolu = !!veri && veri.saatler.length > 0 && veri.saatler.every((s) => s.bos <= 0 && veri.saat !== s.saat);
+  const hepsiDolu = !!veri && veri.saatler.length > 0 && veri.saatler.filter((s) => s.saat !== veri.mola).every((s) => s.bos <= 0 && veri.saat !== s.saat);
   const birakKutusu = (
     <div className="ui-card p-4 space-y-3" id="veli-randevu-birak">
       <label className="block">
@@ -214,6 +215,8 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                   <p className="text-4xl font-bold tracking-tight text-fg tabular-nums mt-2">{saatYazi(veri.saat)}</p>
                   <p className="text-sm text-muted mt-1">{saatAraligi(veri.saat)} arası</p>
                   {veri.telefonla && <p className="text-sm font-semibold text-fg mt-2">Öğretmeniniz bu saatte sizi telefonla arayacak.</p>}
+                  {/* Aşama 477: öğle arasından hemen önceki saat */}
+                  {veri.mola_notu && <p className="text-sm text-warning-fg bg-warning-soft rounded-xl px-3 py-2 mt-3">{veri.mola_notu}</p>}
                 </div>
                 {/* Aşama 476: okula gelemeyecek veli için telefonla görüşme */}
                 <label className="ui-card px-4 py-3 flex items-start gap-3 cursor-pointer">
@@ -265,7 +268,17 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                 )}
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-semibold text-fg mb-2">Saatinizi seçin</legend>
-                  {veri.saatler.map((s, i) => {
+                  {ogleArasiyla(veri.saatler, veri.mola).map((s) => {
+                    // Aşama 477: öğle arası satırı (seçilemez)
+                    if ('ogle' in s)
+                      return (
+                        <div key="ogle" className="w-full rounded-2xl border border-dashed border-line-strong bg-surface-2 px-4 py-3 flex items-center gap-3 opacity-80" aria-label="Öğle arası, randevu verilmez">
+                          <span className="text-lg font-bold tabular-nums text-muted w-14">{saatYazi(s.saat)}</span>
+                          <span className="flex-1 text-xs text-muted">{saatAraligi(s.saat)}</span>
+                          <span className="ui-chip ui-chip-neutral">Öğle arası</span>
+                        </div>
+                      );
+                    const i = veri.saatler.findIndex((x) => x.saat === s.saat);
                     const dolu = s.bos <= 0 && veri.saat !== s.saat;
                     const kapali = !s.acik && !dolu;
                     const on = secili === s.saat;
@@ -300,6 +313,11 @@ export const VeliRandevuPage: React.FC<{ token: string }> = ({ token }) => {
                     );
                   })}
                 </fieldset>
+                {molaNotu(secili, veri.mola) && (
+                  <p className="rounded-2xl bg-warning-soft text-warning-fg px-4 py-3 text-sm" role="note">
+                    {molaNotu(secili, veri.mola)}
+                  </p>
+                )}
                 <button type="button" className="ui-btn ui-btn-primary ui-btn-lg w-full" disabled={secili === null || mesgul} onClick={() => void kaydet()}>
                   {mesgul ? 'Kaydediliyor…' : 'Randevuyu kaydet'}
                 </button>

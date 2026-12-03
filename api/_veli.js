@@ -435,8 +435,15 @@ export function randevuDavetSms(tarih, url, kapanisIso) {
   return asciiTr(`Veli toplantisi ${toplantiGunuTr(tarih)}. Saat secin: ${url} Son gun ${kapanisKisaTr(kapanisIso)}`);
 }
 /** SMS hatırlatması: Mustafa'nın hazır metni, Türkçe karaktersiz (bağlantısız; tek SMS) */
-export function randevuHatirlatmaSms(tarih, saat) {
-  return asciiTr(randevuHatirlatmaMetni(tarih, saat));
+export function randevuHatirlatmaSms(tarih, saat, mola) {
+  // Aşama 477: öğle arasından hemen önceki saat için kısa not (tek SMS kalır: en uzun tarihte 160 karakter)
+  const not = mola !== null && mola !== undefined && Number(saat) === Number(mola) - 1 ? ` Ogle arasi ${saatYaziTr(mola)}, lutfen tam saatinde gelin.` : '';
+  return asciiTr(randevuHatirlatmaMetni(tarih, saat)) + not;
+}
+/** Aşama 477: öğle arasından hemen önceki saate randevusu olan veliye not (sql/477 veli_mola_notu ile aynı metin) */
+export function molaNotuTr(saat, mola) {
+  if (mola === null || mola === undefined || saat === null || saat === undefined || Number(saat) !== Number(mola) - 1) return '';
+  return `Öğretmenlerimiz saat ${saatYaziTr(mola)}'${saatEki(mola)} öğle arasına çıkacaktır; toplantıya tam saatinde gelmenizi rica ederiz.`;
 }
 
 // Aşama 414: toplantıdan 2 gün önce, velilerine davet giden sınıfların sınıf öğretmenine (Mustafa'nın metni, aynen)

@@ -298,3 +298,9 @@ export async function veliYonlendirmeYanitla(id: string, yanit: string): Promise
   return data as { yanit: string; yanit_at: string; yanitlayan: string };
 }
 
+/** Aşama 477: toplantının öğle arası (saat; null = yok). O saatte randevu varsa sunucu reddeder. */
+export async function veliToplantiMolaAyar(id: string, mola: number | null): Promise<void> {
+  const { error } = await supabase.rpc('veli_toplanti_mola_ayar', { p_id: id, p_mola: mola });
+  if (error) throw hata(error, 'Öğle arası kaydedilemedi.');
+}
+

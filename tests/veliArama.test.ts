@@ -116,7 +116,7 @@ test('409: görünümler özetten, oran ve kısa ad', () => {
 });
 
 // Aşama 410: saat kuralı (sql/410 veli_saat_acik ile aynı) ve yazı yardımcıları
-import { basHarf, saatAcik, saatAraligi, toplantiGunu } from '../src/lib/veliRandevu';
+import { basHarf, molaNotu, ogleArasiyla, saatAcik, saatAraligi, toplantiGunu } from '../src/lib/veliRandevu';
 test('414: saat açılma kuralı (09–13 hepsi açık, 39. randevuda 13:00, ek saat dolunca sıradaki)', () => {
   const ac = (d: number[]) => d.map((_, i) => saatAcik(d, 10, 4, i));
   assert.deepEqual(ac([0, 0, 0, 0, 0, 0]), [true, true, true, true, false, false], 'başta 4 saat açık, ek saatler kapalı');
@@ -276,4 +276,41 @@ test('475 kısa durum ve konu adı', () => {
   assert.equal(kisaDurumYazi({ devamsiz: 4, deneme: { ad: 'D1', net: 62.75 } }), '4 derste yok · son deneme 62,75 net');
   assert.equal(gorusmeKonuAd('olumlu'), 'Olumlu bildirim');
   assert.equal(gorusmeKonuAd('xyz'), 'xyz');
+});
+
+// Aşama 477: öğle arası — kural, satır yeri, veli notu, tek SMS
+test('477 öğle arası kuralı', () => {
+  // mola yoksa 414 kuralı
+  assert.equal(saatAcik([10, 10, 10, 9, 0, 0], 10, 4, 4, null), true);
+  // 13:00 (sıra 4) öğle arası: kapalı; 39. randevuda 14:00 (sıra 5) açılır
+  assert.equal(saatAcik([10, 10, 10, 9, 0, 0], 10, 4, 4, 4), false);
+  assert.equal(saatAcik([10, 10, 10, 9, 0, 0], 10, 4, 5, 4), true);
+  assert.equal(saatAcik([10, 10, 10, 8, 0, 0], 10, 4, 5, 4), false);
+  // 14 dolunca 15 (öğle arası atlanmaz, önceki 14)
+  assert.equal(saatAcik([10, 10, 10, 10, 0, 10, 0], 10, 4, 6, 4), true);
+  // 12:00 (sıra 3) öğle arası: taban 3 saat, 29. randevuda 13:00 (sıra 4)
+  assert.equal(saatAcik([10, 10, 9, 0, 0], 10, 4, 4, 3), true);
+  assert.equal(saatAcik([10, 10, 8, 0, 0], 10, 4, 4, 3), false);
+  assert.equal(saatAcik([0, 0, 0, 0, 0], 10, 4, 3, 3), false);
+});
+test('477 öğle arası satırı ve not', () => {
+  const s = [{ saat: 9 }, { saat: 10 }, { saat: 11 }, { saat: 12 }];
+  assert.deepEqual(ogleArasiyla(s, 13).map((x) => ('ogle' in x ? 'ogle' : x.saat)), [9, 10, 11, 12]);
+  assert.deepEqual(ogleArasiyla([...s, { saat: 14 }], 13).map((x) => ('ogle' in x ? 'ogle' : x.saat)), [9, 10, 11, 12, 'ogle', 14]);
+  assert.deepEqual(ogleArasiyla([...s, { saat: 13 }], 12).map((x) => ('ogle' in x ? 'ogle' : x.saat)), [9, 10, 11, 'ogle', 13]);
+  assert.equal(molaNotu(12, 13), "Öğretmenlerimiz saat 13:00'te öğle arasına çıkacaktır; toplantıya tam saatinde gelmenizi rica ederiz.");
+  assert.equal(molaNotu(11, 12), "Öğretmenlerimiz saat 12:00'de öğle arasına çıkacaktır; toplantıya tam saatinde gelmenizi rica ederiz.");
+  assert.equal(molaNotu(11, 13), '');
+  assert.equal(molaNotu(12, null), '');
+});
+test('477 hatırlatma SMS öğle arası notuyla tek SMS', async () => {
+  // @ts-expect-error: sunucu modülü (js)
+  const m = await import('../api/_veli.js');
+  let enUzun = 0;
+  for (let g = 0; g < 366; g++) {
+    const d = new Date(Date.UTC(2026, 0, 1 + g)).toISOString().slice(0, 10);
+    enUzun = Math.max(enUzun, m.randevuHatirlatmaSms(d, 12, 13).length, m.randevuHatirlatmaSms(d, 11, 12).length);
+  }
+  assert.ok(enUzun <= 160, `en uzun ${enUzun}`);
+  assert.equal(m.molaNotuTr(12, 13), "Öğretmenlerimiz saat 13:00'te öğle arasına çıkacaktır; toplantıya tam saatinde gelmenizi rica ederiz.");
 });
