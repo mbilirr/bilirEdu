@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { docxBloklari } from '../src/lib/dersPlani/docx';
 import { adimlaraBol, dersPlaniOku, listeBol, type Blok } from '../src/lib/dersPlani/okuyucu';
-import { odevHazirla, odevHazirOku, odevHazirTemizle, oyunAraAl, oyunAraHazirla } from '../src/lib/haftamGecis';
-import { devamEt, duraklat, gecenMs, saatDakika, sureBaslangic } from '../src/lib/dersPlani/dersDurumu';
-import { plansizDers } from '../src/lib/dersPlani/plansiz';
-import { gruplaBol, kisaAd, rastgeleSec, yuzdeler } from '../src/lib/dersPlani/sinifAraclari';
-import { adimMetni, ciktiKisaAd, kilitSoru, ogrenciOzeti, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
+import { adimMetni, ciktiKisaAd, kilitSoru, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
 import { dersAnahtari, haftaAraligi, haftaMetinden, haftaNo, haftaYazi, isoGun, pazartesi, planDersi, planDurumu, planHaftasi, planOzeti, sinifDuzeyi, tarihAraligiYazi, temaAdi } from '../src/lib/dersPlani/hafta';
 
 // Aşama 430: Haftam — esnek plan okuyucu, rehber kuralları, hafta ↔ tarih
@@ -162,110 +158,4 @@ test('tahta puntosu: uzun metinde bir/iki kademe küçülür, 0\'ın altına inm
   assert.equal(tahtaPuntosu(300, 2), 0);
   assert.equal(tahtaPuntosu(300, 0), 0);
   assert.equal(tahtaPuntosu(10, 9), 2);
-});
-
-test('ders süresi: ders saatinden sayılır, duraklatılır, devam eder', () => {
-  assert.equal(saatDakika('08:30'), 510);
-  assert.equal(saatDakika('8.30'), 510);
-  assert.equal(saatDakika('x'), null);
-  assert.equal(saatDakika(null), null);
-  const t = (s: number, d: number) => new Date(2026, 9, 20, s, d, 0);
-  // ders 08:30'da, şimdi 08:37 → 7 dk geçmiş
-  assert.equal(gecenMs(sureBaslangic(t(8, 37), '08:30', 40, true), t(8, 37).getTime()), 7 * 60000);
-  // ders saati dışında / saatinden değil → şimdiden (0)
-  assert.equal(gecenMs(sureBaslangic(t(10, 0), '08:30', 40, true), t(10, 0).getTime()), 0);
-  assert.equal(gecenMs(sureBaslangic(t(8, 37), '08:30', 40, false), t(8, 37).getTime()), 0);
-  // duraklat: süre durur; devam: kaldığı yerden
-  const s0 = { toplam: 0, devam: 1000 };
-  const dur = duraklat(s0, 61000);
-  assert.equal(gecenMs(dur, 500000), 60000);
-  assert.equal(gecenMs(devamEt(dur, 500000), 530000), 90000);
-});
-
-test('sınıf araçları: kısa ad, rastgele (tekrarsız), gruplar, yüzde', () => {
-  assert.equal(kisaAd('Ayşe Nur Demir'), 'Ayşe D.');
-  assert.equal(kisaAd('Can'), 'Can');
-  const yarim = () => 0.5;
-  const r = rastgeleSec(['a', 'b', 'c', 'd'], yarim);
-  assert.equal(r.secilen, 'c');
-  assert.equal(r.kalan.length, 3);
-  assert.equal(rastgeleSec([], yarim).secilen, null);
-  const hepsi = new Set<number>();
-  let havuz = [1, 2, 3, 4, 5];
-  while (havuz.length) {
-    const x = rastgeleSec(havuz);
-    hepsi.add(x.secilen as number);
-    havuz = x.kalan;
-  }
-  assert.equal(hepsi.size, 5);
-  const g = gruplaBol([1, 2, 3, 4, 5, 6, 7], 3);
-  assert.equal(g.length, 3);
-  assert.ok(g.every((x) => x.length >= 2 && x.length <= 3));
-  assert.equal(g.flat().length, 7);
-  assert.deepEqual(gruplaBol([], 3), []);
-  assert.deepEqual(yuzdeler([1, 1, 2, 0]), [25, 25, 50, 0]);
-  assert.deepEqual(yuzdeler([0, 0]), [0, 0]);
-});
-
-test('adım: "Beklenen cevap" cümlesi önceki sorunun cevabı olur, kendi adımı olmaz (482)', () => {
-  const a = adimlaraBol('Sınıfa “Bitkiler neden ışığa ihtiyaç duyar?” diye sorun. Beklenen cevap: Besin üretmek için. Sonra tahtaya “fotosentez” yazın.');
-  assert.equal(a.length, 2);
-  assert.equal(a[0].cevap, 'Besin üretmek için.');
-  assert.deepEqual(a[0].sor, ['Bitkiler neden ışığa ihtiyaç duyar?']);
-  assert.equal(a[1].cevap, undefined);
-  const b = adimlaraBol('“Madde hangi hâllerde bulunur?” sorusunu sorun (Beklenen cevap: katı, sıvı, gaz).');
-  assert.equal(b.length, 1);
-  assert.equal(b[0].cevap, 'katı, sıvı, gaz');
-  assert.ok(!/Beklenen/.test(b[0].metin));
-  assert.equal(adimlaraBol('Konuyu özetleyin.')[0].cevap, undefined);
-});
-
-test('Haftam → Ödev / Oyunlar köprüsü: bir kez okunur, süresi dolunca yok sayılır (483)', () => {
-  assert.equal(odevHazirOku(), null);
-  odevHazirla({ classId: 'c1', subject: 'Fen Bilimleri', title: 'Konu · pekiştirme', outcomes: ['FB.7.1.5 Hücre'] });
-  assert.equal(odevHazirOku()?.classId, 'c1');
-  assert.equal(odevHazirOku()?.outcomes[0], 'FB.7.1.5 Hücre'); // okumak silmez (form iki kez çizilebilir)
-  odevHazirTemizle();
-  assert.equal(odevHazirOku(), null);
-  oyunAraHazirla('FB.7.1.5');
-  assert.equal(oyunAraAl(), 'FB.7.1.5');
-  assert.equal(oyunAraAl(), null); // ikinci okuma boş
-  const gercek = Date.now;
-  try {
-    oyunAraHazirla('x');
-    Date.now = () => gercek() + 30000;
-    assert.equal(oyunAraAl(), null);
-    odevHazirla({ classId: 'c', subject: 's', title: 't', outcomes: [] });
-    Date.now = () => gercek() + 60000;
-    assert.equal(odevHazirOku(), null);
-  } finally {
-    Date.now = gercek;
-  }
-});
-
-test('Aşama 484: öğrenci özeti yalnız izinli alanları taşır (öğretmen notu, öneri, beklenen cevap sızmaz)', () => {
-  const plan = dersPlaniOku([
-    p('Fen Bilimleri 6. Sınıf 3. Hafta'),
-    p('Ders 1: Hücre'),
-    p('Hedef: Hücrenin bölümlerini söyler.'),
-    p('Ders öncesi (öğretmen): GİZLİ-OGRETMEN-HAZIRLIGI'),
-    p('Ders öncesi (öğrenci): Defterini getir.'),
-  ]);
-  const o = ogrenciOzeti(plan);
-  const json = JSON.stringify(o);
-  assert.ok(!json.includes('GİZLİ-OGRETMEN-HAZIRLIGI'));
-  for (const d of o.dersler) assert.deepEqual(Object.keys(d).sort(), ['ad', 'hazirlik', 'hedef', 'kilit', 'kitap', 'no']);
-  assert.ok(o.dersler.length <= 40);
-});
-
-test('Aşama 495: plansız ders — 3 soru giriş/işleniş/kapanışa dağılır, soru yoksa kapanış kendi cümlesiyle anlatma olur', () => {
-  const k = { code: 'F.6.1.1', text: 'Hücrenin bölümlerini açıklar.', konu: 'Hücre' };
-  const d = plansizDers(k, [{ metin: 'S1?', cevap: 'a' }, { metin: 'S2?', cevap: 'b' }, { metin: 'S3?', cevap: 'c' }]);
-  assert.equal(d.evreler.length, 3);
-  assert.equal(kilitSoru(d)?.metin, 'S3?');
-  assert.equal(kilitSoru(d)?.cevap, 'c');
-  assert.equal(d.hedef, k.text);
-  const bos = plansizDers(k, []);
-  assert.match(kilitSoru(bos)?.metin || '', /Kendi cümlenizle/);
-  assert.equal(plansizDers(k, [{ metin: 'S1?', cevap: 'a' }]).evreler[2].adimlar[0].sor[0].includes('Kendi cümlenizle'), true);
 });

@@ -18,13 +18,13 @@ export function ilkSoru(d: Ders): string {
 }
 
 /** Kilit kontrol sorusu (ders sonunda herkes cevaplayabilmeli): kapanıştaki çıkış kartı cümlesi, yoksa son soru, yoksa ölçme aracı */
-export function kilitSoru(d: Ders): { metin: string; kaynak: 'cikis' | 'soru' | 'olcme'; cevap?: string } | null {
+export function kilitSoru(d: Ders): { metin: string; kaynak: 'cikis' | 'soru' | 'olcme' } | null {
   const son = d.evreler[d.evreler.length - 1];
   if (son) {
-    for (const a of son.adimlar) if (a.alinti[0] && /cikis|tamamla|karti/.test(katla(a.metin))) return { metin: a.alinti[0], kaynak: 'cikis', cevap: a.cevap };
-    for (const a of [...son.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru', cevap: a.cevap };
+    for (const a of son.adimlar) if (a.alinti[0] && /cikis|tamamla|karti/.test(katla(a.metin))) return { metin: a.alinti[0], kaynak: 'cikis' };
+    for (const a of [...son.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru' };
   }
-  for (const e of [...d.evreler].reverse()) for (const a of [...e.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru', cevap: a.cevap };
+  for (const e of [...d.evreler].reverse()) for (const a of [...e.adimlar].reverse()) if (a.sor[0]) return { metin: a.sor[0], kaynak: 'soru' };
   return d.olcme ? { metin: d.olcme, kaynak: 'olcme' } : null;
 }
 
@@ -133,26 +133,4 @@ export function tahtaPuntosu(uzunluk: number, secilen: number): number {
   const s = Math.min(2, Math.max(0, Math.round(secilen)));
   const kisalt = uzunluk > 220 ? 2 : uzunluk > 120 ? 1 : 0;
   return Math.max(0, s - kisalt);
-}
-
-/** Aşama 484: öğrencinin göreceği özet. YALNIZ şunlar çıkar: dersin adı, hedefi, kitap sayfası, öğrenci hazırlığı, kilit soru (cevapsız).
- *  Öğretmen önerisi, yanılgı, not, destek/zenginleştirme, beklenen cevap, sınıf verisi ASLA girmez. */
-export interface OgrenciDers { no: number; ad: string; hedef: string; kitap: string; hazirlik: string; kilit: string }
-export interface OgrenciOzeti { tema: string; dersler: OgrenciDers[] }
-const kes = (x: string | undefined, n: number) => (x || '').replace(/\s+/g, ' ').trim().slice(0, n);
-export function ogrenciOzeti(plan: DersPlani): OgrenciOzeti {
-  return {
-    tema: kes(plan.genel?.tema, 120),
-    dersler: plan.dersler.slice(0, 40).map((d) => {
-      const sf = kitapSayfalari(d);
-      return {
-        no: d.no,
-        ad: kes(d.ad, 160),
-        hedef: kes(d.hedef, 300),
-        kitap: sf.length ? `s. ${sayfaYazi(sf)}` : '',
-        hazirlik: kes(d.oncesi.ogrenci, 300),
-        kilit: kes(kilitSoru(d)?.metin, 220),
-      };
-    }),
-  };
 }
