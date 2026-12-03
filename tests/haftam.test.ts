@@ -5,6 +5,7 @@ import { docxBloklari } from '../src/lib/dersPlani/docx';
 import { adimlaraBol, dersPlaniOku, listeBol, type Blok } from '../src/lib/dersPlani/okuyucu';
 import { odevHazirla, odevHazirOku, odevHazirTemizle, oyunAraAl, oyunAraHazirla } from '../src/lib/haftamGecis';
 import { devamEt, duraklat, gecenMs, saatDakika, sureBaslangic } from '../src/lib/dersPlani/dersDurumu';
+import { plansizDers } from '../src/lib/dersPlani/plansiz';
 import { gruplaBol, kisaAd, rastgeleSec, yuzdeler } from '../src/lib/dersPlani/sinifAraclari';
 import { adimMetni, ciktiKisaAd, kilitSoru, ogrenciOzeti, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
 import { dersAnahtari, haftaAraligi, haftaMetinden, haftaNo, haftaYazi, isoGun, pazartesi, planDersi, planDurumu, planHaftasi, planOzeti, sinifDuzeyi, tarihAraligiYazi, temaAdi } from '../src/lib/dersPlani/hafta';
@@ -255,4 +256,16 @@ test('Aşama 484: öğrenci özeti yalnız izinli alanları taşır (öğretmen 
   assert.ok(!json.includes('GİZLİ-OGRETMEN-HAZIRLIGI'));
   for (const d of o.dersler) assert.deepEqual(Object.keys(d).sort(), ['ad', 'hazirlik', 'hedef', 'kilit', 'kitap', 'no']);
   assert.ok(o.dersler.length <= 40);
+});
+
+test('Aşama 495: plansız ders — 3 soru giriş/işleniş/kapanışa dağılır, soru yoksa kapanış kendi cümlesiyle anlatma olur', () => {
+  const k = { code: 'F.6.1.1', text: 'Hücrenin bölümlerini açıklar.', konu: 'Hücre' };
+  const d = plansizDers(k, [{ metin: 'S1?', cevap: 'a' }, { metin: 'S2?', cevap: 'b' }, { metin: 'S3?', cevap: 'c' }]);
+  assert.equal(d.evreler.length, 3);
+  assert.equal(kilitSoru(d)?.metin, 'S3?');
+  assert.equal(kilitSoru(d)?.cevap, 'c');
+  assert.equal(d.hedef, k.text);
+  const bos = plansizDers(k, []);
+  assert.match(kilitSoru(bos)?.metin || '', /Kendi cümlenizle/);
+  assert.equal(plansizDers(k, [{ metin: 'S1?', cevap: 'a' }]).evreler[2].adimlar[0].sor[0].includes('Kendi cümlenizle'), true);
 });

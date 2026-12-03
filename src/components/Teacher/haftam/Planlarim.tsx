@@ -4,11 +4,14 @@
 // Liste yalnız özet okur; tam plan karta dokununca iner. Açılışta bu haftanın kartı görünür yere gelir.
 // ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Play, Target, Upload } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Play, Presentation, Target, Upload } from 'lucide-react';
 import { Segmented, cx } from '../../ui/kit';
 import { gunEkle, haftaYazi, isoGun, pazartesi, planDurumu, tarihAraligiYazi, type PlanDurumu } from '../../../lib/dersPlani/hafta';
 import { haftamIlerleme, type HaftamBenim, type HaftamPlanSatir, type SubeIlerleme } from '../../../services/haftamService';
+import { lazyNamed } from '../../../lib/lazyLoad';
 import { BTN, dersRengi } from './parcalar';
+
+const PlansizDers = lazyNamed<React.ComponentProps<typeof import('./PlansizDers').PlansizDers>>(() => import('./PlansizDers'), 'PlansizDers'); // Aşama 495
 
 const PlanKarti: React.FC<{ k: HaftamPlanSatir; yilBas: string; durum: PlanDurumu; onAc: (derste?: boolean) => void }> = ({ k, yilBas, durum, onAc }) => {
   const kodlar = k.ozet.ciktilar?.filter((c) => c.kod).slice(0, 2) || [];
@@ -173,6 +176,7 @@ export const Planlarim: React.FC<{
 }> = ({ planlar, benim, surum, onAc, onYukle }) => {
   const duzeyler = useMemo(() => [...new Set(planlar.map((k) => k.sinif_duzeyi))].sort((a, b) => a - b), [planlar]);
   const [sec, setSec] = useState<string>('hepsi');
+  const [plansiz, setPlansiz] = useState(false); // Aşama 495
   const durumlar = useMemo(() => new Map(planlar.map((k) => [k.id, planDurumu(benim.bugun, k.hafta_bas, k.hafta_bit)])), [planlar, benim.bugun]);
   const sirali = useMemo(
     () =>
@@ -211,6 +215,12 @@ export const Planlarim: React.FC<{
         <div className="flex flex-wrap items-center gap-2">
           {duzeyler.length > 1 && (
             <Segmented size="sm" value={sec} onChange={setSec} items={[{ value: 'hepsi', label: 'Tümü' }, ...duzeyler.map((n) => ({ value: String(n), label: `${n}. sınıf` }))]} />
+          )}
+          {benim.dersler.length > 0 && (
+            <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={() => setPlansiz(true)}>
+              <Presentation className="w-3.5 h-3.5" />
+              Plansız ders
+            </button>
           )}
           {onYukle && (
             <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={onYukle}>
@@ -289,6 +299,7 @@ export const Planlarim: React.FC<{
           <div className="ui-card ui-card-pad text-center text-sm text-muted">Bu haftaya ait plan yok. İdare gönderince burada görünür{onYukle ? '; isterseniz kendi planınızı yükleyin' : ''}.</div>
         )}
       </section>
+      {plansiz && <PlansizDers benim={benim} onClose={() => setPlansiz(false)} />}
     </div>
   );
 };
