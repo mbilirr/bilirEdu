@@ -9,7 +9,7 @@
 //  konu sonu rehberliğe öner.
 // ============================================================================
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Backpack, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Backpack, Gamepad2, BookOpen, Check, ClipboardCheck, Clock, ExternalLink, FileQuestion, FileText, Lightbulb, ListChecks, NotebookPen, Play, Route, Sparkles, Target, Trash2, UsersRound } from 'lucide-react';
 import { Panel, Segmented, cx } from '../../ui/kit';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import type { DersPlani } from '../../../lib/dersPlani/okuyucu';
@@ -18,6 +18,8 @@ import { haftaYazi, isoGun, planDurumu, tarihAraligiYazi } from '../../../lib/de
 import { haftamEkSil, haftamEkler, haftamIlerleme, haftamNotlari, type HaftamBenim, type HaftamDersNotu, type HaftamEk, type HaftamPlanSatir, type SubeIlerleme } from '../../../services/haftamService';
 import { dataService } from '../../../services/dataService';
 import { hataBildir } from '../../../lib/bildirim';
+import { setQuickFocus } from '../../../lib/quickFocus';
+import { odevHazirla, oyunAraHazirla } from '../../../lib/haftamGecis';
 import type { TeacherTabType } from '../../../types';
 import { subeOnerisi } from '../../../lib/dersPlani/rehber';
 import { hazirlikAnahtari, hazirlikOku, hazirlikYaz } from '../../../lib/dersPlani/dersDurumu';
@@ -170,6 +172,27 @@ export const PlanRehberi: React.FC<{
     } catch (e) {
       hataBildir('Not kaldırılamadı', e instanceof Error ? e.message : undefined);
     }
+  };
+  // Aşama 483: Ders bitince › Pekiştirme — Ödev formu ya da Oyunlar soru bankası bu dersin kazanımıyla açılır (bölüm kapalıysa düğme yok)
+  const odevVar = dataService.canUseTab('homework') && dataService.canGiveHomework();
+  const oyunVar = dataService.canUseTab('oyunlar');
+  const pekistirmeCikti = plan.ciktilar.find((c) => c.kod === dersinCiktisi(plan, ders)) || plan.ciktilar[0];
+  const pekistirmeKod = pekistirmeCikti?.kod || '';
+  const odevVer = () => {
+    if (!onNavigate) return;
+    odevHazirla({
+      classId: sube,
+      subject: satir.ders,
+      title: `${satir.ozet.kisa || ders.ad} · pekiştirme`.slice(0, 120),
+      outcomes: pekistirmeCikti ? [`${pekistirmeCikti.kod ? pekistirmeCikti.kod + ' ' : ''}${pekistirmeCikti.ad}`.trim()] : [],
+    });
+    onNavigate('homework');
+    setTimeout(() => setQuickFocus('action', 'homework-create', ''), 0);
+  };
+  const oyunla = () => {
+    if (!onNavigate) return;
+    oyunAraHazirla(pekistirmeKod || satir.ders);
+    onNavigate('oyunlar');
   };
   const kilit = kilitSoru(ders);
   const yan = yanilgilar(ders);
@@ -568,6 +591,25 @@ export const PlanRehberi: React.FC<{
                     {dersNotu ? 'Notu düzenle' : 'Ders sonu notu'}
                   </button>
                   {dersNotu && <span className="text-2xs text-muted">{subeAd}: {KALDI_YAZI[dersNotu.kaldi].toLocaleLowerCase('tr-TR')}</span>}
+                </div>
+              )}
+              {subeler.length > 0 && onNavigate && (odevVar || oyunVar) && (
+                <div className="mt-3 pt-3 border-t border-line">
+                  <div className="ui-eyebrow">Pekiştirme · {pekistirmeKod || satir.ders}</div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    {odevVar && (
+                      <button type="button" className={cx(BTN, 'ui-btn-secondary w-28')} onClick={odevVer} title={`${subeAd} için ödev formu, kazanım seçili gelir`}>
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Ödev ver
+                      </button>
+                    )}
+                    {oyunVar && (
+                      <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={oyunla} title="Soru bankası bu kazanımla süzülür">
+                        <Gamepad2 className="w-3.5 h-3.5" />
+                        Oyunla pekiştir
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </Panel>

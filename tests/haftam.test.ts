@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { docxBloklari } from '../src/lib/dersPlani/docx';
 import { adimlaraBol, dersPlaniOku, listeBol, type Blok } from '../src/lib/dersPlani/okuyucu';
+import { odevHazirla, odevHazirOku, odevHazirTemizle, oyunAraAl, oyunAraHazirla } from '../src/lib/haftamGecis';
 import { devamEt, duraklat, gecenMs, saatDakika, sureBaslangic } from '../src/lib/dersPlani/dersDurumu';
 import { gruplaBol, kisaAd, rastgeleSec, yuzdeler } from '../src/lib/dersPlani/sinifAraclari';
 import { adimMetni, ciktiKisaAd, kilitSoru, kitapSayfalari, sayfaYazi, tahtaPuntosu, yanilgilar } from '../src/lib/dersPlani/rehber';
@@ -216,4 +217,27 @@ test('adım: "Beklenen cevap" cümlesi önceki sorunun cevabı olur, kendi adım
   assert.equal(b[0].cevap, 'katı, sıvı, gaz');
   assert.ok(!/Beklenen/.test(b[0].metin));
   assert.equal(adimlaraBol('Konuyu özetleyin.')[0].cevap, undefined);
+});
+
+test('Haftam → Ödev / Oyunlar köprüsü: bir kez okunur, süresi dolunca yok sayılır (483)', () => {
+  assert.equal(odevHazirOku(), null);
+  odevHazirla({ classId: 'c1', subject: 'Fen Bilimleri', title: 'Konu · pekiştirme', outcomes: ['FB.7.1.5 Hücre'] });
+  assert.equal(odevHazirOku()?.classId, 'c1');
+  assert.equal(odevHazirOku()?.outcomes[0], 'FB.7.1.5 Hücre'); // okumak silmez (form iki kez çizilebilir)
+  odevHazirTemizle();
+  assert.equal(odevHazirOku(), null);
+  oyunAraHazirla('FB.7.1.5');
+  assert.equal(oyunAraAl(), 'FB.7.1.5');
+  assert.equal(oyunAraAl(), null); // ikinci okuma boş
+  const gercek = Date.now;
+  try {
+    oyunAraHazirla('x');
+    Date.now = () => gercek() + 30000;
+    assert.equal(oyunAraAl(), null);
+    odevHazirla({ classId: 'c', subject: 's', title: 't', outcomes: [] });
+    Date.now = () => gercek() + 60000;
+    assert.equal(odevHazirOku(), null);
+  } finally {
+    Date.now = gercek;
+  }
 });
