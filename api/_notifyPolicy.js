@@ -32,12 +32,14 @@ export const MAIL_EVENT_CATEGORY = {
   'etut-cancelled': 'etut',
   'etut-attendance': 'yoklama',
   'etut-no-attendance': 'yoklama',
+  'etut-yoklama-ozet': 'yoklama', // Aşama 501: günün son etüdünden sonra Müdür Yrd. + Rehberlik'e özet
   'etut-eksik-ogrenci': 'etut', // Aşama 422: rehberliğe etüde yazılmamış öğrenciler
   'etut-konu-onay': 'etut', // Aşama 423: ders öğretmenine etüt konusu sorusu
   'etut-konu-degisti': 'etut', // Aşama 423: değişen konu rehberliğe
   'ders-devamsizlik-ozet': 'devamsizlik', // Aşama 223
   'ders-devamsizlik-ders': 'devamsizlik', // Aşama 231: ders sonu bildirimi
   'ders-devamsizlik-sinir': 'devamsizlik', // Aşama 232: devamsızlık sınırı uyarısı (veli)
+  'ders-yoklama-ozet': 'devamsizlik', // Aşama 501: Müdür Yrd.'ya günde iki özet
   'ders-yoklama-gecikme': 'devamsizlik', // Aşama 391: idareye "ders yoklaması alınmadı" (eskiden izinsiz, her zaman giderdi)
   'ders-devamsizlik-sinir-idare': 'devamsizlik', // Aşama 391: idareye devamsızlık sınırı özeti
   'question-target': 'soru',

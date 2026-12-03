@@ -20,6 +20,7 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'etut-attendance': ['Etüt yoklama bağlantısı', 'etut'],
   'etut-scheduled': ['Etüt hatırlatması', 'etut'],
   'etut-no-attendance': ['Yoklama alınmadı uyarısı', 'etut'],
+  'etut-yoklama-ozet': ['Etüt yoklaması özeti (günlük)', 'etut'], // Aşama 501
   'etut-eksik-ogrenci': ['Etüde yazılmamış öğrenciler', 'etut'], // Aşama 422
   'etut-konu-onay': ['Etüt konusu sorusu', 'etut'], // Aşama 423
   'etut-konu-degisti': ['Etüt konusu değişti', 'etut'], // Aşama 423
@@ -38,6 +39,7 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'ders-devamsizlik-sinir': ['Devamsızlık sınırı', 'ders'],
   'ders-devamsizlik-sinir-idare': ['Devamsızlık sınırı (idare)', 'ders'],
   'ders-yoklama-gecikme': ['Ders yoklaması alınmadı', 'ders'],
+  'ders-yoklama-ozet': ['Ders yoklaması özeti (günde iki)', 'ders'], // Aşama 501
   'deneme-karne': ['Deneme karnesi', 'deneme'],
   'deneme-karne-link': ['Deneme karnesi bağlantısı', 'deneme'],
   'deneme-karne-veli': ['Deneme karnesi (veli)', 'deneme'],

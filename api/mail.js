@@ -68,7 +68,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet']); // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet']); // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -3326,7 +3326,153 @@ async function noAttendanceRecipients(etut, cache) {
   }
   return cache.admins.get(key);
 }
+// ----------------------------------------------------------------------------- Aşama 501: yoklama özetleri
+// ETÜT: günün SON etüdü bittikten 5 dk sonra, yoklaması alınmayan etütler TEK e-postayla Müdür Yrd. + Rehberlik'e.
+// DERS: Müdür Yrd.'ya günde iki özet (öğle arasında sabahki dersler; son dersten sonra öğleden sonraki dersler).
+// Bu SQL kuruluysa eski anlık uyarılar (etüt başına / ders başına) durur; 501 SQL'i yoksa eskisi aynen sürer.
+let ozetKuruluOnbellek = { at: 0, var: false };
+async function ozetSqlKurulu() {
+  if (Date.now() - ozetKuruluOnbellek.at < 5 * 60 * 1000) return ozetKuruluOnbellek.var;
+  let v = false;
+  try {
+    await rest('rpc/yoklama_ozet_alicilar', { token: 'service', method: 'POST', body: { p_kurum: '00000000-0000-0000-0000-000000000000', p_roller: ['mudur_yardimcisi'] } });
+    v = true;
+  } catch (err) {
+    v = !(err && (err.status === 404 || err.code === 'PGRST202' || err.code === '42883'));
+  }
+  ozetKuruluOnbellek = { at: Date.now(), var: v };
+  return v;
+}
+async function ozetRpc(fn, body) {
+  try {
+    return await rest(`rpc/${fn}`, { token: 'service', method: 'POST', body: body || {} });
+  } catch (err) {
+    if (err && (err.status === 404 || err.code === 'PGRST202' || err.code === '42883' || err.code === '42P01')) return null; // 480 kurulu değil
+    throw err;
+  }
+}
+// Alıcı başına süzgeç: duzeyler doluysa yalnız o düzeylerin kayıtları (459 "takip ettiği sınıflar"); hiçbir kaydın düzeyi
+// kimsenin takibinde değilse kayıt herkese gider. Kayıtların düzeyi bilinmiyorsa (sınıfsız) herkese gider.
+function ozetAliciKayitlari(alicilar, kayitlar) {
+  const takipEdilen = new Set();
+  for (const a of alicilar) for (const d of Array.isArray(a.duzeyler) ? a.duzeyler : []) takipEdilen.add(String(d));
+  const kayitDuzeyleri = (k) => (Array.isArray(k.duzeyler) ? k.duzeyler : k.duzey != null ? [k.duzey] : []).map(String);
+  const sahipsiz = (k) => {
+    const dz = kayitDuzeyleri(k);
+    return !dz.length || !dz.some((d) => takipEdilen.has(d));
+  };
+  return alicilar.map((a) => {
+    const sinirli = Array.isArray(a.duzeyler) && a.duzeyler.length > 0;
+    const benim = sinirli ? kayitlar.filter((k) => sahipsiz(k) || kayitDuzeyleri(k).some((d) => a.duzeyler.map(String).includes(d))) : kayitlar;
+    return { a, benim };
+  });
+}
+const ozetSaat = (v) => clean(v).slice(0, 5);
+async function actionEtutYoklamaOzet(req, deadline) {
+  const out = { kurum: 0, etut: 0, sent: 0, failed: 0, skipped: 0, noRecipient: 0 };
+  const list = await ozetRpc('etut_yoklama_ozet_tara');
+  if (!Array.isArray(list)) return out;
+  const url = appUrl(req);
+  for (const k of list) {
+    if (Date.now() > deadline) break;
+    const kurumId = String((k && k.kurum_id) || '');
+    const tarih = String((k && k.tarih) || '');
+    const etutler = Array.isArray(k && k.etutler) ? k.etutler : [];
+    if (!KURUM_ID_RE.test(kurumId) || !/^\d{4}-\d{2}-\d{2}$/.test(tarih) || !etutler.length) continue;
+    out.kurum++;
+    out.etut += etutler.length;
+    const alicilar = (Array.isArray(k.alicilar) ? k.alicilar : []).filter((a) => a && isEmail(a.email)).slice(0, 12);
+    const items = [];
+    for (const { a, benim } of ozetAliciKayitlari(alicilar, etutler)) {
+      if (!benim.length) continue;
+      const rows = benim.slice(0, 40).map((e) => [
+        `${ozetSaat(e.saat) || 'Saat yok'} · ${clean(e.ders)}${clean(e.konu) ? ` – ${clean(e.konu)}` : ''}`,
+        `${(Array.isArray(e.ogretmenler) ? e.ogretmenler : []).map(clean).filter(Boolean).join(', ') || 'Öğretmen yazılı değil'}${(Array.isArray(e.siniflar) && e.siniflar.length) ? ` · ${e.siniflar.map(clean).join(', ')}` : ''}`,
+      ]);
+      const fazla = benim.length > 40 ? benim.length - 40 : 0;
+      items.push({
+        event: 'etut-yoklama-ozet',
+        refId: `${kurumId}|${tarih}`,
+        refTitle: `Etüt yoklaması özeti – ${tarih}`,
+        to: String(a.email).trim().toLowerCase(),
+        toName: clean(a.ad),
+        role: 'ogretmen',
+        subject: `Yoklaması alınmayan etütler: ${benim.length} – ${trDate(tarih)}`,
+        ...layout({
+          heading: 'Yoklaması alınmayan etütler',
+          greeting: clean(a.ad) ? `Merhaba ${clean(a.ad)},` : 'Merhaba,',
+          intro: `Bugünkü etütler bitti; aşağıdaki etütlerin yoklaması alınmadı.${fazla ? ` (+${fazla} etüt daha)` : ''}`,
+          rows,
+          buttonLabel: 'Sisteme git',
+          url,
+          footer: 'Bu özet günün son etüdünden 5 dakika sonra, günde bir kez gönderilir.',
+        }),
+      });
+    }
+    if (!items.length) {
+      out.noRecipient += etutler.length;
+      await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: 'etut' }); // alıcı yok: her turda yeniden denenmesin
+      continue;
+    }
+    if (await aktGonder(kurumId, items, deadline, out)) await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: 'etut' });
+  }
+  return out;
+}
+async function actionDersYoklamaOzet(req, deadline) {
+  const out = { kurum: 0, ders: 0, sent: 0, failed: 0, skipped: 0, noRecipient: 0 };
+  const list = await ozetRpc('ders_yoklama_ozet_tara');
+  if (!Array.isArray(list)) return out;
+  const url = appUrl(req);
+  for (const k of list) {
+    if (Date.now() > deadline) break;
+    const kurumId = String((k && k.kurum_id) || '');
+    const tarih = String((k && k.tarih) || '');
+    const tur = k && k.tur === 'ders_sabah' ? 'ders_sabah' : k && k.tur === 'ders_ogleden_sonra' ? 'ders_ogleden_sonra' : '';
+    const dersler = Array.isArray(k && k.dersler) ? k.dersler : [];
+    if (!KURUM_ID_RE.test(kurumId) || !/^\d{4}-\d{2}-\d{2}$/.test(tarih) || !tur || !dersler.length) continue;
+    out.kurum++;
+    out.ders += dersler.length;
+    const alicilar = (Array.isArray(k.alicilar) ? k.alicilar : []).filter((a) => a && isEmail(a.email)).slice(0, 12);
+    const sabah = tur === 'ders_sabah';
+    const items = [];
+    for (const { a, benim } of ozetAliciKayitlari(alicilar, dersler)) {
+      if (!benim.length) continue;
+      const rows = benim.slice(0, 60).map((d) => [
+        `${clean(d.class_ad)} · ${Number(d.sira) || ''}. ders${clean(d.bas) ? ` (${ozetSaat(d.bas)}${clean(d.bit) ? `–${ozetSaat(d.bit)}` : ''})` : ''}`,
+        `${clean(d.ders)} — ${(Array.isArray(d.ogretmenler) ? d.ogretmenler : []).map(clean).filter(Boolean).join(', ') || 'Öğretmen yazılı değil'}`,
+      ]);
+      const fazla = benim.length > 60 ? benim.length - 60 : 0;
+      items.push({
+        event: 'ders-yoklama-ozet',
+        refId: `${kurumId}|${tarih}|${tur}`,
+        refTitle: `Ders yoklaması özeti – ${tarih}`,
+        to: String(a.email).trim().toLowerCase(),
+        toName: clean(a.ad),
+        role: 'ogretmen',
+        subject: `${sabah ? 'Sabah' : 'Öğleden sonra'} yoklaması alınmayan dersler: ${benim.length} – ${trDate(tarih)}`,
+        ...layout({
+          heading: sabah ? 'Sabah dersleri: yoklaması alınmayanlar' : 'Öğleden sonra dersleri: yoklaması alınmayanlar',
+          greeting: clean(a.ad) ? `Merhaba ${clean(a.ad)},` : 'Merhaba,',
+          intro: `${sabah ? 'Öğle arasına kadar olan' : 'Öğleden sonraki'} derslerden aşağıdakilerin yoklaması alınmadı.${fazla ? ` (+${fazla} ders daha)` : ''}`,
+          rows,
+          buttonLabel: 'Sisteme git',
+          url,
+          footer: 'Ders yoklaması özeti günde iki kez gönderilir: öğle arasında ve son dersten sonra. Alıcıları Yönetim › Ders programı › Ders saatleri bölümünden değiştirebilirsiniz.',
+        }),
+      });
+    }
+    if (!items.length) {
+      out.noRecipient += dersler.length;
+      await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: tur });
+      continue;
+    }
+    if (await aktGonder(kurumId, items, deadline, out)) await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: tur });
+  }
+  return out;
+}
+
 async function actionNoAttendanceAlerts(req, deadline) {
+  if (await ozetSqlKurulu()) return { checked: 0, due: 0, sent: 0, failed: 0, skipped: 0, noEmail: 0, ozet: true }; // Aşama 501: etüt yoklama özeti devrede, anlık uyarı yok
   const now = istanbulNow();
   const nowAbs = Date.UTC(+now.date.slice(0, 4), +now.date.slice(5, 7) - 1, +now.date.slice(8, 10)) / 60000 + now.minutes;
   const from = addDaysStr(now.date, -NOATT_LOOKBACK_DAYS);
@@ -4495,6 +4641,7 @@ async function actionDersYoklamaGecikme(req, deadline) {
   try {
     await rest('rpc/ders_gecikme_temizle', { token: 'service', method: 'POST', body: {} });
   } catch {}
+  if (await ozetSqlKurulu()) return out; // Aşama 501: ders yoklama özeti (günde iki) devrede; anlık e-posta yok, ekrandaki geciken listesi sürer
   const url = appUrl(req);
   for (const k of Array.isArray(list) ? list : []) {
     if (Date.now() > deadline) break;
@@ -7358,6 +7505,19 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] plan raporu hatası', err && err.message);
         }
+        // Aşama 501: yoklama özetleri (etüt: Müdür Yrd. + Rehberlik; ders: Müdür Yrd. günde iki)
+        let eo = null;
+        let doz = null;
+        try {
+          eo = await actionEtutYoklamaOzet(req, cronDeadline);
+        } catch (err) {
+          console.error('[mail] etüt yoklama özeti hatası', err && err.message);
+        }
+        try {
+          doz = await actionDersYoklamaOzet(req, cronDeadline);
+        } catch (err) {
+          console.error('[mail] ders yoklama özeti hatası', err && err.message);
+        }
         // Aşama 24: etüdü bitmiş ama yoklaması alınmamış etütler için yöneticiye uyarı
         let na = null;
         try {
@@ -7441,7 +7601,7 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] talep bildirimi tarama hatası', err && err.message);
         }
-        return res.status(200).json({ veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
+        return res.status(200).json({ veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, etutOzet: eo ? eo.sent : 0, dersOzet: doz ? doz.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
       }
       const r = await actionReminders(req, cronDeadline);
       // Günlük görevde de bir kez bakılır (10 dakikalık zamanlayıcı kurulmadıysa etüt e-postası hiç kaybolmasın)
@@ -7456,6 +7616,12 @@ export default async function handler(req, res) {
         pr = await actionPlanReports(req, cronDeadline);
       } catch (err) {
         console.error('[mail] günlük plan raporu hatası', err && err.message);
+      }
+      try {
+        await actionEtutYoklamaOzet(req, cronDeadline);
+        await actionDersYoklamaOzet(req, cronDeadline);
+      } catch (err) {
+        console.error('[mail] günlük yoklama özeti hatası', err && err.message);
       }
       let na = null;
       try {
