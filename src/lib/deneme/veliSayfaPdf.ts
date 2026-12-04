@@ -21,6 +21,8 @@ export interface VeliSayfaData {
   etut: { cumle: string; satirlar: Array<{ sol: string; sag: string; ton: 'ok' | 'bad' | 'muted' }> } | null;
   ipuclari: string[];
   denemeAdlari: string[]; // grafik etiketleri (trend sırasıyla)
+  /** Aşama 502: seçilen denemelerden öğrencinin katılmadıkları (sayfanın sonunda not; yoksa çıkmaz) */
+  katilmadi?: string;
 }
 
 const FG: RGB = [15, 23, 42];
@@ -453,7 +455,11 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
   }
 
   // ================================================================== 7. Öğretmenin notu + Evde destek (yan yana)
-  const kalan = H - 14 - y;
+  // Aşama 502: katılmadığı denemeler notu sayfanın sonunda; yeri not kutularından ayrılır (sayfa taşmaz)
+  font(6.6);
+  const kl = v.katilmadi?.trim() ? satirlar(v.katilmadi.trim(), CW - 13, 2) : [];
+  const katH = kl.length ? 4.6 + kl.length * 3.2 : 0;
+  const kalan = H - 14 - y - (katH ? katH + 3 : 0);
   const nh = Math.max(26, Math.min(62, kalan)); // sayfanın kalanını doldurur (elle yazılacak satırlar artar)
   const nw = CW * 0.5 - 2;
   kart(M, y, nw, nh);
@@ -483,6 +489,15 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
     ink(FG2);
     doc.text(l, ex + 8.8, iy);
     iy += l.length * 3.4 + 1.3;
+  }
+  if (kl.length) {
+    const ky = y + nh + 3;
+    kart(M, ky, CW, katH, WARN_SOFT, mix(WARN, 0.7));
+    fill(WARN);
+    doc.circle(M + 4.4, ky + 3.4, 0.8, 'F');
+    font(6.6);
+    ink(FG2);
+    doc.text(kl, M + 7, ky + 4.2, { lineHeightFactor: 3.2 / (6.6 * 0.3528) });
   }
 
   // ================================================================== Alt bilgi

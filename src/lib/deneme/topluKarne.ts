@@ -10,7 +10,8 @@ import { buildKarnePdfParts, karnePdfBlob, safeFileName } from './karnePdf';
 
 export type TopluProgress = (done: number, total: number, name: string) => void;
 export type TopluOpts = { signal?: AbortSignal; onProgress?: TopluProgress; loadExtra: (s: Student) => Promise<KarneExtra> };
-export type TopluOutcome = { done: number; skipped: number; aborted: boolean };
+/** Aşama 502: atlanan = seçilen denemelerin hiçbirine girmeyenler; hatali = karnesi hazırlanamayanlar (adlarıyla) */
+export type TopluOutcome = { done: number; skipped: number; aborted: boolean; atlanan: string[]; hatali: string[] };
 
 const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -33,21 +34,31 @@ export async function forEachStudentKarne(
     .filter((s) => byStudent.has(s.id))
     .sort((a, b) => (a.className || '').localeCompare(b.className || '', 'tr', { numeric: true }) || a.name.localeCompare(b.name, 'tr'));
   let done = 0;
-  let skipped = 0;
+  const atlanan: string[] = [];
+  const hatali: string[] = [];
+  const sonuc = (aborted: boolean): TopluOutcome => ({ done, skipped: atlanan.length + hatali.length, aborted, atlanan, hatali });
   for (let i = 0; i < list.length; i++) {
-    if (opts.signal?.aborted) return { done, skipped, aborted: true };
+    if (opts.signal?.aborted) return sonuc(true);
     const s = list[i];
     opts.onProgress?.(i, list.length, s.name);
-    const extra = await opts.loadExtra(s);
-    const k = buildStudentKarne(ctx, { id: s.id, name: s.name, className: s.className || '', no: s.studentNumber }, byStudent.get(s.id) || [], extra);
+    // Aşama 502: bir öğrencinin karnesi hazırlanamazsa toplu işlem durmaz; o öğrenci adıyla bildirilir
+    let k: BuiltKarne | null;
+    try {
+      const extra = await opts.loadExtra(s);
+      k = buildStudentKarne(ctx, { id: s.id, name: s.name, className: s.className || '', no: s.studentNumber }, byStudent.get(s.id) || [], extra);
+    } catch {
+      hatali.push(s.name);
+      await yieldToUi();
+      continue;
+    }
     if (k) {
       await fn(s, k);
       done++;
-    } else skipped++;
+    } else atlanan.push(s.name);
     await yieldToUi();
   }
   opts.onProgress?.(list.length, list.length, '');
-  return { done, skipped, aborted: !!opts.signal?.aborted };
+  return sonuc(!!opts.signal?.aborted);
 }
 
 const bundleName = (ctx: KarneContext, className: string) => safeFileName(`Karneler-${className}-${TUR_NAME[ctx.tur]}`);

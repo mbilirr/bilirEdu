@@ -9,7 +9,8 @@ import type { StudySuggestion } from './kazanimKarne';
 import type { PdfBlock } from './karnePdf';
 import { priorityKarne, veliKarneData } from './veliKurumKarne';
 import { sonDeneme, tekSayfaData } from './tekSayfaKarne';
-import { kazanimKarneBlocks, oncelikKarneBlocks, studentKarneBlocks, studyPlanKarneBlocks, usedSubjects, veliKarneBlocks } from './karneModel';
+import { dateTr, kazanimKarneBlocks, oncelikKarneBlocks, studentKarneBlocks, studyPlanKarneBlocks, usedSubjects, veliKarneBlocks } from './karneModel';
+import { oturumlarOf } from './lgs';
 
 export type PdfOrientation = 'portrait' | 'landscape';
 
@@ -37,14 +38,42 @@ export type KarneStudent = { id: string; name: string; className: string; no?: s
 /** Aşama 424: etutler — veli karnesinin "Aldığı etütler" bölümü */
 export type KarneExtra = { target: number | null; detailExamId?: string; veliNote?: string; planPicks?: StudySuggestion[]; etutler?: KarneEtut[] };
 
-/** Öğrencinin seçili türdeki karnesi; sonucu yoksa null */
+/**
+ * Aşama 502: öğrenci bu denemeye girdi mi? Optik dosyasında boş form olarak gelen (bütün oturumları boş) satır
+ * "girmedi" sayılır: karneye 0 puanlı deneme olarak girmez, "katılmadığı denemeler" notuna düşer.
+ */
+export function denemeyeGirdi(r: DenemeResult, exam: DenemeExam | undefined): boolean {
+  const eksik = r.stats?.missing;
+  if (!eksik?.length || !exam) return true;
+  return oturumlarOf(exam.subjects).some((o) => !eksik.includes(o));
+}
+
+/** Aşama 502: karnenin sonundaki not (seçilen denemelerden öğrencinin girmediği denemeler; ad + tarih) */
+export function katilmadigiNotu(exams: DenemeExam[]): string {
+  if (!exams.length) return '';
+  const ad = (e: DenemeExam) => `${e.name}${e.examDate ? ` (${dateTr(e.examDate)})` : ''}`;
+  return exams.length === 1
+    ? `Öğrencimiz ${ad(exams[0])} denemesine katılmamıştır. Karne analizinde bu denemenin verileri yoktur.`
+    : `Öğrencimiz şu denemelere katılmamıştır: ${exams.map(ad).join(', ')}. Karne analizinde bu denemelerin verileri yoktur.`;
+}
+
+/**
+ * Öğrencinin seçili türdeki karnesi; seçilen denemelerin hiçbirine girmediyse null.
+ * Aşama 502: girmediği denemeler atlanır, karne girdiği denemelerle çıkar ve sonuna not düşülür (tek sayfa karne hariç:
+ * o karne tek denemenindir, öğrenci o denemeye girmediyse karnesi yoktur).
+ */
 export function buildStudentKarne(ctx: KarneContext, s: KarneStudent, studentResults: DenemeResult[], extra: KarneExtra): BuiltKarne | null {
-  const results = studentResults.filter((r) => r.studentId === s.id);
-  if (!results.length) return null;
   const { tur, exams, scopeLabel } = ctx;
+  const examById = new Map(exams.map((e) => [e.id, e] as const));
+  const results = studentResults.filter((r) => r.studentId === s.id && denemeyeGirdi(r, examById.get(r.examId)));
+  if (!results.length) return null;
+  const girdigi = new Set(results.map((r) => r.examId));
+  const not = tur === 'tek' ? '' : katilmadigiNotu(exams.filter((e) => !girdigi.has(e.id)));
   const base = { studentName: s.name, className: s.className || '' };
   const out = (blocks: PdfBlock[] | null, footer: string, file: string): BuiltKarne | null =>
-    blocks && blocks.length ? { blocks, footer: `${s.name} ${footer}`, file: `${file}-${s.name}`, title: TUR_TITLE[tur], orientation: 'portrait' } : null;
+    blocks && blocks.length
+      ? { blocks: not ? notEkle(blocks, not) : blocks, footer: `${s.name} ${footer}`, file: `${file}-${s.name}`, title: TUR_TITLE[tur], orientation: 'portrait' }
+      : null;
   // Aşama 135: tek sayfa deneme sonuç karnesi (öğrenci o denemeye girmediyse karne yok; toplu çıktıda atlanır)
   if (tur === 'tek') {
     const exam = exams.find((e) => e.id === ctx.tekExamId) || sonDeneme(exams);
@@ -68,4 +97,11 @@ export function buildStudentKarne(ctx: KarneContext, s: KarneStudent, studentRes
     return out(studyPlanKarneBlocks({ ...base, exams, results, scopeLabel, suggestions: extra.planPicks }), 'çalışma planı karnesi', 'Calisma-Plani-Karnesi');
   }
   return out(studentKarneBlocks({ ...base, exams, results, target: extra.target, scopeLabel, detailExamId: extra.detailExamId }), 'deneme karnesi', 'Deneme-Karnesi');
+}
+
+/** Aşama 502: not karnenin sonuna; tek sayfalık veli karnesinde sayfanın içinde (ayrı boş sayfa açılmaz) */
+function notEkle(blocks: PdfBlock[], not: string): PdfBlock[] {
+  return blocks.map((b) => (b.kind === 'veliSayfa' ? { ...b, data: { ...b.data, katilmadi: not } } : b)).concat(
+    blocks.some((b) => b.kind === 'veliSayfa') ? [] : [{ kind: 'callout', title: 'Katılmadığı denemeler', tone: 'warning', lines: [not] }]
+  );
 }

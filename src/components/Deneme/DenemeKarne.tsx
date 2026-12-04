@@ -32,7 +32,7 @@ import {
 import { buildKarnePdfParts, downloadKarnePdf, karnePdfBase64, karnePdfBlob, safeFileName, type PdfBlock } from '../../lib/deneme/karnePdf';
 import { callMail, describeMailResult } from '../../lib/mailApi';
 import { fmtScore } from '../../lib/deneme/lgs';
-import { TUR_NAME, TUR_TITLE, buildStudentKarne, type KarneContext, type KarneExtra } from '../../lib/deneme/karneBuilder';
+import { TUR_NAME, TUR_TITLE, buildStudentKarne, denemeyeGirdi, type KarneContext, type KarneExtra } from '../../lib/deneme/karneBuilder';
 import { downloadClassPdf, downloadClassZip, forEachStudentKarne, type TopluOpts } from '../../lib/deneme/topluKarne';
 import { KarneSmsModal, type KarneSendKind, type SmsAudience } from './KarneSmsModal';
 import { ParentPickModal, parentRelations, pickParents, reachableIndexes, type ParentChannel } from '../Common/ParentPicker'; // Aşama 134
@@ -155,6 +155,8 @@ const takenByStudent = (results: DenemeResult[]) => {
 // her öğrenci için tek dokunuşla kendi karnesi açılır ("Sıradakini gönder" bir sonrakine geçer).
 // Aşama 101: ekranda seçili karne türü kullanılır; tek PDF / zip indirme; SMS ile 30 gün geçerli karne linki.
 type QueueState = 'bekliyor' | 'gonderildi' | 'atlandi' | 'hata';
+/** Aşama 502: bildirimde ad listesi (çoksa ilk 5 + "ve N öğrenci daha") */
+const adListesi = (adlar: string[]) => (adlar.length > 5 ? `${adlar.slice(0, 5).join(', ')} ve ${adlar.length - 5} öğrenci daha` : adlar.join(', '));
 const TOPLU_BTN = 'ui-btn ui-btn-secondary ui-btn-sm h-8 w-36 justify-center';
 // Aşama 134: toplu işlemlerde "İndir" ve "Gönder" ayrı küçük kutular
 const TOPLU_KUTU = 'rounded-xl border border-line bg-surface p-2 space-y-1.5';
@@ -219,7 +221,9 @@ const TopluKarneGonder: React.FC<{
 
   const withResults = useMemo(() => {
     if (!loaded) return [] as Student[];
-    const ids = new Set(loaded.results.map((r) => r.studentId));
+    // Aşama 502: boş form satırı (bütün oturumları boş) "girdi" sayılmaz; karne üreticisiyle aynı kural
+    const examById = new Map(loaded.exams.map((e) => [e.id, e] as const));
+    const ids = new Set(loaded.results.filter((r) => denemeyeGirdi(r, examById.get(r.examId))).map((r) => r.studentId));
     return classStudents
       .filter((s) => ids.has(s.id))
       .sort((a, b) => (a.className || '').localeCompare(b.className || '', 'tr', { numeric: true }) || a.name.localeCompare(b.name, 'tr'));
@@ -283,7 +287,14 @@ const TopluKarneGonder: React.FC<{
   const download = (kind: 'pdf' | 'zip') =>
     runToplu('Hazırlanıyor', async (data, opts) => {
       const r = kind === 'pdf' ? await downloadClassPdf(ctxOf(data), label, classStudents, data, opts) : await downloadClassZip(ctxOf(data), label, classStudents, data, opts);
-      if (!r.aborted) setNotice(r.done ? { tone: 'success', text: `${r.done} öğrencinin karnesi indirildi.` } : { tone: 'warning', text: 'Seçilen denemelerde sonucu olan öğrenci yok.' });
+      if (r.aborted) return;
+      // Aşama 502: karnesi çıkmayan öğrenci sessizce kaybolmaz; adıyla yazılır
+      const ek = [
+        r.atlanan.length ? `${isTek ? 'Bu denemeye girmediği' : 'Seçilen denemelerin hiçbirine girmediği'} için karnesi yok: ${adListesi(r.atlanan)}.` : '',
+        r.hatali.length ? `Karnesi hazırlanamadı: ${adListesi(r.hatali)}.` : '',
+      ].filter(Boolean);
+      if (!r.done) setNotice({ tone: 'warning', text: ek.length ? ek.join(' ') : 'Seçilen denemelerde sonucu olan öğrenci yok.' });
+      else setNotice({ tone: r.hatali.length ? 'warning' : 'success', text: [`${r.done} öğrencinin karnesi indirildi.`, ...ek].join(' ') });
     });
 
   // Aşama 119: alıcı seçilir (veli / öğrenci); e-postada deneme adı öğrencinin girdiği denemelerden
