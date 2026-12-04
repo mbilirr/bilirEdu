@@ -281,3 +281,28 @@ test('504: gün ve hafta yazısı', () => {
   assert.match(haftaYazisi('2026-11-30'), /haftası$/);
   assert.equal(haftaYazisi(null), '');
 });
+
+// Aşama 505: görüşme formu denetimi, uyarı kapatma, görüşme uyarısı yazısı
+import { bugunYmd, gorusmeHatasi, uyariAciklamasi as uyariAciklamasi505, uyariKapatilir } from '../src/lib/kocluk';
+
+test('505: görüşme formu kuralları (veritabanıyla aynı)', () => {
+  const b = '2026-12-04';
+  const g = { tarih: b, tur: 'yuz' as const, not: 'konuştuk', karar: '', sonraki: '' };
+  assert.equal(gorusmeHatasi(g, b), null);
+  assert.match(gorusmeHatasi({ ...g, tarih: '2026-12-05' }, b) || '', /ileri/);
+  assert.match(gorusmeHatasi({ ...g, tarih: '2025-12-01' }, b) || '', /bir yıl/);
+  assert.match(gorusmeHatasi({ ...g, not: '  ', karar: '' }, b) || '', /karar/);
+  assert.equal(gorusmeHatasi({ ...g, not: '', karar: 'Günde 40 soru' }, b), null);
+  assert.match(gorusmeHatasi({ ...g, sonraki: b }, b) || '', /sonra/);
+  assert.equal(gorusmeHatasi({ ...g, sonraki: '2026-12-11' }, b), null);
+  assert.match(gorusmeHatasi({ ...g, sonraki: '2027-07-01' }, b) || '', /6 ay/);
+  assert.match(gorusmeHatasi({ ...g, not: 'x'.repeat(1001) }, b) || '', /1000/);
+});
+
+test('505: uyarı kapatma imza ister; görüşme uyarısı yazısı', () => {
+  assert.equal(uyariKapatilir({ kod: 'dusus' }), false);
+  assert.equal(uyariKapatilir({ kod: 'dusus', imza: 'e1' }), true);
+  assert.equal(uyariAciklamasi505({ kod: 'gorusme', gun: 40 }), 'Son görüşme 40 gün önce');
+  assert.equal(uyariAciklamasi505({ kod: 'gorusme', gun: null }), 'Hiç görüşme yapılmadı');
+  assert.match(bugunYmd(new Date('2026-12-04T22:30:00Z')), /^2026-12-05$/); // İstanbul UTC+3
+});

@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 import type { StudentQuestionLog } from '../types';
 import { questionLogFromRow } from './satirDonusumleri';
 import type {
-  KoclukAday, KoclukAyrinti, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGrup, KoclukGrupEki, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
+  KoclukAday, KoclukAyrinti, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGorusmeGirdisi, KoclukGrup, KoclukGrupEki, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
 } from '../lib/kocluk';
 
 const KURULU_DEGIL = "Koçluk grupları için veritabanı kurulu değil. Supabase SQL Editor'de sql/490_kocluk_gruplari.sql dosyasını çalıştırın.";
@@ -144,7 +144,17 @@ export async function koclukOgrenciEki(grup: string, ogrenci: string): Promise<K
     throw hata504(error, 'Öz değerlendirme ve görüşler okunamadı.');
   }
   const d = (data || {}) as Partial<KoclukOgrenciEki>;
-  return { gorus_isteyebilir: d.gorus_isteyebilir === true, ozdeg: d.ozdeg || [], gorusler: d.gorusler || [] };
+  return {
+    gorus_isteyebilir: d.gorus_isteyebilir === true,
+    ozdeg: d.ozdeg || [],
+    gorusler: d.gorusler || [],
+    // Aşama 505: alanlar yoksa (sql/505 kurulu değil) görüşme bölümü çizilmez
+    ek505: Array.isArray(d.gorusmeler),
+    gorusme_yazabilir: d.gorusme_yazabilir === true,
+    kapatabilir: d.kapatabilir === true,
+    gorusmeler: d.gorusmeler || [],
+    kapanislar: d.kapanislar || [],
+  };
 }
 
 /** Görüş istenebilecek öğretmenler (sınıfın ders öğretmenleri; ders yazılmamışsa sınıfı görenler; koç hariç) */
@@ -196,4 +206,35 @@ export async function koclukOzdegDurum(): Promise<KoclukOzdegDurum | null> {
 export async function koclukOzdegKaydet(puan: number, ders: string, not: string): Promise<void> {
   const { error } = await supabase.rpc('kocluk_ozdeg_kaydet', { p_puan: puan, p_ders: ders.trim() || null, p_not: not.trim() || null });
   if (error) throw hata504(error, 'Öz değerlendirme kaydedilemedi.');
+}
+
+// ============================================================================
+// Aşama 505: görüşme kayıtları ve uyarıyı kapatma (sql/505)
+// ============================================================================
+const KURULU_DEGIL_505 = "Görüşme kayıtları için veritabanı güncel değil. Supabase SQL Editor'de sql/505_kocluk_gorusme_uyari_kapat.sql dosyasını çalıştırın.";
+function hata505(e: { code?: string; message?: string } | null, yedek: string): Error {
+  if (e && (e.code === 'PGRST202' || e.code === '42883')) return new Error(KURULU_DEGIL_505);
+  return hata(e, yedek);
+}
+/** Görüşme yazar ya da düzeltir (yalnız grubun koçu; açık grupta) */
+export async function koclukGorusmeKaydet(grup: string, ogrenci: string, g: KoclukGorusmeGirdisi): Promise<string> {
+  const p = { id: g.id || null, tarih: g.tarih, tur: g.tur, not: g.not.trim() || null, karar: g.karar.trim() || null, sonraki: g.sonraki || null };
+  const { data, error } = await supabase.rpc('kocluk_gorusme_kaydet', { p_grup: grup, p_ogrenci: ogrenci, p });
+  if (error) throw hata505(error, 'Görüşme kaydedilemedi.');
+  return String((data as { id?: string } | null)?.id || '');
+}
+/** Görüşmeyi siler (yalnız yazan koç) */
+export async function koclukGorusmeSil(id: string): Promise<void> {
+  const { error } = await supabase.rpc('kocluk_gorusme_sil', { p_id: id });
+  if (error) throw hata505(error, 'Görüşme silinemedi.');
+}
+/** Uyarıya "İlgilendim": kısa sonuç notuyla kapatır (durum değişince uyarı yeniden açılır) */
+export async function koclukUyariKapat(grup: string, ogrenci: string, kod: string, imza: string, sonuc: string): Promise<void> {
+  const { error } = await supabase.rpc('kocluk_uyari_kapat', { p_grup: grup, p_ogrenci: ogrenci, p_kod: kod, p_imza: imza, p_sonuc: sonuc.trim() });
+  if (error) throw hata505(error, 'Uyarı kapatılamadı.');
+}
+/** Kapatmayı geri alır (yalnız kapatan) */
+export async function koclukUyariGeriAl(id: string): Promise<void> {
+  const { error } = await supabase.rpc('kocluk_uyari_geri_al', { p_id: id });
+  if (error) throw hata505(error, 'Geri alınamadı.');
 }

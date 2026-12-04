@@ -57,7 +57,8 @@ export interface KoclukAday {
 }
 
 // Aşama 504: gorus, plan, ozdeg_dusuk, ozdeg_yok (sql/504 kocluk_uyarilar; liste kartı ve sayfa aynı kural)
-export type KoclukUyariKodu = 'dusus' | 'hedef' | 'soru' | 'katilim' | 'gorus' | 'plan' | 'ozdeg_dusuk' | 'ozdeg_yok';
+// Aşama 505: gorusme (görüşme kaydı tutulan grupta 30 gündür görüşülmeyen üye)
+export type KoclukUyariKodu = 'dusus' | 'hedef' | 'soru' | 'katilim' | 'gorus' | 'plan' | 'ozdeg_dusuk' | 'ozdeg_yok' | 'gorusme';
 export const UYARI_YAZI: Record<KoclukUyariKodu, string> = {
   dusus: 'Son denemelerde art arda düşüş',
   hedef: 'Hedef puanın belirgin altında',
@@ -67,6 +68,7 @@ export const UYARI_YAZI: Record<KoclukUyariKodu, string> = {
   plan: 'Geçen hafta planın yarısından azını yaptı',
   ozdeg_dusuk: 'Haftasını zor geçti olarak değerlendirdi',
   ozdeg_yok: '2 haftadır öz değerlendirme yok',
+  gorusme: 'Hiç görüşme yapılmadı',
 };
 export const uyariYazisi = (kod: string): string => UYARI_YAZI[kod as KoclukUyariKodu] || kod;
 
@@ -179,6 +181,10 @@ export interface KoclukUyariKaydi {
   yapilan?: number;
   toplam?: number;
   puan?: number;
+  /** Aşama 505: görüşme uyarısında son görüşmeden bu yana gün (hiç görüşülmediyse yok) */
+  gun?: number | null;
+  /** Aşama 505: uyarının imzası (son deneme, hafta, görüş kaydı…); "İlgilendim" bu imzaya bağlanır, durum değişince uyarı yeniden açılır */
+  imza?: string;
 }
 export interface KoclukOgrenci {
   id: string;
@@ -325,6 +331,7 @@ export function uyariAciklamasi(u: KoclukUyariKaydi): string {
   if (u.kod === 'gorus' && u.ders) return `${u.ders} öğretmeni "kötü gidiyor" dedi`;
   if (u.kod === 'plan' && sayiMi(u.yapilan) && sayiMi(u.toplam)) return `Geçen hafta planın ${u.toplam} görevinden ${u.yapilan} tanesini yaptı`;
   if (u.kod === 'ozdeg_dusuk' && sayiMi(u.puan)) return `Haftasını ${u.puan}/5 olarak değerlendirdi`;
+  if (u.kod === 'gorusme' && sayiMi(u.gun)) return `Son görüşme ${u.gun} gün önce`;
   return uyariYazisi(u.kod);
 }
 
@@ -486,6 +493,13 @@ export interface KoclukOgrenciEki {
   ozdeg: KoclukOzdegKaydi[];
   /** öğretmen başına en yeni istek (son 90 gün); bekleyenler önce */
   gorusler: KoclukGorus[];
+  /** Aşama 505 (sql/505 yoksa boş / false): bu gruptaki görüşmeler (son 20) ve kapatılan uyarılar (son 90 gün) */
+  gorusme_yazabilir: boolean;
+  kapatabilir: boolean;
+  gorusmeler: KoclukGorusme[];
+  kapanislar: KoclukUyariKapanis[];
+  /** sql/505 kurulu mu (görüşmeler bölümü yalnız kuruluysa çizilir) */
+  ek505: boolean;
 }
 export interface KoclukGorusAdayi {
   ogretmen_id: string;
@@ -563,3 +577,64 @@ export function gunYazisi(iso: string | null | undefined, simdi: Date = new Date
   if (fark === 1) return 'dün';
   return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
 }
+
+// ============================================================================
+// Aşama 505: görüşme kayıtları ve uyarıyı kapatma ("İlgilendim")
+// ============================================================================
+export type KoclukGorusmeTuru = 'yuz' | 'tel' | 'cevrim';
+export const GORUSME_TUR_YAZI: Record<KoclukGorusmeTuru, string> = { yuz: 'Yüz yüze', tel: 'Telefon', cevrim: 'Çevrim içi' };
+export const GORUSME_NOT_EN_COK = 1000;
+export const GORUSME_KARAR_EN_COK = 300;
+export const KAPANIS_EN_COK = 300;
+/** sql/505 ile aynı: sonraki görüşme en çok 180 gün sonrası */
+export const SONRAKI_EN_COK_GUN = 180;
+
+export interface KoclukGorusme {
+  id: string;
+  tarih: string;
+  tur: KoclukGorusmeTuru;
+  not: string | null;
+  karar: string | null;
+  sonraki: string | null;
+  koc: string;
+  /** yazan koç ben miyim (düzelt / sil) */
+  benim: boolean;
+}
+export interface KoclukUyariKapanis {
+  id: string;
+  uyari: KoclukUyariKaydi;
+  sonuc: string;
+  kapatan: string;
+  at: string;
+  benim: boolean;
+}
+export interface KoclukGorusmeGirdisi {
+  id?: string;
+  tarih: string;
+  tur: KoclukGorusmeTuru;
+  not: string;
+  karar: string;
+  sonraki: string;
+}
+
+/** İstanbul saatine göre bugünün tarihi "YYYY-MM-DD" (görüşme formu varsayılanı; veritabanı aynı günü kullanır) */
+export function bugunYmd(simdi: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(simdi);
+}
+/** Görüşme formu denetimi (veritabanı aynı kuralları uygular); hata yoksa null */
+export function gorusmeHatasi(g: KoclukGorusmeGirdisi, bugun: string = bugunYmd()): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g.tarih)) return 'Görüşme tarihini seçin.';
+  if (g.tarih > bugun) return 'Görüşme tarihi ileri bir gün olamaz.';
+  if (g.tarih < gunEkle(bugun, -365)) return 'Görüşme tarihi son bir yıl içinde olmalı.';
+  if (!g.not.trim() && !g.karar.trim()) return 'Not ya da alınan karar yazın.';
+  if (g.not.trim().length > GORUSME_NOT_EN_COK) return `Not en çok ${GORUSME_NOT_EN_COK} harf olabilir.`;
+  if (g.karar.trim().length > GORUSME_KARAR_EN_COK) return `Karar en çok ${GORUSME_KARAR_EN_COK} harf olabilir.`;
+  if (g.sonraki) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(g.sonraki)) return 'Sonraki görüşme tarihi geçersiz.';
+    if (g.sonraki <= g.tarih) return 'Sonraki görüşme, görüşmeden sonra olmalı.';
+    if (g.sonraki > gunEkle(g.tarih, SONRAKI_EN_COK_GUN)) return 'Sonraki görüşme en çok 6 ay sonrası olabilir.';
+  }
+  return null;
+}
+/** Uyarı kapatılabilir mi (imzası olmalı; sql/505 yoksa imza gelmez) */
+export const uyariKapatilir = (u: KoclukUyariKaydi): boolean => typeof u.imza === 'string' && u.imza.length > 0;

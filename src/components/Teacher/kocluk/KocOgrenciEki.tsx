@@ -6,6 +6,7 @@
 //    "Görüş iste" yalnız grubun koçunda (açık grup): sınıfın ders öğretmenleri listelenir, seçilenlere gider.
 //    Aynı öğretmene aynı öğrenci için 7 günde bir sorulur (veritabanı da denetler).
 //  • Tek okuma (kocluk_ogrenci_ek); yanıt gelince kişinin canlı kanalındaki sinyalle (surum) yenilenir.
+// Aşama 505: en üstte "Görüşmeler", en altta "Kapatılan uyarılar" (KocGorusmeler; sql/505 yoksa çizilmez).
 // ============================================================================
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquareText, Send } from 'lucide-react';
@@ -13,6 +14,7 @@ import { cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { koclukGorusAdaylari, koclukGorusIste, koclukOgrenciEki } from '../../../services/koclukService';
+import { GorusmelerBolumu, KapanislarBolumu } from './KocGorusmeler'; // Aşama 505
 import {
   gorusIstenebilir, gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, yanitTonu, YANIT_YAZI,
   type KoclukGorusAdayi, type KoclukOgrenciEki,
@@ -55,7 +57,7 @@ const HaftaSeridi: React.FC<{ v: KoclukOgrenciEki['ozdeg'] }> = ({ v }) => {
   );
 };
 
-export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; surum: number }> = ({ grupId, ogrenciId, surum }) => {
+export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; surum: number; onDegisti?: () => void }> = ({ grupId, ogrenciId, surum, onDegisti }) => {
   const [v, setV] = useState<KoclukOgrenciEki | null | undefined>(undefined); // undefined: yükleniyor, null: 504 yok
   const [hata, setHata] = useState<string | null>(null);
   const [iste, setIste] = useState(false);
@@ -111,8 +113,15 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; surum:
   if (!v) return <Yukleniyor satir={2} />;
 
   const son = v.ozdeg[0] || null;
+  // Aşama 505: görüşme ya da kapatma değişince bu bölüm ve pencerenin uyarıları yeniden okunur
+  const degisti = () => {
+    void oku();
+    onDegisti?.();
+  };
   return (
     <>
+      {v.ek505 && <GorusmelerBolumu grupId={grupId} ogrenciId={ogrenciId} liste={v.gorusmeler} yazabilir={v.gorusme_yazabilir} onDegisti={degisti} />}
+
       <section aria-label="Öz değerlendirme">
         <Baslik>Öz değerlendirme · haftalık</Baslik>
         {!son ? (
@@ -223,6 +232,8 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; surum:
           </ul>
         )}
       </section>
+
+      {v.ek505 && <KapanislarBolumu liste={v.kapanislar} onDegisti={degisti} />}
     </>
   );
 };

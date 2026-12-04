@@ -398,7 +398,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
       )}
 
       <Suspense fallback={null}>
-        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
+        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} uyariKapatir={yazar} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
       </Suspense>
       <UyeEklePenceresi
         acik={ekle}

@@ -3,15 +3,17 @@
 // İletişim bilgisi, yoklama, etüt yok.
 // Aşama 499: grubun koçuna "Verdiğiniz soru hedefleri" bölümü (KocSoruHedefleri).
 // Aşama 504: "Öz değerlendirme" ve "Öğretmen görüşleri" (KocOgrenciEki; sql/504 yoksa bölüm çizilmez).
+// Aşama 505: uyarıya "İlgilendim" (kısa sonuç notuyla kapatır; koç ya da bütün grupları okuyan, açık grupta).
+//   Uyarının imzası yoksa (sql/505 kurulu değil) düğme çıkmaz.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { ClassGroup, Student } from '../../../types';
 import { lazyNamed } from '../../../lib/lazyLoad';
-import { Target, User } from 'lucide-react';
+import { Check, Target, User } from 'lucide-react';
 import { Modal, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
-import { koclukHedefKaydet, koclukOgrenciAyrinti } from '../../../services/koclukService';
-import { hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, type KoclukAyrinti } from '../../../lib/kocluk';
+import { koclukHedefKaydet, koclukOgrenciAyrinti, koclukUyariKapat } from '../../../services/koclukService';
+import { hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, uyariKapatilir, KAPANIS_EN_COK, type KoclukAyrinti, type KoclukUyariKaydi } from '../../../lib/kocluk';
 import { classBtnCls, classCtrlCls } from '../ogrenciler/ortak';
 
 const KocOgrenciEki = lazyNamed<React.ComponentProps<typeof import('./KocOgrenciEki').default>>(() => import('./KocOgrenciEki'), 'default'); // Aşama 504
@@ -19,12 +21,16 @@ const KocSoruHedefleri = lazyNamed<React.ComponentProps<typeof import('./KocSoru
 
 const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 className="ui-eyebrow mb-1.5">{children}</h3>;
 
-export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, onKapat, onDegisti }) => {
+export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState('');
   const [bekle, setBekle] = useState(false);
   const istek = useRef(0);
+  // Aşama 505: "İlgilendim" satırı (hangi uyarı açık, sonuç notu) ve ek bölümün yerel yenileme sayacı
+  const [kapat, setKapat] = useState<{ kod: string; imza: string; sonuc: string } | null>(null);
+  const [kapatBekle, setKapatBekle] = useState(false);
+  const [ekSurum, setEkSurum] = useState(0);
 
   const oku = useCallback(async () => {
     if (!ogrenciId) return;
@@ -42,8 +48,36 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
   useEffect(() => {
     if (!acik) return;
     setA(null);
+    setKapat(null);
     void oku();
   }, [acik, oku]);
+
+  // Aşama 505
+  const uyariKapat = async (u: KoclukUyariKaydi) => {
+    if (!ogrenciId || !kapat || !u.imza || kapatBekle) return;
+    const sonuc = kapat.sonuc.trim();
+    if (sonuc.length < 3) {
+      hataBildir('Ne yaptığınızı kısaca yazın', 'Örn. Öğrenciyle konuştum, haftalık plan yapıldı.');
+      return;
+    }
+    setKapatBekle(true);
+    try {
+      await koclukUyariKapat(grupId, ogrenciId, u.kod, u.imza, sonuc);
+      basariBildir('Uyarı kapatıldı', 'Durum değişirse (yeni deneme, yeni hafta) yeniden açılır.');
+      setKapat(null);
+      setEkSurum((n) => n + 1);
+      await oku();
+      onDegisti();
+    } catch (e: any) {
+      hataBildir('Uyarı kapatılamadı', e?.message);
+    } finally {
+      setKapatBekle(false);
+    }
+  };
+  const ekDegisti = () => {
+    void oku();
+    onDegisti();
+  };
 
   const kaydet = async (sil = false) => {
     if (!ogrenciId) return;
@@ -93,20 +127,70 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
           {a.uyarilar.length > 0 && (
             <section aria-label="Uyarılar">
               <Baslik>Uyarılar</Baslik>
-              <ul className="space-y-1">
-                {a.uyarilar.map((u, i) => (
-                  <li key={i} className="flex items-center gap-2 text-xs text-warning-fg font-semibold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" aria-hidden />
-                    {uyariAciklamasi(u)}
-                  </li>
-                ))}
-              </ul>
+              {uyariKapatir && a.uyarilar.some(uyariKapatilir) ? (
+                <ul className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+                  {a.uyarilar.map((u, i) => {
+                    const acikMi = !!kapat && kapat.kod === u.kod && kapat.imza === u.imza;
+                    return (
+                      <li key={`${u.kod}-${u.imza || i}`} className="px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-h-8">
+                          <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" aria-hidden />
+                          <span className="min-w-0 flex-1 font-semibold text-warning-fg">{uyariAciklamasi(u)}</span>
+                          {uyariKapatilir(u) && !acikMi && (
+                            <button type="button" className={classBtnCls('ui-btn-secondary')} disabled={kapatBekle} onClick={() => setKapat({ kod: u.kod, imza: u.imza!, sonuc: '' })}>
+                              <Check className="w-3.5 h-3.5" aria-hidden /> İlgilendim
+                            </button>
+                          )}
+                        </div>
+                        {acikMi && (
+                          <form
+                            className="mt-2 flex flex-col sm:flex-row sm:items-center gap-2"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void uyariKapat(u);
+                            }}
+                          >
+                            <input
+                              className={cx(classCtrlCls, 'flex-1 min-w-0')}
+                              value={kapat!.sonuc}
+                              maxLength={KAPANIS_EN_COK}
+                              disabled={kapatBekle}
+                              onChange={(e) => setKapat((k) => (k ? { ...k, sonuc: e.target.value } : k))}
+                              placeholder="Ne yaptınız? Örn. Öğrenciyle konuştum, plan yapıldı."
+                              aria-label="Yapılan"
+                              autoComplete="off"
+                              autoFocus
+                            />
+                            <span className="flex items-center justify-end gap-2">
+                              <button type="button" className={classBtnCls('ui-btn-secondary')} disabled={kapatBekle} onClick={() => setKapat(null)}>
+                                Vazgeç
+                              </button>
+                              <button type="submit" className={classBtnCls('ui-btn-primary')} disabled={kapatBekle || kapat!.sonuc.trim().length < 3}>
+                                {kapatBekle ? 'Kapatılıyor' : 'Kapat'}
+                              </button>
+                            </span>
+                          </form>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <ul className="space-y-1">
+                  {a.uyarilar.map((u, i) => (
+                    <li key={i} className="flex items-center gap-2 text-xs text-warning-fg font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" aria-hidden />
+                      {uyariAciklamasi(u)}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 
           {ekVar && (
             <Suspense fallback={null}>
-              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} surum={surum} />
+              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} surum={surum + ekSurum} onDegisti={ekDegisti} />
             </Suspense>
           )}
 
