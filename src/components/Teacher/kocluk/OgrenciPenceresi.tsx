@@ -5,6 +5,7 @@
 // Aşama 504: "Öz değerlendirme" ve "Öğretmen görüşleri" (KocOgrenciEki; sql/504 yoksa bölüm çizilmez).
 // Aşama 505: uyarıya "İlgilendim" (kısa sonuç notuyla kapatır; koç ya da bütün grupları okuyan, açık grupta).
 //   Uyarının imzası yoksa (sql/505 kurulu değil) düğme çıkmaz.
+// Aşama 507: hedef puanın altında "Hedefi X yazdı · tarih"; başkasının hedefi değişecekse önce onay sorulur.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { ClassGroup, Student } from '../../../types';
 import { lazyNamed } from '../../../lib/lazyLoad';
@@ -13,7 +14,8 @@ import { Modal, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { koclukHedefKaydet, koclukOgrenciAyrinti, koclukUyariKapat } from '../../../services/koclukService';
-import { hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, uyariKapatilir, KAPANIS_EN_COK, type KoclukAyrinti, type KoclukUyariKaydi } from '../../../lib/kocluk';
+import { appConfirm } from '../../../lib/appDialog';
+import { hedefKimYazisi, hedefOnayGerekir, hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, uyariKapatilir, KAPANIS_EN_COK, type KoclukAyrinti, type KoclukUyariKaydi } from '../../../lib/kocluk';
 import { classBtnCls, classCtrlCls } from '../ogrenciler/ortak';
 
 const KocOgrenciEki = lazyNamed<React.ComponentProps<typeof import('./KocOgrenciEki').default>>(() => import('./KocOgrenciEki'), 'default'); // Aşama 504
@@ -85,6 +87,17 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
     if (!sil && (!hedef.trim() || !Number.isFinite(puan as number) || (puan as number) < 0 || (puan as number) > 500)) {
       hataBildir('Hedef puan geçersiz', '0 ile 500 arasında bir puan yazın.');
       return;
+    }
+    // Aşama 507: deneme hedefi öğrenci başına tektir; başkasının yazdığı hedef sessizce değişmesin
+    if (a && hedefOnayGerekir(a.hedef_bilgi, a.hedef, puan)) {
+      const kim = hedefKimYazisi(a.hedef_bilgi);
+      const tamam = await appConfirm({
+        title: sil ? 'Hedef silinsin mi?' : 'Hedef değişsin mi?',
+        message: `${kim}. Öğrencinin tek bir deneme hedefi vardır; ${sil ? 'silerseniz' : 'değiştirirseniz'} herkes yeni hâlini görür.`,
+        confirmText: sil ? 'Evet, sil' : 'Evet, değiştir',
+        danger: sil,
+      });
+      if (!tamam) return;
     }
     setBekle(true);
     try {
@@ -259,6 +272,7 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
               ) : (
                 <p className="text-xs text-muted">{a.hedef === null ? 'Hedef puan girilmemiş.' : `Hedef puan: ${puanYaz(a.hedef)}`}</p>
               )}
+              {a.hedef !== null && a.hedef_bilgi && <p className="mt-1 text-xs text-muted">{hedefKimYazisi(a.hedef_bilgi)}</p>}
             </section>
           )}
 

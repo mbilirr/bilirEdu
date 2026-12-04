@@ -223,6 +223,12 @@ export interface KoclukAyrintiSinav {
   net: number | null;
   puan: number | null;
 }
+export interface KoclukHedefBilgisi {
+  /** öğretmen adı, öğrencinin kendisiyse 'Öğrenci'; bilinmiyorsa null */
+  kim: string | null;
+  at: string | null;
+  benim: boolean;
+}
 export interface KoclukAyrinti {
   id: string;
   ad: string;
@@ -233,6 +239,8 @@ export interface KoclukAyrinti {
   /** yeniden eskiye */
   sinavlar: KoclukAyrintiSinav[];
   hedef: number | null;
+  /** Aşama 507 (sql/507 yoksa gelmez): hedefi en son kim, ne zaman yazdı; ben miyim */
+  hedef_bilgi?: KoclukHedefBilgisi | null;
   soru: { son14: number; dogru: number; yanlis: number; bos: number; hafta: number[] } | null;
   uyarilar: KoclukUyariKaydi[];
 }
@@ -695,4 +703,19 @@ export function sonrakiGorusmeYazisi(ymd: string | null | undefined, bugun: stri
   if (ymd === bugun) return 'bugün';
   if (ymd === gunEkle(bugun, 1)) return 'yarın';
   return kisaTarih(ymd);
+}
+
+// ============================================================================
+// Aşama 507: hedef puanı kim yazdı ("son değiştiren"); başkasının hedefini değiştirirken onay
+// ============================================================================
+/** "Hedefi siz yazdınız · 2 Ara" / "Hedefi Rana R. yazdı · dün"; bilgi yoksa boş */
+export function hedefKimYazisi(b: KoclukHedefBilgisi | null | undefined, simdi: Date = new Date()): string {
+  if (!b) return '';
+  const ne = gunYazisi(b.at, simdi);
+  const kim = b.benim ? 'Hedefi siz yazdınız' : b.kim ? `Hedefi ${b.kim === 'Öğrenci' ? 'öğrenci' : kisaAd(b.kim)} yazdı` : 'Hedef başka bir ekrandan yazıldı';
+  return ne ? `${kim} · ${ne}` : kim;
+}
+/** Başkasının yazdığı hedef değişecekse onay sorulur (aynı puan yeniden yazılıyorsa sorulmaz) */
+export function hedefOnayGerekir(b: KoclukHedefBilgisi | null | undefined, eski: number | null, yeni: number | null): boolean {
+  return !!b && !b.benim && eski !== null && eski !== yeni;
 }

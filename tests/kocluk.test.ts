@@ -330,3 +330,21 @@ test('506: sonraki görüşme yalnız bugün ve sonrası için yazılır', () =>
   assert.ok(sonrakiGorusmeYazisi('2026-12-11', b));
   assert.equal(sonrakiGorusmeYazisi('11.12.2026', b), null);
 });
+
+// Aşama 507: hedef puanı kim yazdı / başkasının hedefi için onay
+import { hedefKimYazisi, hedefOnayGerekir } from '../src/lib/kocluk';
+
+test('507: hedef yazanı ve onay kuralı', () => {
+  const simdi = new Date('2026-12-04T10:00:00+03:00');
+  assert.equal(hedefKimYazisi(null), '');
+  assert.equal(hedefKimYazisi({ kim: 'Koc Kemal', at: '2026-12-04T08:00:00+03:00', benim: true }, simdi), 'Hedefi siz yazdınız · bugün');
+  assert.equal(hedefKimYazisi({ kim: 'Rana Rehber', at: '2026-12-03T08:00:00+03:00', benim: false }, simdi), 'Hedefi Rana R. yazdı · dün');
+  assert.equal(hedefKimYazisi({ kim: 'Öğrenci', at: null, benim: false }, simdi), 'Hedefi öğrenci yazdı');
+  assert.equal(hedefKimYazisi({ kim: null, at: null, benim: false }, simdi), 'Hedef başka bir ekrandan yazıldı');
+  const b = { kim: 'Rana Rehber', at: null, benim: false };
+  assert.equal(hedefOnayGerekir(b, 450, 470), true);
+  assert.equal(hedefOnayGerekir(b, 450, null), true);
+  assert.equal(hedefOnayGerekir(b, 450, 450), false);
+  assert.equal(hedefOnayGerekir({ ...b, benim: true }, 450, 470), false);
+  assert.equal(hedefOnayGerekir(null, null, 470), false);
+});
