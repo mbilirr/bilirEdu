@@ -30,6 +30,8 @@ export interface KoclukGrup {
   uye_sayisi: number;
   duzeyler: KoclukDuzey[];
   uyari_sayisi: number;
+  /** Aşama 515: seçilen kapak deseni (0–5); boş = otomatik (sql/515 yoksa gelmez) */
+  kapak?: number | null;
 }
 
 export interface KoclukUye {

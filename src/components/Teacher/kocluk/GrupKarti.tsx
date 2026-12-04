@@ -1,5 +1,5 @@
 // Aşama 490: Koçluk grupları › liste kartı. Aynı sıradaki kartlar eşit boy; alt satır (uyarı, koç) kartın dibinde sabit.
-// Aşama 514: kartı kaplayan kapak deseni (GrupKapagi; gruptan türeyen 6 hazır desen), yazılar açık renk, alt satır buzlu şerit.
+// Aşama 514/515: kartı kaplayan kapak deseni (GrupKapagi; koçun seçtiği ya da gruptan türeyen 6 hazır desen), yazılar açık renk, alt satır buzlu şerit.
 import React from 'react';
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import { cx } from '../../ui/kit';
@@ -33,7 +33,7 @@ export const GrupKarti = React.memo(function GrupKarti({ grup, kocGoster, onAc }
         grup.arsiv_at && 'opacity-80 saturate-50',
       )}
     >
-      <GrupKapagi grupId={grup.id} />
+      <GrupKapagi grupId={grup.id} kapak={grup.kapak} />
       <h3 className="relative text-lg font-semibold tracking-tight truncate drop-shadow-sm" title={grup.ad}>{grup.ad}</h3>
       <p className="relative text-xs text-white/75 mt-0.5 truncate">{alt}</p>
       <div className="relative mt-3 mb-1 flex flex-col gap-1.5 min-h-[4.5rem] flex-1">

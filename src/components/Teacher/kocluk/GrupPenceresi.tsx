@@ -1,4 +1,5 @@
 // Aşama 490: Koçluk grupları › grup kur / adı değiştir / arşivle (küçük pencere). Koç seçimi yalnız bütün grupları okuyanlara görünür.
+// Aşama 515: kapak deseni seçimi (6 hazır desen ya da Otomatik).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, Users } from 'lucide-react';
 import { Modal } from '../../ui/kit';
@@ -8,11 +9,13 @@ import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
 import { koclukGrupKaydet } from '../../../services/koclukService';
 import { GRUP_AD_EN_COK, type KoclukGrup } from '../../../lib/kocluk';
+import { KapakSecici } from './GrupKapagi';
 import { classBtnCls, classLabelCls, classCtrlCls } from '../ogrenciler/ortak';
 
 export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; kocSecebilir: boolean; onKapat: () => void; onKaydedildi: (id: string, yeni: boolean) => void }> = ({ acik, grup, kocSecebilir, onKapat, onKaydedildi }) => {
   const [ad, setAd] = useState('');
   const [koc, setKoc] = useState('');
+  const [kapak, setKapak] = useState<number | null>(null); // Aşama 515
   const [bekle, setBekle] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
   const hocalar = useMemo(() => (kocSecebilir && acik ? dataService.getTeachers().filter((t) => !!t.auth_user_id) : []), [kocSecebilir, acik]);
@@ -20,6 +23,7 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
     if (!acik) return;
     setAd(grup?.ad || '');
     setKoc(grup?.koc_id || '');
+    setKapak(typeof grup?.kapak === 'number' ? grup.kapak : null);
     setHata(null);
     setBekle(false);
   }, [acik, grup]);
@@ -31,7 +35,7 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
     setBekle(true);
     setHata(null);
     try {
-      const id = await koclukGrupKaydet({ id: grup?.id, ad: temiz, ...(kocSecebilir && koc ? { koc_id: koc } : {}) });
+      const id = await koclukGrupKaydet({ id: grup?.id, ad: temiz, kapak, ...(kocSecebilir && koc ? { koc_id: koc } : {}) });
       basariBildir(grup ? 'Grup kaydedildi' : 'Grup kuruldu');
       onKaydedildi(id || grup?.id || '', !grup);
     } catch (err: any) {
@@ -100,6 +104,7 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
           </label>
           <input id="kocluk-grup-ad" className={classCtrlCls} value={ad} maxLength={GRUP_AD_EN_COK} onChange={(e) => setAd(e.target.value)} placeholder="Örn. LGS koçluğu" autoFocus autoComplete="off" />
         </div>
+        <KapakSecici deger={kapak} onDegis={setKapak} grupId={grup?.id || 'yeni'} devreDisi={bekle} />
         {kocSecebilir && (
           <div>
             <label htmlFor="kocluk-grup-koc" className={classLabelCls}>

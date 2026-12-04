@@ -1,6 +1,7 @@
 // ============================================================================
 // Aşama 514: Koçluk grup kartı KAPAK desenleri. Hazır, özgün, sistemde çizilen 6 desen (resim dosyası yok, ağ isteği yok,
 // her ekranda keskin). Desen grup kimliğinden türetilir: aynı grup her cihazda aynı kapağı taşır, komşu kartlar farklı olur.
+// Aşama 515: koç grubu düzenlerken kapağı elle seçebilir (KapakSecici); seçilmemişse (null) otomatik desen kullanılır.
 // Renkler Odak paletinden (lacivert zemin, indigo vurgu); yazı her zaman açık renk, altta okunurluk için koyu geçiş vardır.
 // ============================================================================
 import React from 'react';
@@ -27,7 +28,9 @@ export function kapakSirasi(id: string): number {
   for (let i = 0; i < id.length; i++) h = ((h << 5) + h + id.charCodeAt(i)) >>> 0;
   return h % KAPAKLAR.length;
 }
-export const kapakTemasi = (id: string): KapakTemasi => KAPAKLAR[kapakSirasi(id)];
+/** Seçilen kapak (0–5) varsa o, yoksa kimlikten türeyen desen */
+export const kapakTemasi = (id: string, secilen?: number | null): KapakTemasi =>
+  typeof secilen === 'number' && secilen >= 0 && secilen < KAPAKLAR.length ? KAPAKLAR[secilen] : KAPAKLAR[kapakSirasi(id)];
 
 const Desen: React.FC<{ t: KapakTemasi }> = ({ t }) => {
   const v = t.vurgu;
@@ -100,8 +103,8 @@ const Desen: React.FC<{ t: KapakTemasi }> = ({ t }) => {
 };
 
 /** Kartın arkasını kaplayan kapak (kartın "relative overflow-hidden" kutusunun içine konur) */
-export const GrupKapagi: React.FC<{ grupId: string }> = ({ grupId }) => {
-  const t = kapakTemasi(grupId);
+export const GrupKapagi: React.FC<{ grupId: string; kapak?: number | null; hafif?: boolean }> = ({ grupId, kapak, hafif = false }) => {
+  const t = kapakTemasi(grupId, kapak);
   const gid = `gk-${t.id}-${grupId.replace(/[^a-z0-9]/gi, '').slice(0, 8)}`;
   return (
     <div className="absolute inset-0 pointer-events-none" aria-hidden>
@@ -116,8 +119,51 @@ export const GrupKapagi: React.FC<{ grupId: string }> = ({ grupId }) => {
         <Desen t={t} />
       </svg>
       {/* alt kısımda yazı okunurluğu için koyu geçiş */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+      {!hafif && <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />}
     </div>
   );
 };
+
+/** Grup penceresindeki kapak seçici: 6 desen küçük önizleme + "Otomatik" (null) */
+export const KapakSecici: React.FC<{ deger: number | null; onDegis: (k: number | null) => void; grupId: string; devreDisi?: boolean }> = ({ deger, onDegis, grupId, devreDisi }) => (
+  <div>
+    <div className="flex items-center justify-between gap-2 mb-1">
+      <span className="block text-xs font-semibold text-fg-2" id="kocluk-kapak-etiket">Kapak</span>
+      <button
+        type="button"
+        id="kocluk-kapak-otomatik"
+        aria-pressed={deger === null}
+        disabled={devreDisi}
+        onClick={() => onDegis(null)}
+        className={'ui-btn ui-btn-sm px-3 ' + (deger === null ? 'ui-btn-primary' : 'ui-btn-secondary')}
+      >
+        Otomatik
+      </button>
+    </div>
+    <div role="group" aria-labelledby="kocluk-kapak-etiket" className="grid grid-cols-3 gap-2">
+      {KAPAKLAR.map((k, i) => {
+        const secili = deger === i;
+        return (
+          <button
+            key={k.id}
+            type="button"
+            id={`kocluk-kapak-${i}`}
+            aria-pressed={secili}
+            aria-label={`${k.ad} kapağı`}
+            disabled={devreDisi}
+            onClick={() => onDegis(i)}
+            data-serbest="Kapak önizleme karosu (seçim yüzeyi); düğme ailesi değil"
+            className={
+              'relative isolate overflow-hidden h-16 rounded-xl text-left transition-[transform,box-shadow] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ' +
+              (secili ? 'ring-2 ring-brand shadow-card' : 'ring-1 ring-line hover:ring-line-strong')
+            }
+          >
+            <GrupKapagi grupId={grupId} kapak={i} hafif />
+            <span className="absolute left-2 bottom-1.5 text-xs font-semibold text-white drop-shadow">{k.ad}</span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
 export default GrupKapagi;

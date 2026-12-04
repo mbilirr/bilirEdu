@@ -34,6 +34,8 @@ export interface KoclukGrupGiris {
   /** yalnız hepsini okuyan kişi başka koç adına kurabilir; boş = kendisi */
   koc_id?: string | null;
   arsiv?: boolean;
+  /** Aşama 515: kapak deseni 0–5; null = otomatik; anahtar yoksa mevcut kapak korunur */
+  kapak?: number | null;
 }
 
 /** Kurar, adı / koçu değiştirir ya da arşivler; dönen grup kimliği */
