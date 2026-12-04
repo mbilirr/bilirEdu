@@ -306,3 +306,27 @@ test('505: uyarı kapatma imza ister; görüşme uyarısı yazısı', () => {
   assert.equal(uyariAciklamasi505({ kod: 'gorusme', gun: null }), 'Hiç görüşme yapılmadı');
   assert.match(bugunYmd(new Date('2026-12-04T22:30:00Z')), /^2026-12-05$/); // İstanbul UTC+3
 });
+
+// Aşama 506: koç notu formu ve öğrencinin "sonraki görüşme" yazısı
+import { notHatasi, sonrakiGorusmeYazisi, NOT_SABLONLARI } from '../src/lib/kocluk';
+
+test('506: koç notu denetimi (veritabanıyla aynı sınırlar)', () => {
+  assert.equal(notHatasi('Görüşme', 'Yanıma gel', 1), null);
+  assert.match(notHatasi('  ', 'x', 1) || '', /Başlık/);
+  assert.match(notHatasi('x'.repeat(81), 'x', 1) || '', /80/);
+  assert.match(notHatasi('a', ' ', 1) || '', /Mesaj/);
+  assert.match(notHatasi('a', 'x'.repeat(1501), 1) || '', /1500/);
+  assert.match(notHatasi('a', 'b', 0) || '', /öğrenci/);
+  assert.match(notHatasi('a', 'b', 151) || '', /150/);
+  for (const s of NOT_SABLONLARI) assert.equal(notHatasi(s.baslik, s.metin, 1), null, s.ad);
+});
+
+test('506: sonraki görüşme yalnız bugün ve sonrası için yazılır', () => {
+  const b = '2026-12-04';
+  assert.equal(sonrakiGorusmeYazisi(null, b), null);
+  assert.equal(sonrakiGorusmeYazisi('2026-12-03', b), null);
+  assert.equal(sonrakiGorusmeYazisi(b, b), 'bugün');
+  assert.equal(sonrakiGorusmeYazisi('2026-12-05', b), 'yarın');
+  assert.ok(sonrakiGorusmeYazisi('2026-12-11', b));
+  assert.equal(sonrakiGorusmeYazisi('11.12.2026', b), null);
+});

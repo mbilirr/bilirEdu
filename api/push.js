@@ -1032,7 +1032,12 @@ export async function notifyAnnouncement(caller, body, deadline) {
   if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca öğretmen.');
   const groupId = String(body.groupId || '');
   if (!groupId || groupId.length > 120) throw new HttpError(400, 'Geçersiz duyuru.');
-  const rows = await rest(`messages?select=student_id,subject,text,kind,sender_id&group_id=eq.${encodeURIComponent(groupId)}`, { token: caller.token });
+  let rows = await rest(`messages?select=student_id,subject,text,kind,sender_id&group_id=eq.${encodeURIComponent(groupId)}`, { token: caller.token });
+  // Aşama 506: koç notu öğrencinin sınıfına erişimi olmayan koça RLS'te görünmeyebilir; veritabanı yalnız
+  // çağıranın son 1 saatte gönderdiği kendi notunu döndürür (kocluk_not_ozeti, sql/506).
+  if (!(rows || []).length && groupId.startsWith('kocluk-')) {
+    rows = await rest('rpc/kocluk_not_ozeti', { token: caller.token, method: 'POST', body: { p_group_id: groupId } }).catch(() => []);
+  }
   const list = (rows || []).filter((r) => r.kind === 'announcement' || r.kind === 'note');
   if (!list.length) throw new HttpError(404, 'Duyuru bulunamadı.');
   if (!caller.isAdmin && list.some((r) => r.sender_id && r.sender_id !== caller.teacherId)) throw new HttpError(403, 'Bu duyuruyu siz göndermediniz.');

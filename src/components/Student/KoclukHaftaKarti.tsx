@@ -3,11 +3,13 @@
 // Yalnız öğrenci açık bir koçluk grubundaysa ve bölüm açıksa çizilir (kocluk_ozdeg_durum, sql/504).
 // Haftada bir kayıt (Pazartesi başlar); aynı hafta içinde değiştirilebilir. Yalnız koçu ve grubu okuyanlar görür.
 // Ders seçenekleri öğrencinin sınıfına yazılmış derslerdir. Hiçbir bilgi yapay zekâya gitmez.
+// Aşama 506 ("Koçum"): koçun planladığı sonraki görüşme ve son görüşmede alınan karar (sql/506; görüşme notu gelmez).
+//   Yalnız veri varsa çizilir; koçun notları Duyurular bölümünde görünür.
 // ============================================================================
 import React, { useCallback, useEffect, useState } from 'react';
 import { koclukOzdegDurum, koclukOzdegKaydet } from '../../services/koclukService';
 import { basariBildir, hataBildir } from '../../lib/bildirim';
-import { haftaYazisi, kisaAd, puanAdi, puanTonu, OZDEG_NOT_EN_COK, PUAN_YAZI, type KoclukOzdegDurum } from '../../lib/kocluk';
+import { gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, sonrakiGorusmeYazisi, OZDEG_NOT_EN_COK, PUAN_YAZI, type KoclukOzdegDurum } from '../../lib/kocluk';
 
 const PUANLAR = [1, 2, 3, 4, 5] as const;
 const TON_CHIP = { success: 'ok', warning: 'warn', danger: 'bad', neutral: '' } as const;
@@ -58,6 +60,8 @@ export const KoclukHaftaKarti: React.FC = () => {
     }
   };
   const koc = d.koclar.length ? d.koclar.map(kisaAd).join(', ') : '';
+  const sonraki = sonrakiGorusmeYazisi(d.gorusme?.sonraki);
+  const karar = d.gorusme?.karar || null;
 
   return (
     <section className="kl-card" aria-label="Haftam nasıl geçti" id="ogr-ozdeg">
@@ -68,6 +72,23 @@ export const KoclukHaftaKarti: React.FC = () => {
         </div>
         {kayit && !duzenle && <span className={'kl-chip ' + TON_CHIP[puanTonu(kayit.puan)]}>{puanAdi(kayit.puan)}</span>}
       </div>
+
+      {(sonraki || karar) && (
+        <div className="mb-3 rounded-lg bg-surface-2 px-2.5 py-2 text-xs space-y-1" aria-label="Koçunla görüşme">
+          {sonraki && (
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="text-muted">Sonraki görüşme</span>
+              <b className="font-semibold text-fg">{sonraki}</b>
+            </p>
+          )}
+          {karar && (
+            <p className="text-fg-2 break-words">
+              <span className="text-muted">Son karar{d.gorusme?.karar_tarih ? ` (${gunYazisi(d.gorusme.karar_tarih)})` : ''}: </span>
+              {karar}
+            </p>
+          )}
+        </div>
+      )}
 
       {formAcik ? (
         <form onSubmit={kaydet} className="space-y-3">

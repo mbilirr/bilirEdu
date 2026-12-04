@@ -190,7 +190,7 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
 
           {ekVar && (
             <Suspense fallback={null}>
-              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} surum={surum + ekSurum} onDegisti={ekDegisti} />
+              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} ogrenciAd={a.ad} sinif={a.sinif} surum={surum + ekSurum} onDegisti={ekDegisti} />
             </Suspense>
           )}
 

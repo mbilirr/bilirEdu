@@ -5,6 +5,7 @@
 //  • Öğrenci iletişim bilgisi (e-posta, telefon, veli) bu hizmetten hiç gelmez.
 // ============================================================================
 import { supabase } from '../lib/supabase';
+import { notifyPush } from '../lib/push';
 import type { StudentQuestionLog } from '../types';
 import { questionLogFromRow } from './satirDonusumleri';
 import type {
@@ -154,6 +155,9 @@ export async function koclukOgrenciEki(grup: string, ogrenci: string): Promise<K
     kapatabilir: d.kapatabilir === true,
     gorusmeler: d.gorusmeler || [],
     kapanislar: d.kapanislar || [],
+    // Aşama 506
+    not_yazabilir: d.not_yazabilir === true,
+    notlar: d.notlar || [],
   };
 }
 
@@ -200,7 +204,7 @@ export async function koclukOzdegDurum(): Promise<KoclukOzdegDurum | null> {
     throw hata504(error, 'Öz değerlendirme okunamadı.');
   }
   const d = (data || {}) as Partial<KoclukOzdegDurum>;
-  return { acik: d.acik === true, hafta: String(d.hafta || ''), koclar: d.koclar || [], kayit: d.kayit || null, dersler: d.dersler || [] };
+  return { acik: d.acik === true, hafta: String(d.hafta || ''), koclar: d.koclar || [], kayit: d.kayit || null, dersler: d.dersler || [], gorusme: d.gorusme || null };
 }
 
 export async function koclukOzdegKaydet(puan: number, ders: string, not: string): Promise<void> {
@@ -237,4 +241,20 @@ export async function koclukUyariKapat(grup: string, ogrenci: string, kod: strin
 export async function koclukUyariGeriAl(id: string): Promise<void> {
   const { error } = await supabase.rpc('kocluk_uyari_geri_al', { p_id: id });
   if (error) throw hata505(error, 'Geri alınamadı.');
+}
+
+// ============================================================================
+// Aşama 506: koçtan öğrenciye not / toplu çağrı (sql/506). Öğrenci Duyurular'da görür, telefona bildirim gider.
+// ============================================================================
+const KURULU_DEGIL_506 = "Koç notu için veritabanı güncel değil. Supabase SQL Editor'de sql/506_kocluk_kocum_mesaj.sql dosyasını çalıştırın.";
+/** Seçilen grup üyelerine not gönderir (yalnız grubun koçu; açık grupta, aktif üyelere) */
+export async function koclukNotGonder(grup: string, ogrenciler: string[], baslik: string, metin: string): Promise<number> {
+  const { data, error } = await supabase.rpc('kocluk_not_gonder', { p_grup: grup, p_ogrenciler: ogrenciler, p_baslik: baslik.trim(), p_metin: metin.trim() });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error(KURULU_DEGIL_506);
+    throw hata(error, 'Not gönderilemedi.');
+  }
+  const d = (data || {}) as { group_id?: string; gonderilen?: number };
+  if (d.group_id) notifyPush('announcement', { groupId: d.group_id });
+  return Number(d.gonderilen) || 0;
 }

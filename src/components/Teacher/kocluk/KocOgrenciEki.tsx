@@ -7,18 +7,22 @@
 //    Aynı öğretmene aynı öğrenci için 7 günde bir sorulur (veritabanı da denetler).
 //  • Tek okuma (kocluk_ogrenci_ek); yanıt gelince kişinin canlı kanalındaki sinyalle (surum) yenilenir.
 // Aşama 505: en üstte "Görüşmeler", en altta "Kapatılan uyarılar" (KocGorusmeler; sql/505 yoksa çizilmez).
+// Aşama 506: görüşmelerden sonra "Notlarım": koçun bu öğrenciye son 5 notu + "Not yaz" (KocMesajPenceresi, tek alıcı).
 // ============================================================================
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageSquareText, Send } from 'lucide-react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { MessageSquareText, Send, StickyNote } from 'lucide-react';
 import { cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { koclukGorusAdaylari, koclukGorusIste, koclukOgrenciEki } from '../../../services/koclukService';
 import { GorusmelerBolumu, KapanislarBolumu } from './KocGorusmeler'; // Aşama 505
+import { lazyNamed } from '../../../lib/lazyLoad';
 import {
   gorusIstenebilir, gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, yanitTonu, YANIT_YAZI,
   type KoclukGorusAdayi, type KoclukOgrenciEki,
 } from '../../../lib/kocluk';
+
+const KocMesajPenceresi = lazyNamed<React.ComponentProps<typeof import('./KocMesajPenceresi').default>>(() => import('./KocMesajPenceresi'), 'default'); // Aşama 506
 
 const Baslik: React.FC<{ children: React.ReactNode; sag?: React.ReactNode }> = ({ children, sag }) => (
   <div className="flex items-center justify-between gap-3 mb-1.5 min-h-8">
@@ -57,13 +61,14 @@ const HaftaSeridi: React.FC<{ v: KoclukOgrenciEki['ozdeg'] }> = ({ v }) => {
   );
 };
 
-export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; surum: number; onDegisti?: () => void }> = ({ grupId, ogrenciId, surum, onDegisti }) => {
+export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; ogrenciAd?: string; sinif?: string | null; surum: number; onDegisti?: () => void }> = ({ grupId, ogrenciId, ogrenciAd = '', sinif = null, surum, onDegisti }) => {
   const [v, setV] = useState<KoclukOgrenciEki | null | undefined>(undefined); // undefined: yükleniyor, null: 504 yok
   const [hata, setHata] = useState<string | null>(null);
   const [iste, setIste] = useState(false);
   const [adaylar, setAdaylar] = useState<KoclukGorusAdayi[] | null>(null);
   const [secili, setSecili] = useState<Set<string>>(new Set());
   const [bekle, setBekle] = useState(false);
+  const [notAcik, setNotAcik] = useState(false); // Aşama 506
   const istek = useRef(0);
 
   const oku = useCallback(async () => {
@@ -121,6 +126,46 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; surum:
   return (
     <>
       {v.ek505 && <GorusmelerBolumu grupId={grupId} ogrenciId={ogrenciId} liste={v.gorusmeler} yazabilir={v.gorusme_yazabilir} onDegisti={degisti} />}
+
+      {(v.not_yazabilir || v.notlar.length > 0) && (
+        <section aria-label="Notlarım">
+          <Baslik
+            sag={
+              v.not_yazabilir ? (
+                <button type="button" id="kocluk-not-yaz" onClick={() => setNotAcik(true)} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28">
+                  <StickyNote className="w-3.5 h-3.5" aria-hidden /> Not yaz
+                </button>
+              ) : null
+            }
+          >
+            Notlarım
+          </Baslik>
+          {v.notlar.length === 0 ? (
+            <p className="text-xs text-muted">Bu öğrenciye henüz not yazmadınız. Öğrenci notu ana sayfasındaki Duyurular bölümünde görür.</p>
+          ) : (
+            <ul className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+              {v.notlar.map((n) => (
+                <li key={n.id} className="px-3 py-2 text-xs">
+                  <div className="flex items-baseline gap-3">
+                    <span className="min-w-0 flex-1 font-semibold text-fg truncate" title={n.baslik}>
+                      {n.baslik}
+                    </span>
+                    <span className="shrink-0 text-muted">{gunYazisi(n.at)}</span>
+                  </div>
+                  <p className="mt-0.5 text-fg-2 line-clamp-2 break-words" title={n.metin}>
+                    {n.metin}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {notAcik && (
+            <Suspense fallback={null}>
+              <KocMesajPenceresi acik={notAcik} grupId={grupId} tek alicilar={[{ id: ogrenciId, ad: ogrenciAd, sinif, uyari: 0 }]} onKapat={() => setNotAcik(false)} onGonderildi={() => void oku()} />
+            </Suspense>
+          )}
+        </section>
+      )}
 
       <section aria-label="Öz değerlendirme">
         <Baslik>Öz değerlendirme · haftalık</Baslik>

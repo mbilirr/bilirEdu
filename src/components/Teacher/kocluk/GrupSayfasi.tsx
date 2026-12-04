@@ -7,9 +7,10 @@
 // Senkron: sayfa açılınca, sekmeye dönünce ve deneme / soru verisi değişince (canlı tablo sinyali) yeniden okunur.
 // Aşama 504: tabloda "Plan" ve "Hafta" sütunları (kocluk_grup_ek, özetle birlikte okunur). Öz değerlendirme / görüş yanıtı
 // gelince kişinin kanalındaki 'kocluk' sinyaliyle, üyelerden birinin planı değişince plan sinyaliyle (yalnız ek) yenilenir.
+// Aşama 506: grubun koçu (açık grupta) "Not gönder" ile üyelere not / toplu çağrı yazar (KocMesajPenceresi).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, FileSpreadsheet, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, FileSpreadsheet, Send, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { dataService } from '../../../services/dataService';
 import { trBugun } from '../../../lib/trSaat';
@@ -35,10 +36,12 @@ const yukle = {
   ogrenci: () => import('./OgrenciPenceresi'),
   zayif: () => import('./ZayifKazanimlar'),
   plan: () => import('./KocPlanGorunumu'),
+  not: () => import('./KocMesajPenceresi'), // Aşama 506
 };
 const GelisimEgrisi = lazyNamed<React.ComponentProps<typeof import('./GelisimEgrisi').default>>(yukle.egri, 'default');
 const OgrenciPenceresi = lazyNamed<React.ComponentProps<typeof import('./OgrenciPenceresi').default>>(yukle.ogrenci, 'default');
 const ZayifKazanimlar = lazyNamed<React.ComponentProps<typeof import('./ZayifKazanimlar').default>>(yukle.zayif, 'default');
+const KocMesajPenceresi = lazyNamed<React.ComponentProps<typeof import('./KocMesajPenceresi').default>>(yukle.not, 'default');
 const KocPlanGorunumu = lazyNamed<React.ComponentProps<typeof import('./KocPlanGorunumu').default>>(yukle.plan, 'default');
 
 const CANLI_TABLOLAR = ['deneme_results', 'deneme_exams', 'question_logs', 'kocluk'] as const; // modül düzeyinde sabit (504: 'kocluk' kişinin kanalı)
@@ -63,6 +66,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const [duzeyDeger, setDuzeyDeger] = useState<number | null>(null);
   const [ogrCizgi, setOgrCizgi] = useState<'grup' | 'ogr'>('grup');
   const [acikOgrenci, setAcikOgrenci] = useState<string | null>(null);
+  const [notAcik, setNotAcik] = useState(false); // Aşama 506
   const istek = useRef(0);
   const yazar = duzenleyebilir && !grup.arsiv_at;
   // Aşama 499: grubun SAHİBİ koç (açık grupta) üyelere soru hedefi ve haftalık plan verir; okuyan idareci/rehber vermez
@@ -235,6 +239,11 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
                 ]}
               />
             )}
+            {grup.benim && !grup.arsiv_at && ek && ozet && ozet.ogrenciler.length > 0 && (
+              <button type="button" id="kocluk-not" onClick={() => setNotAcik(true)} onPointerEnter={() => void yukle.not()} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28" title="Grup öğrencilerine not ya da görüşme çağrısı gönder">
+                <Send className="w-3.5 h-3.5" aria-hidden /> Not gönder
+              </button>
+            )}
             {planAcilir && ozet && ozet.ogrenciler.length > 0 && (
               <button type="button" id="kocluk-plan" onClick={() => setPlan(true)} disabled={!uyeler || !uyeler.some((u) => u.sinif_id)} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28" title="Grup öğrencilerine haftalık plan yaz">
                 <CalendarDays className="w-3.5 h-3.5" aria-hidden /> Haftalık plan
@@ -400,6 +409,16 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
       <Suspense fallback={null}>
         <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} uyariKapatir={yazar} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
       </Suspense>
+      {notAcik && ozet && (
+        <Suspense fallback={null}>
+          <KocMesajPenceresi
+            acik={notAcik}
+            grupId={grup.id}
+            alicilar={ozet.ogrenciler.map((o) => ({ id: o.id, ad: o.ad, sinif: o.sinif, uyari: o.uyarilar.length }))}
+            onKapat={() => setNotAcik(false)}
+          />
+        </Suspense>
+      )}
       <UyeEklePenceresi
         acik={ekle}
         grupId={grup.id}

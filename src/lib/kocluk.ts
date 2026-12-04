@@ -500,6 +500,9 @@ export interface KoclukOgrenciEki {
   kapanislar: KoclukUyariKapanis[];
   /** sql/505 kurulu mu (görüşmeler bölümü yalnız kuruluysa çizilir) */
   ek505: boolean;
+  /** Aşama 506 (sql/506 yoksa false / boş): koç bu öğrenciye not yazabilir; koçun bu öğrenciye son 5 notu */
+  not_yazabilir: boolean;
+  notlar: KoclukNot[];
 }
 export interface KoclukGorusAdayi {
   ogretmen_id: string;
@@ -522,6 +525,8 @@ export interface KoclukOzdegDurum {
   koclar: string[];
   kayit: { puan: number; ders: string | null; not: string | null; updated_at?: string } | null;
   dersler: string[];
+  /** Aşama 506: son görüşme tarihi, sonraki görüşme ve son alınan karar (görüşme notu öğrenciye gelmez) */
+  gorusme: KoclukOgrenciGorusmesi | null;
 }
 
 export const GORUS_TEKRAR_GUN = 7; // sql/504 ile aynı: aynı öğretmene aynı öğrenci için 7 günde bir
@@ -638,3 +643,56 @@ export function gorusmeHatasi(g: KoclukGorusmeGirdisi, bugun: string = bugunYmd(
 }
 /** Uyarı kapatılabilir mi (imzası olmalı; sql/505 yoksa imza gelmez) */
 export const uyariKapatilir = (u: KoclukUyariKaydi): boolean => typeof u.imza === 'string' && u.imza.length > 0;
+
+// ============================================================================
+// Aşama 506: koçtan öğrenciye not, toplu çağrı ve öğrencide "Koçum" kartı
+// ============================================================================
+export const NOT_BASLIK_EN_COK = 80;
+export const NOT_METIN_EN_COK = 1500;
+/** sql/506 ile aynı: tek seferde en çok 150 öğrenci */
+export const NOT_ALICI_EN_COK = 150;
+
+export interface KoclukNot {
+  id: string;
+  baslik: string;
+  metin: string;
+  at: string;
+}
+export interface KoclukOgrenciGorusmesi {
+  tarih: string | null;
+  sonraki: string | null;
+  karar: string | null;
+  karar_tarih: string | null;
+}
+export interface KoclukNotSablonu {
+  ad: string;
+  baslik: string;
+  metin: string;
+}
+/** Koç notu hazır metinleri (koç gönderemeden önce düzeltebilir) */
+export const NOT_SABLONLARI: KoclukNotSablonu[] = [
+  { ad: 'Görüşme çağrısı', baslik: 'Görüşmeye bekliyorum', metin: 'Bu hafta seninle kısa bir görüşme yapmak istiyorum. Uygun olduğun zamanı bana yaz ya da yanıma gel.' },
+  { ad: 'Plan hatırlatma', baslik: 'Haftalık planın', metin: 'Bu haftaki plan görevlerini işaretlemeyi unutma. Takıldığın yer olursa yaz.' },
+  { ad: 'Öz değerlendirme', baslik: 'Haftan nasıl geçti?', metin: 'Ana sayfandaki "Haftam Nasıl Geçti?" kartını doldurur musun? Kısa sürer.' },
+  { ad: 'Tebrik', baslik: 'Tebrikler', metin: 'Bu haftaki çalışman için seni kutluyorum. Böyle devam!' },
+];
+
+/** Koç notu formu denetimi (veritabanı aynı kuralları uygular); hata yoksa null */
+export function notHatasi(baslik: string, metin: string, alici: number): string | null {
+  const b = baslik.trim();
+  const m = metin.trim();
+  if (!b) return 'Başlık yazın.';
+  if (b.length > NOT_BASLIK_EN_COK) return `Başlık en çok ${NOT_BASLIK_EN_COK} harf olabilir.`;
+  if (!m) return 'Mesajı yazın.';
+  if (m.length > NOT_METIN_EN_COK) return `Mesaj en çok ${NOT_METIN_EN_COK} harf olabilir.`;
+  if (alici < 1) return 'En az bir öğrenci seçin.';
+  if (alici > NOT_ALICI_EN_COK) return `Tek seferde en çok ${NOT_ALICI_EN_COK} öğrenciye gönderilir.`;
+  return null;
+}
+/** Sonraki görüşme yazısı: "bugün", "yarın", "5 Ara" ya da geçmişse null (öğrenci kartında yalnız gelecek gösterilir) */
+export function sonrakiGorusmeYazisi(ymd: string | null | undefined, bugun: string = bugunYmd()): string | null {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd) || ymd < bugun) return null;
+  if (ymd === bugun) return 'bugün';
+  if (ymd === gunEkle(bugun, 1)) return 'yarın';
+  return kisaTarih(ymd);
+}
