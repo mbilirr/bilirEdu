@@ -14,7 +14,7 @@ import { formatDateISO, getWeekStartOf } from '../../utils/questionAnalytics';
 import { useDataVersion } from '../../lib/useDataVersion';
 import { useSeenIds } from '../../lib/useSeenIds';
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
-import { dayIndexOf, loadMyCurrentWeek, type PlanItem } from '../../services/studyPlanService';
+import { dateOfDay, dayIndexOf, loadMyCurrentWeek, planDayName, type PlanItem } from '../../services/studyPlanService';
 import { planGorevIsaretle } from '../../lib/planGorev';
 import { devamsizligim, haftaBasi, ogrenciProgrami, trBugun, type Devamsizligim, type OgrenciProgram } from '../../services/dersService';
 import { AkSheet, AnaSayfaKabuk, akBasHarf, type AkMenuOge } from '../Home/AnaSayfaKabuk';
@@ -271,6 +271,24 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   const bugunIdx = plan ? dayIndexOf(simdi, plan.weekStart) : -1;
   const bugunGorev = useMemo(() => (plan ? plan.items.filter((i) => i.day === bugunIdx) : []), [plan, bugunIdx]);
   const geciken = useMemo(() => (plan ? plan.items.filter((i) => i.day < bugunIdx && !i.doneAt).length : 0), [plan, bugunIdx]);
+  // Aşama 521: Bu Haftam — gün şeridinden başka gün seçilir (kaçırılan görev o günden işaretlenir); varsayılan bugün
+  const [secGun, setSecGun] = useState<number | null>(null);
+  const gun = secGun ?? bugunIdx;
+  const gunGorev = useMemo(() => (plan ? plan.items.filter((i) => i.day === gun) : []), [plan, gun]);
+  const gunDoneSay = gunGorev.filter((i) => i.doneAt).length;
+  /** Planın ders ders soru sayıları: görevlerdeki soru toplamı / yapılan görevlerin sorusu */
+  const planDersler = useMemo(() => {
+    const m = new Map<string, { ders: string; toplam: number; yapilan: number }>();
+    for (const i of plan?.items || []) {
+      const n = Number(i.questionCount) || 0;
+      if (n <= 0) continue;
+      const r = m.get(i.subject) || { ders: i.subject, toplam: 0, yapilan: 0 };
+      r.toplam += n;
+      if (i.doneAt) r.yapilan += n;
+      m.set(i.subject, r);
+    }
+    return [...m.values()].sort((a, b) => b.toplam - a.toplam || a.ders.localeCompare(b.ders, 'tr'));
+  }, [plan]);
   const isaretle = async (it: PlanItem) => {
     if (!plan || bekleyen.current.has(it.id) || preview) return;
     const next = !it.doneAt;
@@ -1028,6 +1046,22 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
           );
         })}
       </div>
+      {planDersler.length > 0 && (
+        <div className="kl-dersler" id="ogr-plan-dersler" aria-label="Plandaki sorular, ders ders">
+          {planDersler.slice(0, 4).map((r) => (
+            <div className="kl-ders" key={r.ders} title={`${r.ders}: plandaki ${r.toplam} sorunun ${r.yapilan} sorusu yapıldı`}>
+              <span className="ad">{r.ders}</span>
+              <span className="cb">
+                <i style={{ width: `${Math.min(100, Math.round((r.yapilan * 100) / r.toplam))}%` }} className={r.yapilan >= r.toplam ? 'ok' : undefined} />
+              </span>
+              <span className="tnum sy">
+                {fmt(r.yapilan)}/{fmt(r.toplam)}
+              </span>
+            </div>
+          ))}
+          {planDersler.length > 4 && <div className="kl-ders-dz">+{planDersler.length - 4} ders · Haftalık planda</div>}
+        </div>
+      )}
       <div className="kl-foot">
         <span>
           Toplam <b>{fmt(hafta.toplam)} soru</b>
@@ -1208,14 +1242,37 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
           {heroSag && (
             <div className={heroSol ? 'right' : undefined}>
               <div className="rh">
-                <span>Bugünkü planım</span>
-                <span>{bugunGorev.length ? `${bugunDoneSay} / ${bugunGorev.length} yapıldı` : ''}</span>
+                <span>{gun === bugunIdx ? 'Bugünkü planım' : `${plan ? planDayName(plan.weekStart, gun) : ''} planım`}</span>
+                <span>{gunGorev.length ? `${gunDoneSay} / ${gunGorev.length} yapıldı` : ''}</span>
               </div>
+              {plan && plan.items.length > 0 && (
+                <div className="kl-gunler" role="group" aria-label="Haftanın günleri" id="ogr-plan-gunler">
+                  {Array.from({ length: 7 }, (_, d) => {
+                    const list = plan.items.filter((i) => i.day === d);
+                    const yapilan = list.filter((i) => i.doneAt).length;
+                    const durum = !list.length ? 'bos' : yapilan === list.length ? 'tamam' : d < bugunIdx ? 'kaldi' : '';
+                    return (
+                      <button
+                        type="button"
+                        key={d}
+                        data-gun={d}
+                        aria-pressed={d === gun}
+                        className={['kl-gun', d === gun ? 'sec' : '', d === bugunIdx ? 'bugun' : '', durum].filter(Boolean).join(' ')}
+                        title={`${planDayName(plan.weekStart, d)} ${dateOfDay(plan.weekStart, d).slice(8, 10)} · ${list.length ? `${yapilan}/${list.length} görev` : 'görev yok'}`}
+                        onClick={() => setSecGun(d === bugunIdx ? null : d)}
+                      >
+                        <small>{planDayName(plan.weekStart, d).slice(0, 2)}</small>
+                        <i />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {plan === null ? (
                 <div className="nil">Plan okunuyor…</div>
-              ) : bugunGorev.length ? (
+              ) : gunGorev.length ? (
                 <>
-                  {bugunGorev.slice(0, 4).map((it) => (
+                  {gunGorev.slice(0, 4).map((it) => (
                     <button type="button" className={'kl-chk' + (it.doneAt ? ' done' : '')} key={it.id} onClick={() => void isaretle(it)} aria-pressed={!!it.doneAt} data-yazma>
                       <span className="bx">{it.doneAt && <Check />}</span>
                       <span>
@@ -1225,10 +1282,10 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                       <small>{it.subject}</small>
                     </button>
                   ))}
-                  {bugunGorev.length > 4 && <div className="nil">+{bugunGorev.length - 4} görev daha · Haftalık planda</div>}
+                  {gunGorev.length > 4 && <div className="nil">+{gunGorev.length - 4} görev daha · Haftalık planda</div>}
                 </>
               ) : (
-                <div className="nil">{plan.items.length ? 'Bugün için plan görevin yok.' : 'Öğretmenin plan gönderince bugünkü görevlerin burada görünür.'}</div>
+                <div className="nil">{plan.items.length ? (gun === bugunIdx ? 'Bugün için plan görevin yok.' : 'Bu gün için plan görevin yok.') : 'Öğretmenin plan gönderince bugünkü görevlerin burada görünür.'}</div>
               )}
               {plan && plan.items.length > 0 && (
                 <div className="rh mt">

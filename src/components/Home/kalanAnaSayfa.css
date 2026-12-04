@@ -306,3 +306,25 @@
   .kl-kpi b { font-size: calc(1.75 * var(--ak-rem)); }
   .kl-kpi div { padding: calc(0.625 * var(--ak-rem)) calc(0.75 * var(--ak-rem)); }
 }
+
+/* Aşama 521: Bu Haftam — hero içinde gün şeridi (7 eşit düğme) + Bu Hafta kartında plan soruları ders ders */
+.kl-gunler { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(0.3125 * var(--ak-rem)); margin-bottom: calc(0.5 * var(--ak-rem)); }
+.kl-gun { height: calc(2.25 * var(--ak-rem)); border-radius: calc(0.625 * var(--ak-rem)); border: 1px solid var(--kl-ink-line); background: rgb(255 255 255 / .04); color: var(--kl-ink-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.25 * var(--ak-rem)); padding: 0; transition: background-color .15s ease, border-color .15s ease, transform .1s ease; }
+.kl-gun small { font-size: calc(0.65625 * var(--ak-rem)); font-weight: 600; line-height: 1; }
+.kl-gun i { width: calc(0.375 * var(--ak-rem)); height: calc(0.375 * var(--ak-rem)); border-radius: 50%; background: rgb(255 255 255 / .28); }
+.kl-gun.bos i { background: transparent; }
+.kl-gun.tamam i { background: var(--kl-up); }
+.kl-gun.kaldi i { background: #fbbf24; }
+.kl-gun.bugun { color: var(--kl-ink-fg); border-color: rgb(255 255 255 / .3); }
+.kl-gun.sec { background: #fff; border-color: #fff; color: #0f172a; }
+.kl-gun:active { transform: scale(.96); }
+.kl-gun:focus-visible { outline: 2px solid #c7d2fe; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .kl-gun:not(.sec):hover { border-color: rgb(255 255 255 / .5); color: var(--kl-ink-fg); } }
+.kl-dersler { display: grid; gap: calc(0.4375 * var(--ak-rem)); margin-top: calc(0.875 * var(--ak-rem)); }
+.kl-ders { display: grid; grid-template-columns: calc(6 * var(--ak-rem)) minmax(0, 1fr) calc(3.5 * var(--ak-rem)); align-items: center; gap: calc(0.625 * var(--ak-rem)); font-size: calc(0.71875 * var(--ak-rem)); }
+.kl-ders .ad { color: var(--fg-2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kl-ders .cb { height: calc(0.375 * var(--ak-rem)); border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.kl-ders .cb i { display: block; height: 100%; border-radius: 999px; background: var(--fg); transition: width .3s ease; }
+.kl-ders .cb i.ok { background: var(--color-success); }
+.kl-ders .sy { text-align: right; color: var(--muted); }
+.kl-ders-dz { font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); }
