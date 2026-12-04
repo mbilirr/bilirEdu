@@ -56,12 +56,17 @@ export interface KoclukAday {
   baska: boolean;
 }
 
-export type KoclukUyariKodu = 'dusus' | 'hedef' | 'soru' | 'katilim';
+// Aşama 504: gorus, plan, ozdeg_dusuk, ozdeg_yok (sql/504 kocluk_uyarilar; liste kartı ve sayfa aynı kural)
+export type KoclukUyariKodu = 'dusus' | 'hedef' | 'soru' | 'katilim' | 'gorus' | 'plan' | 'ozdeg_dusuk' | 'ozdeg_yok';
 export const UYARI_YAZI: Record<KoclukUyariKodu, string> = {
   dusus: 'Son denemelerde art arda düşüş',
   hedef: 'Hedef puanın belirgin altında',
   soru: '14 gündür soru girişi yok',
   katilim: 'Son denemelerin çoğuna katılmadı',
+  gorus: 'Bir öğretmen "kötü gidiyor" dedi',
+  plan: 'Geçen hafta planın yarısından azını yaptı',
+  ozdeg_dusuk: 'Haftasını zor geçti olarak değerlendirdi',
+  ozdeg_yok: '2 haftadır öz değerlendirme yok',
 };
 export const uyariYazisi = (kod: string): string => UYARI_YAZI[kod as KoclukUyariKodu] || kod;
 
@@ -169,6 +174,11 @@ export interface KoclukUyariKaydi {
   fark?: number;
   /** katılım uyarısında girilmeyen deneme sayısı */
   adet?: number;
+  /** Aşama 504: görüş uyarısında ders; plan uyarısında yapılan / toplam; öz değerlendirmede en düşük puan */
+  ders?: string;
+  yapilan?: number;
+  toplam?: number;
+  puan?: number;
 }
 export interface KoclukOgrenci {
   id: string;
@@ -312,6 +322,9 @@ export const rozetSeviyesi = (adet: number): 0 | 1 | 2 => (adet <= 0 ? 0 : adet 
 export function uyariAciklamasi(u: KoclukUyariKaydi): string {
   if (u.kod === 'hedef' && sayiMi(u.fark)) return `Hedef puanın ${puanYaz(u.fark)} puan altında`;
   if (u.kod === 'katilim' && sayiMi(u.adet)) return `Son 3 denemeden ${u.adet} tanesine girmedi`;
+  if (u.kod === 'gorus' && u.ders) return `${u.ders} öğretmeni "kötü gidiyor" dedi`;
+  if (u.kod === 'plan' && sayiMi(u.yapilan) && sayiMi(u.toplam)) return `Geçen hafta planın ${u.toplam} görevinden ${u.yapilan} tanesini yaptı`;
+  if (u.kod === 'ozdeg_dusuk' && sayiMi(u.puan)) return `Haftasını ${u.puan}/5 olarak değerlendirdi`;
   return uyariYazisi(u.kod);
 }
 
@@ -423,4 +436,130 @@ export function haftaAraligi(bugun: string, baslangicGunu = 1): { bas: string; b
   const geri = (new Date(y, a - 1, g).getDay() - baslangicGunu + 7) % 7;
   const bas = gunEkle(bugun, -geri);
   return { bas, bit: gunEkle(bas, 6) };
+}
+
+// ---------------------------------------------------------------------------- Aşama 504
+// Öğretmenden görüş (iyi / dikkat / kötü), öğrencinin haftalık öz değerlendirmesi (1–5), plan uyumu (gönderilmiş
+// görevlerin işaretlenme oranı). Sayılar veritabanında (sql/504); burada yalnız yazıya çevirme.
+
+export interface KoclukPlanUyumu {
+  bu_y: number;
+  bu_t: number;
+  gecen_y: number;
+  gecen_t: number;
+}
+export interface KoclukGrupEkiOgrenci {
+  id: string;
+  /** Ödev bölümü kapalıysa null */
+  plan: KoclukPlanUyumu | null;
+  ozdeg: { bu: number | null; gecen: number | null };
+  gorus_bekleyen: number;
+}
+export interface KoclukGrupEki {
+  plan_acik: boolean;
+  /** bu haftanın Pazartesisi (YYYY-AA-GG) */
+  hafta: string;
+  ogrenciler: KoclukGrupEkiOgrenci[];
+}
+export interface KoclukOzdegKaydi {
+  hafta: string;
+  puan: number;
+  ders: string | null;
+  not: string | null;
+}
+export type KoclukGorusYaniti = 'iyi' | 'dikkat' | 'kotu';
+export interface KoclukGorus {
+  id: string;
+  ogretmen: string;
+  ders: string;
+  durum: 'bekliyor' | 'yanitlandi';
+  yanit: KoclukGorusYaniti | null;
+  not: string | null;
+  istek_at: string;
+  yanit_at: string | null;
+  koc: string;
+}
+export interface KoclukOgrenciEki {
+  /** yalnız grubun koçu (açık grupta) görüş ister */
+  gorus_isteyebilir: boolean;
+  /** son 6 hafta, yeniden eskiye */
+  ozdeg: KoclukOzdegKaydi[];
+  /** öğretmen başına en yeni istek (son 90 gün); bekleyenler önce */
+  gorusler: KoclukGorus[];
+}
+export interface KoclukGorusAdayi {
+  ogretmen_id: string;
+  ad: string;
+  ders: string;
+  /** bu koçun bu öğretmene bu öğrenci için son isteği */
+  son_istek: string | null;
+}
+export interface KoclukGorusIstegi {
+  id: string;
+  ogrenci: string;
+  sinif: string | null;
+  koc: string;
+  ders: string;
+  istek_at: string;
+}
+export interface KoclukOzdegDurum {
+  acik: boolean;
+  hafta: string;
+  koclar: string[];
+  kayit: { puan: number; ders: string | null; not: string | null; updated_at?: string } | null;
+  dersler: string[];
+}
+
+export const GORUS_TEKRAR_GUN = 7; // sql/504 ile aynı: aynı öğretmene aynı öğrenci için 7 günde bir
+export const OZDEG_NOT_EN_COK = 300;
+export const GORUS_NOT_EN_COK = 300;
+
+export const YANIT_YAZI: Record<KoclukGorusYaniti, string> = { iyi: 'İyi gidiyor', dikkat: 'Dikkat', kotu: 'Kötü gidiyor' };
+export const yanitTonu = (y: KoclukGorusYaniti | null): 'success' | 'warning' | 'danger' | 'neutral' =>
+  y === 'iyi' ? 'success' : y === 'dikkat' ? 'warning' : y === 'kotu' ? 'danger' : 'neutral';
+
+/** Öz değerlendirme puanının adı (1 çok zor … 5 çok iyi) */
+export const PUAN_YAZI: Record<number, string> = { 1: 'Çok zor', 2: 'Zor', 3: 'Orta', 4: 'İyi', 5: 'Çok iyi' };
+export const puanAdi = (p: number | null | undefined): string => (p != null && PUAN_YAZI[p] ? PUAN_YAZI[p] : '–');
+export const puanTonu = (p: number | null | undefined): 'success' | 'warning' | 'danger' | 'neutral' =>
+  p == null ? 'neutral' : p <= 2 ? 'danger' : p === 3 ? 'warning' : 'success';
+
+/** Plan uyumu yüzdesi; görev yoksa null */
+export const uyumYuzde = (yapilan: number, toplam: number): number | null => (toplam > 0 ? Math.round((yapilan / toplam) * 100) : null);
+export const uyumTonu = (yuzde: number | null): 'success' | 'warning' | 'danger' | 'neutral' =>
+  yuzde == null ? 'neutral' : yuzde >= 75 ? 'success' : yuzde >= 50 ? 'warning' : 'danger';
+/** Tablodaki plan hücresi: önce bu hafta (görev varsa), yoksa geçen hafta */
+export function planOzeti(p: KoclukPlanUyumu | null | undefined): { yuzde: number | null; etiket: string; ayrinti: string } {
+  if (!p) return { yuzde: null, etiket: '–', ayrinti: '' };
+  const bu = uyumYuzde(p.bu_y, p.bu_t);
+  const gecen = uyumYuzde(p.gecen_y, p.gecen_t);
+  const ayrinti = [p.bu_t ? `Bu hafta ${p.bu_y}/${p.bu_t}` : 'Bu hafta görev yok', p.gecen_t ? `geçen hafta ${p.gecen_y}/${p.gecen_t}` : 'geçen hafta görev yok'].join(' · ');
+  if (bu != null) return { yuzde: bu, etiket: `%${bu}`, ayrinti };
+  if (gecen != null) return { yuzde: gecen, etiket: `%${gecen}`, ayrinti };
+  return { yuzde: null, etiket: '–', ayrinti };
+}
+
+/** "2026-11-30" → "30 Kas haftası" */
+export const haftaYazisi = (ymd: string | null | undefined): string => {
+  const t = kisaTarih(ymd);
+  return t ? `${t} haftası` : '';
+};
+
+/** Görüş isteği bu öğretmene yeniden gönderilebilir mi (son istekten 7 gün geçti mi) */
+export function gorusIstenebilir(sonIstek: string | null, simdi: number = Date.now()): boolean {
+  if (!sonIstek) return true;
+  const t = Date.parse(sonIstek);
+  return !Number.isFinite(t) || simdi - t >= GORUS_TEKRAR_GUN * 864e5;
+}
+
+/** "3 Ara" ya da "bugün" / "dün" (görüş ve istek tarihleri) */
+export function gunYazisi(iso: string | null | undefined, simdi: Date = new Date()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  const gun = (x: Date) => Math.floor((Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())) / 864e5);
+  const fark = gun(simdi) - gun(d);
+  if (fark === 0) return 'bugün';
+  if (fark === 1) return 'dün';
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
 }

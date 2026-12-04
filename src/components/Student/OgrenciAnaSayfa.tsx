@@ -49,6 +49,7 @@ const OYUN_TAZE_MS = 60_000; // sekmeye dönüşte en sık bu aralıkla tazeleni
 const KendinOyna = lazyNamed<React.ComponentProps<typeof import('./oyna/KendinOyna').KendinOyna>>(() => import('./oyna/KendinOyna'), 'KendinOyna');
 const OyunOynaPage = lazyNamed<React.ComponentProps<typeof import('../Public/OyunOynaPage').OyunOynaPage>>(() => import('../Public/OyunOynaPage'), 'OyunOynaPage');
 const HaftamOgrenciKarti = lazyNamed<React.ComponentProps<typeof import('./HaftamOgrenciKarti').HaftamOgrenciKarti>>(() => import('./HaftamOgrenciKarti'), 'HaftamOgrenciKarti'); // Aşama 484
+const KoclukHaftaKarti = lazyNamed<React.ComponentProps<typeof import('./KoclukHaftaKarti').KoclukHaftaKarti>>(() => import('./KoclukHaftaKarti'), 'KoclukHaftaKarti'); // Aşama 504
 const StudentTodayPlan = lazyNamed<React.ComponentProps<typeof import('./StudentTodayPlan').StudentTodayPlan>>(() => import('./StudentTodayPlan'), 'StudentTodayPlan');
 
 type Hub = 'odev' | 'etut' | 'oyun' | 'mesaj' | 'bild';
@@ -1248,6 +1249,12 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
       {dataService.haftamAcik() && !preview && (
         <Suspense fallback={null}>
           <HaftamOgrenciKarti />
+        </Suspense>
+      )}
+      {/* Aşama 504: haftalık öz değerlendirme; yalnız açık koçluk grubundaki öğrencide (sunucu söyler) */}
+      {dataService.koclukAcik() && !preview && (
+        <Suspense fallback={null}>
+          <KoclukHaftaKarti />
         </Suspense>
       )}
       {ek}

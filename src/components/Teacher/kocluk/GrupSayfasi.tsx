@@ -5,6 +5,8 @@
 // sıralama listesi yoktur, öğrenci kendi geçmişine ve hedefine göre gösterilir. Bütün sayılar tek okumadan gelir
 // (sql/491 kocluk_grup_ozet); grup listesindeki sayılarla aynı çekirdekten hesaplanır.
 // Senkron: sayfa açılınca, sekmeye dönünce ve deneme / soru verisi değişince (canlı tablo sinyali) yeniden okunur.
+// Aşama 504: tabloda "Plan" ve "Hafta" sütunları (kocluk_grup_ek, özetle birlikte okunur). Öz değerlendirme / görüş yanıtı
+// gelince kişinin kanalındaki 'kocluk' sinyaliyle, üyelerden birinin planı değişince plan sinyaliyle (yalnız ek) yenilenir.
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, FileSpreadsheet, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
@@ -17,12 +19,13 @@ import { lazyNamed } from '../../../lib/lazyLoad';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
-import { koclukGrupOzeti, koclukUyeCikar, koclukUyeListesi } from '../../../services/koclukService';
+import { koclukGrupEki, koclukGrupOzeti, koclukUyeCikar, koclukUyeListesi } from '../../../services/koclukService';
+import { usePlanCanli } from '../../../lib/planCanli';
 import { useHistoryState } from '../../../lib/useHistoryState';
 import {
   bas, dikkatSirasi, duzeyinZayiflari, duzeylerYazisi, egriNoktalari, farkYaz, farkYonu, grupOrtalamasi, kisaAd, kisaTarih, netYaz, ozetSayilari, rozetSeviyesi, tabloSirasi, uyariAciklamasi,
   uyeOgrencisi, uyeSiniflari,
-  type KoclukGrup, type KoclukOgrenci, type KoclukOzet, type KoclukUye,
+  type KoclukGrup, type KoclukGrupEki, type KoclukGrupEkiOgrenci, type KoclukOgrenci, type KoclukOzet, type KoclukUye,
 } from '../../../lib/kocluk';
 import { UyeEklePenceresi } from './UyeEklePenceresi';
 import { OgrenciTablosu } from './OgrenciTablosu';
@@ -38,7 +41,7 @@ const OgrenciPenceresi = lazyNamed<React.ComponentProps<typeof import('./Ogrenci
 const ZayifKazanimlar = lazyNamed<React.ComponentProps<typeof import('./ZayifKazanimlar').default>>(yukle.zayif, 'default');
 const KocPlanGorunumu = lazyNamed<React.ComponentProps<typeof import('./KocPlanGorunumu').default>>(yukle.plan, 'default');
 
-const CANLI_TABLOLAR = ['deneme_results', 'deneme_exams', 'question_logs'] as const; // modül düzeyinde sabit
+const CANLI_TABLOLAR = ['deneme_results', 'deneme_exams', 'question_logs', 'kocluk'] as const; // modül düzeyinde sabit (504: 'kocluk' kişinin kanalı)
 
 const Kutu: React.FC<{ e: string; alt?: React.ReactNode; vurgu?: boolean; children: React.ReactNode }> = ({ e, alt, vurgu, children }) => (
   <div className="ui-card ui-card-pad flex flex-col min-w-0">
@@ -54,6 +57,7 @@ const duzeyEtiketi = (d: number) => (d ? `${d}. sınıf` : 'Düzey yok');
 
 export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; onGeri: () => void; onDuzenle: () => void; onDegisti: () => void }> = ({ grup, duzenleyebilir, onGeri, onDuzenle, onDegisti }) => {
   const [ozet, setOzet] = useState<KoclukOzet | null>(null);
+  const [ek, setEk] = useState<KoclukGrupEki | null>(null); // Aşama 504
   const [hata, setHata] = useState<string | null>(null);
   const [ekle, setEkle] = useState(false);
   const [duzeyDeger, setDuzeyDeger] = useState<number | null>(null);
@@ -71,9 +75,11 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const oku = useCallback(async () => {
     const no = ++istek.current;
     try {
-      const o = await koclukGrupOzeti(grup.id);
+      // Aşama 504: ek (plan uyumu, öz değerlendirme) aynı anda okunur; ek okunamazsa sayfa ekisiz açılır
+      const [o, e] = await Promise.all([koclukGrupOzeti(grup.id), koclukGrupEki(grup.id).catch(() => null)]);
       if (no !== istek.current) return;
       setOzet(o);
+      setEk(e);
       setHata(null);
     } catch (e: any) {
       if (no === istek.current) setHata(e?.message || 'Grup özeti okunamadı.');
@@ -81,8 +87,19 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   }, [grup.id]);
   useEffect(() => {
     setOzet(null);
+    setEk(null);
     void oku();
   }, [oku]);
+  // Aşama 504: üyelerden birinin planı değişince (görev işaretlendi / gönderildi) yalnız ek yeniden okunur
+  const ekIstek = useRef(0);
+  const ekOku = useCallback(async () => {
+    const no = ++ekIstek.current;
+    const e = await koclukGrupEki(grup.id).catch(() => null);
+    if (no === ekIstek.current && e) setEk(e);
+  }, [grup.id]);
+  const uyeKumesi = useMemo(() => new Set((ozet?.ogrenciler || []).map((o) => o.id)), [ozet]);
+  usePlanCanli(!!ek?.plan_acik && uyeKumesi.size > 0, () => void ekOku(), { ilgili: (id) => uyeKumesi.has(id), toplaMs: 3000 });
+  const ekHarita = useMemo(() => (ek ? new Map<string, KoclukGrupEkiOgrenci>(ek.ogrenciler.map((x) => [x.id, x])) : null), [ek]);
   useEffect(() => {
     const don = () => {
       if (document.visibilityState === 'visible') void oku();
@@ -355,15 +372,15 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
                     ))}
                   </ul>
                 )}
-                <p className="mt-auto pt-3 text-xs text-muted">
-                  {dikkat.length > 4 ? `+${dikkat.length - 4} öğrenci daha tabloda. ` : ''}Kurallar: art arda düşüş · hedef puanın 30 puan altı · 14 gün soru yok · son 3 denemenin 2'sine girmeme.
+                <p className="mt-auto pt-3 text-xs text-muted" title={ek ? "Ayrıca: öğretmen 'kötü gidiyor' dedi · geçen hafta planın yarısından azı · öz değerlendirme 1–2 · 2 hafta öz değerlendirme yok" : undefined}>
+                  {dikkat.length > 4 ? `+${dikkat.length - 4} öğrenci daha tabloda. ` : ''}Kurallar: art arda düşüş · hedef puanın 30 puan altı · 14 gün soru yok · son 3 denemenin 2'sine girmeme{ek ? ' · öğretmen görüşü, plan ve öz değerlendirme' : ''}.
                 </p>
               </Panel>
             </div>
           )}
 
           <Panel title="Öğrenciler" icon={Users} padded={false} actions={<span className="text-xs text-muted tabular-nums">{ogr.length} kişi</span>}>
-            <OgrenciTablosu liste={sirali} sifirla={`${grup.id}-${duzey}`} soruAcik={ozet.soru_acik} denemeAcik={ozet.deneme_acik} yazar={yazar} onAc={(o) => setAcikOgrenci(o.id)} onCikar={(o) => void cikar(o)} />
+            <OgrenciTablosu liste={sirali} sifirla={`${grup.id}-${duzey}`} soruAcik={ozet.soru_acik} denemeAcik={ozet.deneme_acik} yazar={yazar} ek={ekHarita} planAcik={!!ek?.plan_acik} onAc={(o) => setAcikOgrenci(o.id)} onCikar={(o) => void cikar(o)} />
           </Panel>
 
           {ozet.deneme_acik && (
@@ -381,7 +398,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
       )}
 
       <Suspense fallback={null}>
-        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
+        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
       </Suspense>
       <UyeEklePenceresi
         acik={ekle}

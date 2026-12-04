@@ -2,6 +2,7 @@
 // bu pencere yalnız akademik başarıyı gösterir: son denemeler, hedef puan (koç yazabilir), son 14 gün soru çözümü, uyarılar.
 // İletişim bilgisi, yoklama, etüt yok.
 // Aşama 499: grubun koçuna "Verdiğiniz soru hedefleri" bölümü (KocSoruHedefleri).
+// Aşama 504: "Öz değerlendirme" ve "Öğretmen görüşleri" (KocOgrenciEki; sql/504 yoksa bölüm çizilmez).
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { ClassGroup, Student } from '../../../types';
 import { lazyNamed } from '../../../lib/lazyLoad';
@@ -13,11 +14,12 @@ import { koclukHedefKaydet, koclukOgrenciAyrinti } from '../../../services/koclu
 import { hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, type KoclukAyrinti } from '../../../lib/kocluk';
 import { classBtnCls, classCtrlCls } from '../ogrenciler/ortak';
 
+const KocOgrenciEki = lazyNamed<React.ComponentProps<typeof import('./KocOgrenciEki').default>>(() => import('./KocOgrenciEki'), 'default'); // Aşama 504
 const KocSoruHedefleri = lazyNamed<React.ComponentProps<typeof import('./KocSoruHedefleri').default>>(() => import('./KocSoruHedefleri'), 'default');
 
 const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 className="ui-eyebrow mb-1.5">{children}</h3>;
 
-export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, onKapat, onDegisti }) => {
+export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState('');
@@ -100,6 +102,12 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
                 ))}
               </ul>
             </section>
+          )}
+
+          {ekVar && (
+            <Suspense fallback={null}>
+              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} surum={surum} />
+            </Suspense>
           )}
 
           {a.deneme_acik && (

@@ -1,11 +1,16 @@
 // Aşama 491: Koçluk grubu › öğrenci tablosu. Sıralama listesi DEĞİL: sınıf ve ada göre; öğrenciler birbirine değil kendi
 // geçmişine ve hedefine göre gösterilir (gelişim çizgisi, son netin değişimi, hedef puana yakınlık, son 14 gün soru, uyarı).
 // 50'şer; satıra tıklayınca öğrencinin ayrıntı penceresi. Telefonda satır kart olur.
+// Aşama 504: "Plan" (gönderilmiş görevlerin işaretlenme oranı) ve "Hafta" (öğrencinin öz değerlendirmesi 1–5) sütunları;
+// sql/504 kurulu değilse (ek yok) sütunlar hiç çizilmez, tablo eskisi gibi kalır.
 import React from 'react';
 import { ArrowDown, ArrowUp, Minus, UserMinus } from 'lucide-react';
 import { cx } from '../../ui/kit';
 import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
-import { bas, farkYaz, farkYonu, hedefOrani, hedefeKalan, hedefteMi, kisaAd, netDegisimi, netYaz, puanYaz, rozetSeviyesi, sonNet, sparkCiz, uyariAciklamasi, type KoclukOgrenci } from '../../../lib/kocluk';
+import {
+  bas, farkYaz, farkYonu, hedefOrani, hedefeKalan, hedefteMi, kisaAd, netDegisimi, netYaz, planOzeti, puanAdi, puanTonu, puanYaz, rozetSeviyesi, sonNet, sparkCiz, uyariAciklamasi, uyumTonu,
+  type KoclukGrupEkiOgrenci, type KoclukOgrenci,
+} from '../../../lib/kocluk';
 
 const Spark: React.FC<{ net: Array<number | null> }> = ({ net }) => {
   const s = sparkCiz(net);
@@ -58,11 +63,51 @@ const Rozet: React.FC<{ o: KoclukOgrenci }> = ({ o }) => {
   );
 };
 
+// Aşama 504
+const TON_YAZI = { success: 'text-success-fg', warning: 'text-warning-fg', danger: 'text-danger-fg', neutral: 'text-subtle' } as const;
+const Plan: React.FC<{ e: KoclukGrupEkiOgrenci | undefined }> = ({ e }) => {
+  const p = planOzeti(e?.plan);
+  if (p.yuzde == null) return <span className="text-subtle" title={p.ayrinti || 'Gönderilmiş plan görevi yok'}>–</span>;
+  return (
+    <span className={cx('font-semibold tabular-nums', TON_YAZI[uyumTonu(p.yuzde)])} title={p.ayrinti}>
+      {p.etiket}
+    </span>
+  );
+};
+const Hafta: React.FC<{ e: KoclukGrupEkiOgrenci | undefined }> = ({ e }) => {
+  const bu = e?.ozdeg.bu ?? null;
+  const gecen = e?.ozdeg.gecen ?? null;
+  const p = bu ?? gecen;
+  if (p == null) return <span className="text-subtle" title="Bu ve geçen hafta öz değerlendirme yok">–</span>;
+  const baslik = [bu != null ? `Bu hafta: ${bu}/5 (${puanAdi(bu)})` : 'Bu hafta yok', gecen != null ? `geçen hafta: ${gecen}/5` : 'geçen hafta yok'].join(' · ');
+  return (
+    <span className={cx('font-semibold tabular-nums', TON_YAZI[puanTonu(p)], bu == null && 'opacity-60')} title={baslik}>
+      {p}/5
+    </span>
+  );
+};
+
 const Mk: React.FC<{ children: React.ReactNode }> = ({ children }) => <span className="text-xs text-muted sm:hidden">{children}</span>;
 
-export const OgrenciTablosu: React.FC<{ liste: KoclukOgrenci[]; sifirla: unknown; soruAcik: boolean; denemeAcik: boolean; yazar: boolean; onAc: (o: KoclukOgrenci) => void; onCikar: (o: KoclukOgrenci) => void }> = ({ liste, sifirla, soruAcik, denemeAcik, yazar, onAc, onCikar }) => {
+// Tailwind sınıfları sabit yazılır (derleme yalnız tam adları görür)
+const KOLON_ESKI = 'sm:grid-cols-[minmax(0,2.2fr)_4.5rem_4rem_4.5rem_minmax(0,1.5fr)_5.5rem_5rem_1.75rem]';
+const KOLON_EK = 'sm:grid-cols-[minmax(0,2fr)_4.5rem_3.5rem_4rem_minmax(0,1.3fr)_4.5rem_3.5rem_3.5rem_5rem_1.75rem]';
+
+export const OgrenciTablosu: React.FC<{
+  liste: KoclukOgrenci[];
+  sifirla: unknown;
+  soruAcik: boolean;
+  denemeAcik: boolean;
+  yazar: boolean;
+  /** Aşama 504: öğrenci başına plan uyumu ve öz değerlendirme (sql/504 yoksa null) */
+  ek?: Map<string, KoclukGrupEkiOgrenci> | null;
+  planAcik?: boolean;
+  onAc: (o: KoclukOgrenci) => void;
+  onCikar: (o: KoclukOgrenci) => void;
+}> = ({ liste, sifirla, soruAcik, denemeAcik, yazar, ek, planAcik, onAc, onCikar }) => {
   const sayfa = usePagedList(liste, sifirla);
-  const kolonlar = 'sm:grid-cols-[minmax(0,2.2fr)_4.5rem_4rem_4.5rem_minmax(0,1.5fr)_5.5rem_5rem_1.75rem]';
+  const ekVar = !!ek;
+  const kolonlar = ekVar ? KOLON_EK : KOLON_ESKI;
   return (
     <div>
       <div className={cx('hidden sm:grid items-center gap-3 px-4 py-2 border-b border-line text-xs font-semibold text-muted', kolonlar)} role="presentation">
@@ -72,6 +117,8 @@ export const OgrenciTablosu: React.FC<{ liste: KoclukOgrenci[]; sifirla: unknown
         <span>Değişim</span>
         <span>Hedef</span>
         <span>{soruAcik ? 'Soru · 14 gün' : ''}</span>
+        {ekVar && <span title="Gönderilmiş plan görevlerinden yapılanların oranı (bu hafta; görev yoksa geçen hafta)">{planAcik ? 'Plan' : ''}</span>}
+        {ekVar && <span title="Öğrencinin haftalık öz değerlendirmesi (1 çok zor, 5 çok iyi)">Hafta</span>}
         <span>Uyarı</span>
         <span />
       </div>
@@ -125,6 +172,18 @@ export const OgrenciTablosu: React.FC<{ liste: KoclukOgrenci[]; sifirla: unknown
                 <Mk>Soru · 14 gün</Mk>
                 {soruAcik ? (o.soru ?? 0) : <span className="hidden">–</span>}
               </span>
+              {ekVar && (
+                <span className={cx('flex-col sm:block text-sm', planAcik ? 'flex' : 'hidden sm:block')}>
+                  <Mk>Plan</Mk>
+                  {planAcik ? <Plan e={ek?.get(o.id)} /> : null}
+                </span>
+              )}
+              {ekVar && (
+                <span className="flex flex-col sm:block text-sm">
+                  <Mk>Hafta</Mk>
+                  <Hafta e={ek?.get(o.id)} />
+                </span>
+              )}
               <span className="hidden sm:block">
                 <Rozet o={o} />
               </span>

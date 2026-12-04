@@ -7,7 +7,9 @@
 import { supabase } from '../lib/supabase';
 import type { StudentQuestionLog } from '../types';
 import { questionLogFromRow } from './satirDonusumleri';
-import type { KoclukAday, KoclukAyrinti, KoclukGrup, KoclukOzet, KoclukUye } from '../lib/kocluk';
+import type {
+  KoclukAday, KoclukAyrinti, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGrup, KoclukGrupEki, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
+} from '../lib/kocluk';
 
 const KURULU_DEGIL = "Koçluk grupları için veritabanı kurulu değil. Supabase SQL Editor'de sql/490_kocluk_gruplari.sql dosyasını çalıştırın.";
 const kuruluDegil = (e: { code?: string; message?: string } | null) =>
@@ -112,4 +114,86 @@ export async function koclukSoruKayitlari(grup: string, ogrenci: string, bas: st
     throw hata(error, 'Soru kayıtları okunamadı.');
   }
   return ((data || []) as unknown[]).map(questionLogFromRow);
+}
+
+// ---------------------------------------------------------------------------- Aşama 504 (sql/504)
+// Öğretmenden görüş, haftalık öz değerlendirme, plan uyumu. Tablolara doğrudan erişim yok; yetki işlevlerde.
+const KURULU_DEGIL_504 = "Koçluk görüş ve öz değerlendirme için veritabanı güncel değil. Supabase SQL Editor'de sql/504_kocluk_gorus_ozdeg_plan.sql dosyasını çalıştırın.";
+function hata504(e: { code?: string; message?: string } | null, yedek: string): Error {
+  if (e && (e.code === 'PGRST202' || e.code === '42883')) return new Error(KURULU_DEGIL_504);
+  return hata(e, yedek);
+}
+const kurulu504Degil = (e: { code?: string } | null) => !!e && (e.code === 'PGRST202' || e.code === '42883');
+
+/** Grup sayfası eki: öğrenci başına plan uyumu, öz değerlendirme, bekleyen görüş. 504 kurulu değilse null (sayfa eskisi gibi). */
+export async function koclukGrupEki(grup: string): Promise<KoclukGrupEki | null> {
+  const { data, error } = await supabase.rpc('kocluk_grup_ek', { p_grup: grup });
+  if (error) {
+    if (kurulu504Degil(error)) return null;
+    throw hata504(error, 'Haftalık bilgiler okunamadı.');
+  }
+  const d = (data || {}) as Partial<KoclukGrupEki>;
+  return { plan_acik: d.plan_acik === true, hafta: String(d.hafta || ''), ogrenciler: d.ogrenciler || [] };
+}
+
+/** Öğrenci penceresi eki: son 6 haftanın öz değerlendirmesi ve öğretmen görüşleri. 504 kurulu değilse null. */
+export async function koclukOgrenciEki(grup: string, ogrenci: string): Promise<KoclukOgrenciEki | null> {
+  const { data, error } = await supabase.rpc('kocluk_ogrenci_ek', { p_grup: grup, p_ogrenci: ogrenci });
+  if (error) {
+    if (kurulu504Degil(error)) return null;
+    throw hata504(error, 'Öz değerlendirme ve görüşler okunamadı.');
+  }
+  const d = (data || {}) as Partial<KoclukOgrenciEki>;
+  return { gorus_isteyebilir: d.gorus_isteyebilir === true, ozdeg: d.ozdeg || [], gorusler: d.gorusler || [] };
+}
+
+/** Görüş istenebilecek öğretmenler (sınıfın ders öğretmenleri; ders yazılmamışsa sınıfı görenler; koç hariç) */
+export async function koclukGorusAdaylari(grup: string, ogrenci: string): Promise<KoclukGorusAdayi[]> {
+  const { data, error } = await supabase.rpc('kocluk_gorus_adaylari', { p_grup: grup, p_ogrenci: ogrenci });
+  if (error) throw hata504(error, 'Öğretmenler okunamadı.');
+  return ((data || []) as Array<Record<string, unknown>>).map((r) => ({
+    ogretmen_id: String(r.ogretmen_id || ''),
+    ad: String(r.ad || ''),
+    ders: String(r.ders || ''),
+    son_istek: (r.son_istek as string | null) || null,
+  }));
+}
+
+/** Seçilen öğretmenlerden görüş ister (7 gün içinde sorulmuş olana yeniden sorulmaz) */
+export async function koclukGorusIste(grup: string, ogrenci: string, ogretmenler: string[]): Promise<{ gonderilen: number; atlanan: number }> {
+  const { data, error } = await supabase.rpc('kocluk_gorus_iste', { p_grup: grup, p_ogrenci: ogrenci, p_ogretmenler: ogretmenler });
+  if (error) throw hata504(error, 'Görüş isteği gönderilemedi.');
+  const d = (data || {}) as { gonderilen?: number; atlanan?: number };
+  return { gonderilen: Number(d.gonderilen) || 0, atlanan: Number(d.atlanan) || 0 };
+}
+
+/** Öğretmen: bana gelen, bekleyen görüş istekleri (son 21 gün). 504 kurulu değilse boş. */
+export async function koclukGorusBekleyen(): Promise<KoclukGorusIstegi[]> {
+  const { data, error } = await supabase.rpc('kocluk_gorus_bekleyen');
+  if (error) {
+    if (kurulu504Degil(error)) return [];
+    throw hata504(error, 'Görüş istekleri okunamadı.');
+  }
+  return (data || []) as KoclukGorusIstegi[];
+}
+
+export async function koclukGorusYanitla(id: string, yanit: KoclukGorusYaniti, not: string): Promise<void> {
+  const { error } = await supabase.rpc('kocluk_gorus_yanitla', { p_id: id, p_yanit: yanit, p_not: not.trim() || null });
+  if (error) throw hata504(error, 'Yanıt kaydedilemedi.');
+}
+
+/** Öğrenci: bu haftanın öz değerlendirme durumu (grupta değilse acik:false). 504 kurulu değilse null. */
+export async function koclukOzdegDurum(): Promise<KoclukOzdegDurum | null> {
+  const { data, error } = await supabase.rpc('kocluk_ozdeg_durum');
+  if (error) {
+    if (kurulu504Degil(error)) return null;
+    throw hata504(error, 'Öz değerlendirme okunamadı.');
+  }
+  const d = (data || {}) as Partial<KoclukOzdegDurum>;
+  return { acik: d.acik === true, hafta: String(d.hafta || ''), koclar: d.koclar || [], kayit: d.kayit || null, dersler: d.dersler || [] };
+}
+
+export async function koclukOzdegKaydet(puan: number, ders: string, not: string): Promise<void> {
+  const { error } = await supabase.rpc('kocluk_ozdeg_kaydet', { p_puan: puan, p_ders: ders.trim() || null, p_not: not.trim() || null });
+  if (error) throw hata504(error, 'Öz değerlendirme kaydedilemedi.');
 }

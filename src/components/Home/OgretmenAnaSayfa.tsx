@@ -28,6 +28,7 @@ import { BuHafta } from './ogretmenAna/BuHafta';
 import { AktDurumBekleyen } from './ogretmenAna/AktDurumBekleyen'; // Aşama 375
 import { HaftamSatiri } from './ogretmenAna/HaftamSatiri'; // Aşama 431
 import { KoclukSatiri } from './ogretmenAna/KoclukSatiri'; // Aşama 492
+import { GorusIstekleriSatiri } from './ogretmenAna/GorusIstekleriSatiri'; // Aşama 504
 
 export const OgretmenAnaSayfa: React.FC<Props> = (props) => {
   const s = useOgretmenAnaSayfa(props);
@@ -39,6 +40,7 @@ export const OgretmenAnaSayfa: React.FC<Props> = (props) => {
         <SimdiKarti />
         <HaftamSatiri />
         <KoclukSatiri />
+        <GorusIstekleriSatiri />
         <AnaIzgara />
         <BuHafta />
         <AktEtkinlikPencere etkinlik={s.aktSecili} onClose={() => s.setAktSecili(null)} />

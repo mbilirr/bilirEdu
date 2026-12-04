@@ -235,3 +235,49 @@ test('koç: haftanın aralığı başlangıç gününe göre', () => {
   assert.deepEqual(haftaAraligi('2026-11-30'), { bas: '2026-11-30', bit: '2026-12-06' });
   assert.deepEqual(haftaAraligi('2026-12-03', 0), { bas: '2026-11-29', bit: '2026-12-05' });
 });
+
+// Aşama 504: görüş, öz değerlendirme, plan uyumu yardımcıları
+import { gorusIstenebilir, gunYazisi, haftaYazisi, planOzeti, puanAdi, puanTonu, uyumTonu, uyumYuzde, yanitTonu } from '../src/lib/kocluk';
+
+test('504: plan uyumu yüzdesi ve tonu', () => {
+  assert.equal(uyumYuzde(3, 4), 75);
+  assert.equal(uyumYuzde(0, 0), null);
+  assert.equal(uyumTonu(75), 'success');
+  assert.equal(uyumTonu(50), 'warning');
+  assert.equal(uyumTonu(49), 'danger');
+  assert.equal(uyumTonu(null), 'neutral');
+});
+
+test('504: plan özeti önce bu hafta, görev yoksa geçen hafta', () => {
+  assert.equal(planOzeti({ bu_y: 1, bu_t: 2, gecen_y: 4, gecen_t: 4 }).etiket, '%50');
+  assert.equal(planOzeti({ bu_y: 0, bu_t: 0, gecen_y: 3, gecen_t: 4 }).etiket, '%75');
+  assert.equal(planOzeti({ bu_y: 0, bu_t: 0, gecen_y: 0, gecen_t: 0 }).yuzde, null);
+  assert.equal(planOzeti(null).etiket, '–');
+});
+
+test('504: puan adı ve tonu', () => {
+  assert.equal(puanAdi(1), 'Çok zor');
+  assert.equal(puanAdi(5), 'Çok iyi');
+  assert.equal(puanAdi(null), '–');
+  assert.equal(puanTonu(2), 'danger');
+  assert.equal(puanTonu(3), 'warning');
+  assert.equal(puanTonu(4), 'success');
+  assert.equal(yanitTonu('kotu'), 'danger');
+  assert.equal(yanitTonu(null), 'neutral');
+});
+
+test('504: görüş 7 günde bir istenir', () => {
+  const simdi = Date.parse('2026-12-10T10:00:00Z');
+  assert.equal(gorusIstenebilir(null, simdi), true);
+  assert.equal(gorusIstenebilir('2026-12-05T10:00:00Z', simdi), false);
+  assert.equal(gorusIstenebilir('2026-12-03T10:00:00Z', simdi), true);
+});
+
+test('504: gün ve hafta yazısı', () => {
+  const simdi = new Date(2026, 11, 10, 12);
+  assert.equal(gunYazisi(new Date(2026, 11, 10, 8).toISOString(), simdi), 'bugün');
+  assert.equal(gunYazisi(new Date(2026, 11, 9, 8).toISOString(), simdi), 'dün');
+  assert.equal(gunYazisi(null, simdi), '');
+  assert.match(haftaYazisi('2026-11-30'), /haftası$/);
+  assert.equal(haftaYazisi(null), '');
+});
