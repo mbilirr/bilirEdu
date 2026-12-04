@@ -21,6 +21,22 @@ export interface PlanIsaretSonuc {
 }
 
 export async function planGorevIsaretle(it: PlanItem, done: boolean, weekStart: string): Promise<PlanIsaretSonuc> {
+  // Aşama 516: işaret + soru kaydı veritabanında tek işlem (yarıda kalmaz, iki cihaz birbirini ezmez)
+  const once = dataService.getPlanTaskQuestionShare(it.id); // çıkarılınca mesajda kaç soru olduğu
+  const r = await dataService.planGorevIsaretle(it.id, done);
+  if (r) {
+    if (r.uyari) return { uyari: `Görev işaretlendi ama soru kaydı güncellenemedi: ${r.uyari}. Soru Kaydet bölümünden elle girebilirsin.` };
+    if (r.pay?.islem === 'eklendi') {
+      return {
+        bilgi: `${r.pay.subject}: ${r.pay.count} soru, ${gunYazi(r.pay.date)} soru kaydına otomatik eklendi ve kaydedildi. Fazlasını çözdüysen "Düzenle" ile güncelleyebilirsin.`,
+      };
+    }
+    if (r.pay?.islem === 'cikarildi') {
+      return { bilgi: `${r.pay.subject}: ${once?.count || it.questionCount} soru, ${gunYazi(r.pay.date)} soru kaydından çıkarıldı.`, cikarildi: true };
+    }
+    return {};
+  }
+  // 516 SQL'i kurulmadıysa eski yol
   await setTaskDone(it.id, done);
   try {
     const before = dataService.getPlanTaskQuestionShare(it.id);

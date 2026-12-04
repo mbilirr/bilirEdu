@@ -368,7 +368,83 @@ export abstract class SoruTakibiKatmani extends OdevEtutKatmani {
     return run;
   }
 
+  // ---------------------------------------------------------------------------
+  // Aşama 516: "yaptım" işareti + soru kaydı payı veritabanında TEK İŞLEMDE yazılır (plan_gorev_isaretle,
+  // plan_gorev_pay). İşaret kaydolup soru aktarımı yarıda kalamaz; iki cihaz aynı anda yazınca biri öbürünü ezmez.
+  // Dönen güncel satır yerel listeye işlenir; öğretmen ekranları canlı sinyalle (349a) aynı anda güncellenir.
+  // 516 SQL'i kurulmadıysa (işlev yok) eski istemci yolu çalışır.
+  // ---------------------------------------------------------------------------
+  protected plan516Yok = false;
+
+  protected static plan516Yokmu(err: any): boolean {
+    const code = String(err?.code || '');
+    return code === 'PGRST202' || code === '42883' || /could not find the function/i.test(String(err?.message || ''));
+  }
+
+  /** İşlevin döndürdüğü payı (güncel satır ya da silinen kayıt) yerel soru kayıtlarına uygular */
+  protected planPayUygula(pay: any): void {
+    if (!pay) return;
+    if (pay.deletedId) {
+      const id = String(pay.deletedId);
+      this.questionLogs = this.questionLogs.filter((l) => l.id !== id);
+    } else if (pay.row && pay.row.id) {
+      const l = questionLogFromRow(pay.row);
+      // Aynı gün için yerelde başka kimlikle kalmış kopya çift sayılmasın
+      this.questionLogs = this.questionLogs.filter((x) => x.id === l.id || !(x.studentId === l.studentId && x.date === l.date));
+      this.noteQuestionLogWrite(l);
+      this.mergeQuestionLogs([l], null);
+    } else {
+      return;
+    }
+    this.persistQuestionLogsLocal();
+    this.notify('soru');
+  }
+
+  /**
+   * Plan görevini işaretler ve soru payını aynı işlemde yazar. 516 SQL'i yoksa null döner (çağıran eski yolu kullanır).
+   * pay: aktarılan / çıkarılan soru bilgisi; uyari: işaret kaydedildi ama pay yazılamadı (ör. günlük 1000 sınırı).
+   */
+  public async planGorevIsaretle(
+    itemId: string,
+    done: boolean
+  ): Promise<{ doneAt: string | null; pay: { date: string; subject: string; count: number; subjectTotal: number; islem?: string } | null; uyari: string | null } | null> {
+    if (this.isStudentPreview()) throw new Error('Önizleme: öğrenci adına işlem yapılamaz.');
+    if (this.plan516Yok) return null;
+    const { data, error } = await supabase.rpc('plan_gorev_isaretle', { p_item_id: itemId, p_done: done });
+    if (error) {
+      if (SoruTakibiKatmani.plan516Yokmu(error)) {
+        this.plan516Yok = true;
+        return null;
+      }
+      throw new Error(error.message || 'İşaret kaydedilemedi.');
+    }
+    const r: any = data || {};
+    this.planPayUygula(r.pay);
+    return {
+      doneAt: r.doneAt || null,
+      pay: r.pay ? { date: String(r.pay.date || ''), subject: String(r.pay.subject || ''), count: Number(r.pay.count) || 0, subjectTotal: Number(r.pay.subjectTotal) || 0, islem: r.pay.islem } : null,
+      uyari: r.uyari ? String(r.uyari) : null,
+    };
+  }
+
   protected async setPlanTaskQuestionsNow(opts: { itemId: string; subject: string; date: string; count: number }): Promise<{ date: string; subject: string; count: number; subjectTotal: number }> {
+    if (!this.plan516Yok) {
+      const want = Number(opts.count);
+      if (!Number.isInteger(want) || want < 0 || want > 1000) throw new Error('Soru sayısı 0 ile 1000 arasında bir tam sayı olmalı.');
+      const { data, error } = await supabase.rpc('plan_gorev_pay', { p_item_id: String(opts.itemId || '').trim(), p_count: want });
+      if (!error) {
+        const r: any = data || {};
+        this.planPayUygula(r);
+        return { date: String(r.date || ''), subject: String(r.subject || ''), count: Number(r.count) || 0, subjectTotal: Number(r.subjectTotal) || 0 };
+      }
+      if (!SoruTakibiKatmani.plan516Yokmu(error)) throw new Error(error.message || 'Soru kaydı güncellenemedi.');
+      this.plan516Yok = true;
+    }
+    return this.setPlanTaskQuestionsEski(opts);
+  }
+
+  /** 516 öncesi istemci yolu (yalnız SQL kurulmamışsa) */
+  protected async setPlanTaskQuestionsEski(opts: { itemId: string; subject: string; date: string; count: number }): Promise<{ date: string; subject: string; count: number; subjectTotal: number }> {
     const session = this.getAuthSession();
     if (session?.role !== 'student') throw new Error('Soru kaydı yalnızca öğrenci hesabıyla güncellenebilir.');
     const student = session.user as Student;

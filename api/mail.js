@@ -7200,8 +7200,24 @@ async function actionPlanMark(body) {
   const plan = await loadPlanByToken(body.token);
   const itemId = String(body.itemId || '');
   if (!itemId || itemId.length > 120) throw new HttpError(400, 'Görev bulunamadı.');
+  const filter = `id=eq.${encodeURIComponent(itemId)}&plan_id=eq.${encodeURIComponent(plan.id)}&sent_at=not.is.null`; // Aşama 164
+  // Aşama 516: e-postadaki bağlantıdan işaret de uygulamadaki gibi soru kaydına aktarılır (işaret + soru tek işlem).
+  // Görev bu planın mı, önce bakılır; işlev öğrenci + görev ile çalışır.
+  const own = await rest(`study_plan_items?select=id,student_id&${filter}`, { token: 'service' });
+  if (!own || !own.length) throw new HttpError(404, 'Görev bulunamadı ya da silinmiş.');
+  try {
+    const r = await rest('rpc/zz516_isaretle', {
+      token: 'service',
+      method: 'POST',
+      body: { p_sid: own[0].student_id, p_item_id: itemId, p_done: !!body.done },
+    });
+    return { ok: true, itemId, doneAt: (r && r.doneAt) || null };
+  } catch (err) {
+    // 516 SQL'i henüz kurulmadıysa eski yol (yalnız işaret)
+    if (!(err && (err.code === 'PGRST202' || err.status === 404))) throw err;
+  }
   const doneAt = body.done ? new Date().toISOString() : null;
-  const rows = await rest(`study_plan_items?id=eq.${encodeURIComponent(itemId)}&plan_id=eq.${encodeURIComponent(plan.id)}&sent_at=not.is.null`, { // Aşama 164
+  const rows = await rest(`study_plan_items?${filter}`, {
     token: 'service',
     method: 'PATCH',
     prefer: 'return=representation',
