@@ -201,6 +201,20 @@ const BookRow: React.FC<{ book: StudentBook; active: boolean; onPick: () => void
 );
 
 // ----------------------------------------------------------------------------- Görev penceresi
+/** Aşama 519: çok günlü eklemede yarıda kalınırsa kaç günün kaydedildiğini taşır */
+export class SaveDaysError extends Error {
+  constructor(public done: number, message: string) {
+    super(message);
+  }
+}
+
+/** Aşama 519: planın hafta içi günleri (plan hangi gün başlarsa başlasın Pazartesi–Cuma olan günler) */
+const gunlerHaftaIci = (weekStart: string): number[] =>
+  PLAN_DAYS.map((_, i) => i).filter((i) => {
+    const g = new Date(`${dateOfDay(weekStart, i)}T12:00:00`).getDay();
+    return g >= 1 && g <= 5;
+  });
+
 export interface TaskModalProps {
   open: boolean;
   mode: 'add' | 'edit';
@@ -211,7 +225,8 @@ export interface TaskModalProps {
   studentName: string;
   onClose: () => void;
   // keepOpen: "Kaydet ve yeni görev ekle" (aynı gün açık kalır)
-  onSave: (draft: PlanItemDraft, keepOpen: boolean) => Promise<void>;
+  /** Aşama 519: eklemede seçilen günler (days); her gün ayrı görev olur. Yarıda hata olursa SaveDaysError atılır. */
+  onSave: (draft: PlanItemDraft, keepOpen: boolean, days: number[]) => Promise<void>;
   // Aşama 23: sınıf planında en üstte "Kime?" (sınıf → öğrenciler) bölümü
   targetSlot?: React.ReactNode;
   validateTarget?: () => string | null;
@@ -222,6 +237,8 @@ export interface TaskModalProps {
 
 export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekStart, initial, subjectOptions, books, studentName, onClose, onSave, targetSlot, validateTarget, bookOwnerLabel, showAllBooks = false }) => {
   const [day, setDay] = useState(initial.day);
+  // Aşama 519: yeni görev birden çok güne verilebilir (her gün ayrı görev olarak kaydedilir; öğrenci her günü ayrı işaretler)
+  const [days, setDays] = useState<number[]>([initial.day]);
   const [subject, setSubject] = useState(initial.subject || subjectOptions[0] || '');
   const [book, setBook] = useState(initial.book);
   const [note, setNote] = useState(initial.note);
@@ -235,6 +252,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
   useEffect(() => {
     if (!open) return;
     setDay(initial.day);
+    setDays([initial.day]);
     setSubject(initial.subject || subjectOptions[0] || '');
     setBook(initial.book);
     setNote(initial.note);
@@ -252,10 +270,12 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
     if (!subject) return setError('Lütfen bir ders seçin.');
     const qc = Math.min(2000, parseInt(qCount || '0', 10) || 0);
     if (!book.trim() && !note.trim() && !qc) return setError('Kitap seçin, yapılacakları (sayfa / konu) ya da soru sayısını yazın.');
+    const list = mode === 'add' ? Array.from(new Set(days)).sort((a, b) => a - b) : [day];
+    if (!list.length) return setError('En az bir gün seçin.');
     setSaving(true);
     setError(null);
     try {
-      await onSave({ day, subject, book: book.trim(), note: note.trim(), questionCount: qc }, keepOpen);
+      await onSave({ day: list[0], subject, book: book.trim(), note: note.trim(), questionCount: qc }, keepOpen, list);
       if (keepOpen) {
         setBook('');
         setNote('');
@@ -263,7 +283,10 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
         setSavedCount((n) => n + 1);
       }
     } catch (e: any) {
-      setError(e?.message || 'Görev kaydedilemedi.');
+      const msg = e?.message || 'Görev kaydedilemedi.';
+      const done = e instanceof SaveDaysError ? e.done : 0;
+      setError(done > 0 ? `${done} güne eklendi; ${planDayName(weekStart, list[done])} gününde kaydedilemedi: ${msg}` : msg);
+      if (done > 0) setDays(list.slice(done));
     } finally {
       setSaving(false);
     }
@@ -297,7 +320,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
       <div className="space-y-4">
         {savedCount > 0 && (
           <div role="status" id="plan-task-saved" className="rounded-xl bg-success-soft text-success-fg px-3 py-2 text-xs font-semibold">
-            {savedCount} görev eklendi. Aynı güne yeni görev ekleyebilirsiniz.
+            {savedCount} görev eklendi.
           </div>
         )}
         {targetSlot && (
@@ -305,17 +328,58 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
             {targetSlot}
           </div>
         )}
-        <div className="grid sm:grid-cols-2 gap-3">
-          <div>
-            <FieldLabel htmlFor="plan-task-day">Gün</FieldLabel>
-            <select id="plan-task-day" value={day} onChange={(e) => setDay(Number(e.target.value))} className={inputCls}>
-              {PLAN_DAYS.map((n, i) => (
-                <option key={n} value={i}>
-                  {planDayName(weekStart, i)} · {shortDayLabel(dateOfDay(weekStart, i))}
-                </option>
-              ))}
-            </select>
+        {mode === 'add' && (
+          <div id="plan-task-days">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <FieldLabel>Günler</FieldLabel>
+              <div className="flex gap-1.5">
+                <button type="button" id="plan-task-days-weekdays" className="h-7 w-[5.5rem] rounded-lg border border-line bg-surface text-xs font-medium text-fg-2 hover:border-brand hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97] transition" onClick={() => setDays(gunlerHaftaIci(weekStart))}>
+                  Hafta İçi
+                </button>
+                <button type="button" id="plan-task-days-all" className="h-7 w-[5.5rem] rounded-lg border border-line bg-surface text-xs font-medium text-fg-2 hover:border-brand hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97] transition" onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}>
+                  Her Gün
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Günler">
+              {PLAN_DAYS.map((n, i) => {
+                const on = days.includes(i);
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={on}
+                    data-day={i}
+                    title={shortDayLabel(dateOfDay(weekStart, i))}
+                    onClick={() => setDays((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]))}
+                    className={cx('h-12 rounded-lg border flex flex-col items-center justify-center leading-tight text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97]', on ? 'bg-fg text-canvas border-fg' : 'bg-surface text-fg-2 border-line hover:border-brand')}
+                  >
+                    <span className="text-2xs opacity-70">{planDayName(weekStart, i).slice(0, 3)}</span>
+                    <span className="font-semibold tabular-nums">{dateOfDay(weekStart, i).slice(8, 10)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {days.length > 1 && (
+              <p className="text-xs text-muted mt-1.5" id="plan-task-days-count">
+                {days.length} güne ayrı görev olarak eklenir.
+              </p>
+            )}
           </div>
+        )}
+        <div className={cx('grid gap-3', mode === 'edit' && 'sm:grid-cols-2')}>
+          {mode === 'edit' && (
+            <div>
+              <FieldLabel htmlFor="plan-task-day">Gün</FieldLabel>
+              <select id="plan-task-day" value={day} onChange={(e) => setDay(Number(e.target.value))} className={inputCls}>
+                {PLAN_DAYS.map((n, i) => (
+                  <option key={n} value={i}>
+                    {planDayName(weekStart, i)} · {shortDayLabel(dateOfDay(weekStart, i))}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <FieldLabel htmlFor="plan-task-subject">Ders</FieldLabel>
             <select

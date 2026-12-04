@@ -141,13 +141,23 @@ export async function transferPlanTopicsToQuestionEntry(opts: {
   const planRecords = records.filter((t) => isPlanTopicRecord(t) && manageable(t));
   const myManual = records.filter((t) => !isPlanTopicRecord(t) && dataService.isMyQuestionTarget(t) && manageable(t));
 
-  // 2a) Bu haftayla ÇAKIŞAN başka haftaların plan kayıtları: bu haftanın günleri onlardan temizlenir
-  //     (aynı tarihte öğrencinin tek planı olabilir; o tarihlerin konusu artık bu plandan gelir)
+  // 2a) Bu haftayla ÇAKIŞAN başka haftaların plan kayıtları.
+  //     Aşama 519: plan TARİH bazlıdır; aynı tarihte öğrencinin birden çok planı olabilir. Diğer planın o derste o gün
+  //     HÂLÂ gönderilmiş görevi varsa günü korunur (iki planın hedefi o gün toplanır: utils/targetDays.weekDayGoal);
+  //     yalnızca diğer planda karşılığı kalmamış (eski, taşınmış) günler temizlenir.
+  const otherPlans = new Map<string, PlanItem[]>();
+  const otherHas = async (ws: string, subject: string | null | undefined, date: string) => {
+    if (!otherPlans.has(ws)) otherPlans.set(ws, (await loadPlan(student.id, ws).catch(() => ({ items: [] as PlanItem[] }))).items);
+    const k = subjKey(targetSubjectList(subject)[0] || subject || '');
+    return (otherPlans.get(ws) || []).some((i) => i.sentAt && i.day >= 0 && i.day <= 6 && dateOfDay(ws, i.day) === date && subjKey(i.subject) === k);
+  };
   for (const t of planRecords.filter((r) => r.weekStartDate !== weekStart)) {
     const topics: Record<string, string> = { ...(t.dailyTopics || {}) };
     const targets: Record<string, number> | undefined = t.dailyTargets ? { ...t.dailyTargets } : undefined;
     let changed = false;
     for (const d of weekDates) {
+      if (!(d in topics) && !(targets && d in targets)) continue;
+      if (await otherHas(t.weekStartDate, t.subject, d)) continue;
       if (d in topics) {
         delete topics[d];
         changed = true;

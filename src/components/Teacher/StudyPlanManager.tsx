@@ -55,7 +55,7 @@ import { YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { InfoTip } from '../ui/Compact'; // Aşama 185
 import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal';
 import { FieldLabel, StudentPicker, classLevel, inputCls, chipCls, PICKER_BOX_CLS, PICKER_CTRL_CLS, SelectBox } from './FormParts';
-import { StudyPlanTaskModal } from './StudyPlanTaskModal';
+import { StudyPlanTaskModal, SaveDaysError } from './StudyPlanTaskModal';
 import { StudyPlanSendModal } from './StudyPlanSendModal';
 import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import type { PlanGroupKind } from '../../services/studyPlanService';
@@ -285,7 +285,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     let alive = true;
     setOverlaps([]);
     if (!studentId || mode === 'class') return;
-    // Aşama 44: yalnızca İÇİNDE GÖREV OLAN çakışan planlar uyarı sayılır (boş plan kaydı engel değildir)
+    // Aşama 44 → 519: İÇİNDE GÖREV OLAN aynı tarihli planlar yalnız bilgi olarak gösterilir (engel değildir)
     Promise.all([findOverlappingPlans([studentId], weekStart), findPlanConflicts([studentId], weekStart)])
       .then(([list, conf]) => alive && setOverlaps(list.filter((h) => (conf[studentId] || []).includes(h.weekStart))))
       .catch(() => alive && setOverlaps([]));
@@ -324,7 +324,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     [taskModal, subjectOptions]
   );
 
-  const saveTask = async (draft: PlanItemDraft, keepOpen: boolean) => {
+  const saveTask = async (draft: PlanItemDraft, keepOpen: boolean, days: number[] = [draft.day]) => {
     if (!student) return;
     // Kitap öğrencinin listesinde yoksa eklenir (sonraki planlarda açılır listede çıkar)
     if (draft.book) {
@@ -346,18 +346,30 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       autoSync();
       return;
     }
-    const position = plan.items.filter((i) => i.day === draft.day).reduce((m, i) => Math.max(m, i.position + 1), 0);
-    const created = await addPlanItem(student.id, weekStart, draft, position, teacherName);
-    setPlan((p) => ({
-      header: p.header || { id: `plan-${student.id}-${weekStart}`, studentId: student.id, weekStart, sentAt: null, sentByName: '', weekStartDay: weekStartDayOf(weekStart) },
-      items: [...p.items, created],
-    }));
+    // Aşama 519: seçilen her güne ayrı görev; kitap ve eşitleme bir kez
+    const created: PlanItem[] = [];
+    try {
+      for (const d of days) {
+        const position = plan.items.filter((i) => i.day === d).reduce((m, i) => Math.max(m, i.position + 1), 0);
+        created.push(await addPlanItem(student.id, weekStart, { ...draft, day: d }, position, teacherName));
+      }
+    } catch (e: any) {
+      if (!created.length) throw e;
+      throw new SaveDaysError(created.length, e?.message || 'Görev kaydedilemedi.');
+    } finally {
+      if (created.length) {
+        setPlan((p) => ({
+          header: p.header || { id: `plan-${student.id}-${weekStart}`, studentId: student.id, weekStart, sentAt: null, sentByName: '', weekStartDay: weekStartDayOf(weekStart) },
+          items: [...p.items, ...created],
+        }));
+        autoSync();
+      }
+    }
     if (keepOpen) setTaskModal((m) => (m ? { ...m, day: draft.day } : m));
     else {
       setTaskModal(null);
-      say({ tone: 'success', text: 'Görev eklendi.' }, 3000);
+      say({ tone: 'success', text: days.length > 1 ? `Görev ${days.length} güne eklendi.` : 'Görev eklendi.' }, 3000);
     }
-    autoSync();
   };
 
   // ---- Aşama 53: gönderilmiş planda yapılan her değişiklik öğrencinin Soru Kaydet bölümüne ve
@@ -690,12 +702,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
             ) : null,
         })}
         {overlaps.length > 0 && (
-          <div id="plan-overlaps" role="alert" className="flex flex-wrap items-center gap-2 text-xs rounded-xl bg-danger-soft text-danger-fg px-3 py-2">
+          <div id="plan-overlaps" role="status" className="flex flex-wrap items-center gap-2 text-xs rounded-xl bg-surface-2 text-fg-2 px-3 py-2" title="Aynı tarihli görevler öğrencide birlikte görünür; soru hedefleri gün gün toplanır.">
             <CalendarRange className="w-4 h-4 shrink-0" />
-            <span className="font-semibold">
-              Çakışma var: bu tarihlerde öğrencinin başka bir planı mevcut. Bu haftaya görev eklenemez; görevleri mevcut plana eklemek için o
-              haftayı açın:
-            </span>
+            <span className="font-semibold">Aynı Tarihlerde Diğer Planlar:</span>
             {overlaps.map((h) => (
               <button
                 key={h.id}

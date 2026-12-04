@@ -34,7 +34,7 @@ import { cx, EmptyState, Modal } from '../ui/kit';
 import { YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal';
 import { FieldLabel, chipCls, classLevel, inputCls, PICKER_BOX_CLS } from './FormParts';
-import { StudyPlanTaskModal } from './StudyPlanTaskModal';
+import { StudyPlanTaskModal, SaveDaysError } from './StudyPlanTaskModal';
 import { StudyPlanSendModal } from './StudyPlanSendModal';
 import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import { transferPlansForStudents } from '../../lib/planToTarget';
@@ -217,8 +217,7 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
     void reload();
   }, [reload]);
 
-  // Aşama 44: seçili öğrencilerin bu haftayla ÇAKIŞAN (farklı günde başlayan) planları — uyarı olarak gösterilir;
-  // bu öğrencilere bu haftada görev eklenemez (sistem de engeller)
+  // Aşama 44 → 519: seçili öğrencilerin bu haftayla aynı tarihli (farklı günde başlayan) planları — yalnız bilgi
   const [conflicts, setConflicts] = useState<Record<string, string[]>>({});
   useEffect(() => {
     let alive = true;
@@ -451,7 +450,7 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
     [taskModal, subjectOptions]
   );
 
-  const saveTask = async (draft: PlanItemDraft, keepOpen: boolean) => {
+  const saveTask = async (draft: PlanItemDraft, keepOpen: boolean, days: number[] = [draft.day]) => {
     if (taskModal?.mode === 'edit' && taskModal.group) {
       const g = taskModal.group;
       const after = new Set(taskTargets);
@@ -490,17 +489,31 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
       const nb = await addBookForStudents(targets, draft.book, draft.subject, books).catch(() => []);
       if (nb.length) setBooks((b) => [...b, ...nb]);
     }
-    const positions: Record<string, number> = {};
-    for (const sid of targets) positions[sid] = items.filter((i) => i.studentId === sid && i.day === draft.day).reduce((m, i) => Math.max(m, i.position + 1), 0);
-    const created = await addPlanItemsBulk(targets, weekStart, draft, positions, teacherName, nameOfStudent);
-    setItems((cur) => [...cur, ...created]);
-    void reload(true);
+    // Aşama 519: seçilen her güne ayrı görev (gün başına tek toplu yazma); kitap ve eşitleme bir kez
+    const created: typeof items = [];
+    let gunSay = 0;
+    try {
+      for (const d of days) {
+        const positions: Record<string, number> = {};
+        for (const sid of targets) positions[sid] = items.filter((i) => i.studentId === sid && i.day === d).reduce((m, i) => Math.max(m, i.position + 1), 0);
+        created.push(...(await addPlanItemsBulk(targets, weekStart, { ...draft, day: d }, positions, teacherName, nameOfStudent)));
+        gunSay++;
+      }
+    } catch (e: any) {
+      if (!gunSay) throw e;
+      throw new SaveDaysError(gunSay, e?.message || 'Görev kaydedilemedi.');
+    } finally {
+      if (gunSay) {
+        setItems((cur) => [...cur, ...created]);
+        void reload(true);
+        autoSync(targets);
+      }
+    }
     if (keepOpen) setTaskModal((m) => (m ? { ...m, day: draft.day } : m));
     else {
       setTaskModal(null);
-      say({ tone: 'success', text: `Görev ${created.length} öğrenciye eklendi.` }, 3500);
+      say({ tone: 'success', text: days.length > 1 ? `Görev ${days.length} güne, ${targets.length} öğrenciye eklendi.` : `Görev ${created.length} öğrenciye eklendi.` }, 3500);
     }
-    autoSync(targets);
   };
 
   // ---- Aşama 53: planı GÖNDERİLMİŞ öğrencilerde yapılan her değişiklik (görev ekleme / düzenleme / taşıma / silme)
@@ -843,18 +856,22 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
       </div>
 
       {conflictIds.length > 0 && (
-        <div role="alert" id="plan-conflicts" className="rounded-xl border border-danger/40 bg-danger-soft text-danger-fg px-4 py-3 text-sm space-y-2">
-          <p className="font-bold flex items-start gap-2">
+        <div
+          role="status"
+          id="plan-conflicts"
+          className="rounded-xl border border-line bg-surface-2 text-fg-2 px-4 py-3 text-sm space-y-2"
+          title="Aynı tarihli görevler öğrencide birlikte görünür; soru hedefleri gün gün toplanır."
+        >
+          <p className="font-semibold flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            Çakışma var: {conflictIds.length} öğrencinin bu tarihlerde başka bir haftalık planı mevcut.
+            Aynı Tarihlerde Diğer Planlar · {conflictIds.length} öğrenci
           </p>
-          <p className="text-xs">
+          <p className="text-xs text-muted">
             {conflictIds
               .slice(0, 6)
               .map((id) => nameOfStudent(id))
               .join(', ')}
-            {conflictIds.length > 6 ? ` +${conflictIds.length - 6}` : ''} — bu öğrencilere bu haftada görev eklenemez. Görevlerin mevcut plana eklenmesi
-            için o haftayı açın:
+            {conflictIds.length > 6 ? ` +${conflictIds.length - 6}` : ''}
           </p>
           <div className="flex flex-wrap gap-2">
             {conflictWeeks.map((ws) => (

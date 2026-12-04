@@ -389,7 +389,6 @@ export async function addPlanItem(studentId: string, weekStart: string, draft: P
   const subject = clean(draft.subject, 60);
   if (!subject) throw new Error('Ders seçilmedi.');
   if (!(draft.day >= 0 && draft.day <= 6)) throw new Error('Gün seçilmedi.');
-  await assertNoPlanConflict([studentId], weekStart); // Aşama 44
   const plan = await ensurePlan(studentId, weekStart);
   const row = {
     id: newId('pi'),
@@ -478,10 +477,10 @@ export async function findOverlappingPlans(studentIds: string[], weekStart: stri
   return out;
 }
 
-// ----------------------------------------------------------------------------- Aşama 44: plan çakışması
-// Aynı öğrenciye FARKLI günde başlayan ve tarihleri çakışan iki plan verilemez: sonradan görev eklemeye çalışan
-// öğretmene "çakışma var" bildirilir. AYNI gün başlayan planlar zaten tek plandır (plan = öğrenci + başlangıç):
-// sonradan gelen öğretmenin görevleri ilk öğretmenin planının içine eklenir.
+// ----------------------------------------------------------------------------- Aşama 44 → 519: aynı tarihli planlar
+// Aşama 519: plan TARİH bazlıdır; farklı günde başlayan planların tarihleri çakışabilir (engel kalktı, SQL 519).
+// Öğrenci ekranları görevleri tarihe göre birleştirir; soru hedefi gün gün toplanır. Aşağıdakiler yalnız bilgi içindir.
+// PlanOverlapError: 519 SQL'i kurulmamış veritabanında eski engel ([plan235]) gelirse anlaşılır ileti verir.
 export class PlanOverlapError extends Error {
   conflicts: Record<string, string[]>; // öğrenci → çakışan planların başlangıç tarihleri
   constructor(message: string, conflicts: Record<string, string[]>) {
@@ -532,20 +531,6 @@ export async function findPlanConflicts(studentIds: string[], weekStart: string)
 }
 /** Kısa açıklama: "9 Eki – 15 Eki (Cuma başlangıçlı)" */
 export const planWeekText = (ws: string) => `${weekRangeLabel(ws)} (${planDayName(ws, 0)} başlangıçlı)`;
-/** Çakışma varsa öğretmene gösterilecek iletiyle hata fırlatır */
-export async function assertNoPlanConflict(studentIds: string[], weekStart: string, nameOf?: (id: string) => string): Promise<void> {
-  const conflicts = await findPlanConflicts(studentIds, weekStart);
-  const sids = Object.keys(conflicts);
-  if (!sids.length) return;
-  const one = (sid: string) => `${nameOf ? nameOf(sid) : 'Öğrenci'}: ${conflicts[sid].map(planWeekText).join(', ')}`;
-  const list = sids.slice(0, 5).map(one).join(' · ') + (sids.length > 5 ? ` · +${sids.length - 5} öğrenci` : '');
-  throw new PlanOverlapError(
-    `Çakışma var: bu tarihlerde öğrencinin başka bir haftalık planı mevcut (${list}). ` +
-      `Görevleri o plana eklemek için hafta başlangıcını o planın günüyle aynı seçin ya da o haftayı açın.`,
-    conflicts
-  );
-}
-
 // ----------------------------------------------------------------------------- Öğretmen: kitaplar
 export async function listBooks(studentId: string): Promise<StudentBook[]> {
   const res = await supabase.from('student_books').select('*').eq('student_id', studentId).order('title');
@@ -649,14 +634,13 @@ export async function addPlanItemsBulk(
   draft: PlanItemDraft,
   positions: Record<string, number>,
   teacherName: string,
-  nameOf?: (studentId: string) => string
+  _nameOf?: (studentId: string) => string // Aşama 519: çakışma iletisi kalktı; imza çağıranlar için korunur
 ): Promise<PlanItem[]> {
   const subject = clean(draft.subject, 60);
   if (!subject) throw new Error('Ders seçilmedi.');
   if (!(draft.day >= 0 && draft.day <= 6)) throw new Error('Gün seçilmedi.');
   const ids = Array.from(new Set(studentIds));
   if (!ids.length) throw new Error('En az bir öğrenci seçin.');
-  await assertNoPlanConflict(ids, weekStart, nameOf); // Aşama 44
   await ensurePlans(ids, weekStart);
   const out: PlanItem[] = [];
   for (const part of chunks(ids, 100)) {
@@ -879,7 +863,6 @@ export async function applyPlan(opts: {
         return true;
       });
       if (toAdd.length) {
-        await assertNoPlanConflict([sid], opts.targetWeek); // Aşama 44
         const plan = await ensurePlan(sid, opts.targetWeek);
         const rows = toAdd.map((i) => {
           const pos = perDay.get(i.day) || 0;
