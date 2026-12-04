@@ -40,7 +40,8 @@ const toUsername = (name: string) =>
 const KAPALI_BASLAR: KurumModule[] = ['veli', 'oyun', 'haftam', 'veli_iletisim', 'talep', 'kocluk']; // Aşama 456: talep de kapalı başlar · // Aşama 380: oyun da kapalı başlar · 430: haftam · 408: veli iletişimi
 const allModules = (): Partial<Record<KurumModule, boolean>> => Object.fromEntries(KURUM_MODULES.map((m) => [m.key, !KAPALI_BASLAR.includes(m.key)]));
 // Aşama 258: bireysel (koçluk) hesabında başlangıçta açık bölümler: ödev, etüt, soru takibi, mesaj (öğrenci yönetimi her zaman açık)
-const BIREYSEL_ACIK: KurumModule[] = ['homework', 'etut', 'questions', 'messages'];
+// Aşama 508: koçluk grupları da açık başlar (bireysel hesabın asıl işi koçluk; Bölümler'den kapatılabilir)
+const BIREYSEL_ACIK: KurumModule[] = ['homework', 'etut', 'questions', 'messages', 'kocluk'];
 const bireyselModules = (): Partial<Record<KurumModule, boolean>> => Object.fromEntries(KURUM_MODULES.map((m) => [m.key, BIREYSEL_ACIK.includes(m.key)]));
 const BRANSLAR = ALL_SUBJECTS.filter((b) => b !== 'Genel');
 const ROL_SECENEK: Array<{ value: TeacherRole; label: string }> = [
