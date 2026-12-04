@@ -1,5 +1,6 @@
 // Aşama 490: Koçluk grupları › grup kur / adı değiştir / arşivle (küçük pencere). Koç seçimi yalnız bütün grupları okuyanlara görünür.
 // Aşama 515: kapak deseni seçimi (6 hazır desen ya da Otomatik).
+// Aşama 522: "Plan ve hedefi yalnız koç verir" grup ayarı (varsayılan açık; SQL 522 yoksa görünmez).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, Users } from 'lucide-react';
 import { Modal } from '../../ui/kit';
@@ -7,7 +8,8 @@ import { SelectBox } from '../FormParts';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
-import { koclukGrupKaydet } from '../../../services/koclukService';
+import { koclukGrupKaydet, koclukPlanKurali } from '../../../services/koclukService';
+import { cx } from '../../ui/kit';
 import { GRUP_AD_EN_COK, type KoclukGrup } from '../../../lib/kocluk';
 import { KapakSecici } from './GrupKapagi';
 import { classBtnCls, classLabelCls, classCtrlCls } from '../ogrenciler/ortak';
@@ -16,6 +18,8 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
   const [ad, setAd] = useState('');
   const [koc, setKoc] = useState('');
   const [kapak, setKapak] = useState<number | null>(null); // Aşama 515
+  const [planKurali, setPlanKurali] = useState<boolean | null>(null); // Aşama 522: null = SQL yok / okunmadı
+  const [planKuraliIlk, setPlanKuraliIlk] = useState<boolean | null>(null);
   const [bekle, setBekle] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
   const hocalar = useMemo(() => (kocSecebilir && acik ? dataService.getTeachers().filter((t) => !!t.auth_user_id) : []), [kocSecebilir, acik]);
@@ -26,6 +30,18 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
     setKapak(typeof grup?.kapak === 'number' ? grup.kapak : null);
     setHata(null);
     setBekle(false);
+    setPlanKurali(null);
+    setPlanKuraliIlk(null);
+    if (!grup?.id) return;
+    let canli = true;
+    void koclukPlanKurali(grup.id).then((v) => {
+      if (!canli) return;
+      setPlanKurali(v);
+      setPlanKuraliIlk(v);
+    });
+    return () => {
+      canli = false;
+    };
   }, [acik, grup]);
 
   const kaydet = async (e?: React.FormEvent) => {
@@ -36,6 +52,7 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
     setHata(null);
     try {
       const id = await koclukGrupKaydet({ id: grup?.id, ad: temiz, kapak, ...(kocSecebilir && koc ? { koc_id: koc } : {}) });
+      if (grup?.id && planKurali !== null && planKurali !== planKuraliIlk) await koclukPlanKurali(grup.id, planKurali);
       basariBildir(grup ? 'Grup kaydedildi' : 'Grup kuruldu');
       onKaydedildi(id || grup?.id || '', !grup);
     } catch (err: any) {
@@ -105,6 +122,28 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
           <input id="kocluk-grup-ad" className={classCtrlCls} value={ad} maxLength={GRUP_AD_EN_COK} onChange={(e) => setAd(e.target.value)} placeholder="Örn. LGS koçluğu" autoFocus autoComplete="off" />
         </div>
         <KapakSecici deger={kapak} onDegis={setKapak} grupId={grup?.id || 'yeni'} devreDisi={bekle} />
+        {planKurali !== null && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2.5" title="Açıkken gruptaki öğrencilere haftalık plan görevi ve soru hedefini yalnız koç verir; diğer öğretmenler eski planları görür, yenisini veremez.">
+            <span className="text-xs font-semibold text-fg-2" id="kocluk-plan-kurali-etiket">
+              Plan ve Hedefi Yalnız Koç Verir
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={planKurali}
+              aria-labelledby="kocluk-plan-kurali-etiket"
+              id="kocluk-plan-kurali"
+              disabled={bekle}
+              onClick={() => setPlanKurali((v) => !v)}
+              className={cx(
+                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30',
+                planKurali ? 'bg-brand' : 'bg-surface-3 border border-line-strong'
+              )}
+            >
+              <span className={cx('inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-300', planKurali ? 'translate-x-4' : 'translate-x-0.5')} />
+            </button>
+          </div>
+        )}
         {kocSecebilir && (
           <div>
             <label htmlFor="kocluk-grup-koc" className={classLabelCls}>

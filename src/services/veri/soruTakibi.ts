@@ -375,6 +375,18 @@ export abstract class SoruTakibiKatmani extends OdevEtutKatmani {
   // 516 SQL'i kurulmadıysa (işlev yok) eski istemci yolu çalışır.
   // ---------------------------------------------------------------------------
   protected plan516Yok = false;
+  // Aşama 522: öğrenci başka koçun koçluk grubunda mı (koç adı; değilse null). Toplu aktarımda tekrar sorulmasın diye 60 sn saklanır.
+  private koc522 = new Map<string, { koc: string | null; t: number }>();
+  protected async kocaBagli522(studentId: string): Promise<string | null> {
+    const c = this.koc522.get(studentId);
+    if (c && Date.now() - c.t < 60_000) return c.koc;
+    const r = await supabase.rpc('kocluk_plan_kilitli', { p_student_ids: [studentId] });
+    if (r.error) return null; // SQL 522 yoksa kural yok
+    const row = Array.isArray(r.data) ? (r.data as any[])[0] : null;
+    const koc = row ? String(row.koc_ad || '') : null;
+    this.koc522.set(studentId, { koc, t: Date.now() });
+    return koc;
+  }
 
   protected static plan516Yokmu(err: any): boolean {
     const code = String(err?.code || '');
@@ -816,6 +828,11 @@ export abstract class SoruTakibiKatmani extends OdevEtutKatmani {
     const me = this.getCurrentTeacher();
     const existing = draft.id ? this.weeklyQuestionTargets.find((t) => t.id === draft.id) : undefined;
     if (existing && !this.canEditQuestionTarget(existing)) throw new Error('Bu hedefi yalnızca hedefi veren öğretmen değiştirebilir.');
+    // Aşama 522: koçluk öğrencisinin hedefini yalnız koçu verir (veritabanı da engeller; burada anlaşılır ileti için önceden bakılır)
+    if (!isClass && draft.studentId && me) {
+      const koc = await this.kocaBagli522(draft.studentId);
+      if (koc !== null) throw new Error(`Bu öğrenci koçluk grubunda; soru hedefini yalnız koçu${koc ? ` (${koc})` : ''} verir.`);
+    }
 
     const subjectTargets =
       draft.subjectTargets && !Array.isArray(draft.subjectTargets)

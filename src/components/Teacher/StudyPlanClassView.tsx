@@ -8,6 +8,7 @@ import {
   addDaysYmd,
   addPlanItemsBulk,
   findPlanConflicts,
+  kocaBagliOgrenciler,
   planWeekText,
   applyPlan,
   dateOfDay,
@@ -246,6 +247,19 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
       alive = false;
     };
   }, [viewKey, weekStart, items.length]);
+  // Aşama 522: başka koçun koçluk öğrencileri (planlarını yalnız koçları verir; toplu görevde atlanır)
+  const [kocta, setKocta] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    const ids = viewKey ? viewKey.split(',') : [];
+    kocaBagliOgrenciler(ids)
+      .then((k) => alive && setKocta(k))
+      .catch(() => alive && setKocta({}));
+    return () => {
+      alive = false;
+    };
+  }, [viewKey]);
+  const koctaIds = Object.keys(kocta);
   const conflictIds = Object.keys(conflicts);
   const conflictWeeks = Array.from(new Set(conflictIds.flatMap((id) => conflicts[id]))).sort();
   useEffect(() => {
@@ -525,7 +539,15 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
     if (keepOpen) setTaskModal((m) => (m ? { ...m, day: draft.day } : m));
     else {
       setTaskModal(null);
-      say({ tone: 'success', text: days.length > 1 ? `Görev ${days.length} güne, ${targets.length} öğrenciye eklendi.` : `Görev ${created.length} öğrenciye eklendi.` }, 3500);
+      const ogr = new Set(created.map((i) => i.studentId)).size;
+      const atlanan = targets.length - ogr; // Aşama 522: koçtaki öğrenciler
+      say(
+        {
+          tone: 'success',
+          text: `Görev ${days.length > 1 ? `${days.length} güne, ` : ''}${ogr} öğrenciye eklendi.${atlanan > 0 ? ` ${atlanan} öğrenci koçta, atlandı.` : ''}`,
+        },
+        4500
+      );
     }
   };
 
@@ -878,6 +900,24 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
           ),
         })}
       </div>
+
+      {koctaIds.length > 0 && (
+        <div
+          role="status"
+          id="plan-kocta"
+          className="rounded-xl border border-line bg-surface-2 text-fg-2 px-4 py-2.5 text-xs flex flex-wrap items-center gap-x-2 gap-y-1"
+          title="Bu öğrencilerin haftalık planını ve soru hedefini yalnız koçları verir; eklediğiniz görevler onlara gitmez."
+        >
+          <span className="font-semibold text-fg">Koçta · {koctaIds.length} öğrenci</span>
+          <span className="text-muted truncate">
+            {koctaIds
+              .slice(0, 6)
+              .map((id) => nameOfStudent(id))
+              .join(', ')}
+            {koctaIds.length > 6 ? ` +${koctaIds.length - 6}` : ''}
+          </span>
+        </div>
+      )}
 
       {conflictIds.length > 0 && (
         <div

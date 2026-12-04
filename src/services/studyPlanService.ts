@@ -297,6 +297,8 @@ function bookFromRow(r: any): StudentBook {
 function fail(error: any, fallback: string): never {
   const code = String(error?.code || '');
   const msg = String(error?.message || '');
+  // Aşama 522: koçluk öğrencisinin planını yalnız koçu verir (veritabanı iletisi okunur hâle getirilir)
+  if (/\[plan522\]/.test(msg)) throw new Error(msg.replace(/^.*\[plan522\]\s*/, ''));
   if (code === '42P01' || /does not exist|schema cache/i.test(msg)) {
     throw new Error('Haftalık plan için 18 numaralı SQL dosyasının Supabase\'te çalıştırılması gerekiyor.');
   }
@@ -544,6 +546,22 @@ export interface MyPlanRow {
   taslak: number;
   son: string | null;
 }
+/**
+ * Aşama 522: verilen öğrencilerden BAŞKA bir koçun koçluk grubunda olanlar (öğrenci → koç adı).
+ * SQL 522 kurulu değilse boş döner (kural yok).
+ */
+export async function kocaBagliOgrenciler(studentIds: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const ids = Array.from(new Set(studentIds.filter(Boolean)));
+  if (!ids.length) return out;
+  for (const part of chunks(ids, 500)) {
+    const r = await tryRpc<{ student_id: string; koc_ad: string | null }>('kocluk_plan_kilitli', { p_student_ids: part });
+    if (!r.ok) return out;
+    for (const row of r.data) out[String(row.student_id)] = String(row.koc_ad || '');
+  }
+  return out;
+}
+
 /** Öğretmenin KENDİ eklediği görevlerin hafta × sınıf özeti (SQL 520 plan_planlarim) */
 export async function listMyPlans(from: string | null, to: string | null): Promise<MyPlanRow[]> {
   const res = await supabase.rpc('plan_planlarim', { p_from: from, p_to: to });
@@ -673,8 +691,13 @@ export async function addPlanItemsBulk(
   const subject = clean(draft.subject, 60);
   if (!subject) throw new Error('Ders seçilmedi.');
   if (!(draft.day >= 0 && draft.day <= 6)) throw new Error('Gün seçilmedi.');
-  const ids = Array.from(new Set(studentIds));
-  if (!ids.length) throw new Error('En az bir öğrenci seçin.');
+  // Aşama 522: başka koçun koçluk öğrencileri atlanır (sınıfın kalanı normal devam eder)
+  const kocta = await kocaBagliOgrenciler(studentIds);
+  const ids = Array.from(new Set(studentIds)).filter((id) => !(id in kocta));
+  if (!ids.length) {
+    if (Object.keys(kocta).length) throw new Error('Seçilen öğrencilerin hepsi koçluk grubunda; planlarını yalnız koçları verir.');
+    throw new Error('En az bir öğrenci seçin.');
+  }
   await ensurePlans(ids, weekStart);
   const out: PlanItem[] = [];
   for (const part of chunks(ids, 100)) {

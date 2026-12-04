@@ -291,3 +291,16 @@ export async function koclukHaftalikOzet(): Promise<KoclukHaftalikOzet | null> {
   if (error || !data) return null;
   return data as KoclukHaftalikOzet;
 }
+
+/**
+ * Aşama 522: grubun "plan ve hedefi yalnız koç verir" ayarı. acik verilmezse yalnız okunur.
+ * SQL 522 kurulu değilse null döner (ayar gösterilmez).
+ */
+export async function koclukPlanKurali(grup: string, acik?: boolean): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc('kocluk_grup_plan_kurali', { p_grup: grup, p_acik: acik ?? null });
+  if (error) {
+    if (acik === undefined) return null;
+    throw new Error(error.message || 'Ayar kaydedilemedi.');
+  }
+  return !!data;
+}
