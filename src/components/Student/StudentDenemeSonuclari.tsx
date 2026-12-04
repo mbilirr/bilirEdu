@@ -6,7 +6,9 @@ import type { Student } from '../../types';
 import { useHistoryState } from '../../lib/useHistoryState'; // Aşama 448
 import { getTarget, isSetupError, listKazanimlar, loadMyDenemeler, type BankRow, type DenemeExam, type DenemeResult } from '../../services/denemeService';
 import { useDenemeSurumu } from '../../lib/denemeCanli'; // Aşama 349c
-import { SCOPES, kazanimKarneBlocks, oncelikKarneBlocks, pickScope, scopeLabel, studentKarneBlocks, studyPlanKarneBlocks, type ScopeKey } from '../../lib/deneme/karneModel';
+import { SCOPES, pickScope, scopeLabel, type ScopeKey } from '../../lib/deneme/karneModel';
+import { buildStudentKarne, ogrenciKapsami } from '../../lib/deneme/karneBuilder'; // Aşama 502b: tek karne üreticisi
+import { KatilmadigiNot } from '../Deneme/KatilmadigiNot';
 import { priorityKarne } from '../../lib/deneme/veliKurumKarne';
 import { OncelikKarneView } from '../Deneme/VeliKurumKarneleri';
 import { downloadKarnePdf } from '../../lib/deneme/karnePdf';
@@ -77,21 +79,21 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
   }, [currentStudent.id, deneme, denemeSurum]);
 
   const scoped = useMemo(() => pickScope(exams, scope, (e) => picked.has(e.id)), [exams, scope, picked]);
+  // Aşama 502b: girdiği denemeler + sondaki not (öğretmenin aldığı karneyle aynı kural)
+  const kapsam = useMemo(() => ogrenciKapsami(scoped, results, currentStudent.id), [scoped, results, currentStudent.id]);
 
   const onPdf = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const base = { studentName: currentStudent.name, className: currentStudent.className || '', exams: scoped, results, scopeLabel: scopeLabel(scope) };
-      if (tur === 'kazanim') await downloadKarnePdf(kazanimKarneBlocks({ ...base, bank }), `${currentStudent.name} kazanım takip karnesi`, `Kazanim-Takip-Karnem-${currentStudent.name}`);
-      else if (tur === 'plan') await downloadKarnePdf(studyPlanKarneBlocks(base), `${currentStudent.name} çalışma planı karnesi`, `Calisma-Plani-Karnem-${currentStudent.name}`);
-      else if (tur === 'oncelik')
-        await downloadKarnePdf(
-          oncelikKarneBlocks(priorityKarne(scoped, results), { studentName: base.studentName, className: base.className, scopeLabel: base.scopeLabel, exams: scoped.filter((e) => results.some((r) => r.examId === e.id)) }),
-          `${currentStudent.name} öncelikli konu karnesi`,
-          `Oncelikli-Konular-${currentStudent.name}`
-        );
-      else await downloadKarnePdf(studentKarneBlocks({ ...base, target, detailExamId }), `${currentStudent.name} deneme karnesi`, `Deneme-Karnem-${currentStudent.name}`);
+      // Aşama 502b: PDF öğretmenin aldığı karneyle aynı üreticiden (girmediği denemeler atlanır, sonda not)
+      const k = buildStudentKarne(
+        { tur, exams: scoped, scopeLabel: scopeLabel(scope), bank: bank ?? null },
+        { id: currentStudent.id, name: currentStudent.name, className: currentStudent.className || '', no: currentStudent.studentNumber },
+        results,
+        { target, detailExamId }
+      );
+      if (k) await downloadKarnePdf(k.blocks, k.footer, k.file, k.orientation);
     } finally {
       setBusy(false);
     }
@@ -159,15 +161,15 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
             </div>
           )}
           {tur === 'kazanim' ? (
-            <KazanimTakipView exams={scoped} results={results} bank={bank} bankLoading={bank === undefined} />
+            <KazanimTakipView exams={scoped} results={kapsam.results} bank={bank} bankLoading={bank === undefined} />
           ) : tur === 'plan' ? (
-            <CalismaPlaniView exams={scoped} results={results} />
+            <CalismaPlaniView exams={scoped} results={kapsam.results} />
           ) : tur === 'oncelik' ? (
-            <OncelikKarneView pk={priorityKarne(scoped, results)} />
+            <OncelikKarneView pk={priorityKarne(scoped, kapsam.results)} />
           ) : (
           <StudentKarneView
             exams={scoped}
-            results={results}
+            results={kapsam.results}
             target={target}
             studentName={currentStudent.name}
             className={currentStudent.className || ''}
@@ -175,6 +177,7 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
             onDetailExamChange={setDetailExamId}
           />
           )}
+          <KatilmadigiNot not={kapsam.not} />
         </>
       )}
     </div>

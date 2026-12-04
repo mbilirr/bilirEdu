@@ -32,7 +32,8 @@ import {
 import { buildKarnePdfParts, downloadKarnePdf, karnePdfBase64, karnePdfBlob, safeFileName, type PdfBlock } from '../../lib/deneme/karnePdf';
 import { callMail, describeMailResult } from '../../lib/mailApi';
 import { fmtScore } from '../../lib/deneme/lgs';
-import { TUR_NAME, TUR_TITLE, buildStudentKarne, denemeyeGirdi, type KarneContext, type KarneExtra } from '../../lib/deneme/karneBuilder';
+import { TUR_NAME, TUR_TITLE, buildStudentKarne, denemeyeGirdi, ogrenciKapsami, tekSayfaKarnesi, type KarneContext, type KarneExtra } from '../../lib/deneme/karneBuilder';
+import { KatilmadigiNot } from './KatilmadigiNot'; // Aşama 502b
 import { downloadClassPdf, downloadClassZip, forEachStudentKarne, type TopluOpts } from '../../lib/deneme/topluKarne';
 import { KarneSmsModal, type KarneSendKind, type SmsAudience } from './KarneSmsModal';
 import { ParentPickModal, parentRelations, pickParents, reachableIndexes, type ParentChannel } from '../Common/ParentPicker'; // Aşama 134
@@ -40,7 +41,7 @@ import { cleanParents } from '../../lib/parents';
 import { ClassKarneView, CompareView, StudentKarneView } from './KarneViews';
 import { BransGelisimView } from './BransGelisimView'; // Aşama 130
 import { TekSayfaView } from './TekSayfaView'; // Aşama 135
-import { sonDeneme, tekOkunacakIds, tekSayfaData } from '../../lib/deneme/tekSayfaKarne';
+import { sonDeneme, tekOkunacakIds } from '../../lib/deneme/tekSayfaKarne';
 import { denemeKarneAdi } from '../../lib/deneme/karneAdi';
 import { bransGelisim, bransGelisimBlocks, bransTumSubeler, type BransSubject } from '../../lib/deneme/bransKarne';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
@@ -313,7 +314,7 @@ const TopluKarneGonder: React.FC<{
       await forEachStudentKarne(ctxOf(data), tg.list, data, { ...opts, signal: stop.signal }, async (s, k) => {
         try {
           const pdf = await karnePdfBase64(k.blocks, k.footer, k.orientation);
-          const examName = karneExamName(examById, examIds, taken.get(s.id) || new Set(), isTek ? tekExamId : undefined);
+          const examName = karneExamName(examById, examIds, taken.get(s.id) || new Set(), isTek ? k.examId || tekExamId : undefined); // Aşama 502b: karnenin gerçek denemesi
           const r = await callMail('deneme-karne', { studentId: s.id, pdf, title: isTek ? k.title : `${k.title} (${scopeLabel(scope)})`, examName, audience });
           if (!r.ok) {
             sum.failed++;
@@ -358,7 +359,7 @@ const TopluKarneGonder: React.FC<{
       await forEachStudentKarne(ctxOf(data), tg.list, data, { ...opts, signal: stop.signal }, async (s, k) => {
         try {
           const pdf = await karnePdfBase64(k.blocks, k.footer, k.orientation);
-          const r = await callMail('karne-sms', { studentId: s.id, pdf, tur, examIds: linkExamIds, audience });
+          const r = await callMail('karne-sms', { studentId: s.id, pdf, tur, examIds: isTek && k.examId ? [k.examId] : linkExamIds, audience }); // Aşama 502b
           if (!r.ok) {
             sum.failed++;
             if (r.error) errors.push(`${s.name}: ${r.error}`);
@@ -734,14 +735,20 @@ export const DenemeKarne: React.FC<{
   }, [isBrans, cls, bransSubject, fullExams, results, students]);
   const fullHeat = useMemo(() => (mode === 'isi' && results.length ? kazanimClassHeat(fullExams, results, usedSubjects(fullExams)) : null), [mode, fullExams, results]);
   // Aşama 56
-  const veliData = useMemo(() => (mode === 'ogrenci' && tur === 'veli' && results.length ? veliKarneData(fullExams, results, target, usedSubjects(fullExams)) : null), [mode, tur, fullExams, results, target]);
-  const pk = useMemo(() => (mode === 'ogrenci' && tur === 'oncelik' ? priorityKarne(fullExams, results, usedSubjects(fullExams)) : null), [mode, tur, fullExams, results]);
-  // Aşama 135: ekrandaki özet ile PDF aynı veriden
-  const tekData = useMemo(
-    () => (isTek && student && tekExam ? tekSayfaData(fullExams.find((e) => e.id === tekExam.id) || tekExam, fullExams, results.filter((r) => r.studentId === student.id), { name: student.name, className: student.className || '', no: student.studentNumber }) : null),
+  // Aşama 502b: öğrenci karnesi ekranda da PDF ile aynı kapsamla (girmediği denemeler atlanır, sonda not)
+  const ogr = useMemo(() => (mode === 'ogrenci' && student ? ogrenciKapsami(fullExams, results, student.id) : { results, not: '' }), [mode, student, fullExams, results]);
+  const ogrResults = ogr.results;
+  const veliData = useMemo(() => (mode === 'ogrenci' && tur === 'veli' && ogrResults.length ? veliKarneData(fullExams, ogrResults, target, usedSubjects(fullExams)) : null), [mode, tur, fullExams, ogrResults, target]);
+  const pk = useMemo(() => (mode === 'ogrenci' && tur === 'oncelik' ? priorityKarne(fullExams, ogrResults, usedSubjects(fullExams)) : null), [mode, tur, fullExams, ogrResults]);
+  // Aşama 135 / 502b: ekrandaki özet ile PDF aynı veriden (seçili denemeye girmediyse önceki son denemesi + not)
+  const tekSonuc = useMemo(
+    () => (isTek && student && tekExam ? tekSayfaKarnesi(fullExams, fullExams.find((e) => e.id === tekExam.id) || tekExam, ogrResults, { name: student.name, className: student.className || '', no: student.studentNumber }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTek, student, tekExamId, fullExams, results]
+    [isTek, student, tekExamId, fullExams, ogrResults]
   );
+  const tekData = tekSonuc?.data ?? null;
+  /** Aşama 502b: tek sayfa karnenin gerçekten ait olduğu deneme (e-posta adı, SMS linki, WhatsApp yazısı) */
+  const tekKarneExam = tekSonuc?.exam ?? tekExam;
   const kurum = useMemo(() => (mode === 'kurum' && results.length ? kurumOzet(fullExams, results, students, usedSubjects(fullExams)) : null), [mode, fullExams, results, students]);
 
   const blocks = (): { blocks: PdfBlock[]; footer: string; file: string; orientation?: PdfOrientation } | null => {
@@ -835,8 +842,8 @@ export const DenemeKarne: React.FC<{
       const b = blocks();
       if (!b || !student) return;
       const pdf = await karnePdfBase64(b.blocks, b.footer, b.orientation);
-      const examName = karneExamName(new Map(fullExams.map((e) => [e.id, e] as const)), scoped.map((e) => e.id), new Set(results.map((r) => r.examId)), isTek ? tekExamId : detailExamId);
-      const r = await callMail('deneme-karne', { studentId: student.id, pdf, title: isTek && tekExam ? denemeKarneAdi(tekExam) : `${TUR_TITLE[tur]} (${kapsamYazi})`, examName, audience });
+      const examName = karneExamName(new Map(fullExams.map((e) => [e.id, e] as const)), scoped.map((e) => e.id), new Set(ogrResults.map((r) => r.examId)), isTek ? tekKarneExam?.id : detailExamId);
+      const r = await callMail('deneme-karne', { studentId: student.id, pdf, title: isTek && tekKarneExam ? denemeKarneAdi(tekKarneExam) : `${TUR_TITLE[tur]} (${kapsamYazi})`, examName, audience });
       if (!r.ok || r.notConfigured || r.authError) {
         const d = describeMailResult(r);
         setNotice({ tone: d.tone, text: d.text });
@@ -850,7 +857,7 @@ export const DenemeKarne: React.FC<{
       const b = blocks();
       if (!b || !student) return;
       const pdf = await karnePdfBase64(b.blocks, b.footer, b.orientation);
-      const r = await callMail('karne-sms', { studentId: student.id, pdf, tur, examIds: isTek && tekExamId ? [tekExamId] : scoped.map((e) => e.id), audience });
+      const r = await callMail('karne-sms', { studentId: student.id, pdf, tur, examIds: isTek && tekKarneExam ? [tekKarneExam.id] : scoped.map((e) => e.id), audience });
       if (!r.ok) {
         setNotice({ tone: 'danger', text: r.error || 'SMS gönderilemedi.' });
         return;
@@ -880,12 +887,12 @@ export const DenemeKarne: React.FC<{
     run(async () => {
       const b = blocks();
       if (!b) return;
-      const lastExam = fullExams.filter((e) => results.some((r) => r.examId === e.id)).slice(-1)[0];
-      const last = lastExam ? results.find((r) => r.examId === lastExam.id && (!student || r.studentId === student.id)) : undefined;
+      const lastExam = fullExams.filter((e) => ogrResults.some((r) => r.examId === e.id)).slice(-1)[0];
+      const last = lastExam ? ogrResults.find((r) => r.examId === lastExam.id && (!student || r.studentId === student.id)) : undefined;
       const msg =
         mode === 'ogrenci' && student
-          ? isTek && tekExam
-            ? `${student.name} ${denemeKarneAdi(tekExam)} (${tekExam.name}).`
+          ? isTek && tekKarneExam
+            ? `${student.name} ${denemeKarneAdi(tekKarneExam)} (${tekKarneExam.name}).`
             : `${student.name} ${TUR_NAME[tur]} (${kapsamYazi}).${last ? ` Son deneme: ${lastExam?.name}, puan ${fmtScore(last.score)}.` : ''}`
           : `${b.footer} (${scopeLabel(scope)}).`;
       const r = await shareKarneWhatsapp(b.blocks, b.footer, b.file, msg, mode === 'ogrenci' ? student?.phone : undefined, b.orientation);
@@ -1134,9 +1141,9 @@ export const DenemeKarne: React.FC<{
       ) : isTek ? (
         <TekSayfaView data={tekData} />
       ) : mode === 'ogrenci' && tur === 'kazanim' ? (
-        <KazanimTakipView exams={fullExams} results={results} bank={bank} bankLoading={bank === undefined} />
+        <KazanimTakipView exams={fullExams} results={ogrResults} bank={bank} bankLoading={bank === undefined} />
       ) : mode === 'ogrenci' && tur === 'plan' ? (
-        <CalismaPlaniView exams={fullExams} results={results} editable onChange={setPlanPicks} onTransfer={limited ? undefined : (list) => setTransfer(list)} />
+        <CalismaPlaniView exams={fullExams} results={ogrResults} editable onChange={setPlanPicks} onTransfer={limited ? undefined : (list) => setTransfer(list)} />
       ) : /* Aşama 105: veli ve öncelik karnesi genel öğrenci karnesinden önce */ mode === 'ogrenci' && tur === 'veli' ? (
         <VeliKarneView data={veliData} studentName={student?.name || ''} className={student?.className || ''} note={veliNote} onNote={setVeliNote} teacherName={teacherName} etutler={veliEtutler} />
       ) : mode === 'ogrenci' && tur === 'oncelik' && pk ? (
@@ -1144,7 +1151,7 @@ export const DenemeKarne: React.FC<{
       ) : mode === 'ogrenci' ? (
         <StudentKarneView
           exams={fullExams}
-          results={results}
+          results={ogrResults}
           target={target}
           studentName={student?.name}
           className={student?.className || ''}
@@ -1179,6 +1186,8 @@ export const DenemeKarne: React.FC<{
       ) : (
         <CompareView exams={fullExams} results={results} />
       )}
+      {/* Aşama 502b: öğrenci karnesinin sonunda katılmadığı denemeler (tek sayfa karnede not "Değerlendirme" içinde) */}
+      {ready && hasData && !loading && mode === 'ogrenci' && !isTek && <KatilmadigiNot not={ogr.not} />}
       {student && transfer && (
         <PlanaAktarModal
           open

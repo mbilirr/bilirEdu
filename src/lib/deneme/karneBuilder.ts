@@ -8,7 +8,7 @@ import type { BankRow, DenemeExam, DenemeResult, KarneEtut } from '../../service
 import type { StudySuggestion } from './kazanimKarne';
 import type { PdfBlock } from './karnePdf';
 import { priorityKarne, veliKarneData } from './veliKurumKarne';
-import { sonDeneme, tekSayfaData } from './tekSayfaKarne';
+import { byExamOrder, sonDeneme, tekSayfaData, type TekSayfaData } from './tekSayfaKarne';
 import { dateTr, kazanimKarneBlocks, oncelikKarneBlocks, studentKarneBlocks, studyPlanKarneBlocks, usedSubjects, veliKarneBlocks } from './karneModel';
 import { oturumlarOf } from './lgs';
 
@@ -31,7 +31,8 @@ export const TUR_NAME: Record<KarneTur, string> = {
   tek: 'deneme sonuç karnesi', // Aşama 135
 };
 
-export type BuiltKarne = { blocks: PdfBlock[]; footer: string; file: string; title: string; orientation: PdfOrientation };
+/** Aşama 502b: examId — tek sayfa karnede karnenin gerçekten ait olduğu deneme (e-posta/SMS adı ve linki bununla) */
+export type BuiltKarne = { blocks: PdfBlock[]; footer: string; file: string; title: string; orientation: PdfOrientation; examId?: string };
 /** Aşama 135: tekExamId — tek sayfa karnenin denemesi (boşsa kapsamdaki son deneme) */
 export type KarneContext = { tur: KarneTur; exams: DenemeExam[]; scopeLabel: string; bank?: BankRow[] | null; teacherName?: string; tekExamId?: string };
 export type KarneStudent = { id: string; name: string; className: string; no?: string };
@@ -58,28 +59,56 @@ export function katilmadigiNotu(exams: DenemeExam[]): string {
 }
 
 /**
+ * Aşama 502b: öğrencinin seçilen denemelerdeki kapsamı — girdiği denemelerin sonuçları ve sondaki not.
+ * Ekran ve PDF (tek öğrenci, toplu, öğrenci portalı) aynı işlevi kullanır.
+ */
+export function ogrenciKapsami(exams: DenemeExam[], studentResults: DenemeResult[], studentId: string): { results: DenemeResult[]; not: string } {
+  const examById = new Map(exams.map((e) => [e.id, e] as const));
+  const results = studentResults.filter((r) => r.studentId === studentId && denemeyeGirdi(r, examById.get(r.examId)));
+  const girdigi = new Set(results.map((r) => r.examId));
+  return { results, not: results.length ? katilmadigiNotu(exams.filter((e) => !girdigi.has(e.id))) : '' };
+}
+
+/**
+ * Aşama 502b: tek sayfa karne. Öğrenci seçili denemeye girmediyse karne ondan önce girdiği son denemeden çıkar
+ * ve "Değerlendirme" bölümünün başına not düşülür (sayfa tek sayfa kalır). Hiç girmediyse null.
+ */
+export function tekSayfaKarnesi(
+  exams: DenemeExam[],
+  secili: DenemeExam | null,
+  results: DenemeResult[],
+  s: { name: string; className: string; no?: string }
+): { data: TekSayfaData; exam: DenemeExam } | null {
+  if (!secili) return null;
+  const girdi = (e: DenemeExam) => results.some((r) => r.examId === e.id);
+  const exam = girdi(secili) ? secili : exams.filter((e) => girdi(e) && byExamOrder(e, secili) < 0).sort(byExamOrder).pop();
+  const data = exam ? tekSayfaData(exam, exams, results, s) : null;
+  if (!exam || !data) return null;
+  if (exam.id === secili.id) return { data, exam };
+  const not = `${katilmadigiNotu([secili])} Bu karne katıldığı son deneme olan ${exam.name} içindir.`;
+  return { data: { ...data, degerlendirme: [{ tone: 'warning', label: 'Katılmadı:', text: not }, ...data.degerlendirme] }, exam };
+}
+
+/**
  * Öğrencinin seçili türdeki karnesi; seçilen denemelerin hiçbirine girmediyse null.
- * Aşama 502: girmediği denemeler atlanır, karne girdiği denemelerle çıkar ve sonuna not düşülür (tek sayfa karne hariç:
- * o karne tek denemenindir, öğrenci o denemeye girmediyse karnesi yoktur).
+ * Aşama 502/502b: girmediği denemeler atlanır, karne girdiği denemelerle çıkar ve sonuna not düşülür.
  */
 export function buildStudentKarne(ctx: KarneContext, s: KarneStudent, studentResults: DenemeResult[], extra: KarneExtra): BuiltKarne | null {
   const { tur, exams, scopeLabel } = ctx;
-  const examById = new Map(exams.map((e) => [e.id, e] as const));
-  const results = studentResults.filter((r) => r.studentId === s.id && denemeyeGirdi(r, examById.get(r.examId)));
+  const { results, not: kapsamNotu } = ogrenciKapsami(exams, studentResults, s.id);
   if (!results.length) return null;
-  const girdigi = new Set(results.map((r) => r.examId));
-  const not = tur === 'tek' ? '' : katilmadigiNotu(exams.filter((e) => !girdigi.has(e.id)));
+  const not = tur === 'tek' ? '' : kapsamNotu;
   const base = { studentName: s.name, className: s.className || '' };
   const out = (blocks: PdfBlock[] | null, footer: string, file: string): BuiltKarne | null =>
     blocks && blocks.length
       ? { blocks: not ? notEkle(blocks, not) : blocks, footer: `${s.name} ${footer}`, file: `${file}-${s.name}`, title: TUR_TITLE[tur], orientation: 'portrait' }
       : null;
-  // Aşama 135: tek sayfa deneme sonuç karnesi (öğrenci o denemeye girmediyse karne yok; toplu çıktıda atlanır)
+  // Aşama 135 / 502b: tek sayfa deneme sonuç karnesi (seçili denemeye girmediyse ondan önceki son denemesi + not)
   if (tur === 'tek') {
-    const exam = exams.find((e) => e.id === ctx.tekExamId) || sonDeneme(exams);
-    const data = exam ? tekSayfaData(exam, exams, results, { name: s.name, className: s.className, no: s.no }) : null;
+    const t = tekSayfaKarnesi(exams, exams.find((e) => e.id === ctx.tekExamId) || sonDeneme(exams), results, { name: s.name, className: s.className, no: s.no });
+    if (!t) return null;
     // başlık, e-posta konusu ve dosya adı denemenin adıyla: "Hız Denemesi Karnesi"
-    return data ? { ...out([{ kind: 'tekSayfa', data }], data.title, data.title.replace(/ı/g, 'i').replace(/İ/g, 'I'))!, footer: `${s.name} · ${exam!.name}`, title: data.title } : null;
+    return { ...out([{ kind: 'tekSayfa', data: t.data }], t.data.title, t.data.title.replace(/ı/g, 'i').replace(/İ/g, 'I'))!, footer: `${s.name} · ${t.exam.name}`, title: t.data.title, examId: t.exam.id };
   }
   if (tur === 'kazanim') {
     return out(kazanimKarneBlocks({ ...base, exams, results, scopeLabel, bank: ctx.bank }), 'kazanım takip karnesi', 'Kazanim-Takip-Karnesi');
