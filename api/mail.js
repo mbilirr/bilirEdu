@@ -90,6 +90,8 @@ function env() {
     smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
     smtpPort: Number(process.env.SMTP_PORT || 465),
     smtpInsecure: process.env.SMTP_TLS_INSECURE === '1', // yalnızca yerel testler için
+    imapHost: process.env.IMAP_HOST || 'imap.gmail.com', // Aşama 511: geri dönen e-postaları okumak için
+    imapPort: Number(process.env.IMAP_PORT || 993),
     secretKey: process.env.MAIL_SECRET_KEY || '',
     appUrl: (
       process.env.APP_URL ||
@@ -449,12 +451,18 @@ function addressHeader(name, addr) {
   if (/^[\x20-\x7e]*$/.test(n) && n.length <= 60) return `"${n.replace(/["\\]/g, '')}" <${addr}>`;
   return `${encodeWord(n)} <${addr}>`;
 }
+// Aşama 511: e-posta kimliği (Message-ID, köşeli parantezsiz) — gönderen alan adıyla
+function yeniMesajKimligi(fromAddr) {
+  const domain = (String(fromAddr || '').split('@')[1] || 'mail.local').replace(/[^\w.-]/g, '') || 'mail.local';
+  return `${crypto.randomBytes(16).toString('hex')}@${domain}`;
+}
 const b64lines = (s) =>
   Buffer.from(s, 'utf8')
     .toString('base64')
     .replace(/.{1,76}/g, '$&\r\n');
 
-function buildMessage({ fromName, fromAddr, toName, toAddr, replyTo, subject, text, html, attachments, inline }) {
+// Aşama 511: messageId dışarıdan verilebilir (gönderim kaydına yazılır; geri dönen posta bu kimlikle eşlenir)
+function buildMessage({ fromName, fromAddr, toName, toAddr, replyTo, subject, text, html, attachments, inline, messageId }) {
   const boundary = 'b_' + crypto.randomBytes(12).toString('hex');
   const files = (attachments || []).filter((a) => a && a.content && a.filename);
   const domain = (fromAddr.split('@')[1] || 'mail.local').replace(/[^\w.-]/g, '');
@@ -464,7 +472,7 @@ function buildMessage({ fromName, fromAddr, toName, toAddr, replyTo, subject, te
     replyTo ? `Reply-To: ${replyTo}` : null,
     `Subject: ${encodeWord(subject)}`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
-    `Message-ID: <${crypto.randomBytes(16).toString('hex')}@${domain}>`,
+    `Message-ID: <${messageId || yeniMesajKimligi(fromAddr)}>`,
     'MIME-Version: 1.0',
   ].filter(Boolean);
   const alternative =
@@ -2460,6 +2468,7 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
         summary.remaining += queue.length - i;
         break;
       }
+      it.messageId = yeniMesajKimligi(sender.user); // Aşama 511: kayıtla aynı kimlik e-postaya yazılır
       // Tek seferlik e-postada önce "gönderiliyor" kaydı alınır: aynı anda iki çağrı aynı kişiye iki kez gönderemez
       let claimId = null;
       if (ONCE_EVENTS.has(it.event)) {
@@ -2483,6 +2492,7 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
           html: it.html,
           attachments: it.attachments,
           inline: it.inline,
+          messageId: it.messageId,
         });
         await client.sendRaw(sender.user, it.to, msg);
         summary.sent++;
@@ -2525,6 +2535,7 @@ function logBody(senderMeta, sender, it, status, error) {
     subject: (it.subject || '').slice(0, 250),
     status,
     error,
+    message_id: it.messageId || null, // Aşama 511
   };
 }
 // Aşama 291: hesaptan son 24 saatte çıkan e-posta sayısı. SQL 291 kurulu değilse null döner (sınır uygulanmaz,
@@ -2558,18 +2569,24 @@ async function releaseStaleClaims() {
 }
 // Aşama 291: kayıt yazımı. SQL 291 henüz çalıştırılmadıysa (sender_addr sütunu yok) kayıt o alan olmadan yazılır;
 // böylece kurulum sırası karışsa bile "tek seferlik" denetimi ve gönderim kaydı bozulmaz.
-let adresSutunuVar = true;
+// Aşama 511: aynı kural message_id için (SQL 511 kurulmadıysa kayıt o alan olmadan yazılır).
+const SECMELI_SUTUNLAR = ['sender_addr', 'message_id'];
+const eksikSutun = new Set();
 async function insertLog(body, prefer) {
   const yaz = (b) => rest('mail_log', { token: 'service', method: 'POST', prefer, body: b });
-  const { sender_addr: _adres, ...eski } = body;
-  if (!adresSutunuVar) return yaz(eski);
-  try {
-    return await yaz(body);
-  } catch (err) {
-    if (err.code !== 'PGRST204' && !/sender_addr/.test(String(err.message || ''))) throw err;
-    adresSutunuVar = false;
-    return yaz(eski);
+  for (let deneme = 0; deneme <= SECMELI_SUTUNLAR.length; deneme++) {
+    const b = { ...body };
+    for (const k of eksikSutun) delete b[k];
+    try {
+      return await yaz(b);
+    } catch (err) {
+      const msg = String(err.message || '');
+      const sutun = SECMELI_SUTUNLAR.find((k) => !eksikSutun.has(k) && msg.includes(k));
+      if (!sutun) throw err; // sütun eksikliği değilse (ör. 409 tek seferlik çakışma) olduğu gibi
+      eksikSutun.add(sutun);
+    }
   }
+  throw new Error('Gönderim kaydı yazılamadı');
 }
 async function claimMail(senderMeta, sender, it) {
   try {
@@ -2599,6 +2616,201 @@ async function logMail(senderMeta, sender, it, status, error) {
   } catch (err) {
     if (err.status !== 409) console.error('[mail] kayıt yazılamadı:', err.message);
   }
+}
+
+// ----------------------------------------------------------------------------- Aşama 511: geri dönen (iletilemeyen) e-posta
+// Zamanlayıcı (10 dk) her turda sırası gelen en çok 3 gönderen hesabın Gmail kutusunu okur (son 5 günde e-posta
+// göndermiş, 15 dakikadır okunmamış hesaplar). Geri dönen ileti gönderim kaydıyla eşlenir (mail_log.geri_donus_*),
+// gönderen kişiye ve kurum yöneticilerine telefon bildirimi gider (Bildirim izinleri › Ulaşmayan e-posta).
+// Kutudaki iletilere dokunulmaz (okundu yapılmaz, silinmez). SQL 511 kurulu değilse sessizce atlanır.
+const GERI_DONUS_ADI = {
+  kutu_dolu: 'Posta kutusu dolu',
+  adres_yok: 'Adres bulunamadı',
+  alan_yok: 'Alan adı bulunamadı',
+  hesap_kapali: 'Alıcının hesabı kapalı',
+  reddedildi: 'Alıcının sunucusu reddetti',
+  diger: 'Alıcıya ulaşmadı',
+};
+const GERI_DONUS_ARALIK_DK = 15;
+const GERI_DONUS_HESAP_ADET = 3;
+const GERI_DONUS_ILETI_ADET = 20; // bir hesapta bir turda en çok bu kadar geri dönüş iletisi okunur (kalanı sonraki tura)
+let geriDonusKurulu = true;
+let geriDonusModCache;
+async function geriDonusMod() {
+  if (geriDonusModCache === undefined) {
+    try {
+      geriDonusModCache = await import('./_geriDonus.js');
+    } catch (err) {
+      console.error('[mail] api/_geriDonus.js yüklenemedi:', err && err.message);
+      geriDonusModCache = null;
+    }
+  }
+  return geriDonusModCache;
+}
+async function geriDonusSifresi(hesap) {
+  const e = env();
+  const adr = encodeURIComponent(hesap);
+  try {
+    const k = await rest(`kurum_mail_accounts?select=secret&gmail=eq.${adr}&limit=1`, { token: 'service' });
+    const p = k && k[0] ? decryptSecret(k[0].secret) : null;
+    if (p) return p;
+  } catch {}
+  try {
+    const t = await rest(`teacher_mail_accounts?select=secret&gmail=eq.${adr}&limit=1`, { token: 'service' });
+    const p = t && t[0] ? decryptSecret(t[0].secret) : null;
+    if (p) return p;
+  } catch {}
+  if (e.gmailUser && e.gmailPass && e.gmailUser.toLowerCase() === hesap) return e.gmailPass;
+  return null;
+}
+async function geriDonusHesapOku(mod, hesap, pass, durum) {
+  const e = env();
+  const c = new mod.ImapOkuyucu({ host: e.imapHost, port: e.imapPort, insecure: e.smtpInsecure });
+  try {
+    await c.connect();
+    await c.login(hesap, pass);
+    const { uidvalidity, uidnext } = await c.inbox();
+    const ust = uidnext ? uidnext - 1 : null;
+    const ayni = !!(durum.uidvalidity && uidvalidity && Number(durum.uidvalidity) === uidvalidity && Number(durum.son_uid) > 0);
+    const alt = ayni ? Number(durum.son_uid) : 0;
+    let uids = [];
+    if (ust === null || ust > alt) {
+      uids = ayni
+        ? await c.uidSearch(`UID ${alt + 1}:${ust === null ? '*' : ust} ${mod.GERI_DONUS_KIMDEN}`)
+        : await c.uidSearch(`SINCE ${mod.imapTarih(new Date(Date.now() - 5 * 86400000))} ${mod.GERI_DONUS_KIMDEN}`);
+    }
+    uids = uids.filter((u) => u > alt && (ust === null || u <= ust)).sort((a, b) => a - b);
+    const parca = uids.slice(0, GERI_DONUS_ILETI_ADET);
+    const kayitlar = [];
+    for (const f of await c.uidFetch(parca)) {
+      const g = mod.geriDonusCoz(f.raw);
+      if (!g) continue;
+      for (const a of g.alicilar) kayitlar.push({ mid: g.mid, alici: a.alici, tur: a.tur, detay: a.detay, tarih: g.tarih });
+    }
+    // kalan ileti varsa son okunanda durulur; yoksa kutunun sonuna (bir sonraki tur yalnız yenilere bakar)
+    const son = parca.length < uids.length ? parca[parca.length - 1] : ust !== null ? ust : parca.length ? parca[parca.length - 1] : alt;
+    return { uidvalidity, son, kayitlar };
+  } finally {
+    await c.logout();
+  }
+}
+async function geriDonusBildir(rows, deadline) {
+  if (!rows.length) return 0;
+  const kime = new Map(); // auth id → satırlar
+  const ekle = (uid, r) => {
+    if (!uid) return;
+    if (!kime.has(uid)) kime.set(uid, new Map());
+    kime.get(uid).set(r.id, r);
+  };
+  const yoneticiler = new Map();
+  for (const r of rows) {
+    ekle(r.sender_auth_id, r);
+    const kid = r.kurum_id;
+    if (!kid) continue;
+    if (!yoneticiler.has(kid)) {
+      let ids = [];
+      try {
+        const t = await rest(`teachers?select=auth_user_id,status&is_admin=eq.true&kurum_id=eq.${encodeURIComponent(kid)}`, { token: 'service' });
+        ids = (t || []).filter((a) => a.auth_user_id && (!a.status || a.status === 'approved')).map((a) => a.auth_user_id);
+      } catch {}
+      yoneticiler.set(kid, ids);
+    }
+    for (const uid of yoneticiler.get(kid)) ekle(uid, r);
+  }
+  let sendToUsers;
+  try {
+    ({ sendToUsers } = await import('./push.js'));
+  } catch (err) {
+    console.error('[mail] geri dönüş bildirimi: push.js yüklenemedi', err && err.message);
+    return 0;
+  }
+  let n = 0;
+  for (const [uid, m] of Array.from(kime.entries()).slice(0, 40)) {
+    if (deadline && Date.now() > deadline) break;
+    const list = Array.from(m.values());
+    const nedenler = Array.from(new Set(list.map((r) => GERI_DONUS_ADI[r.tur] || GERI_DONUS_ADI.diger)));
+    const tek = list[0];
+    // Kilit ekranında öğrenci / veli adı yazmaz; personel alıcıda ad yazılır
+    const body =
+      list.length === 1
+        ? tek.recipient_role === 'ogretmen' && tek.recipient_name
+          ? `${tek.recipient_name}: ${nedenler[0].toLocaleLowerCase('tr-TR')}. Ayrıntı Giden e-postalar'da.`
+          : `${nedenler[0]}. Kime gittiği Giden e-postalar'da.`
+        : `${list.length} e-posta ulaşmadı (${nedenler.join(', ').toLocaleLowerCase('tr-TR')}). Ayrıntı Giden e-postalar'da.`;
+    const ilkId = Math.min(...list.map((r) => Number(r.id)));
+    try {
+      await sendToUsers([uid], { title: 'E-posta alıcıya ulaşmadı', body, url: '/?giden=ulasmadi', tag: 'eposta-ulasmadi' }, { dedupe: `geri-donus:${ilkId}:${list.length}`, deadline, policy: ['iletilemedi', 'ogretmen'] });
+      n++;
+    } catch (err) {
+      console.error('[mail] geri dönüş bildirimi gönderilemedi', err && err.message);
+    }
+  }
+  return n;
+}
+async function actionGeriDonusTara(deadline) {
+  const out = { hesap: 0, isaretlenen: 0, bildirim: 0, hatalar: [] };
+  if (!geriDonusKurulu) return out;
+  const mod = await geriDonusMod();
+  if (!mod) return out;
+  const e = env();
+  const adresler = new Set();
+  try {
+    for (const r of (await rest('kurum_mail_accounts?select=gmail', { token: 'service' })) || []) if (isEmail(r.gmail)) adresler.add(r.gmail.trim().toLowerCase());
+  } catch {}
+  try {
+    for (const r of (await rest('teacher_mail_accounts?select=gmail', { token: 'service' })) || []) if (isEmail(r.gmail)) adresler.add(r.gmail.trim().toLowerCase());
+  } catch {}
+  if (isEmail(e.gmailUser) && e.gmailPass) adresler.add(e.gmailUser.toLowerCase());
+  if (!adresler.size) return out;
+  let sira;
+  try {
+    sira = await rest('rpc/mail_geri_donus_sira', { token: 'service', method: 'POST', body: { p_hesaplar: Array.from(adresler), p_aralik_dk: GERI_DONUS_ARALIK_DK, p_adet: GERI_DONUS_HESAP_ADET } });
+  } catch (err) {
+    if (err.status === 404 || err.code === 'PGRST202') geriDonusKurulu = false; // SQL 511 kurulmadı
+    else console.error('[mail] geri dönüş sırası okunamadı:', err.message);
+    return out;
+  }
+  const yeniler = [];
+  for (const d of sira || []) {
+    const kalan = deadline - Date.now();
+    if (kalan < 4000) break;
+    const hesap = String(d.hesap || '').toLowerCase();
+    let sonuc = { uidvalidity: d.uidvalidity, son: Number(d.son_uid) || 0, kayitlar: [] };
+    let hata = null;
+    const pass = await geriDonusSifresi(hesap);
+    if (!pass) hata = 'Hesabın uygulama şifresi bulunamadı';
+    else {
+      let zamanlayici;
+      try {
+        sonuc = await Promise.race([
+          geriDonusHesapOku(mod, hesap, pass, d),
+          new Promise((_, rej) => {
+            zamanlayici = setTimeout(() => rej(new Error('Posta kutusu zamanında okunamadı')), kalan - 1500);
+          }),
+        ]);
+      } catch (err) {
+        hata = String((err && err.message) || err).slice(0, 300);
+      } finally {
+        clearTimeout(zamanlayici);
+      }
+    }
+    out.hesap++;
+    if (hata && out.hatalar.length < 3) out.hatalar.push(`${hesap}: ${hata}`);
+    try {
+      const rows = await rest('rpc/mail_geri_donus_yaz', {
+        token: 'service',
+        method: 'POST',
+        body: { p_hesap: hesap, p_uidvalidity: sonuc.uidvalidity || null, p_son_uid: sonuc.son || 0, p_hata: hata, p_kayitlar: sonuc.kayitlar },
+      });
+      if (Array.isArray(rows)) yeniler.push(...rows);
+    } catch (err) {
+      console.error('[mail] geri dönüş kaydı yazılamadı:', err.message);
+    }
+  }
+  out.isaretlenen = yeniler.length;
+  out.bildirim = await geriDonusBildir(yeniler, deadline + 3000);
+  if (out.hatalar.length) console.error('[mail] geri dönüş okuma:', out.hatalar.join(' | '));
+  return out;
 }
 
 // ----------------------------------------------------------------------------- Veri yardımcıları
@@ -7601,7 +7813,14 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] talep bildirimi tarama hatası', err && err.message);
         }
-        return res.status(200).json({ veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, etutOzet: eo ? eo.sent : 0, dersOzet: doz ? doz.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
+        // Aşama 511: geri dönen (iletilemeyen) e-postalar — en son, kendi kısa süresiyle (işlev sınırı 60 sn)
+        let gd = null;
+        try {
+          gd = await actionGeriDonusTara(Math.min(cronDeadline + 12000, Date.now() + 12000));
+        } catch (err) {
+          console.error('[mail] geri dönen e-posta tarama hatası', err && err.message);
+        }
+        return res.status(200).json({ geriDonen: gd ? gd.isaretlenen : 0, veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, etutOzet: eo ? eo.sent : 0, dersOzet: doz ? doz.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
       }
       const r = await actionReminders(req, cronDeadline);
       // Günlük görevde de bir kez bakılır (10 dakikalık zamanlayıcı kurulmadıysa etüt e-postası hiç kaybolmasın)

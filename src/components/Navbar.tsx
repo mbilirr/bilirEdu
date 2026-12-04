@@ -24,6 +24,7 @@ const TeacherPasswordModal = lazyNamed(() => import('./Teacher/TeacherProfileMod
 const IkiAdimPenceresi = lazyNamed(() => import('./Teacher/IkiAdimPenceresi'), 'IkiAdimPenceresi'); // Aşama 440
 const TeacherApprovalModal = lazyNamed(() => import('./Teacher/TeacherApprovalModal'), 'TeacherApprovalModal');
 const SentCommunicationsModal = lazyNamed(() => import('./Teacher/SentCommunicationsModal'), 'SentCommunicationsModal');
+type GidenFiltre = import('./Teacher/SentCommunicationsModal').GidenFiltre; // Aşama 511
 const MailSettingsModal = lazyNamed(() => import('./Teacher/MailSettingsModal'), 'MailSettingsModal');
 const TeacherAvatarModal = lazyNamed(() => import('./Teacher/TeacherAvatarModal'), 'TeacherAvatarModal');
 const StudentAvatarModal = lazyNamed(() => import('./Student/StudentAvatarModal'), 'StudentAvatarModal');
@@ -114,6 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [ikiAdimAcik, setIkiAdimAcik] = useState(false); // Aşama 440
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [isSentCommunicationsOpen, setIsSentCommunicationsOpen] = useState(false);
+  const [gidenFiltre, setGidenFiltre] = useState<GidenFiltre>('all'); // Aşama 511
   const [isMailSettingsOpen, setIsMailSettingsOpen] = useState(false);
   const [isStudentEditProfileOpen, setIsStudentEditProfileOpen] = useState(false);
   const [isStudentChangePasswordOpen, setIsStudentChangePasswordOpen] = useState(false);
@@ -157,6 +159,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isTeacherAdmin = isTeacherSession && dataService.isTeacherAdmin(currentTeacher);
   // Aşama 18: kurumuna kapalı bölümler ve yetkisi olmadığı yönetim sekmesi menüde görünmez
   // Aşama 260: geniş ekranda (901 px ve üstü) bölümler her sayfada soldaki simge menüde; bu satır yalnız tablette görünür
+
+  // Aşama 511: "E-posta alıcıya ulaşmadı" telefon bildirimi /?giden=ulasmadi açar → Giden e-postalar, Ulaşmayan süzgeciyle
+  useEffect(() => {
+    if (!isTeacherSession) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('giden') !== 'ulasmadi') return;
+    q.delete('giden');
+    const kalan = q.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${kalan ? `?${kalan}` : ''}${window.location.hash}`);
+    setGidenFiltre('failed');
+    setIsSentCommunicationsOpen(true);
+  }, [isTeacherSession]);
 
   // Menü dışına tıklanınca veya Esc'e basılınca kapat
   useEffect(() => {
@@ -365,7 +379,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                             Çalışma Karnem
                           </MenuItem>
                         )}
-                        <MenuItem icon={Mail} onClick={closeAnd(() => setIsSentCommunicationsOpen(true))}>
+                        <MenuItem
+                          icon={Mail}
+                          onClick={closeAnd(() => {
+                            setGidenFiltre('all');
+                            setIsSentCommunicationsOpen(true);
+                          })}
+                        >
                           Giden E-postalar
                         </MenuItem>
                         {/* Aşama 316: klavyesi olan ekranda kısayol listesi */}
@@ -533,7 +553,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isChangePasswordOpen && <TeacherPasswordModal isOpen onClose={() => setIsChangePasswordOpen(false)} teacher={currentTeacher} />}
             {ikiAdimAcik && <IkiAdimPenceresi onClose={() => setIkiAdimAcik(false)} />}
             {isApprovalModalOpen && <TeacherApprovalModal isOpen onClose={() => setIsApprovalModalOpen(false)} />}
-            {isSentCommunicationsOpen && <SentCommunicationsModal isOpen onClose={() => setIsSentCommunicationsOpen(false)} />}
+            {isSentCommunicationsOpen && <SentCommunicationsModal isOpen filtre={gidenFiltre} onClose={() => setIsSentCommunicationsOpen(false)} />}
             {isMailSettingsOpen && <MailSettingsModal open onClose={() => setIsMailSettingsOpen(false)} />}
           </Suspense>
         </>

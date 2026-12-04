@@ -4,11 +4,12 @@ import { supabase } from '../../lib/supabase';
 import { Modal, cx } from '../ui/kit';
 import { Yukleniyor } from '../ui/Durum'; // Aşama 305
 import { chipCls } from './FormParts';
-import { olayAdi, olayGrubu } from '../../lib/gonderimOlaylari';
+import { geriDonusAdi, olayAdi, olayGrubu, ulasmadi } from '../../lib/gonderimOlaylari';
 
 // ============================================================================
 // Giden e-postalar (Aşama 9): sunucunun gerçekten gönderdiği / gönderemediği e-postaların kaydı.
 // Öğretmen yalnızca kendi gönderdiklerini, yönetici tümünü görür (veritabanı kuralı).
+// Aşama 511: gönderilip alıcının sunucusundan geri dönen e-posta da "Ulaşmayan"da, nedeniyle (posta kutusu dolu…).
 // ============================================================================
 
 interface MailLogRow {
@@ -24,6 +25,9 @@ interface MailLogRow {
   subject: string | null;
   status: 'sent' | 'failed';
   error: string | null;
+  geri_donus_at?: string | null; // Aşama 511
+  geri_donus_tur?: string | null;
+  geri_donus_detay?: string | null;
 }
 
 // Aşama 377: bütün olayların Türkçesi ortak listede (lib/gonderimOlaylari); Takvim ve Gönderilen süzgeci
@@ -65,16 +69,16 @@ export const SentCommunicationsModal: React.FC<SentCommunicationsModalProps> = (
   const list = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr-TR');
     return (rows || []).filter((r) => {
-      if (filter === 'sent' && r.status !== 'sent') return false;
+      if (filter === 'sent' && (r.status !== 'sent' || r.geri_donus_at)) return false;
       if (filter === 'homework' && olayGrubu(r.event) !== 'odev') return false;
       if (filter === 'etut' && olayGrubu(r.event) !== 'etut') return false;
       if (filter === 'takvim' && olayGrubu(r.event) !== 'takvim') return false;
-      if (filter === 'failed' && r.status !== 'failed') return false;
+      if (filter === 'failed' && !ulasmadi(r)) return false;
       if (!q) return true;
       return [r.recipient, r.recipient_name, r.subject, r.ref_title, r.sender_name].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR').includes(q);
     });
   }, [rows, query, filter]);
-  const failedCount = (rows || []).filter((r) => r.status === 'failed').length;
+  const failedCount = (rows || []).filter(ulasmadi).length;
 
   return (
     <Modal
@@ -85,7 +89,7 @@ export const SentCommunicationsModal: React.FC<SentCommunicationsModalProps> = (
       tone="brand"
       size="lg"
       title="Giden E-postalar"
-      description="Sistemin gönderdiği ve gönderemediği e-postalar (son 300)"
+      description="Sistemin gönderdiği ve alıcıya ulaşmayan e-postalar (son 300)"
       footer={
         <>
           <button type="button" className="ui-btn ui-btn-secondary" onClick={load}>
@@ -116,7 +120,7 @@ export const SentCommunicationsModal: React.FC<SentCommunicationsModalProps> = (
               ['homework', 'Ödev'],
               ['etut', 'Etüt'],
               ['takvim', 'Takvim'],
-              ['failed', `Gönderilemeyen${failedCount ? ` (${failedCount})` : ''}`],
+              ['failed', `Ulaşmayan${failedCount ? ` (${failedCount})` : ''}`],
             ] as Array<[Filter, string]>
           ).map(([k, label]) => (
             <button key={k} type="button" className={chipCls(filter === k)} onClick={() => setFilter(k)}>
@@ -135,7 +139,7 @@ export const SentCommunicationsModal: React.FC<SentCommunicationsModalProps> = (
           <ul className="divide-y divide-line rounded-xl border border-line" id="sent-mails-list">
             {list.map((r) => (
               <li key={r.id} className="px-3 py-2.5 flex items-start gap-3">
-                {r.status === 'sent' ? (
+                {!ulasmadi(r) ? (
                   <CheckCircle2 className="w-4 h-4 text-success-fg shrink-0 mt-0.5" />
                 ) : (
                   <XCircle className="w-4 h-4 text-danger-fg shrink-0 mt-0.5" />
@@ -149,6 +153,16 @@ export const SentCommunicationsModal: React.FC<SentCommunicationsModalProps> = (
                   </div>
                   <p className="text-xs text-fg-2 truncate">{r.subject}</p>
                   {r.status === 'failed' && r.error && <p className="text-xs text-danger-fg mt-0.5">{r.error}</p>}
+                  {/* Aşama 511: geri dönen e-posta: neden + ne zaman döndüğü; sunucunun cevabı üzerine gelince */}
+                  {r.status !== 'failed' && r.geri_donus_at && (
+                    <p className="text-xs text-danger-fg mt-0.5 truncate" title={r.geri_donus_detay || undefined}>
+                      <span className="font-semibold">{geriDonusAdi(r.geri_donus_tur)}</span>
+                      <span className="text-muted">
+                        {' · geri döndü '}
+                        {new Date(r.geri_donus_at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </p>
+                  )}
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-xs text-muted">

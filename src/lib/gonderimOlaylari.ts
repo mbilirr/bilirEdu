@@ -61,3 +61,17 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
 
 export const olayAdi = (e: string): string => OLAY[e]?.[0] || e;
 export const olayGrubu = (e: string): OlayGrubu => OLAY[e]?.[1] || 'diger';
+
+// Aşama 511: geri dönen (alıcıya ulaşmayan) e-postanın nedeni. Sunucudaki kopya: api/mail.js GERI_DONUS_ADI
+export type GeriDonusTuru = 'kutu_dolu' | 'adres_yok' | 'alan_yok' | 'hesap_kapali' | 'reddedildi' | 'diger';
+const GERI_DONUS: Record<GeriDonusTuru, string> = {
+  kutu_dolu: 'Posta kutusu dolu',
+  adres_yok: 'Adres bulunamadı',
+  alan_yok: 'Alan adı bulunamadı',
+  hesap_kapali: 'Alıcının hesabı kapalı',
+  reddedildi: 'Alıcının sunucusu reddetti',
+  diger: 'Alıcıya ulaşmadı',
+};
+export const geriDonusAdi = (t: string | null | undefined): string => GERI_DONUS[(t || 'diger') as GeriDonusTuru] || GERI_DONUS.diger;
+/** Aşama 511: "ulaşmadı" = hiç gönderilemedi (failed) ya da gönderildi ama geri döndü. Bütün sayılar bu kuralla sayılır. */
+export const ulasmadi = (r: { status: string; geri_donus_at?: string | null }): boolean => r.status === 'failed' || !!r.geri_donus_at;

@@ -4,6 +4,7 @@
 //   2) SMS ve E-posta kutuları yan yana, eşit boy (durum, sınama, son 7 gün, kayıtlar)
 //   3) Bildirim izinleri (kime, hangi yolla) en altta
 // Sayılar ana sayfadakiyle aynı kaynaktan: SMS sunucudan (sms-status), e-posta mail_log'dan (yönetici hepsini görür).
+// Aşama 511: "ulaşmadı" = gönderilemeyen + alıcının sunucusundan geri dönen (lib/gonderimOlaylari ulasmadi).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Mail, MailX, MessageSquareText, RefreshCw, List } from 'lucide-react';
@@ -14,6 +15,7 @@ import { StatCard } from '../../ui/kit';
 import { NotificationPolicyPanel } from '../NotificationPolicyPanel';
 import { SAGLAYICI_AD, SmsKayitlariPenceresi, SmsKutusu, smsTakili, type SmsFiltre, type SmsStatus } from './SmsKutusu';
 import type { GidenFiltre } from '../../Teacher/SentCommunicationsModal';
+import { ulasmadi } from '../../../lib/gonderimOlaylari';
 
 const SentCommunicationsModal = lazyNamed<React.ComponentProps<typeof import('../../Teacher/SentCommunicationsModal').SentCommunicationsModal>>(
   () => import('../../Teacher/SentCommunicationsModal'),
@@ -113,18 +115,18 @@ export const BildirimVeSms: React.FC = () => {
     setMailErr(null);
     const { data, error } = await supabase
       .from('mail_log')
-      .select('status,created_at')
+      .select('status,created_at,geri_donus_at')
       .gte('created_at', gunBasi(6).toISOString())
       .order('created_at', { ascending: false })
       .limit(10000);
     if (error) {
       setMailErr(/mail_log/.test(error.message || '') ? 'E-posta kaydı tablosu bulunamadı (13 numaralı SQL çalıştırılmalı).' : 'E-posta kaydı okunamadı.');
     } else {
-      const rows = (data || []) as Array<{ status: string; created_at: string }>;
+      const rows = (data || []) as Array<{ status: string; created_at: string; geri_donus_at: string | null }>;
       const bugun = gunBasi(0).getTime();
       const v: MailSayi = { bugun: { sent: 0, failed: 0 }, hafta: { sent: 0, failed: 0 }, son: null, sonHata: null };
       for (const r of rows) {
-        const k = r.status === 'failed' ? 'failed' : r.status === 'sent' ? 'sent' : null;
+        const k = ulasmadi(r) ? 'failed' : r.status === 'sent' ? 'sent' : null;
         if (!k) continue;
         v.hafta[k]++;
         if (new Date(r.created_at).getTime() >= bugun) v.bugun[k]++;

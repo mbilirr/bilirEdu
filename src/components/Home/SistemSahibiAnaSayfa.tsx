@@ -12,6 +12,7 @@ import { AnaSayfaKabuk, AkSheet, akBasHarf, akSelam, akTarih } from './AnaSayfaK
 import { GozuyleBakSheet } from './GozuyleBakSheet';
 import { yedekParolaHatasi, YEDEK_PAROLA_EN_AZ } from '../../lib/yedekSifre'; // Aşama 345
 import { akMesaj } from '../../lib/bildirim'; // Aşama 348
+import { ulasmadi } from '../../lib/gonderimOlaylari'; // Aşama 511
 
 // ============================================================================
 // Aşama 244: SİSTEM SAHİBİ ANA SAYFASI (yalnız genel yönetici, kendi panelinde; kuruma geçince kurumun sayfası açılır)
@@ -111,14 +112,15 @@ export const SistemSahibiAnaSayfa: React.FC<Props> = ({ currentTeacher, unreadMe
   const durumOku = useCallback(async () => {
     const [r, m, y] = await Promise.all([
       callMail('sms-status').catch((e) => ({ ok: false, error: e?.message } as any)),
-      supabase.from('mail_log').select('status').gte('created_at', bugunBasi()).limit(5000),
+      supabase.from('mail_log').select('status,geri_donus_at').gte('created_at', bugunBasi()).limit(5000),
       getLastBackupDate().catch(() => 'unavailable' as const),
     ]);
     setSms(r.ok && r.sms ? { s: 'tamam', v: r.sms as SmsDurum } : { s: 'hata', mesaj: r.error || 'SMS durumu okunamadı.' });
     if (m.error) setMail({ s: 'hata', mesaj: 'E-posta kaydı okunamadı.' });
     else {
-      const rows = (m.data || []) as Array<{ status: string }>;
-      setMail({ s: 'tamam', v: { sent: rows.filter((x) => x.status === 'sent').length, failed: rows.filter((x) => x.status === 'failed').length } });
+      // Aşama 511: geri dönen e-posta "ulaşmadı" sayılır (Bildirim ve SMS ile aynı kural)
+      const rows = (m.data || []) as Array<{ status: string; geri_donus_at: string | null }>;
+      setMail({ s: 'tamam', v: { sent: rows.filter((x) => x.status === 'sent' && !x.geri_donus_at).length, failed: rows.filter(ulasmadi).length } });
     }
     setYedek(y === 'unavailable' ? 'yok' : y);
   }, []);
