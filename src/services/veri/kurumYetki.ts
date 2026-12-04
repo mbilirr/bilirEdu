@@ -57,6 +57,10 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public etuts: Etut[] = [];
   public weeklyQuestionTargets: WeeklyQuestionTarget[] = [];
   protected deltaState = new Map<string, { mark: string; idsAt: number; restored?: boolean }>();
+  /** Aşama 510: portal görünümü her değiştiğinde artar; eski görünümle başlamış okumanın sonucu yeni görünüme yazılmaz */
+  protected portalNesli = 0;
+  /** Aşama 510: portal değişince bellekteki veri o portalınkiyle değiştirilir ve yeni eşitleme hemen başlar (esitleme.ts) */
+  protected abstract portalVerisiniDegistir(eski: PortalKod | null): void;
 
   protected async syncMyTeacherAccess(): Promise<void> {
     const session = this.getAuthSession();
@@ -65,6 +69,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
       const { data } = await supabase.auth.getSession();
       const uid = data?.session?.user?.id;
       if (!uid) return;
+      const nesil = this.portalNesli; // Aşama 510
       const [cls, std] = await Promise.all([
         supabase.from('teacher_class_access').select('class_id').eq('teacher_auth_id', uid),
         supabase.from('teacher_student_access').select('student_id').eq('teacher_auth_id', uid),
@@ -75,6 +80,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
         const pd = await supabase.rpc('portal_ders_siniflarim');
         this.portalDersSiniflari = new Set(!pd.error && Array.isArray(pd.data) ? pd.data.map(String) : []);
       } else this.portalDersSiniflari = new Set();
+      if (nesil !== this.portalNesli) return; // Aşama 510: okuma sürerken portal değişti (yenisi ayrıca okunur)
       const next = {
         classIds: new Set([...(cls.data || []).map((r: any) => String(r.class_id)), ...this.portalDersSiniflari]),
         studentIds: new Set((std.data || []).map((r: any) => String(r.student_id))),
@@ -523,9 +529,12 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     // Aşama 500: portal, sayfa açılışındaki büyük okuma sürerken (kurum bilgisi ilk kez gelince, hatırlanan portal) belli olursa
     // o okumalar eski (başlıksız = tüm roller) görünümle başlamıştır: iptal edilir ve yeni portalla baştan eşitlenir.
     // Eskiden eşitleme (kurum bilgisi önbellekte yoksa) hiç yenilenmiyordu; eski görünüm bir sonraki yoklamaya (~30 sn) kalıyordu.
-    if (portalDegisti) portalOkumalariniBirak();
-    if (accessChanged || portalDegisti) this.resyncAfterAccessChange();
-    if (portalDegisti) void this.syncMyTeacherAccess();
+    // Aşama 510: portal değiştiyse bellekteki veri de o portalınkiyle değişir ve eşitleme eskisini beklemeden başlar
+    if (portalDegisti) {
+      portalOkumalariniBirak();
+      this.portalVerisiniDegistir(oncekiPortal);
+      void this.syncMyTeacherAccess();
+    } else if (accessChanged) this.resyncAfterAccessChange();
     // Aşama 82: kurum adı ve logosu (karne PDF'leri ve üst menü)
     setKurumBrand(next.kurumId ? { name: next.kurumName, logo: next.logo } : null);
     try {
@@ -652,15 +661,14 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
       else if (hatirla === false) localStorage.removeItem(PORTAL_TERCIH_KEY + tid);
       else if (localStorage.getItem(PORTAL_TERCIH_KEY + tid)) localStorage.setItem(PORTAL_TERCIH_KEY + tid, p);
     } catch {}
-    const onceki = this.myKurum;
+    const oncekiPortal = this.portalAktif;
     this.portalHesapla();
     this.myKurum = this.portalUygula(this.myKurumRaw);
-    this.myTeacherAccess = { classIds: new Set(), studentIds: new Set(), loaded: false };
-    this.portalDersSiniflari = new Set();
-    // Aşama 500: eski portalla başlamış okumalar iptal edilir; yoksa yeni eşitleme onların (büyük, idare görünümlü) bitmesini
-    // bekliyor, bitince eski görünümün verisi ekrana düşüyordu (portal değişince bütün etütler ~30 sn görünüyordu).
-    const iptal = portalOkumalariniBirak();
-    if ((onceki.loaded && kurumAccessKey(onceki) !== kurumAccessKey(this.myKurum)) || iptal > 0) this.resyncAfterAccessChange();
+    // Aşama 500: eski portalla başlamış okumalar iptal edilir (ağ boşa yorulmaz).
+    portalOkumalariniBirak();
+    // Aşama 510: ekran ve veri AYNI ANDA yeni portala geçer: bellekteki listeler bu portalın kendi verisiyle değişir
+    // (daha önce açıldıysa anında, açılmadıysa boş başlar), eşitleme eski eşitlemeyi beklemeden hemen başlar.
+    this.portalVerisiniDegistir(oncekiPortal);
     void this.syncMyTeacherAccess();
     this.notify();
   }

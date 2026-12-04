@@ -49,6 +49,22 @@ import { normGender, ymdLocal, defaultQuestionWindowStart } from '../kayitKurall
 import { agHatasiMi } from '../../lib/baglanti';
 import { BulutDepoKatmani } from './bulutDepo';
 import { cleanStudentEmail, type RealtimeTableCfg, type VeriKonusu } from './ortak';
+import type { PortalKod } from '../kurumTanimlari';
+
+/** Aşama 510: bir portalın bellekteki verisi (portal değişince saklanır, geri dönünce aynen gelir) */
+interface PortalGorunumu {
+  listeler: Record<string, any[]>;
+  deltaState: Map<string, { mark: string; idsAt: number; restored?: boolean }>;
+  rawRows: Map<string, Map<string, any>>;
+  etutYoklama: Map<string, Record<string, EtutStudentAttendance>>;
+  erisim: { classIds: Set<string>; studentIds: Set<string>; loaded: boolean };
+  dersSiniflari: Set<string>;
+  teslimIsareti: string;
+  teslimTamAt: number;
+  soruFrom: string | null;
+  soruAt: number;
+  soruGecmis: Set<string>;
+}
 
 export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   // Üst katmanlarda tanımlı olup burada kullanılanlar
@@ -1170,6 +1186,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     // Gerçek (Supabase Auth) oturum yoksa buluttan okuma yapma: RLS boş liste döndürür
     // ve yerel veriler yanlışlıkla silinmiş gibi görünür.
     if (!(await hasCloudSession())) return;
+    const nesil = this.portalNesli; // Aşama 510: okuma başladığındaki portal görünümü
     try {
       // Aşama 111: öğretmen etüt tablosunu artımlı okur (yalnız değişen satırlar; sql/111 yoksa tam okuma)
       // Aşama 179: yoklama tablosu etütlerle aynı anda okunur (satırlar çevrilmeden önce hazır olur)
@@ -1244,6 +1261,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         }
       }
 
+      // Aşama 510: okuma sürerken portal değiştiyse sonuç eski görünümündür; yeni portalın listesine yazılmaz
+      if (nesil !== this.portalNesli) return;
       // Aşama 111 (hız): satır başına findIndex yerine kimlik dizini; değişmeyen etüt eski nesnesiyle kalır
       const localById = new Map<string, number>();
       this.etuts.forEach((e, i) => localById.set(e.id, i));
@@ -1357,7 +1376,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       await this.syncTombstonesFromCloud();
 
       // 1. Fetch individual rows from students table
+      const nesil = this.portalNesli; // Aşama 510
       const { data: remoteStudents, error: errStd } = await this.fetchStudentRowsWithContacts(isBackground); // Aşama 85, 193
+      if (nesil !== this.portalNesli) return this.students; // Aşama 510: eski portalın okuması
       if (errStd) {
         console.warn('Error fetching students from Supabase:', errStd);
         return this.students;
@@ -1456,7 +1477,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     // ve yerel veriler yanlışlıkla silinmiş gibi görünür.
     if (!(await hasCloudSession())) return this.homeworks;
     try {
+      const nesil = this.portalNesli; // Aşama 510
       const { data: remoteHws, error: errHws } = await fetchAllRows('homeworks');
+      if (nesil !== this.portalNesli) return this.homeworks; // Aşama 510: eski portalın okuması
       if (errHws) {
         if (!isBackground) console.warn('[HomeworkSync] Error fetching homeworks from Supabase:', errHws);
         return this.homeworks;
@@ -1511,10 +1534,12 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       // Aşama 15: arka planda (uygulamaya dönüşte) yalnız son değişen teslimler okunur; tamamı 30 dakikada bir
       const incremental =
         isBackground && this.submissionsSyncedAt && Date.now() - this.submissionsFullAt < 30 * 60000 ? this.submissionsSyncedAt : '';
+      const nesil = this.portalNesli; // Aşama 510
       const { data, error } = await fetchAllRows(
         'homework_submissions',
         incremental ? (q: any) => q.gte('updated_at', incremental) : undefined
       );
+      if (nesil !== this.portalNesli) return this.submissions; // Aşama 510: eski portalın okuması
       if (error) {
         if (!isBackground) console.warn('[SubmissionSync] Error:', error);
         return this.submissions;
@@ -1580,6 +1605,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         records: Array.isArray(ra.records) ? ra.records : [],
         createdBy: ra.created_by || undefined,
       });
+      const nesil = this.portalNesli; // Aşama 510
       const res = await this.fetchTableSmart(
         'attendance',
         isBackground,
@@ -1588,6 +1614,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         () => this.fetchStudentSafe('student_my_attendance', () => fetchAllRows('attendance', undefined, { order: 'date', ascending: false }))
       );
 
+      if (nesil !== this.portalNesli) return this.attendance; // Aşama 510: eski portalın okuması
       if (res.mode === 'error') {
         if (!isBackground) console.warn('[AttendanceSync] Error:', res.error);
         return this.attendance;
@@ -1627,6 +1654,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     // ve yerel veriler yanlışlıkla silinmiş gibi görünür.
     if (!(await hasCloudSession())) return this.grades;
     try {
+      const nesil = this.portalNesli; // Aşama 510
       const res = await this.fetchTableSmart(
         'grades',
         isBackground,
@@ -1635,6 +1663,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         () => fetchAllRows('grades', undefined, { order: 'date', ascending: false })
       );
 
+      if (nesil !== this.portalNesli) return this.grades; // Aşama 510: eski portalın okuması
       if (res.mode === 'error') {
         if (!isBackground) console.warn('[GradesSync] Error:', res.error);
         return this.grades;
@@ -1674,6 +1703,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     // ve yerel veriler yanlışlıkla silinmiş gibi görünür.
     if (!(await hasCloudSession())) return this.messages;
     try {
+      const nesil = this.portalNesli; // Aşama 510
       const res = await this.fetchTableSmart(
         'messages',
         isBackground,
@@ -1682,6 +1712,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         () => fetchAllRows('messages', undefined, { order: 'created_at', ascending: false })
       );
 
+      if (nesil !== this.portalNesli) return this.messages; // Aşama 510: eski portalın okuması
       if (res.mode === 'error') {
         if (!isBackground) console.warn('[MessagesSync] Error:', res.error);
         return this.messages;
@@ -1795,7 +1826,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         const def = defaultQuestionWindowStart();
         from = loaded && this.questionLogsFrom !== null && this.questionLogsFrom < def ? this.questionLogsFrom : def;
       }
+      const nesil = this.portalNesli; // Aşama 510
       const { data, error } = await fetchAllRows('question_logs', from ? (q: any) => q.gte('date', from) : undefined);
+      if (nesil !== this.portalNesli) return this.questionLogs; // Aşama 510: eski portalın okuması
       if (error) {
         if (!isBackground) console.warn('[QuestionLogsSync] Error:', error);
         return this.questionLogs;
@@ -1830,8 +1863,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     const until = this.questionLogsFrom;
     const p = (async () => {
       try {
+        const nesil = this.portalNesli; // Aşama 510
         const { data, error } = await fetchAllRows('question_logs', (q: any) => q.gte('date', fromDate).lt('date', until));
-        if (error || !Array.isArray(data)) return;
+        if (error || !Array.isArray(data) || nesil !== this.portalNesli) return;
         this.mergeQuestionLogs(data.map((r: any) => questionLogFromRow(r)), null);
         if (this.questionLogsFrom !== null && this.questionLogsFrom !== '' && fromDate < this.questionLogsFrom) this.questionLogsFrom = fromDate;
         this.notify();
@@ -1854,8 +1888,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     if (running) return running;
     const p = (async () => {
       try {
+        const nesil = this.portalNesli; // Aşama 510
         const { data, error } = await fetchAllRows('question_logs', (q: any) => q.eq('student_id', studentId));
-        if (error || !Array.isArray(data)) return;
+        if (error || !Array.isArray(data) || nesil !== this.portalNesli) return;
         this.questionHistoryLoaded.add(studentId);
         this.mergeQuestionLogs(data.map((r: any) => questionLogFromRow(r)), null);
         this.notify();
@@ -1875,6 +1910,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       // Supabase bir istekte en fazla 1000 satır döndürür; hedefler sayfa sayfa okunur
       const data: any[] = [];
       let error: any = null;
+      const nesil = this.portalNesli; // Aşama 510
       for (let from = 0; from < 50000; from += 1000) {
         const res = await supabase.from('question_targets').select('*').order('id', { ascending: true }).range(from, from + 999);
         if (res.error) {
@@ -1884,6 +1920,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         data.push(...(res.data || []));
         if (!res.data || res.data.length < 1000) break;
       }
+      if (nesil !== this.portalNesli) return this.weeklyQuestionTargets; // Aşama 510: eski portalın okuması
       if (error) {
         if (!isBackground) console.warn('[QuestionTargetsSync] Error:', error);
         return this.weeklyQuestionTargets;
@@ -1969,6 +2006,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     // Aşama 196: yoklama yalnız bu tablodan okunduğu için her eşitlemede denenir (eskiden 'no' ise atlanıyordu)
     if (this.getAuthSession()?.role !== 'teacher') return null;
     const columns = EsitlemeKatmani.ETUT_YOKLAMA_COLUMNS;
+    const nesil = this.portalNesli; // Aşama 510
     const res = await this.fetchTableSmart(
       'etut_yoklama',
       isBackground,
@@ -1976,6 +2014,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       { columns },
       () => fetchAllRows('etut_yoklama', undefined, { columns })
     );
+    if (nesil !== this.portalNesli) return null; // Aşama 510: eski portalın okuması
     if (res.mode === 'error') {
       if (isEtutYoklamaMissing(res.error)) {
         EsitlemeKatmani.etutYoklamaTable = 'no';
@@ -2083,6 +2122,71 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
 
   // Tüm verileri buluttan yeniler. Arka plan istekleri (odak, sekmeye dönüş, yedek kontrol) en fazla
   // 15 saniyede bir çalışır; aynı anda ikinci bir tam eşitleme başlatılmaz (çalışan beklenir).
+  // ===========================================================================
+  // Aşama 510: HER PORTALIN VERİSİ AYRI (portal değişince doğru görünüm hemen)
+  //  Kök neden: veritabanı her okumayı seçili portalın rolleriyle keser (473, x-portal), ama bellekteki listeler
+  //  (etüt, ödev, öğrenci, yoklama…) tekti. Portal değişince ekran yeni portalın kurallarıyla çiziliyor, listeler ise
+  //  ESKİ portalın okumasıyla dolu kalıyordu (Öğretmen portalında bütün okulun etütleri, İdare portalında yalnız
+  //  kendi etütleri). Yeni eşitleme de eski eşitlemenin bitmesini bekliyordu (≈15 sn).
+  //  Artık: her portalın listeleri, artımlı okuma işaretleri ve erişim bilgisi ayrı saklanır. Portal değişince eski
+  //  portalın verisi kenara konur, yeni portalınki (daha önce açıldıysa) ANINDA geri gelir; hiç açılmadıysa liste boş
+  //  başlar (yanlış portalın verisi hiç gösterilmez). Yeni eşitleme eskisini beklemeden hemen başlar; eski portalla
+  //  başlamış okumaların sonucu nesil denetimiyle (portalNesli) atılır.
+  // ===========================================================================
+  protected portalGorunumleri = new Map<string, PortalGorunumu>();
+
+  protected portalGorunumunuAl(): PortalGorunumu {
+    const listeler: Record<string, any[]> = {};
+    for (const [ad] of BulutDepoKatmani.GERI_ALMA_LISTELERI) if (ad !== 'documents') listeler[ad] = (this as any)[ad];
+    return {
+      listeler,
+      deltaState: this.deltaState,
+      rawRows: this.rawRows,
+      etutYoklama: this.etutYoklama,
+      erisim: this.myTeacherAccess,
+      dersSiniflari: this.portalDersSiniflari,
+      teslimIsareti: this.submissionsSyncedAt,
+      teslimTamAt: this.submissionsFullAt,
+      soruFrom: this.questionLogsFrom,
+      soruAt: this.questionLogsLoadedAt,
+      soruGecmis: this.questionHistoryLoaded,
+    };
+  }
+
+  protected portalVerisiniDegistir(eski: PortalKod | null): void {
+    const yeni = this.portalAktif;
+    if (eski === yeni) return;
+    this.portalNesli++;
+    this.portalGorunumleri.set(eski || '', this.portalGorunumunuAl());
+    const g = this.portalGorunumleri.get(yeni || '');
+    this.portalGorunumleri.delete(yeni || '');
+    for (const [ad, anahtar] of BulutDepoKatmani.GERI_ALMA_LISTELERI) {
+      if (ad === 'documents') continue;
+      const v = g ? g.listeler[ad] : undefined;
+      (this as any)[ad] = Array.isArray(v) ? v : [];
+      // sekme önbelleği de bu portalın verisini tutar (sayfa yenilenince yanlış portalın listesi açılmaz)
+      if (anahtar) saveData(anahtar, (this as any)[ad]);
+    }
+    this.deltaState = g ? g.deltaState : new Map();
+    this.rawRows = g ? g.rawRows : new Map();
+    this.etutYoklama = g ? g.etutYoklama : new Map();
+    this.myTeacherAccess = g ? g.erisim : { classIds: new Set(), studentIds: new Set(), loaded: false };
+    this.portalDersSiniflari = g ? g.dersSiniflari : new Set();
+    this.submissionsSyncedAt = g ? g.teslimIsareti : '';
+    this.submissionsFullAt = g ? g.teslimTamAt : 0;
+    this.questionLogsFrom = g ? g.soruFrom : null;
+    this.questionLogsLoadedAt = g ? g.soruAt : 0;
+    this.questionHistoryLoaded = g ? g.soruGecmis : new Set();
+    this.questionLoadPromises = new Map();
+    // geri gelen görünüm artımlı okumayla tamamlanır; kimlik listesi hemen denetlenir (silinen / yeni görünen kayıt)
+    for (const st of this.deltaState.values()) st.idsAt = 0;
+    this.backgroundSyncedAt.clear();
+    // eski eşitleme beklenmez: sonuçları zaten atılacak. Yenisi bu portalla hemen başlar.
+    this.fullSyncInFlight = null;
+    this.lastFullSyncAt = 0;
+    setTimeout(() => void this.revalidateAndSyncAll(true, true), 0);
+  }
+
   public async revalidateAndSyncAll(isBackground = false, shortGap = false): Promise<void> {
     // Aşama 343: önce bekleyen kayıtlar gönderilir; hâlâ gönderilemiyorsa sunucudan tam okuma yapılmaz
     // (okunan liste, ekranda duran ama henüz sunucuya ulaşmamış değişikliği silerdi)
@@ -2101,10 +2205,12 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       return;
     }
     this.lastFullSyncAt = Date.now();
-    this.fullSyncInFlight = this.runFullSync(isBackground).finally(() => {
-      this.fullSyncInFlight = null;
+    // Aşama 510: portal değişince eski eşitleme beklenmez (yenisi hemen başlar); eskisi bitince yenisinin kaydını silmesin
+    const calisan: Promise<void> = this.runFullSync(isBackground).finally(() => {
+      if (this.fullSyncInFlight === calisan) this.fullSyncInFlight = null;
     });
-    return this.fullSyncInFlight;
+    this.fullSyncInFlight = calisan;
+    return calisan;
   }
   protected backgroundDue(name: string, isBackground: boolean, everyMs = 10 * 60000): boolean {
     const last = this.backgroundSyncedAt.get(name) || 0;
@@ -2350,7 +2456,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       await this.syncTombstonesFromCloud();
 
       // 1. Fetch from Supabase classes table (Central DB is source of truth)
+      const nesil = this.portalNesli; // Aşama 510
       const { data: remoteClasses, error: errCls } = await this.fetchRowsSmart('classes', isBackground, '*'); // Aşama 193: artımlı
+      if (nesil !== this.portalNesli) return this.classes; // Aşama 510: eski portalın okuması
       if (errCls) {
         if (!isBackground) {
           console.warn('Error fetching classes from Supabase:', errCls);

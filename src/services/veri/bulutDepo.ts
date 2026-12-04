@@ -475,13 +475,21 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     opts: { order?: string; ascending?: boolean; columns?: string },
     full: () => Promise<{ data: any[] | null; error: any }>
   ): Promise<{ mode: 'full'; data: any[] } | { mode: 'delta'; data: any[]; removed: Set<string> | null } | { mode: 'error'; error: any }> {
+    // Aşama 510: okuma sürerken portal değişirse sonuç (ve artımlı okuma işareti) hiçbir görünüme yazılmaz; yarım kalan
+    // okumanın işareti ilerlerse o portala geri dönüldüğünde aradaki kayıtlar hiç gelmezdi
+    const nesil = this.portalNesli;
+    const ds = this.deltaState;
+    const bayat = () => nesil !== this.portalNesli;
+    const PORTAL_DEGISTI = { mode: 'error' as const, error: { code: 'PORTAL_DEGISTI', message: 'Portal değişti; okuma yeni portalla yapılacak.' } };
     const runFull = async () => {
+      if (bayat()) return PORTAL_DEGISTI;
       const r = await full();
+      if (bayat()) return PORTAL_DEGISTI;
       if (r.error || !Array.isArray(r.data)) return { mode: 'error' as const, error: r.error };
       // işaret, sunucunun saatine göre (cihaz saati yanlış olabilir): en son değişen satırın zamanı
       let mark = '';
       for (const row of r.data) if (row && typeof row.updated_at === 'string' && row.updated_at > mark) mark = row.updated_at;
-      this.deltaState.set(table, { mark, idsAt: Date.now() });
+      ds.set(table, { mark, idsAt: Date.now() });
       return { mode: 'full' as const, data: r.data };
     };
     const st = this.deltaState.get(table);
@@ -496,6 +504,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     // 1 dakika geriden başlanır: o sırada kaydı süren işlemler kaçmaz (aynı satırın tekrar gelmesi zararsızdır)
     const since = new Date(markMs - 60000).toISOString();
     const d = await fetchAllRows(table, (q: any) => q.gte('updated_at', since), opts);
+    if (bayat()) return PORTAL_DEGISTI; // Aşama 510
     if (d.error || !Array.isArray(d.data)) return runFull();
     let rows: any[] = d.data;
     let removed: Set<string> | null = null;
@@ -505,6 +514,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     // (satırın kendisi değişmeden); bunlarda da kimlik listesi her yenilemede sorulur (yalnız "id" sütunu)
     if (table === 'etuts' || BulutDepoKatmani.IDS_EVERY_SYNC.has(table) || Date.now() - st.idsAt >= BulutDepoKatmani.DELTA_RECONCILE_MS) {
       const ids = await fetchAllRows(table, undefined, { columns: 'id' });
+      if (bayat()) return PORTAL_DEGISTI; // Aşama 510
       if (!ids.error && Array.isArray(ids.data)) {
         const server = new Set<string>(ids.data.map((r: any) => String(r.id)));
         const local = new Set<string>(localIds());
@@ -516,6 +526,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
         let ok = true;
         for (let i = 0; i < missing.length && ok; i += 150) {
           const part = await fetchAllRows(table, (q: any) => q.in('id', missing.slice(i, i + 150)), opts);
+          if (bayat()) return PORTAL_DEGISTI; // Aşama 510
           if (part.error || !Array.isArray(part.data)) ok = false;
           else rows = rows.concat(part.data);
         }
@@ -550,12 +561,13 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     }
     const cache = this.rawRows.get(table);
     if (!cache) this.deltaState.delete(table); // bellekte liste yoksa ilk okuma tam yapılır
+    const rr = this.rawRows; // Aşama 510: okuma başladığındaki portal görünümünün ham satırları
     const res = await this.fetchTableSmart(table, isBackground, () => (cache ? cache.keys() : []), { columns: cols }, full);
     if (res.mode === 'error') return { data: null, error: res.error };
     if (res.mode === 'full' || !cache) {
       const m = new Map<string, any>();
       for (const r of res.data) if (r && r.id != null) m.set(String(r.id), r);
-      this.rawRows.set(table, m);
+      rr.set(table, m);
       return { data: res.data, error: null };
     }
     if (res.removed) for (const id of res.removed) cache.delete(id);
