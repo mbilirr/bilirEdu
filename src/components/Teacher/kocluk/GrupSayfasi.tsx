@@ -8,6 +8,7 @@
 // Aşama 504: tabloda "Plan" ve "Hafta" sütunları (kocluk_grup_ek, özetle birlikte okunur). Öz değerlendirme / görüş yanıtı
 // gelince kişinin kanalındaki 'kocluk' sinyaliyle, üyelerden birinin planı değişince plan sinyaliyle (yalnız ek) yenilenir.
 // Aşama 506: grubun koçu (açık grupta) "Not gönder" ile üyelere not / toplu çağrı yazar (KocMesajPenceresi).
+// Aşama 512: son deneme yakın tarihliyse koça "Deneme sonrası" kartı (düşen / girmeyen / yükselen → hazır metinli not).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, FileSpreadsheet, Send, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
@@ -24,12 +25,13 @@ import { koclukGrupEki, koclukGrupOzeti, koclukUyeCikar, koclukUyeListesi } from
 import { usePlanCanli } from '../../../lib/planCanli';
 import { useHistoryState } from '../../../lib/useHistoryState';
 import {
-  bas, dikkatSirasi, duzeyinZayiflari, duzeylerYazisi, egriNoktalari, farkYaz, farkYonu, grupOrtalamasi, kisaAd, kisaTarih, netYaz, ozetSayilari, rozetSeviyesi, tabloSirasi, uyariAciklamasi,
+  bas, denemeSonrasi, denemeSonrasiSablonu, dikkatSirasi, duzeyinZayiflari, duzeylerYazisi, egriNoktalari, farkYaz, farkYonu, grupOrtalamasi, kisaAd, kisaTarih, netYaz, ozetSayilari, rozetSeviyesi, tabloSirasi, uyariAciklamasi,
   uyeOgrencisi, uyeSiniflari,
-  type KoclukGrup, type KoclukGrupEki, type KoclukGrupEkiOgrenci, type KoclukOgrenci, type KoclukOzet, type KoclukUye,
+  type DenemeSonrasiTuru, type KoclukGrup, type KoclukGrupEki, type KoclukGrupEkiOgrenci, type KoclukOgrenci, type KoclukOzet, type KoclukUye,
 } from '../../../lib/kocluk';
 import { UyeEklePenceresi } from './UyeEklePenceresi';
 import { OgrenciTablosu } from './OgrenciTablosu';
+import { DenemeSonrasiKarti } from './DenemeSonrasiKarti';
 
 const yukle = {
   egri: () => import('./GelisimEgrisi'),
@@ -67,6 +69,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const [ogrCizgi, setOgrCizgi] = useState<'grup' | 'ogr'>('grup');
   const [acikOgrenci, setAcikOgrenci] = useState<string | null>(null);
   const [notAcik, setNotAcik] = useState(false); // Aşama 506
+  const [notIlk, setNotIlk] = useState<{ secili: string[]; baslik: string; metin: string } | null>(null); // Aşama 512
   const istek = useRef(0);
   const yazar = duzenleyebilir && !grup.arsiv_at;
   // Aşama 499: grubun SAHİBİ koç (açık grupta) üyelere soru hedefi ve haftalık plan verir; okuyan idareci/rehber vermez
@@ -155,6 +158,17 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const dikkat = useMemo(() => dikkatSirasi(ogr), [ogr]);
   const ort = useMemo(() => grupOrtalamasi(duzeyOzeti), [duzeyOzeti]);
   const noktalar = useMemo(() => egriNoktalari(duzeyOzeti, ogr), [duzeyOzeti, ogr]);
+  // Aşama 512: yalnız koç (açık grupta) ve not gönderebildiğinde
+  const notVerir = koc && !!ek;
+  const ds = useMemo(() => (notVerir && ozet?.deneme_acik ? denemeSonrasi(duzeyOzeti, ogr) : null), [notVerir, ozet, duzeyOzeti, ogr]);
+  const dsYaz = useCallback(
+    (tur: DenemeSonrasiTuru, l: KoclukOgrenci[]) => {
+      if (!ds || !l.length) return;
+      setNotIlk({ secili: l.map((o) => o.id), ...denemeSonrasiSablonu(tur, ds.sinav.ad) });
+      setNotAcik(true);
+    },
+    [ds],
+  );
   const zayiflar = useMemo(() => (duzey === null ? [] : duzeyinZayiflari(ozet, duzey)), [ozet, duzey]);
   const toplam = ozet?.ogrenciler.length ?? grup.uye_sayisi;
   const acik = acikOgrenci ? ozet?.ogrenciler.find((o) => o.id === acikOgrenci) || null : null;
@@ -240,7 +254,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
               />
             )}
             {grup.benim && !grup.arsiv_at && ek && ozet && ozet.ogrenciler.length > 0 && (
-              <button type="button" id="kocluk-not" onClick={() => setNotAcik(true)} onPointerEnter={() => void yukle.not()} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28" title="Grup öğrencilerine not ya da görüşme çağrısı gönder">
+              <button type="button" id="kocluk-not" onClick={() => { setNotIlk(null); setNotAcik(true); }} onPointerEnter={() => void yukle.not()} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28" title="Grup öğrencilerine not ya da görüşme çağrısı gönder">
                 <Send className="w-3.5 h-3.5" aria-hidden /> Not gönder
               </button>
             )}
@@ -321,6 +335,8 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
               <Kucuk> öğrenci</Kucuk>
             </Kutu>
           </div>
+
+          {ds && <DenemeSonrasiKarti veri={ds} onYaz={dsYaz} />}
 
           {ozet.deneme_acik && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
@@ -415,6 +431,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
             acik={notAcik}
             grupId={grup.id}
             alicilar={ozet.ogrenciler.map((o) => ({ id: o.id, ad: o.ad, sinif: o.sinif, uyari: o.uyarilar.length }))}
+            ilk={notIlk}
             onKapat={() => setNotAcik(false)}
           />
         </Suspense>

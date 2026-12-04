@@ -3,22 +3,25 @@
 // Tek küçük istek (kocluk_grup_listesi, sql/490); liste ve grup sayfasıyla AYNI sayılar (uyarılı öğrenci sayısı).
 // Yalnız "Koçluk grupları" bölümü açık kurumda ve koçun en az bir açık grubu varsa çizilir (kapalıysa istek de atılmaz).
 // Yeni deneme sonucu / soru kaydı gelince canlı sinyalle, sekmeye dönünce yeniden okunur. Liste büyümez (sabit boy).
+// Aşama 512: üstte "Bu hafta" şeridi (kocluk_haftalik_ozet, sql/512): plan uyumu, öz değerlendirme, görüşme, öğrenci mesajı.
+//   Öz değerlendirme / mesaj gelince koçun kanalındaki 'kocluk' sinyaliyle yenilenir. SQL yoksa şerit çizilmez.
 // ============================================================================
 import React, { useEffect, useState } from 'react';
 import { dataService } from '../../../services/dataService';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { altSayfaIste } from '../../../lib/useHistoryState';
-import { koclukGruplari } from '../../../services/koclukService';
-import { duzeylerYazisi, type KoclukGrup } from '../../../lib/kocluk';
+import { koclukGruplari, koclukHaftalikOzet } from '../../../services/koclukService';
+import { duzeylerYazisi, haftalikHucreler, type KoclukGrup, type KoclukHaftalikOzet } from '../../../lib/kocluk';
 import { useOgretmenAnaBaglam } from './useOgretmenAnaSayfa';
 
-const TABLOLAR = ['deneme_results', 'deneme_exams', 'question_logs'] as const;
+const TABLOLAR = ['deneme_results', 'deneme_exams', 'question_logs', 'kocluk'] as const;
 
 export function KoclukSatiri() {
   const { onNavigateTab } = useOgretmenAnaBaglam();
   const acik = dataService.canKocluk();
   const surum = useTabloSurumu(TABLOLAR, acik);
   const [liste, setListe] = useState<KoclukGrup[]>([]);
+  const [ozet, setOzet] = useState<KoclukHaftalikOzet | null>(null);
   const [donus, setDonus] = useState(0);
   useEffect(() => {
     if (!acik) return;
@@ -32,6 +35,7 @@ export function KoclukSatiri() {
     koclukGruplari(false)
       .then((l) => !iptal && setListe(l.filter((g) => g.benim && !g.arsiv_at)))
       .catch(() => !iptal && setListe([])); // ana sayfa kartı sessiz: hata olursa kart çizilmez
+    koclukHaftalikOzet().then((o) => !iptal && setOzet(o));
     return () => {
       iptal = true;
     };
@@ -40,6 +44,7 @@ export function KoclukSatiri() {
   const sirali = [...liste].sort((a, b) => b.uyari_sayisi - a.uyari_sayisi || a.ad.localeCompare(b.ad, 'tr'));
   // bir öğrenci birden çok grupta olabilir: öğrenci toplamı yerine uyarılı GRUP sayısı yazılır (çift sayım yok)
   const uyarili = liste.filter((g) => g.uyari_sayisi > 0).length;
+  const hucreler = haftalikHucreler(ozet);
   const git = (id: string | null) => {
     altSayfaIste('students.tab', 'kocluk');
     altSayfaIste('kocluk.grup', id);
@@ -58,6 +63,17 @@ export function KoclukSatiri() {
           Tümü
         </button>
       </div>
+      {hucreler.length > 0 && (
+        <div className={'og-hafta' + (hucreler.length === 3 ? ' n3' : '')} aria-label="Bu hafta">
+          {hucreler.map((h) => (
+            <div key={h.id} className={'h' + (h.vurgu ? ' v' : '')}>
+              <span className="e">{h.e}</span>
+              <b>{h.deger}</b>
+              <span className="a" title={h.alt}>{h.alt}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <ul className="og-todo">
         {sirali.slice(0, 3).map((g) => (
           <li key={g.id}>

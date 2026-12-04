@@ -9,7 +9,7 @@ import { notifyPush } from '../lib/push';
 import type { StudentQuestionLog } from '../types';
 import { questionLogFromRow } from './satirDonusumleri';
 import type {
-  KoclukAday, KoclukAyrinti, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGorusmeGirdisi, KoclukGrup, KoclukGrupEki, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
+  KoclukAday, KoclukAyrinti, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGorusmeGirdisi, KoclukGrup, KoclukGrupEki, KoclukHaftalikOzet, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
 } from '../lib/kocluk';
 
 const KURULU_DEGIL = "Koçluk grupları için veritabanı kurulu değil. Supabase SQL Editor'de sql/490_kocluk_gruplari.sql dosyasını çalıştırın.";
@@ -279,4 +279,13 @@ export async function koclukOgrenciMesajOkundu(grup: string, ogrenci: string): P
   const { data, error } = await supabase.rpc('kocluk_ogrenci_mesaj_okundu', { p_grup: grup, p_ogrenci: ogrenci });
   if (error) return 0;
   return Number(data) || 0;
+}
+
+// ============================================================================
+// Aşama 512: koçun haftalık özeti (öğretmen ana sayfası). sql/512 yoksa ya da yetki yoksa sessizce null.
+// ============================================================================
+export async function koclukHaftalikOzet(): Promise<KoclukHaftalikOzet | null> {
+  const { data, error } = await supabase.rpc('kocluk_haftalik_ozet');
+  if (error || !data) return null;
+  return data as KoclukHaftalikOzet;
 }

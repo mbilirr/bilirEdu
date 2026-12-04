@@ -755,3 +755,97 @@ export function yazismaAkisi(notlar: KoclukNot[], mesajlar: KoclukOgrenciMesaji[
   ];
   return a.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
 }
+
+// ============================================================================
+// Aşama 512: deneme sonrası öneri (grup sayfası) ve koçun haftalık özeti (öğretmen ana sayfası)
+// ============================================================================
+/** Son deneme bu kadar gün içindeyse "deneme sonrası" kartı çıkar */
+export const DENEME_SONRASI_GUN = 14;
+/** Öğrencinin bir önceki girdiği denemesine göre belirgin değişim (net) */
+export const NET_DEGISIM_ESIGI = 3;
+export interface DenemeSonrasi {
+  sinav: KoclukSinav;
+  /** önceki girdiği denemeye göre en az eşik kadar düşenler, en çok düşen önce */
+  dusen: KoclukOgrenci[];
+  /** son denemeye girmeyenler */
+  girmeyen: KoclukOgrenci[];
+  /** en az eşik kadar yükselenler, en çok yükselen önce */
+  yukselen: KoclukOgrenci[];
+}
+/** Seçili düzeyin son denemesi (yakın tarihli) için düşen / girmeyen / yükselen öğrenciler; deneme yoksa ya da eskiyse null */
+export function denemeSonrasi(d: KoclukDuzeyOzeti | undefined, ogr: KoclukOgrenci[], bugun: string = bugunYmd()): DenemeSonrasi | null {
+  const sinavlar = d?.sinavlar || [];
+  const i = sinavlar.length - 1;
+  const sinav = sinavlar[i];
+  if (!sinav || !sinav.tarih || sinav.katilan < 1) return null;
+  const t = String(sinav.tarih).slice(0, 10);
+  if (t > bugun || t < gunEkle(bugun, -DENEME_SONRASI_GUN)) return null;
+  const degisim = new Map<string, number>();
+  const girmeyen: KoclukOgrenci[] = [];
+  for (const o of ogr) {
+    const son = o.net[i];
+    if (!sayiMi(son)) {
+      girmeyen.push(o);
+      continue;
+    }
+    const onceki = o.net.slice(0, i).filter(sayiMi);
+    if (onceki.length) degisim.set(o.id, Math.round((son - onceki[onceki.length - 1]) * 10) / 10);
+  }
+  const fark = (o: KoclukOgrenci) => degisim.get(o.id) as number;
+  const dusen = ogr.filter((o) => degisim.has(o.id) && fark(o) <= -NET_DEGISIM_ESIGI).sort((a, b) => fark(a) - fark(b) || trSirala(a.ad, b.ad));
+  const yukselen = ogr.filter((o) => degisim.has(o.id) && fark(o) >= NET_DEGISIM_ESIGI).sort((a, b) => fark(b) - fark(a) || trSirala(a.ad, b.ad));
+  return { sinav, dusen, girmeyen: girmeyen.sort((a, b) => trSirala(a.ad, b.ad)), yukselen };
+}
+/** "Ali K., Ayşe D. ve 3 kişi daha"; boşsa "" */
+export function adlarYazisi(liste: Array<{ ad: string }>, en: number = 2): string {
+  if (!liste.length) return '';
+  const ilk = liste.slice(0, en).map((o) => kisaAd(o.ad)).join(', ');
+  return liste.length > en ? `${ilk} ve ${liste.length - en} kişi daha` : ilk;
+}
+export type DenemeSonrasiTuru = 'dusen' | 'girmeyen' | 'yukselen';
+/** Karttaki düğmenin açtığı not penceresine yazılacak hazır metin (koç düzeltebilir) */
+export function denemeSonrasiSablonu(tur: DenemeSonrasiTuru, sinavAd: string): { baslik: string; metin: string } {
+  const ad = sinavAd.trim().slice(0, 60);
+  if (tur === 'yukselen') return { baslik: 'Tebrikler', metin: `${ad} sonucunda netini artırdın. Çalışman karşılığını veriyor, böyle devam!` };
+  if (tur === 'girmeyen') return { baslik: 'Son denemeye girmedin', metin: `${ad} sınavına giremediğini gördüm. Kısa bir görüşme yapalım; bir sonrakine birlikte hazırlanalım.` };
+  return { baslik: 'Görüşmeye bekliyorum', metin: `${ad} sonrasında seninle kısa bir görüşme yapmak istiyorum. Uygun olduğun zamanı bana yaz ya da yanıma gel.` };
+}
+
+export interface KoclukHaftalikOzet {
+  grup: number;
+  ogrenci: number;
+  hafta?: string;
+  plan_acik?: boolean;
+  /** geçen hafta: yapılan / toplam plan görevi (ödev bölümü kapalıysa yok) */
+  plan?: { yapilan: number; toplam: number } | null;
+  /** bu hafta ve geçen hafta öz değerlendirme yapan öğrenci */
+  ozdeg?: { bu: number; gecen: number };
+  /** önümüzdeki 7 günde planlanan ve tarihi geçmiş sonraki görüşmeler */
+  gorusme?: { yakin: number; gecikti: number };
+  /** öğrencilerin koça yazıp okunmamış mesajları */
+  mesaj_yeni?: number;
+}
+export interface HaftalikHucre {
+  id: 'plan' | 'ozdeg' | 'gorusme' | 'mesaj';
+  e: string;
+  deger: string;
+  alt: string;
+  /** dikkat isteyen durum (gecikmiş görüşme, okunmamış mesaj, düşük uyum) */
+  vurgu: boolean;
+}
+/** Ana sayfa kartındaki "Bu hafta" hücreleri (sabit sayı; liste büyümez). Plan kapalıysa plan hücresi çıkmaz. */
+export function haftalikHucreler(o: KoclukHaftalikOzet | null | undefined): HaftalikHucre[] {
+  if (!o || !o.grup || !o.ogrenci) return [];
+  const h: HaftalikHucre[] = [];
+  if (o.plan_acik && o.plan) {
+    const y = o.plan.toplam > 0 ? Math.round((o.plan.yapilan / o.plan.toplam) * 100) : null;
+    h.push({ id: 'plan', e: 'Plan uyumu', deger: y === null ? '–' : `%${y}`, alt: y === null ? 'geçen hafta plan yok' : `geçen hafta ${o.plan.yapilan}/${o.plan.toplam} görev`, vurgu: y !== null && y < 50 });
+  }
+  const oz = o.ozdeg || { bu: 0, gecen: 0 };
+  h.push({ id: 'ozdeg', e: 'Öz değerlendirme', deger: `${oz.bu}/${o.ogrenci}`, alt: `bu hafta · geçen hafta ${oz.gecen}`, vurgu: false });
+  const g = o.gorusme || { yakin: 0, gecikti: 0 };
+  h.push({ id: 'gorusme', e: 'Görüşme', deger: String(g.yakin), alt: g.gecikti ? `7 gün içinde · ${g.gecikti} gecikti` : '7 gün içinde planlı', vurgu: g.gecikti > 0 });
+  const m = Number(o.mesaj_yeni) || 0;
+  h.push({ id: 'mesaj', e: 'Öğrenci mesajı', deger: String(m), alt: m ? 'okunmadı' : 'okunmamış yok', vurgu: m > 0 });
+  return h;
+}

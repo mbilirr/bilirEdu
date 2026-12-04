@@ -365,3 +365,64 @@ test('509: yazışma akışı yeniden eskiye, yön işaretli', () => {
   assert.equal(a[1].baslik, 'Görüşme');
   assert.equal(yazismaAkisi([], []).length, 0);
 });
+
+// Aşama 512: deneme sonrası öneri ve haftalık özet
+import { adlarYazisi, denemeSonrasi, denemeSonrasiSablonu, haftalikHucreler, NOT_BASLIK_EN_COK, NOT_METIN_EN_COK } from '../src/lib/kocluk';
+
+const o512 = (id: string, ad: string, net: Array<number | null>): KoclukOgrenci => ({ id, ad, sinif: '8/A', duzey: 8, net, puan: null, hedef: null, soru: null, uyarilar: [] });
+const d512 = (tarih: string | null) => ({
+  duzey: 8,
+  n: 4,
+  sinavlar: [
+    { id: 'e1', ad: 'D1', tarih: '2026-11-01', katilan: 4, ort: 50 },
+    { id: 'e2', ad: 'D2', tarih: '2026-11-15', katilan: 3, ort: 50 },
+    { id: 'e3', ad: 'LGS 3', tarih, katilan: 3, ort: 50 },
+  ],
+});
+
+test('512: deneme sonrası düşen / girmeyen / yükselen', () => {
+  const ogr = [
+    o512('a', 'Ali Kaya', [50, 52, 47]), // −5 düştü
+    o512('b', 'Banu Er', [40, null, 46]), // girmediği atlanır: 40 → 46 = +6
+    o512('c', 'Can Ak', [60, 61, null]), // girmedi
+    o512('d', 'Deniz Su', [55, 56, 57]), // +1: değişim yok
+    o512('e', 'Ece Yıl', [null, null, 30]), // önceki yok: sayılmaz
+  ];
+  const r = denemeSonrasi(d512('2026-11-29'), ogr, '2026-12-04');
+  assert.ok(r);
+  assert.equal(r!.sinav.id, 'e3');
+  assert.deepEqual(r!.dusen.map((o) => o.id), ['a']);
+  assert.deepEqual(r!.yukselen.map((o) => o.id), ['b']);
+  assert.deepEqual(r!.girmeyen.map((o) => o.id), ['c']);
+  // eski deneme, gelecek tarih, tarihsiz: kart yok
+  assert.equal(denemeSonrasi(d512('2026-11-10'), ogr, '2026-12-04'), null);
+  assert.equal(denemeSonrasi(d512('2026-12-10'), ogr, '2026-12-04'), null);
+  assert.equal(denemeSonrasi(d512(null), ogr, '2026-12-04'), null);
+  assert.equal(denemeSonrasi(undefined, ogr, '2026-12-04'), null);
+});
+
+test('512: adlar yazısı ve hazır metinler sınırda', () => {
+  assert.equal(adlarYazisi([]), '');
+  assert.equal(adlarYazisi([{ ad: 'Ali Kaya' }]), 'Ali K.');
+  assert.equal(adlarYazisi([{ ad: 'Ali Kaya' }, { ad: 'Banu Er' }, { ad: 'Can Ak' }, { ad: 'Deniz Su' }]), 'Ali K., Banu E. ve 2 kişi daha');
+  for (const t of ['dusen', 'girmeyen', 'yukselen'] as const) {
+    const s = denemeSonrasiSablonu(t, 'x'.repeat(200));
+    assert.ok(s.baslik.length <= NOT_BASLIK_EN_COK && s.metin.length <= NOT_METIN_EN_COK);
+  }
+});
+
+test('512: haftalık özet hücreleri', () => {
+  assert.deepEqual(haftalikHucreler(null), []);
+  assert.deepEqual(haftalikHucreler({ grup: 0, ogrenci: 0 }), []);
+  const h = haftalikHucreler({ grup: 2, ogrenci: 20, plan_acik: true, plan: { yapilan: 9, toplam: 20 }, ozdeg: { bu: 12, gecen: 15 }, gorusme: { yakin: 3, gecikti: 1 }, mesaj_yeni: 2 });
+  assert.deepEqual(h.map((x) => x.id), ['plan', 'ozdeg', 'gorusme', 'mesaj']);
+  assert.equal(h[0].deger, '%45');
+  assert.equal(h[0].vurgu, true);
+  assert.equal(h[1].deger, '12/20');
+  assert.equal(h[2].alt, '7 gün içinde · 1 gecikti');
+  assert.equal(h[3].vurgu, true);
+  const k = haftalikHucreler({ grup: 1, ogrenci: 5, plan_acik: false, plan: null, ozdeg: { bu: 0, gecen: 0 }, gorusme: { yakin: 0, gecikti: 0 }, mesaj_yeni: 0 });
+  assert.deepEqual(k.map((x) => x.id), ['ozdeg', 'gorusme', 'mesaj']);
+  assert.equal(k.some((x) => x.vurgu), false);
+  assert.equal(haftalikHucreler({ grup: 1, ogrenci: 5, plan_acik: true, plan: { yapilan: 0, toplam: 0 } })[0].deger, '–');
+});

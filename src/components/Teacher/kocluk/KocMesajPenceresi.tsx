@@ -5,6 +5,7 @@
 //  • Hazır metinler (Görüşme çağrısı, Plan hatırlatma, Öz değerlendirme, Tebrik) forma yazılır; koç düzeltebilir.
 //  • Öğrenci notu ana sayfasındaki Duyurular bölümünde görür, telefonuna bildirim gider (sql/506 kocluk_not_gonder).
 //    Veritabanı yalnız grubun koçuna ve grubun AKTİF üyelerine izin verir; başka mesajlara erişim açılmaz.
+// Aşama 512: "Deneme sonrası" kartından açılınca alıcılar ve hazır metin baştan dolu gelir (ilk); koç değiştirebilir.
 // ============================================================================
 import React, { useEffect, useMemo, useState } from "react";
 import { Send } from "lucide-react";
@@ -34,9 +35,11 @@ export const KocMesajPenceresi: React.FC<{
   alicilar: KocMesajAlicisi[];
   /** tek öğrenciye yazılıyorsa (öğrenci penceresi) liste gösterilmez */
   tek?: boolean;
+  /** Aşama 512: açılışta seçili alıcılar ve metin (deneme sonrası kartı) */
+  ilk?: { secili: string[]; baslik: string; metin: string } | null;
   onKapat: () => void;
   onGonderildi?: () => void;
-}> = ({ acik, grupId, alicilar, tek = false, onKapat, onGonderildi }) => {
+}> = ({ acik, grupId, alicilar, tek = false, ilk = null, onKapat, onGonderildi }) => {
   const [baslik, setBaslik] = useState("");
   const [metin, setMetin] = useState("");
   const [secili, setSecili] = useState<Set<string>>(new Set());
@@ -45,13 +48,13 @@ export const KocMesajPenceresi: React.FC<{
 
   useEffect(() => {
     if (!acik) return;
-    setBaslik("");
-    setMetin("");
+    setBaslik(ilk?.baslik || "");
+    setMetin(ilk?.metin || "");
     setDenendi(false);
-    setSecili(new Set(tek ? alicilar.map((a) => a.id) : []));
+    setSecili(new Set(tek ? alicilar.map((a) => a.id) : ilk?.secili || []));
     // alıcı listesi pencere açıkken canlı yenilenebilir; seçim yalnız açılışta sıfırlanır
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acik, grupId, tek]);
+  }, [acik, grupId, tek, ilk]);
 
   const uyarililar = useMemo(
     () => alicilar.filter((a) => a.uyari > 0),

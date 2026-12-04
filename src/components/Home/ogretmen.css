@@ -85,6 +85,15 @@
 
 /* ---- Sizi bekleyenler ---- */
 .og-todo { list-style: none; margin: 0; padding: 0; }
+/* Aşama 512: koçluk kartı "Bu hafta" şeridi (sabit 3–4 hücre; 4 hücre 2×2) */
+.og-hafta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(0.5 * var(--ak-rem)); margin-bottom: calc(0.75 * var(--ak-rem)); }
+.og-hafta.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.og-hafta .h { display: flex; flex-direction: column; min-width: 0; padding: calc(0.625 * var(--ak-rem)) calc(0.75 * var(--ak-rem)); border-radius: calc(0.75 * var(--ak-rem)); background: var(--surface-2); border: 1px solid var(--line); }
+.og-hafta .e { font-size: calc(0.6875 * var(--ak-rem)); font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.og-hafta b { font-size: calc(1.25 * var(--ak-rem)); font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.og-hafta .a { font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.og-hafta .h.v { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.og-hafta .h.v b, .og-hafta .h.v .e { color: var(--warning-fg); }
 .og-todo li { display: grid; grid-template-columns: calc(0.25 * var(--ak-rem)) minmax(0, 1fr) auto auto; align-items: center; gap: calc(0.75 * var(--ak-rem)); padding: calc(0.75 * var(--ak-rem)) 0; border-top: 1px solid var(--line); animation: og-in .45s var(--out) both; }
 .og-todo li:first-child { border-top: 0; padding-top: calc(0.25 * var(--ak-rem)); }
 .og-todo .bar { align-self: stretch; border-radius: 2px; background: var(--danger); }
