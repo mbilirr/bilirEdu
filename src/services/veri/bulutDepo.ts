@@ -469,7 +469,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
   }
 
   protected async fetchTableSmart(
-    table: 'messages' | 'grades' | 'attendance' | 'etuts' | 'etut_yoklama' | RawTable,
+    table: 'messages' | 'grades' | 'attendance' | 'etuts' | 'etut_yoklama' | 'question_targets' | RawTable, // Aşama 517
     isBackground: boolean,
     localIds: () => Iterable<string>,
     opts: { order?: string; ascending?: boolean; columns?: string },
@@ -548,7 +548,8 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
   // tam okunur. Öğrenci rolü her zaman tam okur.
   // ===========================================================================
   protected rawRows = new Map<string, Map<string, any>>();
-  protected static readonly IDS_EVERY_SYNC = new Set<string>(['students', 'student_contacts', 'teachers', 'classes']);
+  // Aşama 517: soru hedefleri de (başka öğretmenin sildiği hedef bir sonraki okumada düşsün; yalnız 'id' sütunu)
+  protected static readonly IDS_EVERY_SYNC = new Set<string>(['students', 'student_contacts', 'teachers', 'classes', 'question_targets']);
 
   protected async fetchRowsSmart(table: RawTable, isBackground: boolean, columns: string): Promise<{ data: any[] | null; error: any }> {
     const delta = this.getAuthSession()?.role !== 'student' && (await this.deltaTables()).has(table);

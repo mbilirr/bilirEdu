@@ -1908,31 +1908,36 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   public async syncQuestionTargetsFromSupabase(isBackground = false): Promise<WeeklyQuestionTarget[]> {
     if (!(await hasCloudSession())) return this.weeklyQuestionTargets;
     try {
-      // Supabase bir istekte en fazla 1000 satır döndürür; hedefler sayfa sayfa okunur
-      const data: any[] = [];
-      let error: any = null;
+      // Aşama 517: hedefler artımlı okunur (sql/517 kuruluysa yalnız değişen satırlar + silinenlerin kimlik denetimi;
+      // değilse ya da ilk okumada tablonun tamamı). Eskiden her eşitlemede bütün geçmiş yeniden iniyordu.
       const nesil = this.portalNesli; // Aşama 510
-      for (let from = 0; from < 50000; from += 1000) {
-        const res = await supabase.from('question_targets').select('*').order('id', { ascending: true }).range(from, from + 999);
-        if (res.error) {
-          error = res.error;
-          break;
-        }
-        data.push(...(res.data || []));
-        if (!res.data || res.data.length < 1000) break;
-      }
+      const res = await this.fetchTableSmart(
+        'question_targets',
+        isBackground,
+        () => this.weeklyQuestionTargets.map((t) => String(t.id || '')).filter(Boolean),
+        { columns: '*' },
+        () => fetchAllRows('question_targets', undefined, { columns: '*' })
+      );
       if (nesil !== this.portalNesli) return this.weeklyQuestionTargets; // Aşama 510: eski portalın okuması
-      if (error) {
-        if (!isBackground) console.warn('[QuestionTargetsSync] Error:', error);
+      if (res.mode === 'error') {
+        if (!isBackground && res.error?.code !== 'PORTAL_DEGISTI') console.warn('[QuestionTargetsSync] Error:', res.error);
         return this.weeklyQuestionTargets;
       }
-      if (Array.isArray(data)) {
-        const next = adoptList(this.weeklyQuestionTargets, data.map((r: any) => questionTargetFromRow(r))); // Aşama 84
-        if (next !== this.weeklyQuestionTargets) {
-          this.weeklyQuestionTargets = next;
-          saveData(STORAGE_KEYS.WEEKLY_QUESTION_TARGETS, this.weeklyQuestionTargets);
-          this.notify('hedef');
-        }
+      let rows: WeeklyQuestionTarget[];
+      if (res.mode === 'full') {
+        rows = res.data.map((r: any) => questionTargetFromRow(r));
+      } else {
+        const byId = new Map<string, WeeklyQuestionTarget>();
+        for (const t of this.weeklyQuestionTargets) if (t.id && !res.removed?.has(String(t.id))) byId.set(String(t.id), t);
+        for (const r of res.data) if (r && r.id != null) byId.set(String(r.id), questionTargetFromRow(r));
+        // tam okumadaki sıra (kimlik) korunur
+        rows = Array.from(byId.values()).sort((x, y) => (String(x.id) < String(y.id) ? -1 : String(x.id) > String(y.id) ? 1 : 0));
+      }
+      const next = adoptList(this.weeklyQuestionTargets, rows); // Aşama 84
+      if (next !== this.weeklyQuestionTargets) {
+        this.weeklyQuestionTargets = next;
+        saveData(STORAGE_KEYS.WEEKLY_QUESTION_TARGETS, this.weeklyQuestionTargets);
+        this.notify('hedef');
       }
       return this.weeklyQuestionTargets;
     } catch (e) {
