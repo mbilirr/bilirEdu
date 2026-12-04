@@ -59,10 +59,11 @@ import { StudyPlanTaskModal, SaveDaysError } from './StudyPlanTaskModal';
 import { StudyPlanSendModal } from './StudyPlanSendModal';
 import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import type { PlanGroupKind } from '../../services/studyPlanService';
-import { StudyPlanClassView } from './StudyPlanClassView';
+import { StudyPlanClassView, planlarimdanAc } from './StudyPlanClassView';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
-import { User as UserIcon, School, Lock } from 'lucide-react';
+import { User as UserIcon, School, Lock, History } from 'lucide-react';
+import { HaftalikPlanlarim } from './HaftalikPlanlarim'; // Aşama 520
 import { ogrBolumOgrenciAcik, useOgrBolumSurum } from '../../lib/ogrenciBolum';
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
 import { geriAlGoster } from '../../lib/geriAl'; // Aşama 306
@@ -103,9 +104,10 @@ export const subjectTone = (subject: string) => {
 
 const STORE_KEY = 'edu_plan_student_v1';
 const MODE_KEY = 'edu_plan_mode_v1';
-const readMode = (): 'student' | 'class' => {
+const readMode = (): 'student' | 'class' | 'liste' => {
   try {
-    return sessionStorage.getItem(MODE_KEY) === 'class' ? 'class' : 'student';
+    const m = sessionStorage.getItem(MODE_KEY);
+    return m === 'class' || m === 'liste' ? m : 'student';
   } catch {
     return 'student';
   }
@@ -176,7 +178,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   const ownBook = (b: StudentBook) => !restricted || (!!b.subject && (mySubjects || []).some((m) => subjKey(m) === subjKey(b.subject)));
 
   // Aşama 23: Kime? Öğrenci (tek öğrencinin planı) / Sınıf (bir ya da birden çok sınıf, seçili öğrenciler)
-  const [mode, setMode] = useHistoryState<'student' | 'class'>('plan.mode', readMode); // Aşama 52: geri tuşu
+  const [mode, setMode] = useHistoryState<'student' | 'class' | 'liste'>('plan.mode', readMode); // Aşama 52: geri tuşu
   useEffect(() => {
     try {
       sessionStorage.setItem(MODE_KEY, mode);
@@ -556,14 +558,32 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         items={[
           { value: 'student', label: 'Öğrenci', icon: UserIcon, id: 'plan-mode-student' },
           { value: 'class', label: 'Sınıf', icon: School, id: 'plan-mode-class' },
+          { value: 'liste', label: 'Planlarım', icon: History, id: 'plan-mode-liste' }, // Aşama 520
         ]}
       />
-      <span className="text-xs text-muted hidden sm:inline">
-        {mode === 'class' ? 'Bir ya da birden çok sınıfa, istediğiniz öğrencilere birlikte plan verin.' : 'Tek öğrencinin planı.'}
-      </span>
+      {mode !== 'liste' && (
+        <span className="text-xs text-muted hidden sm:inline">
+          {mode === 'class' ? 'Bir ya da birden çok sınıfa, istediğiniz öğrencilere birlikte plan verin.' : 'Tek öğrencinin planı.'}
+        </span>
+      )}
     </div>
   );
 
+  // Aşama 520: Haftalık Planlarım → Aç / Yeniden Kullan sınıf planını o hafta o sınıfla açar
+  if (mode === 'liste') {
+    return (
+      <div id="study-plan" className="space-y-4">
+        <div className="ui-card ui-card-pad">{modeSwitch}</div>
+        <HaftalikPlanlarim
+          onAc={(ws, classId, kopyala) => {
+            planlarimdanAc(classId, kopyala);
+            openWeek(ws);
+            setMode('class');
+          }}
+        />
+      </div>
+    );
+  }
   if (mode === 'class') {
     return <StudyPlanClassView students={students} classes={classes} weekStart={weekStart} onWeekChange={openWeek} weekNav={renderWeekNav} modeSwitch={modeSwitch} />;
   }

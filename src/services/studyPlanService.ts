@@ -531,6 +531,40 @@ export async function findPlanConflicts(studentIds: string[], weekStart: string)
 }
 /** Kısa açıklama: "9 Eki – 15 Eki (Cuma başlangıçlı)" */
 export const planWeekText = (ws: string) => `${weekRangeLabel(ws)} (${planDayName(ws, 0)} başlangıçlı)`;
+// ----------------------------------------------------------------------------- Aşama 520: Haftalık Planlarım
+export interface MyPlanRow {
+  weekStart: string;
+  classId: string;
+  className: string;
+  ogrenci: number;
+  gorev: number;
+  yapilan: number;
+  soru: number;
+  soruYapilan: number;
+  taslak: number;
+  son: string | null;
+}
+/** Öğretmenin KENDİ eklediği görevlerin hafta × sınıf özeti (SQL 520 plan_planlarim) */
+export async function listMyPlans(from: string | null, to: string | null): Promise<MyPlanRow[]> {
+  const res = await supabase.rpc('plan_planlarim', { p_from: from, p_to: to });
+  if (res.error) {
+    if (isMissingRpc(res.error)) throw new Error('Haftalık Planlarım için 520 numaralı SQL dosyasının Supabase\'te çalıştırılması gerekiyor.');
+    fail(res.error, 'Planlar okunamadı.');
+  }
+  return ((res.data || []) as any[]).map((r) => ({
+    weekStart: String(r.week_start),
+    classId: String(r.class_id || ''),
+    className: String(r.class_name || 'Sınıfsız'),
+    ogrenci: Number(r.ogrenci) || 0,
+    gorev: Number(r.gorev) || 0,
+    yapilan: Number(r.yapilan) || 0,
+    soru: Number(r.soru) || 0,
+    soruYapilan: Number(r.soru_yapilan) || 0,
+    taslak: Number(r.taslak) || 0,
+    son: r.son ? String(r.son) : null,
+  }));
+}
+
 // ----------------------------------------------------------------------------- Öğretmen: kitaplar
 export async function listBooks(studentId: string): Promise<StudentBook[]> {
   const res = await supabase.from('student_books').select('*').eq('student_id', studentId).order('title');

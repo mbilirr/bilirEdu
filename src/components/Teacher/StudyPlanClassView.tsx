@@ -75,6 +75,19 @@ const writeJson = (k: string, v: string[]) => {
   }
 };
 
+// Aşama 520: Haftalık Planlarım'dan açılış — sınıf seçimi yazılır; kopyala ise "Başka haftaya kopyala" bir kez açılır
+const KOPYA_KEY = 'edu_plan_kopya_ac_v1';
+export const planlarimdanAc = (classId: string, kopyala: boolean) => {
+  writeJson(CLS_KEY, [classId]);
+  writeJson(EXC_KEY, []);
+  try {
+    if (kopyala) sessionStorage.setItem(KOPYA_KEY, '1');
+    else sessionStorage.removeItem(KOPYA_KEY);
+  } catch {
+    /* kopyalama penceresi kendiliğinden açılmaz */
+  }
+};
+
 // Aşama 39: ders adı karşılaştırması (büyük/küçük harf ve Türkçe karakter farkı gözetmez)
 const subjKey = (s?: string | null) => normalizeSubject(s || '').toLocaleLowerCase('tr-TR').trim();
 
@@ -693,6 +706,17 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
   };
 
   const [copyOpen, setCopyOpen] = useState(false);
+  // Aşama 520: Haftalık Planlarım › Yeniden Kullan → plan yüklenince kopyalama penceresi bir kez açılır
+  useEffect(() => {
+    if (!withItems.length) return;
+    try {
+      if (sessionStorage.getItem(KOPYA_KEY) !== '1') return;
+      sessionStorage.removeItem(KOPYA_KEY);
+    } catch {
+      return;
+    }
+    setCopyOpen(true);
+  }, [withItems.length]);
   const todayStr = ymd(new Date());
 
   // ---- kitaplar (görünen öğrencilerin ortak kitap listesi)
