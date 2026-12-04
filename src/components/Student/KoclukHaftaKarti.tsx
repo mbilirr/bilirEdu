@@ -5,14 +5,18 @@
 // Ders seçenekleri öğrencinin sınıfına yazılmış derslerdir. Hiçbir bilgi yapay zekâya gitmez.
 // Aşama 506 ("Koçum"): koçun planladığı sonraki görüşme ve son görüşmede alınan karar (sql/506; görüşme notu gelmez).
 //   Yalnız veri varsa çizilir; koçun notları Duyurular bölümünde görünür.
+// Aşama 509: "Koçuna yaz": koçuna kısa mesaj (500 harf); son yazdığı ve koç okuduysa "Okundu". Koç okuyunca kişinin
+//   canlı kanalındaki 'kocluk' sinyaliyle kart yenilenir.
 // ============================================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { koclukOzdegDurum, koclukOzdegKaydet } from '../../services/koclukService';
+import { koclukKocaYaz, koclukOzdegDurum, koclukOzdegKaydet } from '../../services/koclukService';
+import { useTabloSurumu } from '../../lib/tabloSurumu';
 import { basariBildir, hataBildir } from '../../lib/bildirim';
-import { gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, sonrakiGorusmeYazisi, OZDEG_NOT_EN_COK, PUAN_YAZI, type KoclukOzdegDurum } from '../../lib/kocluk';
+import { gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, sonrakiGorusmeYazisi, KOCA_YAZI_EN_COK, OZDEG_NOT_EN_COK, PUAN_YAZI, type KoclukOzdegDurum } from '../../lib/kocluk';
 
 const PUANLAR = [1, 2, 3, 4, 5] as const;
 const TON_CHIP = { success: 'ok', warning: 'warn', danger: 'bad', neutral: '' } as const;
+const CANLI = ['kocluk'] as const; // Aşama 509: koç okuyunca "Okundu"
 
 export const KoclukHaftaKarti: React.FC = () => {
   const [d, setD] = useState<KoclukOzdegDurum | null>(null);
@@ -21,6 +25,9 @@ export const KoclukHaftaKarti: React.FC = () => {
   const [ders, setDers] = useState('');
   const [not, setNot] = useState('');
   const [bekle, setBekle] = useState(false);
+  const [yaz, setYaz] = useState<string | null>(null); // Aşama 509: null = kapalı
+  const [yazBekle, setYazBekle] = useState(false);
+  const surum = useTabloSurumu(CANLI, true);
 
   const yukle = useCallback(() => {
     koclukOzdegDurum()
@@ -33,6 +40,9 @@ export const KoclukHaftaKarti: React.FC = () => {
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
   }, [yukle]);
+  useEffect(() => {
+    if (surum) yukle();
+  }, [surum, yukle]);
 
   if (!d?.acik) return null;
   const kayit = d.kayit;
@@ -59,6 +69,22 @@ export const KoclukHaftaKarti: React.FC = () => {
       setBekle(false);
     }
   };
+  const gonder = async () => {
+    const m = (yaz || '').trim();
+    if (!m || yazBekle) return;
+    setYazBekle(true);
+    try {
+      await koclukKocaYaz(m);
+      basariBildir('Mesajın koçuna gitti');
+      setD((x) => (x ? { ...x, yazdiklarim: [{ metin: m, at: new Date().toISOString(), okundu: false }, ...x.yazdiklarim].slice(0, 3) } : x));
+      setYaz(null);
+    } catch (err: any) {
+      hataBildir('Gönderilemedi', err?.message);
+    } finally {
+      setYazBekle(false);
+    }
+  };
+  const sonYazi = d.yazdiklarim[0] || null;
   const koc = d.koclar.length ? d.koclar.map(kisaAd).join(', ') : '';
   const sonraki = sonrakiGorusmeYazisi(d.gorusme?.sonraki);
   const karar = d.gorusme?.karar || null;
@@ -89,6 +115,53 @@ export const KoclukHaftaKarti: React.FC = () => {
           )}
         </div>
       )}
+
+      {d.yazabilir &&
+        (yaz === null ? (
+          <div className="mb-3 flex items-center gap-2 text-xs min-w-0">
+            <span className="min-w-0 flex-1 truncate text-muted" title={sonYazi?.metin}>
+              {sonYazi ? (
+                <>
+                  Son yazdığın ({gunYazisi(sonYazi.at)}): <span className="text-fg-2">{sonYazi.metin}</span>
+                </>
+              ) : (
+                'Koçuna sormak istediğin bir şey var mı?'
+              )}
+            </span>
+            {sonYazi && <span className={'kl-chip ' + (sonYazi.okundu ? 'ok' : '')}>{sonYazi.okundu ? 'Okundu' : 'İletildi'}</span>}
+            <button type="button" id="ogr-koca-yaz" className="ak-btn sm shrink-0" data-yazma onClick={() => setYaz('')}>
+              Koçuna yaz
+            </button>
+          </div>
+        ) : (
+          <div className="mb-3 space-y-2">
+            <label htmlFor="ogr-koca-metin" className="flex items-baseline justify-between text-xs font-semibold text-fg-2">
+              <span>Koçuna mesaj</span>
+              <span className="font-normal text-muted tabular-nums">
+                {yaz.trim().length}/{KOCA_YAZI_EN_COK}
+              </span>
+            </label>
+            <textarea
+              id="ogr-koca-metin"
+              className="ui-input w-full resize-none text-sm"
+              rows={3}
+              value={yaz}
+              maxLength={KOCA_YAZI_EN_COK}
+              disabled={yazBekle}
+              autoFocus
+              onChange={(e) => setYaz(e.target.value)}
+              placeholder="Örn. Fen konularında zorlanıyorum, görüşebilir miyiz?"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" className="ak-btn sm" disabled={yazBekle} onClick={() => setYaz(null)}>
+                Vazgeç
+              </button>
+              <button type="button" id="ogr-koca-gonder" className="ak-btn sm dark" data-yazma disabled={yazBekle || !yaz.trim()} onClick={() => void gonder()}>
+                {yazBekle ? 'Gidiyor' : 'Gönder'}
+              </button>
+            </div>
+          </div>
+        ))}
 
       {formAcik ? (
         <form onSubmit={kaydet} className="space-y-3">

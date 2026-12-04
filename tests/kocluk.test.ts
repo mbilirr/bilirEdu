@@ -348,3 +348,20 @@ test('507: hedef yazanı ve onay kuralı', () => {
   assert.equal(hedefOnayGerekir({ ...b, benim: true }, 450, 470), false);
   assert.equal(hedefOnayGerekir(null, null, 470), false);
 });
+
+// Aşama 509: yazışma akışı (koçun notları + öğrencinin yazdıkları)
+import { yazismaAkisi } from '../src/lib/kocluk';
+
+test('509: yazışma akışı yeniden eskiye, yön işaretli', () => {
+  const a = yazismaAkisi(
+    [{ id: '1', baslik: 'Görüşme', metin: 'gel', at: '2026-12-02T10:00:00Z' }],
+    [
+      { id: 'a', metin: 'tamam', at: '2026-12-03T10:00:00Z', okundu: true },
+      { id: 'b', metin: 'ilk', at: '2026-12-01T10:00:00Z', okundu: false },
+    ]
+  );
+  assert.deepEqual(a.map((x) => x.id), ['m-a', 'n-1', 'm-b']);
+  assert.deepEqual(a.map((x) => x.yon), ['ogrenci', 'koc', 'ogrenci']);
+  assert.equal(a[1].baslik, 'Görüşme');
+  assert.equal(yazismaAkisi([], []).length, 0);
+});

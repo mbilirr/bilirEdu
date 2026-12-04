@@ -8,17 +8,19 @@
 //  • Tek okuma (kocluk_ogrenci_ek); yanıt gelince kişinin canlı kanalındaki sinyalle (surum) yenilenir.
 // Aşama 505: en üstte "Görüşmeler", en altta "Kapatılan uyarılar" (KocGorusmeler; sql/505 yoksa çizilmez).
 // Aşama 506: görüşmelerden sonra "Notlarım": koçun bu öğrenciye son 5 notu + "Not yaz" (KocMesajPenceresi, tek alıcı).
+// Aşama 509: bölüm "Yazışma" oldu: koçun notları ve öğrencinin koça yazdıkları tek akışta. Pencere açılınca öğrencinin
+//   okunmamış mesajları okundu sayılır (öğrenci "Okundu" görür, grup tablosundaki işaret düşer).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquareText, Send, StickyNote } from 'lucide-react';
 import { cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
-import { koclukGorusAdaylari, koclukGorusIste, koclukOgrenciEki } from '../../../services/koclukService';
+import { koclukGorusAdaylari, koclukGorusIste, koclukOgrenciEki, koclukOgrenciMesajOkundu } from '../../../services/koclukService';
 import { GorusmelerBolumu, KapanislarBolumu } from './KocGorusmeler'; // Aşama 505
 import { lazyNamed } from '../../../lib/lazyLoad';
 import {
-  gorusIstenebilir, gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, yanitTonu, YANIT_YAZI,
+  gorusIstenebilir, gunYazisi, haftaYazisi, kisaAd, puanAdi, puanTonu, yanitTonu, yazismaAkisi, YANIT_YAZI,
   type KoclukGorusAdayi, type KoclukOgrenciEki,
 } from '../../../lib/kocluk';
 
@@ -69,7 +71,11 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; ogrenc
   const [secili, setSecili] = useState<Set<string>>(new Set());
   const [bekle, setBekle] = useState(false);
   const [notAcik, setNotAcik] = useState(false); // Aşama 506
+  const [yeniler, setYeniler] = useState<Set<string>>(new Set()); // Aşama 509: bu açılışta ilk kez görülenler
+  const okunduIstendi = useRef(false);
   const istek = useRef(0);
+  const onDegistiRef = useRef(onDegisti);
+  onDegistiRef.current = onDegisti;
 
   const oku = useCallback(async () => {
     const no = ++istek.current;
@@ -78,6 +84,18 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; ogrenc
       if (no !== istek.current) return;
       setV(x);
       setHata(null);
+      // Aşama 509: okunmamış öğrenci mesajı varsa okundu yap (bir kez); "Yeni" işareti bu açılış boyunca kalır
+      const okunmamis = (x?.ogrenci_mesajlari || []).filter((m) => !m.okundu);
+      if (okunmamis.length) {
+        setYeniler((s) => new Set([...s, ...okunmamis.map((m) => 'm-' + m.id)]));
+        if (!okunduIstendi.current) {
+          okunduIstendi.current = true;
+          void koclukOgrenciMesajOkundu(grupId, ogrenciId).then((n) => {
+            okunduIstendi.current = false;
+            if (n > 0) onDegistiRef.current?.();
+          });
+        }
+      }
     } catch (e: any) {
       if (no === istek.current) setHata(e?.message || 'Okunamadı.');
     }
@@ -118,6 +136,7 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; ogrenc
   if (!v) return <Yukleniyor satir={2} />;
 
   const son = v.ozdeg[0] || null;
+  const akis = yazismaAkisi(v.notlar, v.ogrenci_mesajlari).slice(0, 8);
   // Aşama 505: görüşme ya da kapatma değişince bu bölüm ve pencerenin uyarıları yeniden okunur
   const degisti = () => {
     void oku();
@@ -127,8 +146,8 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; ogrenc
     <>
       {v.ek505 && <GorusmelerBolumu grupId={grupId} ogrenciId={ogrenciId} liste={v.gorusmeler} yazabilir={v.gorusme_yazabilir} onDegisti={degisti} />}
 
-      {(v.not_yazabilir || v.notlar.length > 0) && (
-        <section aria-label="Notlarım">
+      {(v.not_yazabilir || akis.length > 0) && (
+        <section aria-label="Yazışma">
           <Baslik
             sag={
               v.not_yazabilir ? (
@@ -138,21 +157,22 @@ export const KocOgrenciEki: React.FC<{ grupId: string; ogrenciId: string; ogrenc
               ) : null
             }
           >
-            Notlarım
+            Yazışma
           </Baslik>
-          {v.notlar.length === 0 ? (
-            <p className="text-xs text-muted">Bu öğrenciye henüz not yazmadınız. Öğrenci notu ana sayfasındaki Duyurular bölümünde görür.</p>
+          {akis.length === 0 ? (
+            <p className="text-xs text-muted">Henüz yazışma yok. Notunuzu öğrenci Duyurular bölümünde görür; öğrenci de ana sayfasından size yazabilir.</p>
           ) : (
             <ul className="divide-y divide-line rounded-xl border border-line overflow-hidden">
-              {v.notlar.map((n) => (
-                <li key={n.id} className="px-3 py-2 text-xs">
+              {akis.map((n) => (
+                <li key={n.id} className={cx('px-3 py-2 text-xs', n.yon === 'ogrenci' && 'bg-surface-2/60')}>
                   <div className="flex items-baseline gap-3">
-                    <span className="min-w-0 flex-1 font-semibold text-fg truncate" title={n.baslik}>
-                      {n.baslik}
+                    <span className="min-w-0 flex-1 font-semibold text-fg truncate" title={n.baslik || undefined}>
+                      {n.yon === 'ogrenci' ? <span className="text-brand-fg">{kisaAd(ogrenciAd) || 'Öğrenci'} yazdı</span> : n.baslik}
                     </span>
+                    {yeniler.has(n.id) && <span className="ui-chip ui-chip-brand shrink-0">Yeni</span>}
                     <span className="shrink-0 text-muted">{gunYazisi(n.at)}</span>
                   </div>
-                  <p className="mt-0.5 text-fg-2 line-clamp-2 break-words" title={n.metin}>
+                  <p className="mt-0.5 text-fg-2 line-clamp-3 break-words whitespace-pre-line" title={n.metin}>
                     {n.metin}
                   </p>
                 </li>

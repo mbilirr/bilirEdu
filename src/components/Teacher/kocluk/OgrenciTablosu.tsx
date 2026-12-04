@@ -3,6 +3,7 @@
 // 50'şer; satıra tıklayınca öğrencinin ayrıntı penceresi. Telefonda satır kart olur.
 // Aşama 504: "Plan" (gönderilmiş görevlerin işaretlenme oranı) ve "Hafta" (öğrencinin öz değerlendirmesi 1–5) sütunları;
 // sql/504 kurulu değilse (ek yok) sütunlar hiç çizilmez, tablo eskisi gibi kalır.
+// Aşama 509: öğrenci koça yazıp koç okumadıysa adın yanında "Mesaj" işareti.
 import React from 'react';
 import { ArrowDown, ArrowUp, Minus, UserMinus } from 'lucide-react';
 import { cx } from '../../ui/kit';
@@ -144,8 +145,15 @@ export const OgrenciTablosu: React.FC<{
                   {bas(o.ad)}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-fg truncate" title={o.ad}>
-                    {kisaAd(o.ad)}
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="block text-sm font-semibold text-fg truncate" title={o.ad}>
+                      {kisaAd(o.ad)}
+                    </span>
+                    {(ek?.get(o.id)?.mesaj_yeni ?? 0) > 0 && (
+                      <span className="ui-chip ui-chip-brand shrink-0" title="Öğrenci size yazdı; açınca okundu olur">
+                        Mesaj
+                      </span>
+                    )}
                   </span>
                   <span className="block text-xs text-muted truncate">{o.sinif || ''}</span>
                 </span>

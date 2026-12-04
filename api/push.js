@@ -1057,6 +1057,23 @@ export async function notifyAnnouncement(caller, body, deadline) {
   );
 }
 
+// Aşama 509: öğrenci koçuna yazdı -> koç(lar)ın telefonuna bildirim. Satırlar sunucuda okunur; yalnız kendi yazdığı
+// ve son 10 dakikada yazılmış paket kabul edilir (başkasının adına bildirim gönderilemez).
+export async function notifyKoclukYanit(caller, body, deadline) {
+  if (caller.role !== 'student') throw new HttpError(403, 'Yalnızca öğrenci.');
+  const paket = String(body.paket || '');
+  if (!/^[0-9a-f-]{36}$/i.test(paket)) throw new HttpError(400, 'Geçersiz mesaj.');
+  const rows = await rest(`kocluk_ogrenci_mesaj?select=koc_id,student_id,metin,created_at&paket=eq.${paket}`, { token: 'service' });
+  const list = (rows || []).filter((r) => r.student_id === caller.studentId && Date.now() - Date.parse(r.created_at) < 10 * 60 * 1000);
+  if (!list.length) throw new HttpError(404, 'Mesaj bulunamadı.');
+  const users = uniq(list.map((r) => r.koc_id));
+  return sendToUsers(
+    users,
+    { title: `${caller.name || 'Öğrencin'} sana yazdı`, body: String(list[0].metin || '').slice(0, 200), url: '/#/teacher/students', tag: `kocluk-yanit-${paket}` },
+    { dedupe: `kocluk-yanit:${paket}`, deadline, policy: ['mesaj', 'ogretmen'] }
+  );
+}
+
 export async function notifyMessageReply(caller, body, deadline) {
   if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca öğretmen.');
   const id = String(body.messageId || '');
@@ -1356,6 +1373,9 @@ export default async function handler(req, res) {
             break;
           case 'veli-toplanti-bitti': // Aşama 412
             result = await notifyVeliToplantiBitti(caller, body, deadline);
+            break;
+          case 'kocluk-yanit': // Aşama 509
+            result = await notifyKoclukYanit(caller, body, deadline);
             break;
           default:
             throw new HttpError(400, 'Bilinmeyen bildirim türü.');

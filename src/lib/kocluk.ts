@@ -241,6 +241,8 @@ export interface KoclukAyrinti {
   hedef: number | null;
   /** Aşama 507 (sql/507 yoksa gelmez): hedefi en son kim, ne zaman yazdı; ben miyim */
   hedef_bilgi?: KoclukHedefBilgisi | null;
+  /** Aşama 509: şimdiki düzey dışındaki denemeleri (sınıf atladıysa geçen yılın), yeniden eskiye; sql/509 yoksa gelmez */
+  onceki?: Array<KoclukAyrintiSinav & { duzey: number | null }>;
   soru: { son14: number; dogru: number; yanlis: number; bos: number; hafta: number[] } | null;
   uyarilar: KoclukUyariKaydi[];
 }
@@ -469,6 +471,8 @@ export interface KoclukGrupEkiOgrenci {
   plan: KoclukPlanUyumu | null;
   ozdeg: { bu: number | null; gecen: number | null };
   gorus_bekleyen: number;
+  /** Aşama 509: öğrencinin koça yazıp koçun okumadığı mesaj sayısı (yalnız koç için; sql/509 yoksa gelmez) */
+  mesaj_yeni?: number;
 }
 export interface KoclukGrupEki {
   plan_acik: boolean;
@@ -511,6 +515,8 @@ export interface KoclukOgrenciEki {
   /** Aşama 506 (sql/506 yoksa false / boş): koç bu öğrenciye not yazabilir; koçun bu öğrenciye son 5 notu */
   not_yazabilir: boolean;
   notlar: KoclukNot[];
+  /** Aşama 509 (sql/509 yoksa boş): öğrencinin bu gruba (koça) yazdıkları; yalnız koç görür */
+  ogrenci_mesajlari: KoclukOgrenciMesaji[];
 }
 export interface KoclukGorusAdayi {
   ogretmen_id: string;
@@ -535,6 +541,9 @@ export interface KoclukOzdegDurum {
   dersler: string[];
   /** Aşama 506: son görüşme tarihi, sonraki görüşme ve son alınan karar (görüşme notu öğrenciye gelmez) */
   gorusme: KoclukOgrenciGorusmesi | null;
+  /** Aşama 509: öğrencinin koça yazdıklarının son 3'ü; sql/509 yoksa yazabilir false (bölüm çizilmez) */
+  yazabilir: boolean;
+  yazdiklarim: Array<{ metin: string; at: string; okundu: boolean }>;
 }
 
 export const GORUS_TEKRAR_GUN = 7; // sql/504 ile aynı: aynı öğretmene aynı öğrenci için 7 günde bir
@@ -718,4 +727,31 @@ export function hedefKimYazisi(b: KoclukHedefBilgisi | null | undefined, simdi: 
 /** Başkasının yazdığı hedef değişecekse onay sorulur (aynı puan yeniden yazılıyorsa sorulmaz) */
 export function hedefOnayGerekir(b: KoclukHedefBilgisi | null | undefined, eski: number | null, yeni: number | null): boolean {
   return !!b && !b.benim && eski !== null && eski !== yeni;
+}
+
+// ============================================================================
+// Aşama 509: öğrenci koçuna yazar
+// ============================================================================
+export const KOCA_YAZI_EN_COK = 500;
+export interface KoclukOgrenciMesaji {
+  id: string;
+  metin: string;
+  at: string;
+  okundu: boolean;
+}
+export interface KoclukYazismaSatiri {
+  id: string;
+  yon: 'koc' | 'ogrenci';
+  baslik: string | null;
+  metin: string;
+  at: string;
+  okundu?: boolean;
+}
+/** Koçun notları ve öğrencinin yazdıkları tek akışta, yeniden eskiye */
+export function yazismaAkisi(notlar: KoclukNot[], mesajlar: KoclukOgrenciMesaji[]): KoclukYazismaSatiri[] {
+  const a: KoclukYazismaSatiri[] = [
+    ...notlar.map((n) => ({ id: 'n-' + n.id, yon: 'koc' as const, baslik: n.baslik, metin: n.metin, at: n.at })),
+    ...mesajlar.map((m) => ({ id: 'm-' + m.id, yon: 'ogrenci' as const, baslik: null, metin: m.metin, at: m.at, okundu: m.okundu })),
+  ];
+  return a.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
 }

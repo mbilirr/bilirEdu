@@ -158,6 +158,7 @@ export async function koclukOgrenciEki(grup: string, ogrenci: string): Promise<K
     // Aşama 506
     not_yazabilir: d.not_yazabilir === true,
     notlar: d.notlar || [],
+    ogrenci_mesajlari: d.ogrenci_mesajlari || [], // Aşama 509
   };
 }
 
@@ -204,7 +205,7 @@ export async function koclukOzdegDurum(): Promise<KoclukOzdegDurum | null> {
     throw hata504(error, 'Öz değerlendirme okunamadı.');
   }
   const d = (data || {}) as Partial<KoclukOzdegDurum>;
-  return { acik: d.acik === true, hafta: String(d.hafta || ''), koclar: d.koclar || [], kayit: d.kayit || null, dersler: d.dersler || [], gorusme: d.gorusme || null };
+  return { acik: d.acik === true, hafta: String(d.hafta || ''), koclar: d.koclar || [], kayit: d.kayit || null, dersler: d.dersler || [], gorusme: d.gorusme || null, yazabilir: d.yazabilir === true, yazdiklarim: d.yazdiklarim || [] };
 }
 
 export async function koclukOzdegKaydet(puan: number, ders: string, not: string): Promise<void> {
@@ -257,4 +258,25 @@ export async function koclukNotGonder(grup: string, ogrenciler: string[], baslik
   const d = (data || {}) as { group_id?: string; gonderilen?: number };
   if (d.group_id) notifyPush('announcement', { groupId: d.group_id });
   return Number(d.gonderilen) || 0;
+}
+
+// ============================================================================
+// Aşama 509: öğrenci koçuna yazar (sql/509). Koç öğrenci penceresinde okur; telefonuna bildirim gider.
+// ============================================================================
+const KURULU_DEGIL_509 = "Koça mesaj için veritabanı güncel değil. Supabase SQL Editor'de sql/509_kocluk_koca_yaz_onceki.sql dosyasını çalıştırın.";
+export async function koclukKocaYaz(metin: string): Promise<number> {
+  const { data, error } = await supabase.rpc('kocluk_koca_yaz', { p_metin: metin.trim() });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error(KURULU_DEGIL_509);
+    throw hata(error, 'Mesaj gönderilemedi.');
+  }
+  const d = (data || {}) as { paket?: string; gonderilen?: number };
+  if (d.paket) notifyPush('kocluk-yanit', { paket: d.paket });
+  return Number(d.gonderilen) || 0;
+}
+/** Koç öğrencinin mesajlarını okudu (penceresi açılınca). sql/509 yoksa sessizce 0. */
+export async function koclukOgrenciMesajOkundu(grup: string, ogrenci: string): Promise<number> {
+  const { data, error } = await supabase.rpc('kocluk_ogrenci_mesaj_okundu', { p_grup: grup, p_ogrenci: ogrenci });
+  if (error) return 0;
+  return Number(data) || 0;
 }
