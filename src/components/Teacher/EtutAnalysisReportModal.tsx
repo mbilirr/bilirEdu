@@ -239,6 +239,9 @@ export const EtutAnalysisReportModal: React.FC<EtutAnalysisReportModalProps> = (
   const [today] = useState(() => localDateStr(new Date()));
   const me = useMemo(() => dataService.getCurrentTeacher(), []);
   const isAdmin = useMemo(() => dataService.isCurrentUserAdmin(), []);
+  // Aşama 503: Zümre Başkanı (idare / Rehberlik değilse) analizi zümresiyle açar; "Tümü" seçeneği "Zümrem" olur.
+  // Zümrenin etütleri (kurum öğretmenleri + kurumun dış etüt öğretmenleri) veritabanından gelir (sql/503).
+  const isZumre = useMemo(() => !dataService.seesAllEtuts() && dataService.hasRole('zumre_baskani'), []);
 
   const infoMap = useMemo(() => buildStudentInfo(students, classes), [students, classes]);
   const allInfos = useMemo(
@@ -254,7 +257,7 @@ export const EtutAnalysisReportModal: React.FC<EtutAnalysisReportModalProps> = (
   const [teacherFilter, setTeacherFilter] = useState<string>(() => {
     if (!me) return 'all';
     if (pre) return defaultScope === 'mine' ? 'me' : 'all';
-    return !isAdmin || defaultScope === 'mine' ? 'me' : 'all';
+    return (!isAdmin && !isZumre) || defaultScope === 'mine' ? 'me' : 'all';
   });
   const [subject, setSubject] = useState('all');
   const [classId, setClassId] = useState<string>(() => (pre && classes.some((c) => c.id === pre.classId) ? pre.classId : 'all'));
@@ -347,7 +350,9 @@ export const EtutAnalysisReportModal: React.FC<EtutAnalysisReportModalProps> = (
   // ---- Filtre açıklamaları (ekran, yazdırma, Excel)
   const teacherLabel =
     teacherFilter === 'all'
-      ? 'Tüm öğretmenler'
+      ? isZumre
+        ? 'Zümrem'
+        : 'Tüm öğretmenler'
       : teacherFilter === 'me'
         ? `Benim etütlerim${me?.name ? ` (${me.name})` : ''}`
         : teacherOptions.find((t) => t.key === teacherFilter)?.name || 'Seçili öğretmen';
@@ -620,7 +625,7 @@ export const EtutAnalysisReportModal: React.FC<EtutAnalysisReportModalProps> = (
           <div id="etut-analysis-filters" className={cx(filtersOpen ? 'grid' : 'hidden', 'sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3')}>
             <Field label="Etüt öğretmeni" htmlFor="etut-analysis-teacher">
               <select id="etut-analysis-teacher" className={selectCls} value={teacherFilter} onChange={(e) => setTeacherFilter(e.target.value)}>
-                <option value="all">Tüm öğretmenler ({prepared.length})</option>
+                <option value="all">{isZumre ? 'Zümrem' : 'Tüm öğretmenler'} ({prepared.length})</option>
                 {me && <option value="me">Benim etütlerim ({myCount})</option>}
                 {teacherOptions.map((t) => (
                   <option key={t.key} value={t.key}>
