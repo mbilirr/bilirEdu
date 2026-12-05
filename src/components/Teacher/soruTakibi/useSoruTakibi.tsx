@@ -146,6 +146,7 @@ export function useSoruTakibi({
     presetKind?: 'student' | 'class';
     presetStudentId?: string;
     presetClassId?: string;
+    presetSubject?: string; // Aşama 528: Zayıf Dersler duvarından derse hedef
   }>({ open: false });
   const [targetUpdateTrigger, setTargetUpdateTrigger] = useState<number>(0);
   const setMailNotice = useBildirimKanali(); // Aşama 353: ortak bildirim
@@ -340,8 +341,8 @@ export function useSoruTakibi({
     return dataService.getClassQuestionTargets().filter((t) => periodOf(t) === 'active').length;
   }, [targetUpdateTrigger, allLogs, classes]);
 
-  const openNewTarget = (kind: 'student' | 'class', studentId?: string, classId?: string) =>
-    setTargetForm({ open: true, editTarget: null, presetKind: kind, presetStudentId: studentId, presetClassId: classId });
+  const openNewTarget = (kind: 'student' | 'class', studentId?: string, classId?: string, subject?: string) =>
+    setTargetForm({ open: true, editTarget: null, presetKind: kind, presetStudentId: studentId, presetClassId: classId, presetSubject: subject });
   const openEditTarget = (t: WeeklyQuestionTarget) => setTargetForm({ open: true, editTarget: t });
 
   // Öğrenci kartındaki "Hedef" düğmesi: bu hafta benim hedefim varsa onu düzenle, yoksa yeni hedef
