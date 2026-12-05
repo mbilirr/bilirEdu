@@ -30,6 +30,7 @@ import {
   type DenemeSonrasiTuru, type KoclukGrup, type KoclukGrupEki, type KoclukGrupEkiOgrenci, type KoclukOgrenci, type KoclukOzet, type KoclukUye,
 } from '../../../lib/kocluk';
 import { UyeEklePenceresi } from './UyeEklePenceresi';
+import { UyeListesiPenceresi } from './UyeListesiPenceresi';
 import { OgrenciTablosu } from './OgrenciTablosu';
 import { DenemeSonrasiKarti } from './DenemeSonrasiKarti';
 
@@ -65,6 +66,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const [ek, setEk] = useState<KoclukGrupEki | null>(null); // Aşama 504
   const [hata, setHata] = useState<string | null>(null);
   const [ekle, setEkle] = useState(false);
+  const [uyelerAcik, setUyelerAcik] = useState(false); // Aşama 525
   const [duzeyDeger, setDuzeyDeger] = useState<number | null>(null);
   const [ogrCizgi, setOgrCizgi] = useState<'grup' | 'ogr'>('grup');
   const [acikOgrenci, setAcikOgrenci] = useState<string | null>(null);
@@ -268,8 +270,12 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
               <button type="button" id="kocluk-duzenle" onClick={onDuzenle} className="ui-btn ui-btn-sm ui-btn-secondary h-8 w-28">
                 <Pencil className="w-3.5 h-3.5" aria-hidden /> Düzenle
               </button>
-              {yazar && Ekle}
             </>
+            )}
+            {(yazar || (ozet && ozet.ogrenciler.length > 0)) && (
+              <button type="button" id="kocluk-uyeler" onClick={() => setUyelerAcik(true)} className="ui-btn ui-btn-sm ui-btn-primary h-8 w-28" title={yazar ? 'Öğrenci listesi: ekle, gruptan çıkar' : 'Grubun öğrenci listesi'}>
+                <Users className="w-3.5 h-3.5" aria-hidden /> Öğrenciler
+              </button>
             )}
           </>
         }
@@ -436,6 +442,21 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
           />
         </Suspense>
       )}
+      <UyeListesiPenceresi
+        acik={uyelerAcik}
+        grupId={grup.id}
+        grupAd={grup.ad}
+        yazar={yazar}
+        onKapat={() => setUyelerAcik(false)}
+        onEkle={() => {
+          setUyelerAcik(false);
+          setEkle(true);
+        }}
+        onDegisti={() => {
+          void oku();
+          onDegisti();
+        }}
+      />
       <UyeEklePenceresi
         acik={ekle}
         grupId={grup.id}
