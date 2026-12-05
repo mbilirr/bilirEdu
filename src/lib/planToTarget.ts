@@ -151,7 +151,9 @@ export async function transferPlanTopicsToQuestionEntry(opts: {
     const k = subjKey(targetSubjectList(subject)[0] || subject || '');
     return (otherPlans.get(ws) || []).some((i) => i.sentAt && i.day >= 0 && i.day <= 6 && dateOfDay(ws, i.day) === date && subjKey(i.subject) === k);
   };
-  for (const t of planRecords.filter((r) => r.weekStartDate !== weekStart)) {
+  // Aşama 530: haftası yazılı olmayan kayıt başka bir plana ait sayılamaz; tip denetimi (CI) bu yüzden düşüyordu.
+  const digerHaftalar = planRecords.filter((r): r is WeeklyQuestionTarget & { weekStartDate: string } => !!r.weekStartDate && r.weekStartDate !== weekStart);
+  for (const t of digerHaftalar) {
     const topics: Record<string, string> = { ...(t.dailyTopics || {}) };
     const targets: Record<string, number> | undefined = t.dailyTargets ? { ...t.dailyTargets } : undefined;
     let changed = false;
