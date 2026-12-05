@@ -9,7 +9,7 @@ import { useDenemeSurumu } from '../../lib/denemeCanli'; // Aşama 349c
 import { homeworkStateFor } from './StudentHomeUtils';
 import { bildirimAcik } from './StudentNotificationCenterModal';
 import { buildStudentQuestionSummary } from '../../utils/studentQuestionSummary';
-import { computeTargetDays, isPendingPlanTarget, weekDayGoal } from '../../utils/targetDays';
+import { computeTargetDays, gunHedefi, isPendingPlanTarget } from '../../utils/targetDays';
 import { formatDateISO, getWeekStartOf } from '../../utils/questionAnalytics';
 import { useDataVersion } from '../../lib/useDataVersion';
 import { useSeenIds } from '../../lib/useSeenIds';
@@ -217,11 +217,11 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     }
     const gunler = days.map((ymd) => {
       const count = perDay.get(ymd) || 0;
-      const goal = weekDayGoal(ymd, targets).goal;
+      const gh = gunHedefi(ymd, targets); // Aşama 527: tek kaynak (Soru Takibi ile aynı)
       const d = parseYmd(ymd)!;
-      return { ymd, count, goal, gun: GUN3[d.getDay()] };
+      return { ymd, count, goal: gh.goal, tamam: gh.tamam, gun: GUN3[d.getDay()] };
     });
-    const tutulan = gunler.filter((g) => g.goal > 0 && g.count >= g.goal).length;
+    const tutulan = gunler.filter((g) => g.tamam).length;
     let seri = 0;
     let cur = (perDay.get(bugun) || 0) > 0 ? simdi : addDays(simdi, -1);
     for (let i = 0; i < 366; i++) {
@@ -1036,7 +1036,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
         )}
         {hafta.gunler.map((g) => {
           const gelecek = g.ymd > bugun;
-          const cls = g.ymd === bugun && !(g.goal > 0 && g.count >= g.goal) ? 'today' : g.goal > 0 && g.count >= g.goal ? 'ok' : g.count > 0 ? 'az' : '';
+          const cls = g.ymd === bugun && !g.tamam ? 'today' : g.tamam ? 'ok' : g.count > 0 ? 'az' : '';
           return (
             <div className="b" key={g.ymd} title={`${g.count} soru${g.goal ? ` · hedef ${g.goal}` : ''}`}>
               <em className={'tnum' + (gelecek || !g.count ? ' z' : '')}>{gelecek || !g.count ? '—' : fmt(g.count)}</em>

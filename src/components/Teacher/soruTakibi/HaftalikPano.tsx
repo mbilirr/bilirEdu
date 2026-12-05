@@ -1,16 +1,23 @@
 // Soru Takibi › öğrencinin haftalık panosu (Aşama 354b: ayrı parça, yalnız gerekince yüklenir)
 import { Calendar, Users, Download, TrendingUp, TrendingDown, ChevronDown, RotateCcw, BarChart3, CalendarDays, CheckCircle2, AlertCircle, Award, Target, BookOpen } from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Cell, ReferenceLine, LabelList } from 'recharts';
+import { ResponsiveContainer, ComposedChart, Bar, Area, Line, XAxis, YAxis, Tooltip, CartesianGrid, Cell, LabelList } from 'recharts';
+import { weekGoalLegendText } from '../../../utils/targetDays'; // Aşama 527
 import { dataService } from '../../../services/dataService';
 import { targetPeriodText, ownerText } from '../TargetListParts';
 import { TargetSummaryTable } from '../../Student/TargetSummaryTable';
 import { PlanWallGrid } from '../../Student/StudentTargetCards';
-import { shortTurkishDate, TargetLineLabel, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS } from '../../Student/soruModulu/ortak';
+import { shortTurkishDate, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS } from '../../Student/soruModulu/ortak';
 import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
 import { useSoruTakibiBaglam } from './useSoruTakibi';
 
 export function HaftalikPano() {
-  const { setSelectedStudentId, activeStudent, activeClass, classStudents, activeAnalysisMode, chartVisualType, setChartVisualType, weekOffset, setWeekOffset, setIsWeekModalOpen, isNarrow, activeLogs, isPraisedForDate, handleOpenPraiseModal, currentWeekStartDate, activeTargets, activeWeeklyTarget, planWall, hidePlanRow, myActiveTarget, dailyQuestionTarget, openEditTarget, handleOpenStudentTargetModal, weeklyAnalytics, weeklyTargetTotal, weeklyTargetSolved, weeklyTargetCompletionRate, renderLookerTooltip } = useSoruTakibiBaglam();
+  const { setSelectedStudentId, activeStudent, activeClass, classStudents, activeAnalysisMode, chartVisualType, setChartVisualType, weekOffset, setWeekOffset, setIsWeekModalOpen, isNarrow, activeLogs, isPraisedForDate, handleOpenPraiseModal, currentWeekStartDate, activeTargets, activeWeeklyTarget, planWall, hidePlanRow, myActiveTarget, dayGoal, gun, todayIsoStr, openEditTarget, handleOpenStudentTargetModal, weeklyAnalytics, weeklyTargetTotal, weeklyTargetSolved, weeklyTargetCompletionRate, renderLookerTooltip } = useSoruTakibiBaglam();
+  // Aşama 527: grafik verisi — her günün kendi hedefi (hedef verilmeyen günde boş, çizgi çizilmez)
+  const chartDays = (weeklyAnalytics?.days || []).map((d) => {
+    const g = dayGoal(d.dateStr);
+    return { ...d, dayTarget: g > 0 ? g : null };
+  });
+  const maxDayGoal = chartDays.reduce((m, d) => Math.max(m, d.dayTarget || 0), 0);
   if (!activeStudent) return null; // ana dosya bu panoyu yalnız öğrenci seçiliyken çizer
   return (
     <>
@@ -348,7 +355,11 @@ export function HaftalikPano() {
                   {/* Chart Type & Legend Switcher */}
                   <div className="flex flex-wrap items-center gap-3">
                     {/* Legend */}
-                    <WeeklyChartLegend targetText={`Günlük hedef (${dailyQuestionTarget})`} mode={chartVisualType} />
+                    <WeeklyChartLegend
+                      targetText={weekGoalLegendText(chartDays.map((d) => d.dayTarget || 0))}
+                      mode={chartVisualType}
+                      showNoTarget={chartDays.some((d) => !d.dayTarget && d.totalQuestions > 0)}
+                    />
 
                     {/* Chart Mode Buttons */}
                     <div className="ui-seg" role="group" aria-label="Grafik türü">
@@ -374,8 +385,8 @@ export function HaftalikPano() {
                 <div className="h-80 w-full bg-surface-2 rounded-xl p-3 border border-line">
                   <ResponsiveContainer width="100%" height="100%">
                     {chartVisualType === 'bar' ? (
-                      <BarChart
-                        data={weeklyAnalytics.days}
+                      <ComposedChart
+                        data={chartDays}
                         margin={{ top: 28, right: isNarrow ? 6 : 15, left: isNarrow ? -22 : -10, bottom: 5 }}
                       >
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--color-line)" vertical={false} />
@@ -394,19 +405,10 @@ export function HaftalikPano() {
                           fontWeight={600}
                           tickLine={false}
                           axisLine={{ stroke: 'var(--color-line-strong)' }}
-                          domain={[0, (max: number) => Math.max(max, dailyQuestionTarget) + Math.ceil(dailyQuestionTarget * 0.25)]}
+                          domain={[0, (max: number) => { const top = Math.max(max, maxDayGoal, 1); return top + Math.max(2, Math.ceil(top * 0.15)); }]}
                           allowDecimals={false}
                         />
                         <Tooltip content={renderLookerTooltip} cursor={CHART_BAR_CURSOR} />
-
-                        {/* Canlı Turuncu Hedef Referans Çizgisi */}
-                        <ReferenceLine
-                          y={dailyQuestionTarget}
-                          stroke={CHART_COLORS.target}
-                          strokeWidth={2}
-                          strokeDasharray="4 4"
-                          label={<TargetLineLabel text={`Hedef: ${dailyQuestionTarget} Soru`} />}
-                        />
 
                         {/* Sütun Çizimi ve Tepede Net Değerler (LabelList) */}
                         <Bar
@@ -428,19 +430,35 @@ export function HaftalikPano() {
                           {weeklyAnalytics.days.map((entry, index) => {
                             // Gece mavisi (#1e3a8a), hedefe ulaştıysa lacivert, 0 ise belirgin turuncu/rose
                             const isZero = entry.totalQuestions === 0;
-                            const isAboveTarget = entry.totalQuestions >= dailyQuestionTarget;
+                            const gh = gun(entry.dateStr); // Aşama 527: tek kaynak
+                            const noTarget = gh.goal <= 0;
+                            const isAboveTarget = gh.tamam;
                             return (
                               <Cell
                                 key={`cell-looker-${index}`}
-                                fill={isZero ? CHART_COLORS.zero : isAboveTarget ? CHART_COLORS.met : CHART_COLORS.below}
+                                fill={isZero ? CHART_COLORS.zero : noTarget ? CHART_COLORS.noTarget : isAboveTarget ? CHART_COLORS.met : CHART_COLORS.below}
                               />
                             );
                           })}
                         </Bar>
-                      </BarChart>
+                        {/* Aşama 525: günlük hedef gün gün (öğrenci ekranı ve gün kutularıyla aynı); hedef verilmeyen günde çizilmez */}
+                        <Line
+                          type="linear"
+                          dataKey="dayTarget"
+                          name="Günlük hedef"
+                          stroke={CHART_COLORS.target}
+                          strokeWidth={2}
+                          strokeDasharray="5 4"
+                          connectNulls={false}
+                          dot={{ r: 4, fill: CHART_COLORS.target, stroke: 'var(--color-surface)', strokeWidth: 1.5 }}
+                          activeDot={{ r: 5, fill: CHART_COLORS.target }}
+                          isAnimationActive={false}
+                          legendType="none"
+                        />
+                      </ComposedChart>
                     ) : (
-                      <AreaChart
-                        data={weeklyAnalytics.days}
+                      <ComposedChart
+                        data={chartDays}
                         margin={{ top: 28, right: isNarrow ? 6 : 15, left: isNarrow ? -22 : -10, bottom: 5 }}
                       >
                         <defs>
@@ -465,18 +483,10 @@ export function HaftalikPano() {
                           fontWeight={600}
                           tickLine={false}
                           axisLine={{ stroke: 'var(--color-line-strong)' }}
-                          domain={[0, (max: number) => Math.max(max, dailyQuestionTarget) + Math.ceil(dailyQuestionTarget * 0.25)]}
+                          domain={[0, (max: number) => { const top = Math.max(max, maxDayGoal, 1); return top + Math.max(2, Math.ceil(top * 0.15)); }]}
                           allowDecimals={false}
                         />
                         <Tooltip content={renderLookerTooltip} cursor={CHART_LINE_CURSOR} />
-
-                        <ReferenceLine
-                          y={dailyQuestionTarget}
-                          stroke={CHART_COLORS.target}
-                          strokeWidth={2}
-                          strokeDasharray="4 4"
-                          label={<TargetLineLabel text={`Hedef: ${dailyQuestionTarget} Soru`} />}
-                        />
 
                         <Area
                           type="monotone"
@@ -497,7 +507,21 @@ export function HaftalikPano() {
                             offset={8}
                           />
                         </Area>
-                      </AreaChart>
+                        {/* Aşama 525: günlük hedef gün gün (öğrenci ekranı ve gün kutularıyla aynı); hedef verilmeyen günde çizilmez */}
+                        <Line
+                          type="linear"
+                          dataKey="dayTarget"
+                          name="Günlük hedef"
+                          stroke={CHART_COLORS.target}
+                          strokeWidth={2}
+                          strokeDasharray="5 4"
+                          connectNulls={false}
+                          dot={{ r: 4, fill: CHART_COLORS.target, stroke: 'var(--color-surface)', strokeWidth: 1.5 }}
+                          activeDot={{ r: 5, fill: CHART_COLORS.target }}
+                          isAnimationActive={false}
+                          legendType="none"
+                        />
+                      </ComposedChart>
                     )}
                   </ResponsiveContainer>
                 </div>
@@ -541,8 +565,15 @@ export function HaftalikPano() {
                       </thead>
                       <tbody className="divide-y divide-line">
                         {weeklyAnalytics.days.map((d) => {
-                          const metTarget = d.totalQuestions >= dailyQuestionTarget;
-                          const completionRate = Math.min(100, Math.round((d.totalQuestions / dailyQuestionTarget) * 100));
+                          // Aşama 527: günün hedefi ve hedefe sayılan soru tek kaynaktan (gün kutularıyla birebir)
+                          const gh = gun(d.dateStr);
+                          const goal = gh.goal;
+                          const hasGoal = goal > 0;
+                          const isFuture = d.dateStr > todayIsoStr;
+                          const isToday = d.dateStr === todayIsoStr;
+                          const metTarget = gh.tamam;
+                          const eksik = Math.max(0, goal - gh.sayilan);
+                          const completionRate = hasGoal ? Math.min(100, Math.round((gh.sayilan / goal) * 100)) : 0;
                           const praised = isPraisedForDate(d.dateStr);
 
                           return (
@@ -565,25 +596,34 @@ export function HaftalikPano() {
                                       style={{ width: `${completionRate}%` }}
                                     />
                                   </div>
-                                  <span className="text-2xs font-bold text-muted">%{completionRate}</span>
+                                  <span className="text-2xs font-bold text-muted tabular-nums" title={hasGoal ? `Hedefe sayılan ${gh.sayilan} / ${goal} soru` : 'Bu güne hedef verilmedi'}>
+                                    {hasGoal ? `${gh.sayilan}/${goal}` : '–'}
+                                  </span>
                                 </div>
                               </td>
                               <td className="px-2.5 py-2.5 text-center">
-                                {d.hasSolved ? (
-                                  metTarget ? (
-                                    <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold bg-success-soft text-success-fg border border-success/30">
-                                      Hedef Tamamlandı
-                                    </span>
-                                  ) : (
-                                    <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold bg-info-soft text-info-fg border border-info/30">
-                                      Kısmi Çözüm
-                                    </span>
-                                  )
-                                ) : (
-                                  <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold bg-danger-soft text-danger-fg border border-danger/30">
-                                    0 Soru ⚠️
-                                  </span>
-                                )}
+                                {(() => {
+                                  // Aşama 527: öğrenci Soru Takibi tablosuyla aynı durum kuralı
+                                  let t: string;
+                                  let c: string;
+                                  if (isFuture) {
+                                    t = 'Henüz gelmedi';
+                                    c = 'bg-surface-2 text-muted border-line';
+                                  } else if (!hasGoal) {
+                                    t = d.hasSolved ? `Hedef yok · ${d.totalQuestions} soru` : 'Hedef verilmedi';
+                                    c = 'bg-surface-2 text-muted border-line';
+                                  } else if (metTarget) {
+                                    t = 'Hedef Tamamlandı';
+                                    c = 'bg-success-soft text-success-fg border-success/30';
+                                  } else if (d.hasSolved) {
+                                    t = isToday ? `Bugün · ${eksik} kaldı` : `Kısmi · ${eksik} eksik`;
+                                    c = 'bg-info-soft text-info-fg border-info/30';
+                                  } else {
+                                    t = isToday ? 'Bugün · henüz girilmedi' : '0 Soru';
+                                    c = isToday ? 'bg-surface-2 text-muted border-line' : 'bg-danger-soft text-danger-fg border-danger/30';
+                                  }
+                                  return <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold border ${c}`}>{t}</span>;
+                                })()}
                               </td>
                               <td className="px-2.5 py-2.5 text-center">
                                 {d.totalQuestions > 0 ? (

@@ -9,7 +9,7 @@ import { shortTurkishDate, CELL_LABEL, CHART_ANIMATE, CHART_BAR_CURSOR, CHART_LI
 import { useSoruModuluBaglam } from './useSoruModulu';
 
 export function HaftalikSoruPanosu() {
-  const { activeStudent, activeTab, chartsReady, chartVisualType, setChartVisualType, todayIso, isNarrow, shortDayLabels, weekOffset, setWeekOffset, setIsWeekModalOpen, allLogs, openTodayEntry, weeklyAnalytics, canGoPreviousWeek, canGoNextWeek, handlePreviousWeek, handleNextWeek, activeTargets, dailyQuestionTarget, generalTargetRes, subjectTargetRows, dayGoalRow, dayGoal, chartDays, maxDayGoal, yAxisWidth, CHART_MARGIN, renderLookerTooltip } = useSoruModuluBaglam();
+  const { activeStudent, activeTab, chartsReady, chartVisualType, setChartVisualType, todayIso, isNarrow, shortDayLabels, weekOffset, setWeekOffset, setIsWeekModalOpen, allLogs, openTodayEntry, weeklyAnalytics, canGoPreviousWeek, canGoNextWeek, handlePreviousWeek, handleNextWeek, activeTargets, dailyQuestionTarget, generalTargetRes, subjectTargetRows, dayGoalRow, dayGoal, gun, chartDays, maxDayGoal, yAxisWidth, CHART_MARGIN, renderLookerTooltip } = useSoruModuluBaglam();
   return (
     <>
       {activeTab === 'weekly' && weeklyAnalytics && (
@@ -186,9 +186,9 @@ export function HaftalikSoruPanosu() {
                       />
                       {weeklyAnalytics.days.map((entry, index) => {
                         const isZero = entry.totalQuestions === 0;
-                        const g = dayGoal(entry.dateStr);
-                        const noTarget = g <= 0; // öğretmen bu güne hedef vermedi
-                        const isAboveTarget = !noTarget && entry.totalQuestions >= g;
+                        const gh = gun(entry.dateStr); // Aşama 527: tek kaynak
+                        const noTarget = gh.goal <= 0; // öğretmen bu güne hedef vermedi
+                        const isAboveTarget = gh.tamam;
                         return (
                           <Cell
                             key={`cell-student-${index}`}
@@ -319,8 +319,11 @@ export function HaftalikSoruPanosu() {
                       const isFuture = d.dateStr > todayIso;
                       const isToday = d.dateStr === todayIso;
                       const hasGoal = goal > 0; // bu güne hedef verilmiş mi
-                      const metTarget = hasGoal && d.totalQuestions >= goal;
-                      const completionRate = hasGoal ? Math.min(100, Math.round((d.totalQuestions / goal) * 100)) : 0;
+                      // Aşama 527: hedefe sayılan soru tek kaynaktan (her ders kendi hedefi kadar sayılır; gün kutularıyla aynı)
+                      const gh = gun(d.dateStr);
+                      const metTarget = gh.tamam;
+                      const eksik = Math.max(0, goal - gh.sayilan);
+                      const completionRate = hasGoal ? Math.min(100, Math.round((gh.sayilan / goal) * 100)) : 0;
                       // Ders hedefleri (ör. yalnızca Matematik) — o güne denk gelenler
                       const subjectLines = subjectTargetRows
                         .map(({ t, res }) => {
@@ -348,7 +351,7 @@ export function HaftalikSoruPanosu() {
                         statusText = 'Henüz gelmedi';
                         statusCls = 'bg-surface-2 text-muted border-line';
                       } else if (d.hasSolved) {
-                        statusText = metTarget ? 'Hedef Tamamlandı' : isToday ? `Bugün · ${goal - d.totalQuestions} kaldı` : 'Kısmi Çözüm';
+                        statusText = metTarget ? 'Hedef Tamamlandı' : isToday ? `Bugün · ${eksik} kaldı` : `Kısmi · ${eksik} eksik`;
                         statusCls = metTarget
                           ? 'bg-success-soft text-success-fg border-success/30'
                           : 'bg-info-soft text-info-fg border-info/30';

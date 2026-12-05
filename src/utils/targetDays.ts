@@ -235,10 +235,23 @@ export function isPlanMirrorTarget(t: WeeklyQuestionTarget, all: WeeklyQuestionT
   return days.some((d) => plans.some((o) => targetForDay(o, d) > 0));
 }
 
-export function weekDayGoal(
-  ymd: string,
-  rows: Array<{ t: WeeklyQuestionTarget; res: TargetDaysResult }>
-): { goal: number; generalRow: TargetDayRow | null } {
+/**
+ * Aşama 527: GÜNÜN HEDEFİ — TEK KAYNAK. Gün kutuları, öğrenci ve öğretmen Soru Takibi tabloları, grafikler, ipuçları,
+ * öğrenci ana sayfası ve hedef özet tablosu bir günün hedefini ve "hedefe sayılan" soruyu YALNIZ buradan alır.
+ *  goal: genel (ders seçilmemiş) hedef o güne denk geliyorsa onun o günkü sayısı; yoksa o güne denk gelen ders hedeflerinin
+ *        toplamı; hiçbiri yoksa 0 (hedef yok). Plan aynası hedefler sayılmaz (çift sayılmasın).
+ *  sayilan: hedefe sayılan soru. Ders hedeflerinde her ders kendi hedefi kadar sayılır (Türkçe 100/70 → 70); fazla soru
+ *        eksik dersi kapatmaz. Genel hedefte o günün bütün soruları (hedef kadar).
+ *  tamam: goal > 0 ve sayilan >= goal.
+ */
+export interface GunHedefi {
+  goal: number;
+  sayilan: number;
+  tamam: boolean;
+  generalRow: TargetDayRow | null;
+  dersler: Array<{ subject: string; target: number; solved: number }>;
+}
+export function gunHedefi(ymd: string, rows: Array<{ t: WeeklyQuestionTarget; res: TargetDaysResult }>): GunHedefi {
   const all = rows.map((x) => x.t);
   const mirror = new Set(rows.filter((x) => isPlanMirrorTarget(x.t, all)).map((x) => x.t));
   let generalRow: TargetDayRow | null = null;
@@ -247,14 +260,29 @@ export function weekDayGoal(
     const r = x.res.rows.find((row) => row.ymd === ymd);
     if (r && (!generalRow || r.target > generalRow.target)) generalRow = r;
   }
-  if (generalRow) return { goal: Math.max(0, generalRow.target), generalRow };
-  let sum = 0;
+  if (generalRow) {
+    const goal = Math.max(0, generalRow.target);
+    const sayilan = Math.min(generalRow.solved, goal);
+    return { goal, sayilan, tamam: goal > 0 && sayilan >= goal, generalRow, dersler: [] };
+  }
+  const dersler: GunHedefi['dersler'] = [];
   for (const x of rows) {
     if (!x.t.subject || mirror.has(x.t)) continue;
     const r = x.res.rows.find((row) => row.ymd === ymd);
-    if (r && r.target > 0) sum += r.target;
+    if (r && r.target > 0) dersler.push({ subject: normalizeSubject(x.t.subject), target: r.target, solved: r.solved });
   }
-  return { goal: sum, generalRow: null };
+  const goal = dersler.reduce((a, d) => a + d.target, 0);
+  const sayilan = dersler.reduce((a, d) => a + Math.min(d.solved, d.target), 0);
+  return { goal, sayilan, tamam: goal > 0 && sayilan >= goal, generalRow: null, dersler };
+}
+
+/** Eski çağrılar için: günün hedef sayısı (gunHedefi ile aynı) */
+export function weekDayGoal(
+  ymd: string,
+  rows: Array<{ t: WeeklyQuestionTarget; res: TargetDaysResult }>
+): { goal: number; generalRow: TargetDayRow | null } {
+  const g = gunHedefi(ymd, rows);
+  return { goal: g.goal, generalRow: g.generalRow };
 }
 
 /** Grafik açıklamasındaki hedef yazısı: "Günlük hedef (50)", "Günlük hedef (güne göre değişir)" ya da "Bu hafta hedef yok" */

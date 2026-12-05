@@ -4,7 +4,7 @@ import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { StudentQuestionLog, QuestionLogSubjectEntry } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { computeWeeklyAnalytics, computeMonthlyAnalytics, formatTurkishDate, formatDateISO, getWeekStartOf, TURKISH_MONTHS, getStudentQuestionSubjects } from '../../../utils/questionAnalytics';
-import { computeTargetDays, isPlanMirrorTarget, subjectTargetForDay, targetForDay, weekDayGoal, type TargetDayRow } from '../../../utils/targetDays';
+import { computeTargetDays, gunHedefi, isPlanMirrorTarget, subjectTargetForDay, targetForDay, type GunHedefi, type TargetDayRow } from '../../../utils/targetDays';
 import { readQuestionSubTab, readStudentTab, pushQuestionSubTab, type QuestionSubTab } from '../../../lib/studentRoute';
 import { addDaysYmd, dateOfDay, loadMyCurrentWeek, type PlanItem } from '../../../services/studyPlanService';
 import { normalizeSubject, targetSubjectList } from '../../../lib/subjects';
@@ -932,8 +932,10 @@ export function useSoruModulu({
   const subjectTargetRows = weeklyTargetRows.filter((x) => !!x.t.subject && !mirrorTargets.has(x.t));
   // Günün hedefi: genel hedef → o günkü sayısı; yoksa o güne denk gelen ders hedeflerinin toplamı; hiçbiri yoksa 0 (hedef yok).
   // Hedef verilmeyen güne varsayılan bir sayı yazılmaz (grafik ve tablo öğretmenin verdiği hedeflerle birebir aynı).
-  const dayGoalRow = (ymdStr: string): TargetDayRow | null => weekDayGoal(ymdStr, weeklyTargetRows).generalRow;
-  const dayGoal = (ymdStr: string): number => weekDayGoal(ymdStr, weeklyTargetRows).goal;
+  // Aşama 527: tek kaynak (utils/targetDays.gunHedefi) — gün kutuları, tablo, grafik, ipucu ve öğretmen ekranı aynı sayıyı görür
+  const gun = (ymdStr: string): GunHedefi => gunHedefi(ymdStr, weeklyTargetRows);
+  const dayGoalRow = (ymdStr: string): TargetDayRow | null => gun(ymdStr).generalRow;
+  const dayGoal = (ymdStr: string): number => gun(ymdStr).goal;
 
   // Aylık hedef: seçilen ayın her günü için o haftanın genel hedefi (yoksa 50) toplanır
   const monthlyPlan = useMemo(
@@ -951,7 +953,7 @@ export function useSoruModulu({
     () =>
       weeklyAnalytics
         ? weeklyAnalytics.days.map((d) => {
-            const g = weekDayGoal(d.dateStr, weeklyTargetRows).goal;
+            const g = gunHedefi(d.dateStr, weeklyTargetRows).goal;
             return { ...d, dayTarget: g > 0 ? g : null };
           })
         : [],
@@ -1007,18 +1009,14 @@ export function useSoruModulu({
               </div>
             )}
 
-            {data.totalQuestions >= goal ? (
+            {goal <= 0 || (data.dateStr && gun(data.dateStr).tamam) ? (
               <div className="text-xs text-success-fg font-semibold flex items-center gap-1 pt-1 border-t border-line">
                 <CheckCircle2 className="w-3 h-3 text-success-fg" />
-                <span>
-                  {goal > 0
-                    ? `Günlük Hedefe Ulaşıldı (%${Math.round((data.totalQuestions / goal) * 100)})`
-                    : 'Bu güne soru hedefi verilmedi'}
-                </span>
+                <span>{goal > 0 ? `Günlük Hedefe Ulaşıldı (${gun(data.dateStr).sayilan}/${goal})` : 'Bu güne soru hedefi verilmedi'}</span>
               </div>
             ) : data.totalQuestions > 0 ? (
               <div className="text-xs text-brand-fg font-medium pt-1 border-t border-line">
-                Hedefe {goal - data.totalQuestions} soru kaldı (günün hedefi {goal})
+                Hedefe {goal - gun(data.dateStr).sayilan} soru kaldı (günün hedefi {goal})
               </div>
             ) : (
               <div className="text-xs text-danger-fg font-medium flex items-center gap-1 pt-1 border-t border-line">
@@ -1178,6 +1176,7 @@ export function useSoruModulu({
     subjectTargetRows,
     dayGoalRow,
     dayGoal,
+    gun, // Aşama 527
     monthlyPlan,
     monthlyTargetTotal,
     monthlyTargetCompletionRate,

@@ -5,7 +5,7 @@ import type { WeeklyQuestionTarget, StudentQuestionLog } from '../../types';
 import { dataService } from '../../services/dataService';
 import { normalizeSubject, targetSubjectList } from '../../lib/subjects';
 import { formatDateISO } from '../../utils/questionAnalytics';
-import { computeTargetDays, isFlexibleTarget, isPlanMirrorTarget, weekDayGoal, type TargetDayRow, type TargetDaysResult } from '../../utils/targetDays';
+import { computeTargetDays, gunHedefi, isFlexibleTarget, isPlanMirrorTarget, weekDayGoal, type TargetDayRow, type TargetDaysResult } from '../../utils/targetDays';
 import { cx } from '../ui/kit';
 import { InfoTip } from '../ui/Compact'; // Aşama 189
 import { loadSentPlanItemsInRange, type DatedPlanItem } from '../../services/studyPlanService';
@@ -381,7 +381,8 @@ export const TargetSummaryTable: React.FC<{
                 Çözülen (tüm dersler)
               </th>
               {days.map((d) => {
-                const g = weekDayGoal(d, rows).goal;
+                const gh = gunHedefi(d, rows); // Aşama 527: tek kaynak
+                const g = gh.goal;
                 const n = solvedByDay.get(d) || 0;
                 const future = d > today;
                 return (
@@ -389,7 +390,7 @@ export const TargetSummaryTable: React.FC<{
                     key={d}
                     className={cx(
                       'px-1.5 py-2 text-center font-bold tabular-nums',
-                      future ? 'text-muted' : g > 0 && n >= g ? 'text-success-fg' : g > 0 && d < today ? 'text-danger-fg' : 'text-fg'
+                      future ? 'text-muted' : gh.tamam ? 'text-success-fg' : g > 0 && d < today ? 'text-danger-fg' : 'text-fg'
                     )}
                   >
                     {future && n === 0 && !planItems.some((it) => it.date === d) ? (

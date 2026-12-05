@@ -8,7 +8,7 @@ import { TargetFormSaved } from '../WeeklyTargetModal';
 import { callMail, describeMailResult } from '../../../lib/mailApi';
 import { periodOf } from '../TargetListParts';
 import { usePlanWallData } from '../../Student/StudentTargetCards';
-import { isFlexibleTarget as isFlexTarget, isPlanCountTarget, isPlanMirrorTarget } from '../../../utils/targetDays';
+import { computeTargetDays, isFlexibleTarget as isFlexTarget, isPlanCountTarget, isPlanMirrorTarget, gunHedefi, type GunHedefi } from '../../../utils/targetDays';
 import { generalDailyTarget, computeMonthlyTargetPlan, useTodayIso, useIsNarrowScreen, parseIsoDate } from '../../Student/soruModulu/ortak';
 import { computeWeeklyAnalytics, computeMonthlyAnalytics, formatTurkishDate, formatDateISO, getWeekStartOf, TURKISH_MONTHS } from '../../../utils/questionAnalytics';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
@@ -304,7 +304,7 @@ export function useSoruTakibi({
   // Aşama 66: plandan gelen ders hedefleri gün gün duvarlarda gösterilir (öğrencinin Soru Sayısı bölümüyle aynı);
   // tablodaki hedef satırlarından çıkarılır. Plan toplamı olan genel hedef (plan aynası) de satır olarak gösterilmez.
   const planWallTargets = useMemo(() => activeTargets.filter((t) => isPlanCountTarget(t) && isFlexTarget(t)), [activeTargets]);
-  const planWall = usePlanWallData(planWallTargets, activeStudent?.id || '', activeLogs);
+  const planWall = usePlanWallData(planWallTargets, activeStudent?.id || '', activeLogs, activeTargets); // Aşama 527: kutu başlığı tek kaynaktan
   const hidePlanRow = React.useCallback(
     (t: WeeklyQuestionTarget) => planWallTargets.includes(t) || isPlanMirrorTarget(t, activeTargets),
     [planWallTargets, activeTargets]
@@ -314,6 +314,15 @@ export function useSoruTakibi({
   // Ders hedefi (ör. yalnızca Matematik) tüm derslerin toplamıyla karşılaştırılmaz. Öğrenci ekranıyla aynı kural.
   // ("Soru Hedefi" kartı ise activeWeeklyTarget'ı göstermeye devam eder.)
   const dailyQuestionTarget = generalDailyTarget(activeTargets);
+  // Aşama 527: günün hedefi öğrenci ekranıyla ve gün kutularıyla AYNI işlevden gelir (utils/targetDays.gunHedefi):
+  // genel hedef → o günkü sayısı; yoksa o güne denk gelen ders hedeflerinin toplamı (Cuma 125 = Türkçe 70 + Mat 20 + İnk 35);
+  // hiçbiri yoksa 0 (hedef yok). Tablo, grafik, ipucu bu iki işlevi kullanır; sabit 50 artık kullanılmaz.
+  const weeklyTargetRows = useMemo(
+    () => (activeStudent ? activeTargets.map((t) => ({ t, res: computeTargetDays(t, activeStudent.id, activeLogs, todayIsoStr) })) : []),
+    [activeTargets, activeStudent, activeLogs, todayIsoStr]
+  );
+  const gun = (ymdStr: string): GunHedefi => gunHedefi(ymdStr, weeklyTargetRows); // Aşama 527: tek kaynak
+  const dayGoal = (ymdStr: string): number => gun(ymdStr).goal;
   const activeTargetProgress = useMemo(
     () => (activeStudent && activeWeeklyTarget ? dataService.questionTargetProgress(activeWeeklyTarget, activeStudent.id, activeLogs) : null),
     [activeStudent, activeWeeklyTarget, activeLogs]
@@ -718,14 +727,16 @@ export function useSoruTakibi({
               </div>
             )}
 
-            {data.totalQuestions >= dailyQuestionTarget ? (
+            {data.dateStr && gun(data.dateStr).tamam ? (
               <div className="text-xs text-success-fg font-semibold flex items-center gap-1 pt-1 border-t border-line">
                 <CheckCircle2 className="w-3 h-3 text-success-fg" />
-                <span>Günlük Hedefe Ulaşıldı (%{Math.round((data.totalQuestions / dailyQuestionTarget) * 100)})</span>
+                <span>Günlük Hedefe Ulaşıldı ({gun(data.dateStr).sayilan}/{gun(data.dateStr).goal})</span>
               </div>
             ) : data.totalQuestions > 0 ? (
               <div className="text-xs text-brand-fg font-medium pt-1 border-t border-line">
-                Hedefe {dailyQuestionTarget - data.totalQuestions} soru kaldı
+                {data.dateStr && gun(data.dateStr).goal > 0
+                  ? `Hedefe ${gun(data.dateStr).goal - gun(data.dateStr).sayilan} soru kaldı`
+                  : 'Bu güne hedef verilmedi'}
               </div>
             ) : (
               <div className="text-xs text-danger-fg font-medium flex items-center gap-1 pt-1 border-t border-line">
@@ -822,6 +833,8 @@ export function useSoruTakibi({
     hidePlanRow,
     myActiveTarget,
     dailyQuestionTarget,
+    dayGoal, // Aşama 527
+    gun,
     activeTargetProgress,
     isStudentTargetsModalOpen,
     setIsStudentTargetsModalOpen,

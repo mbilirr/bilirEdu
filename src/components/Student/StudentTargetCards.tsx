@@ -6,7 +6,7 @@ import { dataService } from '../../services/dataService';
 import { normalizeSubject, targetSubjectList, targetSubjectMatcher } from '../../lib/subjects';
 import { formatTurkishDate } from '../../utils/questionAnalytics';
 import { TargetDailyBreakdown } from './TargetDailyBreakdown';
-import { isFlexibleTarget, isPlanCountTarget, isPlanMirrorTarget, targetForDay, targetEndDate } from '../../utils/targetDays';
+import { computeTargetDays, gunHedefi, isFlexibleTarget, isPlanCountTarget, isPlanMirrorTarget, targetForDay, targetEndDate } from '../../utils/targetDays';
 import { loadSentPlanItemsInRange, type DatedPlanItem } from '../../services/studyPlanService';
 
 // Öğrencinin bu haftaya denk gelen soru hedefleri (Aşama 10)
@@ -161,7 +161,16 @@ export interface PlanWallData {
  * Aşama 66: plandan gelen ders hedeflerinin gün gün duvar verisi (öğrenci Soru Sayısı ve öğretmen Soru Takibi aynı hesabı kullanır).
  * targets: yalnızca plandan gelen, gün gün dağıtılmış ders hedefleri (isPlanCountTarget + isFlexibleTarget).
  */
-export function usePlanWallData(targets: WeeklyQuestionTarget[], studentId: string, logs: StudentQuestionLog[]): PlanWallData {
+/**
+ * Aşama 527: tumHedefler verilirse her günün kutu başlığı (hedef / hedefe sayılan) utils/targetDays.gunHedefi'den gelir
+ * (tablo, grafik ve öğrenci ekranıyla birebir). Kutunun içindeki ders satırları plandan gelen ders hedefleridir.
+ */
+export function usePlanWallData(
+  targets: WeeklyQuestionTarget[],
+  studentId: string,
+  logs: StudentQuestionLog[],
+  tumHedefler?: WeeklyQuestionTarget[]
+): PlanWallData {
   const range = useMemo(() => {
     let from = '';
     let to = '';
@@ -208,6 +217,7 @@ export function usePlanWallData(targets: WeeklyQuestionTarget[], studentId: stri
     const e0 = parseYmd(range.to);
     if (s0 && e0) for (let d = new Date(s0); d <= e0 && dates.length < 62; d.setDate(d.getDate() + 1)) dates.push(ymdOf(d));
 
+    const gunlukHedef = tumHedefler ? tumHedefler.map((t) => ({ t, res: computeTargetDays(t, studentId, logs, today) })) : null;
     const weeklyMap = new Map<string, { subject: string; target: number; solved: number }>();
     const walls: DayWall[] = [];
     for (const ymd of dates) {
@@ -252,15 +262,15 @@ export function usePlanWallData(targets: WeeklyQuestionTarget[], studentId: stri
         dayName: GUN_ADI[d.getDay()],
         dateText: `${d.getDate()} ${AY_ADI[d.getMonth()]}`,
         subjects,
-        target: subjects.reduce((a, x) => a + x.target, 0),
-        solved: subjects.reduce((a, x) => a + Math.min(x.solved, x.target), 0),
+        target: gunlukHedef ? gunHedefi(ymd, gunlukHedef).goal : subjects.reduce((a, x) => a + x.target, 0),
+        solved: gunlukHedef ? gunHedefi(ymd, gunlukHedef).sayilan : subjects.reduce((a, x) => a + Math.min(x.solved, x.target), 0),
         offPlan: Array.from(offMap, ([subject, count]) => ({ subject, count })),
       });
     }
     const t0 = targets[0];
     const teacher = t0 ? t0.assignedByTeacherName || (t0.assignedBy && t0.assignedBy !== 'Öğretmen' ? t0.assignedBy : '') : '';
     return { walls, weekly: Array.from(weeklyMap.values()), teacher };
-  }, [targets, items, logs, studentId, range.from, range.to]);
+  }, [targets, items, logs, studentId, range.from, range.to, tumHedefler, today]);
 
   return { walls, weekly, teacher, range, today };
 }
@@ -471,8 +481,8 @@ const DayGhost: React.FC<{ wall: DayWall }> = ({ wall }) => (
   </div>
 );
 
-const PlanDayWalls: React.FC<{ targets: WeeklyQuestionTarget[]; studentId: string; logs: StudentQuestionLog[] }> = ({ targets, studentId, logs }) => {
-  const data = usePlanWallData(targets, studentId, logs);
+const PlanDayWalls: React.FC<{ targets: WeeklyQuestionTarget[]; tumHedefler: WeeklyQuestionTarget[]; studentId: string; logs: StudentQuestionLog[] }> = ({ targets, tumHedefler, studentId, logs }) => {
+  const data = usePlanWallData(targets, studentId, logs, tumHedefler); // Aşama 527
   if (!data.walls.length) return null;
   return (
     <div className="space-y-3" id="student-plan-day-walls">
@@ -495,7 +505,7 @@ export const StudentTargetCards: React.FC<{
   if (!targets.length) return null;
   return (
     <div className="space-y-3" id="student-target-cards">
-      {planTargets.length > 0 && <PlanDayWalls targets={planTargets} studentId={studentId} logs={logs} />}
+      {planTargets.length > 0 && <PlanDayWalls targets={planTargets} tumHedefler={targets} studentId={studentId} logs={logs} />}
       <ManualTargetCards targets={manual} studentId={studentId} logs={logs} hideDailyBreakdown={hideDailyBreakdown} />
     </div>
   );
