@@ -208,6 +208,10 @@ export class SaveDaysError extends Error {
   }
 }
 
+// Aşama 529: "Pazartesi" ve "Pazar" ilk üç harfte aynıydı (Paz/Paz), "Cuma"/"Cumartesi" de (Cum/Cum)
+const GUN_KISA: Record<string, string> = { Pazartesi: 'Pzt', Salı: 'Sal', Çarşamba: 'Çar', Perşembe: 'Per', Cuma: 'Cum', Cumartesi: 'Cmt', Pazar: 'Paz' };
+const gunKisa = (ad: string) => GUN_KISA[ad] || ad.slice(0, 3);
+
 /** Aşama 519: planın hafta içi günleri (plan hangi gün başlarsa başlasın Pazartesi–Cuma olan günler) */
 const gunlerHaftaIci = (weekStart: string): number[] =>
   PLAN_DAYS.map((_, i) => i).filter((i) => {
@@ -354,7 +358,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
                     onClick={() => setDays((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]))}
                     className={cx('h-12 rounded-lg border flex flex-col items-center justify-center leading-tight text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97]', on ? 'bg-fg text-canvas border-fg' : 'bg-surface text-fg-2 border-line hover:border-brand')}
                   >
-                    <span className="text-2xs opacity-70">{planDayName(weekStart, i).slice(0, 3)}</span>
+                    <span className="text-2xs opacity-70">{gunKisa(planDayName(weekStart, i))}</span>
                     <span className="font-semibold tabular-nums">{dateOfDay(weekStart, i).slice(8, 10)}</span>
                   </button>
                 );
