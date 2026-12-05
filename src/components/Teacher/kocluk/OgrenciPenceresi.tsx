@@ -7,22 +7,30 @@
 //   Uyarının imzası yoksa (sql/505 kurulu değil) düğme çıkmaz.
 // Aşama 509: "Son denemeler"in altında öğrencinin önceki düzey denemeleri (sınıf atladıysa geçen yılın; karşılaştırmaya girmez).
 // Aşama 507: hedef puanın altında "Hedefi X yazdı · tarih"; başkasının hedefi değişecekse önce onay sorulur.
+// Aşama 526: ÖĞRENCİ DOSYASI — geniş pencere, üstte renkli özet kutuları, sekmeler: Özet, Plan (hafta ileri/geri), Soru,
+//   Deneme (ders netleri), Ödev · Etüt, Devamsızlık, Koçluk (not, görüşme, görüş, öz değerlendirme). Veri sql/526'dan;
+//   CANLI: plan sinyali, deneme / yoklama / koçluk sinyalleri, sekmeye dönüş ve görünürken dakikada bir yenilenir.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useTabloSurumu } from '../../../lib/tabloSurumu';
+import { usePlanCanli } from '../../../lib/planCanli';
+import { DenemeSekmesi, DevamSekmesi, DosyaKutulari, OdevEtutSekmesi, PlanSekmesi, SoruSekmesi, type DosyaSekme } from './OgrenciDosyasi';
 import type { ClassGroup, Student } from '../../../types';
 import { lazyNamed } from '../../../lib/lazyLoad';
 import { Check, Target, User } from 'lucide-react';
-import { Modal, cx } from '../../ui/kit';
+import { Modal, Segmented, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
-import { koclukHedefKaydet, koclukOgrenciAyrinti, koclukUyariKapat } from '../../../services/koclukService';
+import { koclukHedefKaydet, koclukOgrenciAyrinti, koclukOgrenciDosya, koclukUyariKapat } from '../../../services/koclukService';
 import { appConfirm } from '../../../lib/appDialog';
-import { hedefKimYazisi, hedefOnayGerekir, hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, uyariKapatilir, KAPANIS_EN_COK, type KoclukAyrinti, type KoclukUyariKaydi } from '../../../lib/kocluk';
+import { hedefKimYazisi, hedefOnayGerekir, hedefOrani, hedefeKalan, kisaTarih, netYaz, puanYaz, uyariAciklamasi, uyariKapatilir, KAPANIS_EN_COK, ymdEkle, type KoclukAyrinti, type KoclukDosya, type KoclukUyariKaydi } from '../../../lib/kocluk';
 import { classBtnCls, classCtrlCls } from '../ogrenciler/ortak';
 
 const KocOgrenciEki = lazyNamed<React.ComponentProps<typeof import('./KocOgrenciEki').default>>(() => import('./KocOgrenciEki'), 'default'); // Aşama 504
 const KocSoruHedefleri = lazyNamed<React.ComponentProps<typeof import('./KocSoruHedefleri').default>>(() => import('./KocSoruHedefleri'), 'default');
 
 const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 className="ui-eyebrow mb-1.5">{children}</h3>;
+const DOSYA_TABLOLARI = ['deneme_results', 'deneme_exams', 'ders_yoklama_oturum', 'kocluk'] as const; // Aşama 526 (modül düzeyinde sabit)
+const CANLI_YEDEK_MS = 60_000; // görünürken dakikada bir (ödev / etüt / soru sinyali başka kurumdan gelmeyebilir)
 
 export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
@@ -34,6 +42,33 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
   const [kapat, setKapat] = useState<{ kod: string; imza: string; sonuc: string } | null>(null);
   const [kapatBekle, setKapatBekle] = useState(false);
   const [ekSurum, setEkSurum] = useState(0);
+  // Aşama 526: öğrenci dosyası
+  const [sekme, setSekme] = useState<DosyaSekme>('ozet');
+  const [dosya, setDosya] = useState<KoclukDosya | null>(null);
+  const [dosyaHata, setDosyaHata] = useState<string | null>(null);
+  const [dosyaBekle, setDosyaBekle] = useState(false);
+  const dosyaBas = useRef<string | null>(null);
+  const dosyaIstek = useRef(0);
+  const okuDosya = useCallback(async () => {
+    if (!ogrenciId) return;
+    const no = ++dosyaIstek.current;
+    setDosyaBekle(true);
+    try {
+      const v = await koclukOgrenciDosya(grupId, ogrenciId, dosyaBas.current);
+      if (no !== dosyaIstek.current) return;
+      setDosya(v);
+      setDosyaHata(null);
+    } catch (e: any) {
+      if (no === dosyaIstek.current) setDosyaHata(e?.message || 'Öğrenci dosyası okunamadı.');
+    } finally {
+      if (no === dosyaIstek.current) setDosyaBekle(false);
+    }
+  }, [grupId, ogrenciId]);
+  const hafta = (yon: -1 | 1 | 0) => {
+    if (!dosya) return;
+    dosyaBas.current = yon === 0 ? null : ymdEkle(dosya.bas, yon * 7);
+    void okuDosya();
+  };
 
   const oku = useCallback(async () => {
     if (!ogrenciId) return;
@@ -52,8 +87,41 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
     if (!acik) return;
     setA(null);
     setKapat(null);
+    setSekme('ozet');
+    setDosya(null);
+    setDosyaHata(null);
+    dosyaBas.current = null;
     void oku();
-  }, [acik, oku]);
+    void okuDosya();
+  }, [acik, oku, okuDosya]);
+
+  // Aşama 526: CANLI — sinyal gelince, sekmeye dönünce ve görünürken dakikada bir ikisi birlikte yeniden okunur
+  const yenile = useCallback(() => {
+    void oku();
+    void okuDosya();
+  }, [oku, okuDosya]);
+  const tabloSurum = useTabloSurumu(DOSYA_TABLOLARI, acik && !!ogrenciId);
+  const ilkSurum = useRef(true);
+  useEffect(() => {
+    if (ilkSurum.current) {
+      ilkSurum.current = false;
+      return;
+    }
+    if (acik) yenile();
+  }, [tabloSurum, surum]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePlanCanli(acik && !!ogrenciId, () => void okuDosya(), { studentId: ogrenciId, toplaMs: 1500 });
+  useEffect(() => {
+    if (!acik) return;
+    const t = window.setInterval(() => {
+      if (document.visibilityState === 'visible') yenile();
+    }, CANLI_YEDEK_MS);
+    const don = () => document.visibilityState === 'visible' && yenile();
+    document.addEventListener('visibilitychange', don);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', don);
+    };
+  }, [acik, yenile]);
 
   // Aşama 505
   const uyariKapat = async (u: KoclukUyariKaydi) => {
@@ -116,16 +184,39 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
   const son = a?.sinavlar.find((s) => s.puan !== null) || null;
   const kalan = a ? hedefeKalan({ puan: son?.puan ?? null, hedef: a.hedef }) : null;
   const azami = a?.soru ? Math.max(1, ...a.soru.hafta) : 1;
+  // Aşama 526: açık bölümlere göre sekmeler
+  const sekmeler: Array<{ value: DosyaSekme; label: string }> = [{ value: 'ozet', label: 'Özet' }];
+  if (dosya?.plan_acik) sekmeler.push({ value: 'plan', label: 'Plan' });
+  if (a?.soru_acik) sekmeler.push({ value: 'soru', label: 'Soru' });
+  if (a?.deneme_acik && dosya) sekmeler.push({ value: 'deneme', label: 'Deneme' });
+  if (dosya && (dosya.odev_acik || dosya.etut_acik)) sekmeler.push({ value: 'odev', label: dosya.odev_acik && dosya.etut_acik ? 'Ödev · Etüt' : dosya.odev_acik ? 'Ödev' : 'Etüt' });
+  if (dosya?.devam_acik) sekmeler.push({ value: 'devam', label: 'Devamsızlık' });
+  if (ekVar) sekmeler.push({ value: 'kocluk', label: 'Koçluk' });
+  const gorunen: DosyaSekme = sekmeler.some((x) => x.value === sekme) ? sekme : 'ozet';
 
   return (
     <Modal
       open={acik}
       onClose={() => !bekle && onKapat()}
-      size="md"
+      size="xl"
       icon={User}
       tone="brand"
       title={a?.ad || 'Öğrenci'}
-      description={a ? [a.sinif, a.duzey ? `${a.duzey}. sınıf` : ''].filter(Boolean).join(' · ') : undefined}
+      description={
+        a ? (
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>{[a.sinif, a.duzey ? `${a.duzey}. sınıf` : ''].filter(Boolean).join(' · ')}</span>
+            {dosya?.ortak && <span className="ui-chip ui-chip-info">İki kurumda ortak</span>}
+            <span className="inline-flex items-center gap-1 text-success-fg font-semibold" title="Değişiklikler kendiliğinden gelir">
+              <span className="relative inline-flex w-2 h-2" aria-hidden>
+                <span className="absolute inset-0 rounded-full bg-success opacity-60 motion-safe:animate-ping" />
+                <span className="relative inline-flex w-2 h-2 rounded-full bg-success" />
+              </span>
+              Canlı
+            </span>
+          </span>
+        ) : undefined
+      }
       footer={
         <button type="button" onClick={onKapat} disabled={bekle} className={classBtnCls('ui-btn-secondary')}>
           Kapat
@@ -137,7 +228,36 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
       ) : !a ? (
         <Yukleniyor satir={4} />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          {dosya && <DosyaKutulari d={dosya} onSekme={setSekme} />}
+          {sekmeler.length > 1 && (
+            <div className="-mx-1 px-1 overflow-x-auto">
+              <Segmented<DosyaSekme> size="sm" value={gorunen} onChange={setSekme} items={sekmeler.map((x) => ({ ...x, id: `kocluk-dosya-${x.value}` }))} />
+            </div>
+          )}
+          <div className="min-h-[18rem]">
+          {gorunen === 'plan' && dosya && <PlanSekmesi d={dosya} bekle={dosyaBekle} onHafta={hafta} />}
+          {gorunen === 'soru' && (
+            <div className="space-y-5">
+              {dosya ? <SoruSekmesi d={dosya} /> : dosyaHata && <YuklemeHatasi mesaj={dosyaHata} onTekrar={okuDosya} />}
+              {koc && koc.ogrenci.id === a.id && (
+                <Suspense fallback={null}>
+                  <KocSoruHedefleri grupId={grupId} ogrenci={koc.ogrenci} siniflar={koc.siniflar} />
+                </Suspense>
+              )}
+            </div>
+          )}
+          {gorunen === 'deneme' && dosya && <DenemeSekmesi d={dosya} />}
+          {gorunen === 'odev' && dosya && <OdevEtutSekmesi d={dosya} />}
+          {gorunen === 'devam' && dosya && <DevamSekmesi d={dosya} />}
+          {gorunen === 'kocluk' && ekVar && (
+            <Suspense fallback={<Yukleniyor satir={3} />}>
+              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} ogrenciAd={a.ad} sinif={a.sinif} surum={surum + ekSurum} onDegisti={ekDegisti} />
+            </Suspense>
+          )}
+          {gorunen === 'ozet' && (
+          <div className="space-y-5">
+          {dosyaHata && !dosya && <p className="text-xs text-warning-fg">{dosyaHata}</p>}
           {a.uyarilar.length > 0 && (
             <section aria-label="Uyarılar">
               <Baslik>Uyarılar</Baslik>
@@ -200,12 +320,6 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
                 </ul>
               )}
             </section>
-          )}
-
-          {ekVar && (
-            <Suspense fallback={null}>
-              <KocOgrenciEki grupId={grupId} ogrenciId={a.id} ogrenciAd={a.ad} sinif={a.sinif} surum={surum + ekSurum} onDegisti={ekDegisti} />
-            </Suspense>
           )}
 
           {a.deneme_acik && (
@@ -318,11 +432,9 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
             </section>
           )}
 
-          {a.soru_acik && koc && koc.ogrenci.id === a.id && (
-            <Suspense fallback={null}>
-              <KocSoruHedefleri grupId={grupId} ogrenci={koc.ogrenci} siniflar={koc.siniflar} />
-            </Suspense>
+          </div>
           )}
+          </div>
         </div>
       )}
     </Modal>

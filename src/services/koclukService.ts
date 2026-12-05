@@ -9,7 +9,7 @@ import { notifyPush } from '../lib/push';
 import type { StudentQuestionLog } from '../types';
 import { questionLogFromRow } from './satirDonusumleri';
 import type {
-  KoclukAday, KoclukAyrinti, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGorusmeGirdisi, KoclukGrup, KoclukGrupEki, KoclukHaftalikOzet, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
+  KoclukAday, KoclukAyrinti, KoclukDosya, KoclukGorusAdayi, KoclukGorusIstegi, KoclukGorusYaniti, KoclukGorusmeGirdisi, KoclukGrup, KoclukGrupEki, KoclukHaftalikOzet, KoclukOgrenciEki, KoclukOzdegDurum, KoclukOzet, KoclukUye,
 } from '../lib/kocluk';
 
 const KURULU_DEGIL = "Koçluk grupları için veritabanı kurulu değil. Supabase SQL Editor'de sql/490_kocluk_gruplari.sql dosyasını çalıştırın.";
@@ -303,4 +303,21 @@ export async function koclukPlanKurali(grup: string, acik?: boolean): Promise<bo
     throw new Error(error.message || 'Ayar kaydedilemedi.');
   }
   return !!data;
+}
+
+// ---------------------------------------------------------------------------- Aşama 526 (sql/526)
+const KURULU_DEGIL_526 = "Öğrenci dosyası için veritabanı güncel değil. Supabase SQL Editor'de sql/526_kocluk_ogrenci_dosyasi.sql dosyasını çalıştırın.";
+/** Öğrencinin bütün dosyası (plan haftası `bas`tan 7 gün; verilmezse bugünü kapsayan plan). Yalnız grubun açık üyesi. */
+export async function koclukOgrenciDosya(grup: string, ogrenci: string, bas: string | null = null): Promise<KoclukDosya> {
+  const { data, error } = await supabase.rpc('kocluk_ogrenci_dosya', { p_grup: grup, p_ogrenci: ogrenci, p_bas: bas });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error(KURULU_DEGIL_526);
+    throw hata(error, 'Öğrenci dosyası okunamadı.');
+  }
+  const d = (data || {}) as KoclukDosya;
+  return {
+    ...d,
+    plan: d.plan || [], hedefler: d.hedefler || [], denemeler: d.denemeler || [], odevler: d.odevler || [], etutler: d.etutler || [],
+    soru: d.soru ? { gunler: d.soru.gunler || [], dersler: d.soru.dersler || [] } : null,
+  };
 }

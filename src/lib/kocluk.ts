@@ -851,3 +851,89 @@ export function haftalikHucreler(o: KoclukHaftalikOzet | null | undefined): Haft
   h.push({ id: 'mesaj', e: 'Öğrenci mesajı', deger: String(m), alt: m ? 'okunmadı' : 'okunmamış yok', vurgu: m > 0 });
   return h;
 }
+
+// ============================================================================
+// Aşama 526: KOÇLUK ÖĞRENCİ DOSYASI (kocluk_ogrenci_dosya): plan, soru, deneme dersleri, ödev, etüt, devamsızlık.
+// Veri yalnız koçun kurumundan ve (öğrencinin sınıfı iki kurumda tanımlıysa) diğer kurumdan gelir; sunucu süzer.
+// ============================================================================
+export interface DosyaGorev { id: string; tarih: string; ders: string; kitap: string | null; not: string | null; soru: number | null; yapildi: string | null; gonderildi: boolean; yazan: string | null }
+export interface DosyaHedef { hafta: string; veri: { weeklyTarget?: number; targetQuestions?: number; targetDays?: number; dailyTargets?: Record<string, number> } | null }
+export interface DosyaSoruGunu { t: string; s: number; d: number; y: number; b: number }
+export interface DosyaSoruDersi { ders: string; s: number; d: number; y: number; b: number }
+export interface DosyaDenemeDersi { key: string; ad: string; net: number | null; d: number | null; y: number | null; b: number | null }
+export interface DosyaDeneme { id: string; ad: string; tarih: string | null; net: number | null; puan: number | null; sira: { overall?: number; overallCount?: number; cls?: number; clsCount?: number } | null; dersler: DosyaDenemeDersi[] }
+export interface DosyaOdev { id: string; baslik: string; ders: string; son: string; ogretmen: string | null; durum: string | null; kontrol: string | null; puan: number | null; teslim: string | null }
+export interface DosyaEtut { id: string; tarih: string; saat: string; ders: string; konu: string; ogretmen: string | null; durum: string | null }
+export interface DosyaDevamSayisi { ders: number; gelmedi: number; gec: number; izinli: number }
+export interface DosyaDevam { son30: DosyaDevamSayisi; yil: DosyaDevamSayisi; kayitlar: Array<{ tarih: string; sira: number; ders: string; durum: string }> }
+export interface KoclukDosya {
+  bugun: string; bas: string; bit: string; ortak: boolean;
+  plan_acik: boolean; plan: DosyaGorev[]; hedefler: DosyaHedef[];
+  soru_acik: boolean; soru: { gunler: DosyaSoruGunu[]; dersler: DosyaSoruDersi[] } | null;
+  deneme_acik: boolean; denemeler: DosyaDeneme[];
+  odev_acik: boolean; odevler: DosyaOdev[];
+  etut_acik: boolean; etutler: DosyaEtut[];
+  devam_acik: boolean; devam: DosyaDevam | null;
+}
+
+export function ymdEkle(ymd: string, gun: number): string {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + gun)).toISOString().slice(0, 10);
+}
+const GUN_ADI = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+export function gunAdi(ymd: string): string {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  return GUN_ADI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+/** Planın günleri (bas..bit), her gün görevleriyle; boş gün de listede */
+export function planGunleri(d: Pick<KoclukDosya, 'bas' | 'bit' | 'plan'>): Array<{ tarih: string; gorevler: DosyaGorev[] }> {
+  const gunler: Array<{ tarih: string; gorevler: DosyaGorev[] }> = [];
+  for (let t = d.bas; t <= d.bit && gunler.length < 14; t = ymdEkle(t, 1)) gunler.push({ tarih: t, gorevler: d.plan.filter((g) => g.tarih === t) });
+  return gunler;
+}
+
+/** Plan özeti: görev, yapılan, yüzde, planlanan soru */
+export function dosyaPlanOzeti(plan: DosyaGorev[]): { toplam: number; yapilan: number; oran: number; soru: number } {
+  const yapilan = plan.filter((g) => !!g.yapildi).length;
+  return { toplam: plan.length, yapilan, oran: plan.length ? Math.round((yapilan / plan.length) * 100) : 0, soru: plan.reduce((a, g) => a + (g.soru || 0), 0) };
+}
+
+/** Plan haftasındaki soru hedefi (en yakın başlangıçlı öğrenci hedefi); yoksa null */
+export function haftaHedefi(hedefler: DosyaHedef[]): number | null {
+  for (const h of hedefler) {
+    const n = Number(h.veri?.weeklyTarget ?? h.veri?.targetQuestions);
+    if (Number.isFinite(n) && n > 0) return Math.round(n);
+  }
+  return null;
+}
+
+/** Plan haftasında çözülen soru (soru günlerinden) */
+export function aralikSoru(gunler: DosyaSoruGunu[], bas: string, bit: string): number {
+  return gunler.filter((g) => g.t >= bas && g.t <= bit).reduce((a, g) => a + (g.s || 0), 0);
+}
+
+/** Son 28 günü (bugün dahil) eksiksiz dizer; kaydı olmayan gün 0 */
+export function soruSerisi(gunler: DosyaSoruGunu[], bugun: string, gun = 28): DosyaSoruGunu[] {
+  const m = new Map(gunler.map((g) => [g.t, g]));
+  const l: DosyaSoruGunu[] = [];
+  for (let i = gun - 1; i >= 0; i--) {
+    const t = ymdEkle(bugun, -i);
+    l.push(m.get(t) || { t, s: 0, d: 0, y: 0, b: 0 });
+  }
+  return l;
+}
+
+export type OdevDurumu = 'yapti' | 'eksik' | 'yapmadi' | 'bekliyor' | 'teslim' | 'izinli';
+/** Ödevin öğrenci için durumu: öğretmen kontrolü önce, sonra teslim; son tarih geçmeden teslim yoksa bekliyor */
+export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'>, bugun: string): OdevDurumu {
+  if (o.kontrol === 'yapti') return 'yapti';
+  if (o.kontrol === 'eksik') return 'eksik';
+  if (o.kontrol === 'izinli') return 'izinli';
+  if (o.kontrol === 'yapmadi' || o.kontrol === 'gelmedi') return 'yapmadi';
+  if (o.durum === 'on_time' || o.durum === 'late') return 'teslim';
+  return o.son >= bugun ? 'bekliyor' : 'yapmadi';
+}
+export const ODEV_DURUM_ADI: Record<OdevDurumu, string> = { yapti: 'Yaptı', eksik: 'Eksik', yapmadi: 'Yapmadı', bekliyor: 'Bekliyor', teslim: 'Teslim etti', izinli: 'İzinli' };
+
+export const YOKLAMA_ADI: Record<string, string> = { present: 'Geldi', absent: 'Gelmedi', late: 'Geç geldi', excused: 'İzinli' };
