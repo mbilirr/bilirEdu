@@ -337,10 +337,10 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <FieldLabel>Günler</FieldLabel>
               <div className="flex gap-1.5">
-                <button type="button" id="plan-task-days-weekdays" className="h-7 w-[5.5rem] rounded-lg border border-line bg-surface text-xs font-medium text-fg-2 hover:border-brand hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97] transition" onClick={() => setDays(gunlerHaftaIci(weekStart))}>
+                <button type="button" id="plan-task-days-weekdays" className="ui-btn ui-btn-secondary w-[5.5rem]" onClick={() => setDays(gunlerHaftaIci(weekStart))}>
                   Hafta İçi
                 </button>
-                <button type="button" id="plan-task-days-all" className="h-7 w-[5.5rem] rounded-lg border border-line bg-surface text-xs font-medium text-fg-2 hover:border-brand hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97] transition" onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}>
+                <button type="button" id="plan-task-days-all" className="ui-btn ui-btn-secondary w-[5.5rem]" onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}>
                   Her Gün
                 </button>
               </div>
@@ -352,6 +352,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
                   <button
                     key={n}
                     type="button"
+                    data-serbest="gün kutusu (iki satır: gün adı + tarih)"
                     aria-pressed={on}
                     data-day={i}
                     title={shortDayLabel(dateOfDay(weekStart, i))}
