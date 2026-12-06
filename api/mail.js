@@ -1324,13 +1324,28 @@ const VELI_NOTE = 'Bu e-posta, velisi olduğunuz öğrenciye gönderilen bilgile
 // ----------------------------------------------------------------------------- Aşama 85: iletişim bilgisi
 // Veli bilgisi ile öğrencinin e-postası / telefonu korumalı tablodadır (student_contacts, sql/85).
 // Sunucu bu bilgiyi yalnızca service yetkisiyle okur; kime gideceği her işlemde ayrıca denetlenir.
-// Tablo yoksa (85 çalıştırılmadıysa) eski sütunlar okunur; tabloda boş kalan bilgi için de eski sütun yedek olur.
+// Tablo yoksa (85 çalıştırılmadıysa) eski sütunlar okunur.
 let contactsTableMissing = false;
+// Aşama 580: tek kaynak student_contacts (85'ten beri tetikle eşit tutulur). Eski students sütunları yalnız tablo yoksa
+// okunur; eskiden her gönderimde önce eski sütunlar da okunup boş bilgiye yedek yapılıyordu (iki okuma, ikinci kopya).
+const tabloYokMu = (err) => /does not exist|PGRST205|Could not find the table/i.test(String((err && err.message) || ''));
 async function studentContactsMap(ids) {
   const map = new Map();
   const list = [...new Set((ids || []).filter(Boolean).map(String))];
   for (let i = 0; i < list.length; i += 100) {
     const part = list.slice(i, i + 100);
+    if (!contactsTableMissing) {
+      try {
+        const rows = (await rest(`student_contacts?select=id,email,phone,parents&id=in.${inList(part)}`, { token: 'service' })) || [];
+        for (const c of rows) {
+          map.set(String(c.id), { email: c.email || '', phone: c.phone || '', parents: Array.isArray(c.parents) ? c.parents : [] });
+        }
+        continue;
+      } catch (err) {
+        if (tabloYokMu(err)) contactsTableMissing = true; // 85 numaralı SQL çalıştırılmadı: eski sütunlar
+        else throw err; // bağlantı / yetki hatası: eski kopyaya düşülmez, gönderim hata verir
+      }
+    }
     let legacy = [];
     try {
       legacy = (await rest(`students?select=id,email,phone,parents&id=in.${inList(part)}`, { token: 'service' })) || [];
@@ -1343,20 +1358,6 @@ async function studentContactsMap(ids) {
     }
     for (const r of legacy) {
       map.set(String(r.id), { email: r.email || '', phone: r.phone || '', parents: Array.isArray(r.parents) ? r.parents : [] });
-    }
-    if (contactsTableMissing) continue;
-    try {
-      const rows = (await rest(`student_contacts?select=id,email,phone,parents&id=in.${inList(part)}`, { token: 'service' })) || [];
-      for (const c of rows) {
-        const old = map.get(String(c.id)) || { email: '', phone: '', parents: [] };
-        map.set(String(c.id), {
-          email: c.email || old.email || '',
-          phone: c.phone || old.phone || '',
-          parents: Array.isArray(c.parents) && c.parents.length ? c.parents : old.parents,
-        });
-      }
-    } catch {
-      contactsTableMissing = true; // 85 numaralı SQL çalıştırılmadı: eski sütunlar yeterli
     }
   }
   return map;
