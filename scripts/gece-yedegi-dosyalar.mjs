@@ -11,6 +11,19 @@ if (!URL_ || !KEY) {
   console.error('SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY gerekli (GitHub › Settings › Secrets).');
   process.exit(1);
 }
+// Aşama 588: anahtarın rolü denetlenir (anahtar hiçbir yere yazılmaz). anon anahtarıyla kutu listesi boş gelir ve
+// yedek sessizce "0 dosya" olurdu; artık açık hata verir.
+const rol = (() => {
+  try {
+    return JSON.parse(Buffer.from(KEY.split('.')[1] || '', 'base64url').toString('utf8')).role || '';
+  } catch {
+    return '';
+  }
+})();
+if (rol && rol !== 'service_role') {
+  console.error(`SUPABASE_SERVICE_ROLE_KEY yanlış anahtar: rolü "${rol}". Supabase › Project Settings › API Keys › Legacy API Keys › service_role (secret) anahtarı girilmeli.`);
+  process.exit(1);
+}
 const bas = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 
 async function json(yol, govde) {
@@ -39,6 +52,11 @@ async function dosyalar(kutu, onek = '') {
 }
 
 const kutular = await json('bucket');
+if (!Array.isArray(kutular) || kutular.length === 0) {
+  console.error('Dosya kutusu listesi boş geldi: anahtar kutuları göremiyor. SUPABASE_SERVICE_ROLE_KEY service_role (secret) anahtarı olmalı.');
+  process.exit(1);
+}
+fs.mkdirSync(HEDEF, { recursive: true }); // dosyasız kutularda da arşiv oluşur (tar boş klasörde durmaz)
 let say = 0;
 let hata = 0;
 for (const k of kutular) {
