@@ -92,6 +92,8 @@ export function HaftaKartlari() {
   const sinifEnCok = sinif.reduce((m, x) => Math.max(m, x.weeklyTotal), 0);
   const dogruluklar = sinif.filter((x) => x.weeklyTotal > 0 && x.accuracyPercentage > 0).map((x) => x.accuracyPercentage);
   const sinifDogruluk = dogruluklar.length ? Math.round(dogruluklar.reduce((a, x) => a + x, 0) / dogruluklar.length) : 0;
+  // Aşama 530: 528'de tanımı unutulmuştu (CI tip denetimi düşüyordu). Doğru/yanlış girilmediyse yüzde gösterilmez.
+  const genelDogruluk = w.totalCorrect + w.totalWrong > 0 ? w.accuracyPercentage : null;
   const dilim = sinifVar ? Math.max(1, Math.round((sira / sinif.length) * 100)) : 0;
   const kiyas = [
     { ad: activeStudent.name.split(' ')[0], n: w.totalQuestions, renk: 'bg-brand', vurgu: true },
