@@ -777,6 +777,14 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     }
   }
 
+  /** Aşama 579: runCloudWrite dışındaki elle geri almalar da 286 kuralıyla yalnız bu işlemin dokunduğu kaydı geri alır
+   *  (yazma sürerken canlı kanaldan gelen başka kayıtlar ekrandan silinmez). yazarken: yerel değişiklikten hemen sonra alınır. */
+  protected geriAlDar(yazarken: Record<GeriAlmaListe, any[]>, geriAl: () => void): void {
+    const hataAninda = this.geriAlmaGoruntusu();
+    geriAl();
+    this.geriAlmayiDaralt(yazarken, hataAninda);
+  }
+
   // =========================================================================
   // ÖDEV / TESLİM / SORU KAYDI / HEDEF SATIR DÖNÜŞÜMLERİ (Aşama 4)
   // =========================================================================

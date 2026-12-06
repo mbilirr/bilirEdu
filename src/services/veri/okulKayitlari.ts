@@ -244,12 +244,15 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     saveData(STORAGE_KEYS.CLASSES, this.classes);
 
     // Bulut yazmasını AWAIT et ve sonucunu doğrula:
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const cloudRes = await this.syncClassToCloud(newClass);
 
     if (!cloudRes.success) {
       // ROLLBACK: Buluta yazılamadıysa yerel state ve depolamayı tamamen eski haline döndür
-      this.classes = prevClasses;
-      this.students = prevStudents;
+      this.geriAlDar(yazarken, () => {
+        this.classes = prevClasses;
+        this.students = prevStudents;
+      });
       saveData(STORAGE_KEYS.CLASSES, this.classes);
       saveData(STORAGE_KEYS.STUDENTS, this.students);
       this.notify();
@@ -313,11 +316,14 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       saveData(STORAGE_KEYS.STUDENTS, this.students);
 
       // Aşama 181: yalnız sınıf bilgisi, toplu ve paralel yazılır; sonucu doğrulanır
+      const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
       const studentRes = await this.setStudentsClassInCloud(studentIds, cls.id, cls.name);
 
       if (!studentRes.success) {
         // ROLLBACK: Öğrenciler buluta yazılamadıysa yerel state'i geri al (yarım yazıldıysa ekran veritabanından yenilenir)
-        this.students = prevStudents;
+        this.geriAlDar(yazarken, () => {
+          this.students = prevStudents;
+        });
         saveData(STORAGE_KEYS.STUDENTS, this.students);
         this.notify();
         this.resyncStudentsAfterPartialWrite(studentRes.writtenIds);
@@ -356,11 +362,14 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     saveData(STORAGE_KEYS.STUDENTS, this.students);
 
     // Aşama 181: yalnız sınıf bilgisi yazılır (öğrencinin diğer bilgileri bu cihazdaki kopyayla ezilmez)
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const cloudRes = await this.setStudentsClassInCloud([studentId], '', 'Atanmadı');
 
     if (!cloudRes.success) {
       // ROLLBACK
-      this.students = prevStudents;
+      this.geriAlDar(yazarken, () => {
+        this.students = prevStudents;
+      });
       saveData(STORAGE_KEYS.STUDENTS, this.students);
       this.notify();
 
@@ -440,10 +449,13 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     this.notify();
 
     // Buluttan silmeyi bekle ve doğrula; başarısızsa her şeyi geri al
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const { error: classDeleteError } = await deleteRowsVerified('classes', [id]);
     if (classDeleteError) {
-      this.classes = prevClassesForDelete;
-      this.students = prevStudentsForDelete;
+      this.geriAlDar(yazarken, () => {
+        this.classes = prevClassesForDelete;
+        this.students = prevStudentsForDelete;
+      });
       this.deletedClassIds = prevDeletedClassIds;
       saveData(STORAGE_KEYS.CLASSES, this.classes);
       saveData(STORAGE_KEYS.STUDENTS, this.students);
@@ -789,8 +801,11 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     saveData(STORAGE_KEYS.STUDENTS, this.students);
     this.notify();
 
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const rollback = async (writeBack: boolean) => {
-      this.students = prevStudents;
+      this.geriAlDar(yazarken, () => {
+        this.students = prevStudents;
+      });
       saveData(STORAGE_KEYS.STUDENTS, this.students);
       this.notify();
       if (writeBack) {
@@ -1018,15 +1033,18 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     this.notify();
 
     // Buluttan silme işlemini AWAIT et ve doğrula
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const deleteRes = await this.deleteStudentsFromCloud(ids);
     if (!deleteRes.success) {
       // ROLLBACK: Buluttan silinemezse yerel verileri geri yükle
-      this.students = prevStudents;
-      this.submissions = prevSubmissions;
-      this.grades = prevGrades;
-      this.messages = prevMessages;
-      this.etuts = prevEtuts;
-      this.attendance = prevAttendance;
+      this.geriAlDar(yazarken, () => {
+        this.students = prevStudents;
+        this.submissions = prevSubmissions;
+        this.grades = prevGrades;
+        this.messages = prevMessages;
+        this.etuts = prevEtuts;
+        this.attendance = prevAttendance;
+      });
       this.deletedStudentIds = prevDeletedStudentIds;
 
       saveData(STORAGE_KEYS.STUDENTS, this.students);
@@ -1246,6 +1264,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     saveData(STORAGE_KEYS.STUDENTS, this.students);
 
     // Bulut yazmasını AWAIT et ve sonucunu kontrol et
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     try {
       const res = await this.patchStudentRow(studentId, {
         class_id: newClassId,
@@ -1257,7 +1276,9 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       }
     } catch (e: any) {
       // ROLLBACK: Buluta yazılamadıysa eski haline döndür
-      this.students = prevStudents;
+      this.geriAlDar(yazarken, () => {
+        this.students = prevStudents;
+      });
       saveData(STORAGE_KEYS.STUDENTS, this.students);
       this.notify();
 

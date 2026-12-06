@@ -392,6 +392,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
     saveData(STORAGE_KEYS.SUBMISSIONS, this.submissions);
     this.notify();
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
 
     // Teslim dosyaları ödev kaydı silinmeden ÖNCE silinir (öğretmenin yetkisi ödev kaydı varken geçerlidir).
     // En güncel liste veritabanından okunur (başka cihazdan yapılmış güncellemeler dahil).
@@ -414,8 +415,10 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       if (hwFiles.length > 0) removeStoredFiles(hwFiles);
     } catch (err: any) {
       // ROLLBACK: Buluttan silinemezse yerel state'i eski haline döndür
-      this.homeworks = prevHomeworks;
-      this.submissions = prevSubmissions;
+      this.geriAlDar(yazarken, () => {
+        this.homeworks = prevHomeworks;
+        this.submissions = prevSubmissions;
+      });
       this.deletedHomeworkIds = prevDeletedHomeworkIds;
       saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
       saveData(STORAGE_KEYS.SUBMISSIONS, this.submissions);
@@ -721,6 +724,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
 
     // Supabase anında bulut senkronizasyonu ile sunucu yanıtını doğrula
     // Aşama 179: yeni etütte yorumlar ve (varsa) yoklama da yazılır
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const pushed = await this.pushEtutToSupabase(newEtut, {
       comments: ETUT_COMMENT_KEYS,
       attendance: newEtut.studentAttendance || undefined,
@@ -728,7 +732,9 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
 
     if (!pushed) {
       // ROLLBACK: Buluta yazılamadıysa yerel state'i eski haline döndür
-      this.etuts = prevEtutsOnCreate;
+      this.geriAlDar(yazarken, () => {
+        this.etuts = prevEtutsOnCreate;
+      });
       saveData(STORAGE_KEYS.ETUTS, this.etuts);
       this.notify();
 
@@ -771,10 +777,13 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       }
       const onlyComments = Object.keys(updates).every((k) => (ETUT_COMMENT_KEYS as string[]).includes(k));
       if (onlyComments && !comments.length) return; // değişen bir şey yok
+      const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
       const pushed = await this.pushEtutToSupabase(updated, { comments, commentsOnly: onlyComments, attendance });
       if (!pushed) {
         // ROLLBACK: Buluta yazılamadıysa yerel state'i eski haline döndür
-        this.etuts = prevEtutsOnUpdate;
+        this.geriAlDar(yazarken, () => {
+          this.etuts = prevEtutsOnUpdate;
+        });
         saveData(STORAGE_KEYS.ETUTS, this.etuts);
         this.notify();
 
@@ -816,10 +825,13 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     // Etüde yeni bir öğrenci eklendiyse önce etüt satırı yazılır (yoklama yalnız etüde atanmış öğrenciye yazılabilir).
     const assignedNow = Array.isArray(currentEtut.assignedStudentIds) ? currentEtut.assignedStudentIds : [];
     const needsAssign = Object.keys(attendanceData).some((sid) => !assignedNow.includes(sid));
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     const pushed = await this.pushEtutToSupabase(updatedEtut, { attendance: attendanceData, attendanceOnly: !needsAssign });
     if (!pushed) {
       // ROLLBACK: Yoklama buluta kaydedilemediyse etüt state'ini eski haline döndür
-      this.etuts = prevEtutsOnAttendance;
+      this.geriAlDar(yazarken, () => {
+        this.etuts = prevEtutsOnAttendance;
+      });
       saveData(STORAGE_KEYS.ETUTS, this.etuts);
       this.notify();
 
@@ -843,12 +855,15 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     this.notify();
 
     // Supabase delete with await + hata kontrolü
+    const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
     try {
       const { error } = await deleteRowsVerified('etuts', [id]);
       if (error) throw error;
     } catch (err: any) {
       // ROLLBACK: Buluttan silinemezse yerel state'i eski haline döndür
-      this.etuts = prevEtutsOnDelete;
+      this.geriAlDar(yazarken, () => {
+        this.etuts = prevEtutsOnDelete;
+      });
       this.deletedEtutIds = prevDeletedEtutIds;
       saveData(STORAGE_KEYS.ETUTS, this.etuts);
       saveData(STORAGE_KEYS.DELETED_ETUTS, Array.from(this.deletedEtutIds));
