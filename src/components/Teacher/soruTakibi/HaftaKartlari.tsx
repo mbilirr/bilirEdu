@@ -1,11 +1,12 @@
 // Aşama 528: Soru Takibi haftalık panosunun dört duvarı. Her duvarın kendi görevi var, aynı bilgi iki duvarda tekrar etmez
 // (Mustafa kararları: toplam soru grafikte, günlük hedef tabloda, gün gün çalışma grafikte olduğu için o duvarlar kalktı):
-// Sınıftaki Yeri = sınıf sırası + kıyas, Yapılmayan Çalışmalar = geçen günlerde yapılmayan plan görevleri / eksik ders soruları,
+// Ders Payları (532) = bu haftaki soruların derslere dağılımı (halka grafik), Yapılmayan Çalışmalar = geçen günlerde yapılmayan plan görevleri / eksik ders soruları,
 // Çalışma Disiplini = son 4 haftanın haftalık plan yapılma yüzdesi (mavi yapılan, kırmızı yapılmayan),
-// Haftalık Soru Dağılımı = plandaki bütün dersler (plan yoksa bütün çözülen dersler).
+// Haftalık Soru Dağılımı = plandaki bütün dersler (plan yoksa boş; ders payları zaten 1. duvarda).
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { BookOpen, CalendarCheck, Minus, Target, TrendingDown, TrendingUp, Trophy } from 'lucide-react';
+import { BookOpen, CalendarCheck, Minus, PieChart as PieIcon, Target, TrendingDown, TrendingUp } from 'lucide-react';
+import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { loadSentPlanItemsInRange, type DatedPlanItem } from '../../../services/studyPlanService';
 import { usePlanCanli } from '../../../lib/planCanli';
 import { useSoruTakibiBaglam } from './useSoruTakibi';
@@ -58,7 +59,7 @@ const Buyuk = ({ deger, birim, ek, ton = 'text-fg' }: { deger: ReactNode; birim:
 const Bos = ({ children }: { children: ReactNode }) => <li className="text-muted">{children}</li>;
 
 export function HaftaKartlari() {
-  const { activeStudent, weeklyAnalytics: w, todayIsoStr, planWall, gun, myActiveTarget, handleOpenStudentTargetModal, classOverviewData } = useSoruTakibiBaglam();
+  const { activeStudent, weeklyAnalytics: w, todayIsoStr, planWall, gun, myActiveTarget, handleOpenStudentTargetModal } = useSoruTakibiBaglam();
 
   // Son 4 haftanın gönderilmiş plan görevleri (Çalışma Disiplini + Yapılmayan Çalışmalar; tek okuma)
   const ogrId = activeStudent?.id || '';
@@ -83,26 +84,16 @@ export function HaftaKartlari() {
   if (!activeStudent || !w) return null;
   const capa = w.endDateStr < todayIsoStr ? w.endDateStr : todayIsoStr; // geçmiş haftada hafta sonu, bu hafta bugün
 
-  // ---- 1. Sınıftaki Yeri: bu haftaki soru sayısıyla sınıf sırası + sınıf ortalaması/en yüksek ile kıyas
-  const sinif = classOverviewData;
-  const benim = sinif.find((x) => x.student.id === activeStudent.id);
-  const sinifVar = !!benim && sinif.length > 1;
-  const sira = benim ? 1 + sinif.filter((x) => x.weeklyTotal > benim.weeklyTotal).length : 0;
-  const sinifOrt = sinif.length ? Math.round(sinif.reduce((a, x) => a + x.weeklyTotal, 0) / sinif.length) : 0;
-  const sinifEnCok = sinif.reduce((m, x) => Math.max(m, x.weeklyTotal), 0);
-  const dogruluklar = sinif.filter((x) => x.weeklyTotal > 0 && x.accuracyPercentage > 0).map((x) => x.accuracyPercentage);
-  const sinifDogruluk = dogruluklar.length ? Math.round(dogruluklar.reduce((a, x) => a + x, 0) / dogruluklar.length) : 0;
-  // Aşama 530: 528'de tanımı unutulmuştu (CI tip denetimi düşüyordu). Doğru/yanlış girilmediyse yüzde gösterilmez.
-  const genelDogruluk = w.totalCorrect + w.totalWrong > 0 ? w.accuracyPercentage : null;
-  const dilim = sinifVar ? Math.max(1, Math.round((sira / sinif.length) * 100)) : 0;
-  const kiyas = [
-    { ad: activeStudent.name.split(' ')[0], n: w.totalQuestions, renk: 'bg-brand', vurgu: true },
-    { ad: 'Sınıf Ort.', n: sinifOrt, renk: 'bg-line-strong', vurgu: false },
-    { ad: 'En Yüksek', n: sinifEnCok, renk: 'bg-line-strong', vurgu: false },
-  ];
-  const kiyasMax = Math.max(1, ...kiyas.map((x) => x.n));
+  // ---- 1. Ders Payları (Aşama 532, Mustafa: Sınıftaki Yeri yerine): bu haftaki soruların derslere dağılımı, halka grafik
+  const PAY_RENK = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+  const payDers = w.subjectBreakdown.filter((x) => x.count > 0);
+  const paylar = (payDers.length > 6 ? [...payDers.slice(0, 5), { subject: 'Diğer', count: payDers.slice(5).reduce((a, x) => a + x.count, 0), percentage: 0 }] : payDers).map((x, i) => ({
+    ad: x.subject,
+    n: x.count,
+    oran: yuzde(x.count, w.totalQuestions),
+    renk: x.subject === 'Diğer' && payDers.length > 6 ? 'var(--color-line-strong)' : PAY_RENK[i % PAY_RENK.length],
+  }));
   const fark = w.weeklyDifference;
-
 
   // ---- 2. Yapılmayan Çalışmalar: haftanın GEÇEN günlerinde yapılmayan plan görevleri; plan yoksa eksik kalan ders soruları
   const buHaftaGorev = gorevler.liste.filter((it) => it.date >= w.startDateStr && it.date <= w.endDateStr);
@@ -150,51 +141,67 @@ export function HaftaKartlari() {
   const planli = planWall.walls.length > 0;
   const dersler = planli
     ? planWall.weekly.map((x) => ({ ad: x.subject, n: x.solved, hedef: x.target, oran: x.target ? Math.min(1, x.solved / x.target) : 1 }))
-    : w.subjectBreakdown.map((x) => ({ ad: x.subject, n: x.count, hedef: 0, oran: x.percentage / 100 }));
+    : [];
   const tamamDers = planli ? dersler.filter((x) => x.n >= x.hedef).length : 0;
   const pToplam = planli ? planWall.weekly.reduce((a, x) => a + x.target, 0) : 0;
   const pCozulen = planli ? planWall.weekly.reduce((a, x) => a + Math.min(x.solved, x.target), 0) : 0;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {/* 1. Sınıftaki Yeri */}
+      {/* 1. Ders Payları: halka grafik */}
       <Kart
-        baslik="Sınıftaki Yeri"
-        simge={<Simge><Trophy /></Simge>}
+        baslik="Ders Payları"
+        simge={<Simge><PieIcon /></Simge>}
         alt={
           <>
             <span className="inline-flex items-center gap-1" title={`Geçen hafta ${w.previousWeekTotal} soru`}>
               {fark > 0 ? <TrendingUp className="w-3 h-3 text-success-fg" /> : fark < 0 ? <TrendingDown className="w-3 h-3 text-danger-fg" /> : <Minus className="w-3 h-3" />}
-              Geçen Haftaya <strong className={`tabular-nums ${fark > 0 ? 'text-success-fg' : fark < 0 ? 'text-danger-fg' : 'text-fg-2'}`}>{fark > 0 ? '+' : ''}{fark}</strong>
+              Geçen Haftaya{' '}
+              <strong className={`tabular-nums ${fark > 0 ? 'text-success-fg' : fark < 0 ? 'text-danger-fg' : 'text-fg-2'}`}>
+                {fark > 0 ? '+' : ''}
+                {fark}
+              </strong>
             </span>
-            {sinifVar && sinifDogruluk > 0 && genelDogruluk !== null && (
+            {paylar.length > 0 && (
               <span className="truncate">
-                Doğruluk <strong className={genelDogruluk >= sinifDogruluk ? 'text-success-fg' : 'text-danger-fg'}>%{genelDogruluk}</strong> / %{sinifDogruluk}
+                En Çok <strong className="text-fg-2">{paylar[0].ad}</strong>
               </span>
             )}
           </>
         }
       >
-        {sinifVar ? (
-          <Buyuk
-            deger={`${sira}.`}
-            birim={`/ ${sinif.length} Öğrenci`}
-            ek={<span className="text-2xs font-semibold text-muted bg-surface-2 px-2 py-0.5 rounded-full tabular-nums">İlk %{dilim}</span>}
-          />
+        {paylar.length === 0 ? (
+          <Buyuk deger={0} birim="Bu Hafta Soru Yok" ton="text-subtle" />
         ) : (
-          <Buyuk deger={w.totalQuestions} birim="Soru" />
+          <div className="flex items-center gap-4 min-w-0 flex-1">
+            <div className="relative w-32 h-32 shrink-0" role="img" aria-label={paylar.map((x) => `${x.ad} yüzde ${x.oran}`).join(', ')}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={paylar} dataKey="n" nameKey="ad" innerRadius="70%" outerRadius="100%" paddingAngle={paylar.length > 1 ? 2 : 0} cornerRadius={4} stroke="none" startAngle={90} endAngle={-270} isAnimationActive>
+                    {paylar.map((x) => (
+                      <Cell key={x.ad} fill={x.renk} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-2xl font-bold text-fg tabular-nums leading-none">{w.totalQuestions}</span>
+                <span className="text-3xs font-semibold text-muted mt-1">Soru</span>
+              </div>
+            </div>
+            <ul className="flex-1 min-w-0 space-y-1.5 text-2xs">
+              {paylar.map((x) => (
+                <li key={x.ad} className="grid grid-cols-[0.5rem_1fr_auto] items-center gap-2 min-w-0" title={`${x.ad}: ${x.n} soru (%${x.oran})`}>
+                  <span className="w-2 h-2 rounded-full" style={{ background: x.renk }} />
+                  <span className="truncate text-fg-2 font-semibold">{x.ad}</span>
+                  <span className="tabular-nums text-muted">
+                    <strong className="text-fg">%{x.oran}</strong> · {x.n}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
-        <ul className="mt-auto pt-4 space-y-2 text-2xs">
-          {(sinifVar ? kiyas : kiyas.slice(0, 1)).map((x) => (
-            <li key={x.ad} className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2">
-              <span className={`truncate ${x.vurgu ? 'font-semibold text-fg-2' : 'text-muted'}`}>{x.ad}</span>
-              <span className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                <span className={`block h-full rounded-full transition-[width] duration-500 ${x.renk}`} style={{ width: `${Math.round((x.n / kiyasMax) * 100)}%` }} />
-              </span>
-              <strong className={`text-right tabular-nums ${x.vurgu ? 'text-fg' : 'text-muted'}`}>{x.n}</strong>
-            </li>
-          ))}
-        </ul>
       </Kart>
 
       {/* 2. Yapılmayan Çalışmalar */}
@@ -269,7 +276,7 @@ export function HaftaKartlari() {
 
       {/* 4. Haftalık Soru Dağılımı: bütün dersler */}
       <Kart
-        baslik={planli ? 'Haftalık Soru Dağılımı' : 'Ders Dağılımı'}
+        baslik="Haftalık Soru Dağılımı"
         simge={<Simge><BookOpen /></Simge>}
         alt={
           planli ? (
@@ -280,9 +287,9 @@ export function HaftaKartlari() {
         }
       >
         <div id={planli ? 'teacher-plan-week-summary' : undefined} data-testid={planli ? 'plan-week-summary' : undefined} className="contents">
-          {planli ? <Buyuk deger={`${tamamDers}/${dersler.length}`} birim="Ders Tamam" /> : <Buyuk deger={dersler.length} birim="Ders" />}
+          {planli ? <Buyuk deger={`${tamamDers}/${dersler.length}`} birim="Ders Tamam" /> : <Buyuk deger="—" birim="Bu Hafta Plan Yok" ton="text-subtle" />}
           <ul className="mt-auto pt-4 space-y-2 text-2xs">
-            {dersler.length === 0 && <Bos>Bu Hafta Kayıt Yok</Bos>}
+            {planli && dersler.length === 0 && <Bos>Bu Hafta Kayıt Yok</Bos>}
             {dersler.map((x) => {
               const ok = planli && x.n >= x.hedef;
               return (
