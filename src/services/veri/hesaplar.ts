@@ -735,7 +735,10 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
       });
       teacher.auth_user_id = (res?.auth_user_id as string) || undefined;
     } catch (err: any) {
-      await deleteRowsVerified('teachers', [teacher.id]).catch(() => {});
+      // Aşama 581: geri alma da başarısızsa "geri alındı" denmez; yetim kayıt kullanıcıya söylenir
+      const geri = await deleteRowsVerified('teachers', [teacher.id]).catch((e) => ({ error: e }));
+      if (geri.error)
+        throw new Error(`Giriş hesabı açılamadı ve öğretmen kaydı geri alınamadı (${err?.message || 'bilinmeyen hata'}). Öğretmen listesinde "${name}" kaydını silip yeniden ekleyin.`);
       throw new Error(`Giriş hesabı açılamadı, kayıt geri alındı: ${err?.message || 'bilinmeyen hata'}`);
     }
 

@@ -53,6 +53,28 @@ export type StudentHomeworkState = 'done' | 'excused' | 'overdue' | 'open';
  * - yaptı veya gerçek teslim (on_time / late) → yapıldı (öğretmen olumsuz işaretlemediyse)
  * - aksi hâlde teslim tarihi geçtiyse → gecikmiş, geçmediyse → bekliyor
  */
+/** Aşama 581: Ödevlerim rozeti ana sayfayla aynı kuraldan (homeworkStateFor) üretilir: öğretmenin kontrol işareti
+ *  (izinli / yapmadı / eksik / gelmedi) ve yerel son gün (gün sonu 23:59) dahil. Eski ayrı hesap UTC gece yarısını alıyordu. */
+export function odevRozeti(hw: Homework, sub: HomeworkSubmission | undefined, nowMs: number): { label: string; emoji: string; badgeClass: string } {
+  const iyi = 'bg-success-soft text-success-fg border-success/30';
+  const uyari = 'bg-warning-soft text-warning-fg border-warning/30';
+  const kotu = 'bg-danger-soft text-danger-fg border-danger/30';
+  const notr = 'bg-surface-2 text-fg-2 border-line-strong';
+  const st = homeworkStateFor(hw, sub, nowMs);
+  const cs = sub?.checkStatus;
+  if (st === 'excused') return { label: 'İzinli', emoji: '\u{1F4CB}', badgeClass: notr };
+  if (st === 'done') {
+    if (sub?.status === 'late') return { label: 'Gecikmeli Teslim', emoji: '\u26A0\uFE0F', badgeClass: uyari };
+    return { label: sub?.status === 'on_time' ? 'Zamanında Teslim Edildi' : 'Tamamlandı', emoji: '\u{1F31F}', badgeClass: iyi };
+  }
+  if (cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi')
+    return { label: cs === 'yapmadi' ? 'Yapılmadı' : cs === 'eksik' ? 'Eksik' : 'Gelmedi', emoji: '\u{1F6A8}', badgeClass: kotu };
+  if (st === 'overdue') return { label: 'Teslim Edilmedi (Gecikti)', emoji: '\u{1F6A8}', badgeClass: kotu };
+  const due = parseLocalDateTime(hw.dueDate);
+  if (due && due.getTime() - nowMs <= 48 * 3600000) return { label: 'Yaklaşıyor (Son 48s)', emoji: '\u23F3', badgeClass: uyari };
+  return { label: 'Bekliyor', emoji: '\u{1F4DD}', badgeClass: notr };
+}
+
 export function homeworkStateFor(hw: Homework, sub: HomeworkSubmission | undefined, nowMs: number): StudentHomeworkState {
   const cs = sub?.checkStatus;
   if (cs === 'izinli') return 'excused';

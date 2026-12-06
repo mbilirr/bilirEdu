@@ -31,7 +31,7 @@ import { StudentNotificationCenterModal, bildirimAcik } from './StudentNotificat
 import { StudentAvatarModal } from './StudentAvatarModal';
 import type { StudentTabType } from './StudentHeroBanner';
 import { StudentPraiseToast } from './StudentPraiseToast';
-import { isEtutForStudent } from './StudentHomeUtils';
+import { isEtutForStudent, odevRozeti } from './StudentHomeUtils';
 import { StudentProfileEditModal, StudentPasswordModal } from './StudentProfileModals';
 import { lazyNamed, PageLoading } from '../../lib/lazyLoad';
 import { StudentBottomNav, AltSayfaMenusu } from '../Layout/BottomNav';
@@ -662,8 +662,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           <PageHeader icon={BookOpen} tone="warning" title="Ödevlerim" description={myHomeworks.length ? `${myHomeworks.length} ödev` : 'Henüz ödevin yok'} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {myHomeworks.map((hw) => {
-              const statusInfo = dataService.getStudentHomeworkStatus(hw.id, currentStudent.id);
               const mySubmission = getStudentSubmission(hw);
+              const statusInfo = odevRozeti(hw, mySubmission, Date.now()); // Aşama 581: ana sayfayla aynı kural
               const outcomes = getOutcomes(hw);
 
               return (

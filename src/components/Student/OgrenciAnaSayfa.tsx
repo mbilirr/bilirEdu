@@ -43,7 +43,8 @@ import { Modal } from '../ui/kit';
 
 // Aşama 385: oyun, bağlantıyla açılan sayfanın aynısıyla tam ekran pencerede oynanır
 // Aşama 387: kurumda Oyunlar kapalı çıktıysa bu sayfa açıkken sunucuya bir daha sorulmaz (sayfa yenilenince yeniden bakılır)
-let oyunlarKapali = false;
+// Aşama 581: öğrenciye göre tutulur (çıkışta sayfa yenilenmez; aynı sekmede giren başka öğrenciye kapalı kalmasın)
+let oyunlarKapali = '';
 const OYUN_TAZE_MS = 60_000; // sekmeye dönüşte en sık bu aralıkla tazelenir
 // Aşama 396: öğrenci kendi oynar (okulun soru bankasından)
 const KendinOyna = lazyNamed<React.ComponentProps<typeof import('./oyna/KendinOyna').KendinOyna>>(() => import('./oyna/KendinOyna'), 'KendinOyna');
@@ -394,15 +395,15 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   const [oyunAcik, setOyunAcik] = useState<OgrenciOyun | null>(null);
   const oyunSonOkuma = useRef(0);
   const oyunYukle = useCallback(() => {
-    if (preview || oyunlarKapali) return;
+    if (preview || oyunlarKapali === student.id) return;
     oyunSonOkuma.current = Date.now();
     ogrenciOyunlari()
       .then((v) => {
-        if (!v.acik) oyunlarKapali = true;
+        if (!v.acik) oyunlarKapali = student.id;
         setOyunVeri(v);
       })
       .catch(() => undefined); // okunamazsa sekme önceki haliyle kalır
-  }, [preview]);
+  }, [preview, student.id]);
   useEffect(oyunYukle, [oyunYukle]);
   // Aşama 387 (senkron): yeni bildirim (ör. "Yeni oyun") gelince — okundu işaretinde değil — liste tazelenir
   const oncekiOkunmamis = useRef(unreadNotifs);

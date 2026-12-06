@@ -96,10 +96,14 @@ const readMode = (): 'student' | 'class' | 'liste' => {
 };
 // Aşama 52: seçili öğrenci yalnızca uygulama açıkken hatırlanır (bölümler arası gidip gelince);
 // sayfa yenilenince / yeniden girişte liste "Öğrenci seçiniz" ile başlar.
+// Aşama 581: öğretmene göre tutulur (çıkışta sayfa yenilenmez; aynı sekmede giren başka öğretmene geçmesin)
 let lastStudentId = '';
-const readSaved = () => lastStudentId;
+let lastOwner = '';
+const sahip = () => dataService.getAuthSession()?.user?.id || '';
+const readSaved = () => (lastOwner === sahip() ? lastStudentId : '');
 const writeSaved = (id: string) => {
   lastStudentId = id;
+  lastOwner = sahip();
   try {
     sessionStorage.removeItem(STORE_KEY); // eski sürümün kaydı kalmasın
   } catch {

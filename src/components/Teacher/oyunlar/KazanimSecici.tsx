@@ -4,11 +4,18 @@ import { Check, Search } from 'lucide-react';
 import { cx } from '../../ui/kit';
 import { Yukleniyor } from '../../ui/Durum';
 import { listKazanimlar, type BankRow } from '../../../services/denemeService';
+import { dataService } from '../../../services/dataService'; // Aşama 581
 import { bankGradeOf, bankSubjectKey } from '../../../lib/deneme/kazanimBank';
 
 let onbellek: Promise<BankRow[]> | null = null;
+let onbellekSahibi = ''; // Aşama 581: okuma yetkisi kişiye bağlı (deneme_can_manage); başka kullanıcıya eski liste verilmez
 /** Banka bütün pencerelerde bir kez okunur; hata olursa bir sonraki açılışta yeniden denenir */
 export function kazanimlariYukle(): Promise<BankRow[]> {
+  const uid = dataService.getAuthSession()?.user?.id || '';
+  if (onbellekSahibi !== uid) {
+    onbellek = null;
+    onbellekSahibi = uid;
+  }
   if (!onbellek) {
     onbellek = listKazanimlar().catch((e) => {
       onbellek = null;

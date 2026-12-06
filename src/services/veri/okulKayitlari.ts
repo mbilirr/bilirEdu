@@ -655,6 +655,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       }
 
       const rollbackIds: string[] = [];
+      const parcaHatalari: Array<{ error: string }> = []; // Aşama 581: bu parçada açılamayanlar (geri alma sonucu eklenir)
       for (const entry of chunk) {
         const r = results.find((x) => x.id === entry.student.id);
         if (r?.ok) {
@@ -662,15 +663,19 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
           created.push({ student: entry.student, password: entry.password });
         } else {
           rollbackIds.push(entry.student.id);
-          failed.push({
+          const f = {
             name: entry.student.name,
             studentNumber: entry.student.studentNumber || '',
             error: `Giriş hesabı açılamadı: ${r?.error || 'bilinmeyen hata'}`,
-          });
+          };
+          failed.push(f);
+          parcaHatalari.push(f);
         }
       }
       if (rollbackIds.length > 0) {
-        await deleteRowsVerified('students', rollbackIds).catch(() => {});
+        // Aşama 581: geri alma başarısızsa yetim kayıt sessiz kalmaz; satırın hata yazısına eklenir
+        const geri = await deleteRowsVerified('students', rollbackIds).catch((e) => ({ error: e }));
+        if (geri.error) for (const f of parcaHatalari) f.error += ' · Öğrenci kaydı geri alınamadı: listeden silip yeniden ekleyin.';
       }
     }
 

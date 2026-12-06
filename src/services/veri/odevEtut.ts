@@ -1116,62 +1116,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     return [...this.submissions];
   }
 
-  public getStudentHomeworkStatus(homeworkId: string, studentId: string): {
-    label: string;
-    emoji: string;
-    badgeClass: string;
-    status: 'on_time' | 'late' | 'not_submitted' | 'due_soon';
-  } {
-    const hw = this.homeworks.find((h) => h.id === homeworkId);
-    const sub = this.submissions.find((s) => s.homeworkId === homeworkId && s.studentId === studentId);
-    const now = new Date().getTime();
-
-    if (sub) {
-      if (sub.status === 'on_time') {
-        return {
-          label: 'Zamanında Teslim Edildi',
-          emoji: '🌟',
-          badgeClass: 'bg-success-soft text-success-fg border-success/30', // Aşama 288: Odak tokenları (eski sınıflar koyu zemine göreydi; açık temada yazı okunmuyordu)
-          status: 'on_time',
-        };
-      } else {
-        return {
-          label: 'Gecikmeli Teslim',
-          emoji: '⚠️',
-          badgeClass: 'bg-warning-soft text-warning-fg border-warning/30',
-          status: 'late',
-        };
-      }
-    }
-
-    if (hw) {
-      const dueTime = new Date(hw.dueDate).getTime();
-      const diffHours = (dueTime - now) / (1000 * 60 * 60);
-
-      if (now > dueTime) {
-        return {
-          label: 'Teslim Edilmedi (Gecikti)',
-          emoji: '🚨',
-          badgeClass: 'bg-danger-soft text-danger-fg border-danger/30',
-          status: 'not_submitted',
-        };
-      } else if (diffHours <= 48) {
-        return {
-          label: 'Yaklaşıyor (Son 48s)',
-          emoji: '⏳',
-          badgeClass: 'bg-warning-soft text-warning-fg border-warning/30',
-          status: 'due_soon',
-        };
-      }
-    }
-
-    return {
-      label: 'Bekliyor',
-      emoji: '📝',
-      badgeClass: 'bg-surface-2 text-fg-2 border-line-strong',
-      status: 'not_submitted',
-    };
-  }
+  // Aşama 581: getStudentHomeworkStatus kaldırıldı; Ödevlerim rozeti StudentHomeUtils.odevRozeti (ana sayfayla tek kural)
 
   // =========================================================================
   // DERS BAZLI AÇILIR MENÜ (DROPDOWN) ETÜT ÖĞRETMENLERİ YÖNETİMİ

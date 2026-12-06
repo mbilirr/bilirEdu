@@ -2,6 +2,7 @@
 import React, { createContext, useContext, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, CalendarDays, HelpCircle, UserPlus } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
+import { homeworkTargets } from '../../../services/satirDonusumleri'; // Aşama 581
 import { useDenemeSurumu } from '../../../lib/denemeCanli';
 import { type Etut, type Homework, type HomeworkSubmission, type StudentQuestionLog } from '../../../types';
 import { Bekleyen, GUN_ADLARI, HaftaHucre, HaftaVeri, bekleyenlerim, dersCanliDinle, gunEkle, haftaBasi, haftaOku, isoGun, tarihUzun, trBugun, trSaat } from '../../../services/dersService';
@@ -196,9 +197,12 @@ export function useOgretmenAnaSayfa({
     const subBy = new Map<string, HomeworkSubmission>();
     for (const s of submissions) subBy.set(`${s.homeworkId}|${s.studentId}`, s);
     const out = new Map<string, { exp: number; kontrol: number; teslim: number; teslimTum: number; isaretsiz: number; siniflar: string }>();
+    const ogrVar = new Set(students.map((s) => s.id));
     for (const h of benimOdev) {
-      const cIds = h.targetClassIds && h.targetClassIds.length ? Array.from(new Set(h.targetClassIds)) : h.classId ? [h.classId] : [];
-      const ids = Array.isArray(h.assignedTo) ? h.assignedTo : cIds.length ? cIds.flatMap((c) => sinifOgr.get(c) || []) : students.map((s) => s.id);
+      // Aşama 581: hedef öğrenciler Ödevler sayfasıyla aynı kuraldan (isHomeworkForStudent = homeworkTargets): hedefsiz eski
+      // ödev kimseye sayılmaz, 'class-default' sınıf sayılmaz, listede görünmeyen öğrenci sayılmaz
+      const { classIds: cIds, studentIds } = homeworkTargets(h);
+      const ids = studentIds.length ? studentIds.filter((id) => ogrVar.has(id)) : cIds.flatMap((c) => sinifOgr.get(c) || []);
       let kontrol = 0;
       let teslim = 0;
       let teslimTum = 0;
@@ -211,7 +215,7 @@ export function useOgretmenAnaSayfa({
         else if (verdi) teslim++;
         else isaretsiz++;
       }
-      const adlar = (Array.isArray(h.assignedTo) ? [] : cIds.map((c) => sinifAd.get(c) || '').filter(Boolean)).sort(trSirala);
+      const adlar = (studentIds.length ? [] : cIds.map((c) => sinifAd.get(c) || '').filter(Boolean)).sort(trSirala);
       out.set(h.id, {
         exp: ids.length,
         kontrol,
@@ -222,7 +226,7 @@ export function useOgretmenAnaSayfa({
           ? adlar.length > 3
             ? `${adlar.slice(0, 3).join(', ')} +${adlar.length - 3}`
             : adlar.join(', ')
-          : Array.isArray(h.assignedTo)
+          : studentIds.length
             ? `${ids.length} öğrenci`
             : '',
       });

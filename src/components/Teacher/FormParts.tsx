@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X, Mail, AlertTriangle, Check, Users, ChevronDown, Lock } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { cx } from '../ui/kit';
+import { dataService } from '../../services/dataService'; // Aşama 581
 import { baslikYaz } from '../../lib/baslik'; // Aşama 331
 import { callMail, type MailResult } from '../../lib/mailApi';
 import { detectSchoolLevelFromGrade } from '../../constants/schoolConstants';
@@ -98,14 +99,18 @@ export const DiscardBar: React.FC<{ onKeep: () => void; onDiscard: () => void }>
 );
 
 // ----------------------------------------------------------------------------- E-posta durumu ve kutusu
-let statusCache: { at: number; data: MailResult } | null = null;
+// Aşama 581: önbellek kullanıcıya göre (çıkışta sayfa yenilenmez; aynı sekmede giren başka öğretmen eski hesabın durumunu görmesin)
+let statusCache: { at: number; uid: string; data: MailResult } | null = null;
+const mailUid = () => dataService.getAuthSession()?.user?.id || '';
 export function useMailStatus(enabled = true): MailResult | null {
-  const [st, setSt] = useState<MailResult | null>(statusCache && Date.now() - statusCache.at < 5 * 60000 ? statusCache.data : null);
+  const [st, setSt] = useState<MailResult | null>(
+    statusCache && statusCache.uid === mailUid() && Date.now() - statusCache.at < 5 * 60000 ? statusCache.data : null
+  );
   useEffect(() => {
     if (!enabled || st) return;
     let alive = true;
     callMail('status').then((r) => {
-      statusCache = { at: Date.now(), data: r };
+      statusCache = { at: Date.now(), uid: mailUid(), data: r };
       if (alive) setSt(r);
     });
     return () => {
