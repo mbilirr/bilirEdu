@@ -293,9 +293,9 @@ export async function planKopyala(plan: DersPlani, hedefHafta: string): Promise<
 // ----------------------------------------------------------------------------- Haftalık Planlarım (SQL 538)
 export interface PlanOzeti {
   id: string;
-  /** Aşama 590: sınıf planı (ders_planlari) ya da öğrenci planı (öğrenci modunda verilen görevler) */
-  tur: 'sinif' | 'ogrenci';
-  /** Aşama 590: öğrenci planında öğrenci; sınıf planında boş */
+  /** Aşama 590: sınıf planı (ders_planlari), gönderilmiş sınıf planının bir öğrencisi (id = plan) ya da öğrenci planı */
+  tur: 'sinif' | 'sinif_ogrenci' | 'ogrenci';
+  /** Aşama 590: öğrenci satırlarında öğrenci; sınıf planında boş */
   studentId: string;
   ad: string;
   weekStart: string;
@@ -319,7 +319,7 @@ export async function planlarim(from: string | null, to: string | null): Promise
   }
   return ((res.data || []) as any[]).map((r) => ({
     id: String(r.id),
-    tur: r.tur === 'ogrenci' ? 'ogrenci' : 'sinif', // Aşama 590: 590 SQL'i yoksa yalnız sınıf planları gelir
+    tur: r.tur === 'ogrenci' || r.tur === 'sinif_ogrenci' ? r.tur : 'sinif', // Aşama 590: 590 SQL'i yoksa yalnız sınıf planları gelir
     studentId: r.student_id ? String(r.student_id) : '',
     ad: String(r.ad || ''),
     weekStart: String(r.week_start),

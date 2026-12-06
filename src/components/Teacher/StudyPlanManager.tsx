@@ -664,11 +664,11 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   // Aşama 520: Haftalık Planlarım → Aç / Yeniden Kullan sınıf planını o hafta o sınıfla açar
   // Aşama 590: öğrenci planı da açılır (öğrenci + hafta seçili); Yeniden Kullan → "Başkalarına / başka haftaya uygula"
   const planlarimdanAc = (r: PlanOzeti, kopyala: boolean) => {
-    if (r.tur === 'ogrenci') {
+    if (r.tur === 'ogrenci' || r.tur === 'sinif_ogrenci') { // Aşama 590b: gönderilmiş sınıf planının öğrencisi de öğrenci ekranında açılır
       konumlaRef.current = '';
       setClassFilter('all');
       setStudentId(r.studentId);
-      uygulaBekleRef.current = kopyala ? `${r.studentId}|${r.weekStart}` : '';
+      uygulaBekleRef.current = kopyala && r.tur === 'ogrenci' ? `${r.studentId}|${r.weekStart}` : '';
       openWeek(r.weekStart);
       setMode('student');
       return;
