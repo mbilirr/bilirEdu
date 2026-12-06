@@ -6,6 +6,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { BarChart3, ClipboardList, Plus, Settings2 } from 'lucide-react';
 import { PageHeader } from '../../ui/kit';
+import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { Yukleniyor } from '../../ui/Durum';
 import { lazyNamed, prefetchModules } from '../../../lib/lazyLoad';
 import { useHistoryState } from '../../../lib/useHistoryState';
@@ -38,7 +39,7 @@ export const TalepSayfasi: React.FC = () => {
         icon={ClipboardList}
         tone="warning"
         ust={idare ? 'Talepler' : undefined}
-        title={idare ? (gorunen === 'gelen' ? 'Gelen talepler' : 'Taleplerim') : 'Talepler'}
+        title={(idare && altSayfaAdi('talepler', gorunen)) || 'Talepler'}
         description={
           gorunen === 'gelen'
             ? 'Öğretmenlerin talepleri: onaylayın, satın alma birimine iletin, tamamlandı deyin'

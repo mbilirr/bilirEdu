@@ -57,8 +57,8 @@ export const POLICY_CATEGORIES: {
     label: 'Ders yoklaması',
     hint: 'Ders programından alınan yoklama',
     hints: {
-      veli: 'Derse gelmedi / geç kaldı bildirimi (ders sonu ya da gün sonu özeti) ve devamsızlık sınırı uyarısı; zamanı Yönetim › Ders programı › Ders saatleri altında',
-      ogretmen: 'Öğretmene ders yoklaması hatırlatması, idareye "ders yoklaması alınmadı" özeti ve devamsızlık sınırı özeti; alıcılar Yönetim › Ders programı › Ders saatleri altında',
+      veli: 'Derse gelmedi / geç kaldı bildirimi (ders sonu ya da gün sonu özeti) ve devamsızlık sınırı uyarısı; zamanı Yönetim › Program kurulumu › Ders saatleri altında',
+      ogretmen: 'Öğretmene ders yoklaması hatırlatması, idareye "ders yoklaması alınmadı" özeti ve devamsızlık sınırı özeti; alıcılar Yönetim › Program kurulumu › Ders saatleri altında',
     },
     channels: { ogrenci: [], veli: ['email', 'sms'], ogretmen: ['email', 'push', 'sms'] },
   },

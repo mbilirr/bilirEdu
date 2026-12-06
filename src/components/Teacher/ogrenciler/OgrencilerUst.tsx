@@ -4,9 +4,9 @@ import { Users, Plus, FileSpreadsheet, Download, ShieldCheck, KeyRound, VenusAnd
 import { PageHeader } from '../../ui/kit';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { useOgrenciBaglam } from './useOgrenciYonetimi';
+import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 
 // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı, sayısı yanında
-const AD = { students: 'Öğrenciler', classes: 'Sınıflar', teachers: 'Öğretmenler', zumreler: 'Zümreler', kocluk: 'Koçluk grupları' } as const;
 
 export function OgrencilerUst() {
   const { students, classes, setCredPickOpen, canSendAnyCred, activeTab, kisilerOgretmen, zumrelerAcik, canAddStudents, canAddClasses, setIsAddStudentOpen, setIsExcelModalOpen, setIsExcelUpdateOpen, setIsListExportOpen, setIsExcelClassModalOpen, setEditingStudent, setIsAddClassOpen, setIsGenderFillOpen, genderCounts, resetStudentForm, resetClassForm } = useOgrenciBaglam();
@@ -17,7 +17,7 @@ export function OgrencilerUst() {
         icon={Users}
         tone="brand"
         ust="Kişiler"
-        title={AD[activeTab]}
+        title={altSayfaAdi('students', activeTab) || 'Kişiler'}
         sayi={activeTab === 'students' ? students.length : activeTab === 'classes' ? classes.length : undefined}
         description={kisilerOgretmen ? 'Öğrenci, sınıf, öğretmen ve zümreler tek sayfada' : 'Öğrenci hesapları ve sınıflar'}
         actions={

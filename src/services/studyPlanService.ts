@@ -50,8 +50,6 @@ export interface PlanItem {
   createdBy: string;
   /** Aşama 164: görev öğrenciye e-postayla gönderildiği an */
   mailedAt: string | null;
-  /** Aşama 538: sınıf planından (tek kayıt, SQL 536) gelen görev; öğrenci planında tek tek değiştirilmez */
-  kaynakGorev?: string | null;
 }
 export interface PlanHeader {
   id: string;
@@ -202,7 +200,6 @@ function itemFromRow(r: any): PlanItem {
     sentAt: r.sent_at || null,
     createdBy: r.created_by ? String(r.created_by) : '',
     mailedAt: r.mailed_at || null,
-    kaynakGorev: r.kaynak_gorev ? String(r.kaynak_gorev) : null,
   };
 }
 function headerFromRow(r: any): PlanHeader {
@@ -302,8 +299,6 @@ function fail(error: any, fallback: string): never {
   const msg = String(error?.message || '');
   // Aşama 522: koçluk öğrencisinin planını yalnız koçu verir (veritabanı iletisi okunur hâle getirilir)
   if (/\[plan522\]/.test(msg)) throw new Error(msg.replace(/^.*\[plan522\]\s*/, ''));
-  // Aşama 538: sınıf planından gelen görev öğrenci planında tek tek değiştirilemez
-  if (/\[plan536\]/.test(msg)) throw new Error(msg.replace(/^.*\[plan536\]\s*/, ''));
   if (code === '42P01' || /does not exist|schema cache/i.test(msg)) {
     throw new Error('Haftalık plan için 18 numaralı SQL dosyasının Supabase\'te çalıştırılması gerekiyor.');
   }
@@ -346,7 +341,7 @@ async function yetkiNedeni(studentIds: string[], subject: string | null): Promis
     const iz = Array.isArray(d.izinsiz) ? d.izinsiz : [];
     if (iz.length) {
       const siniflar = Array.from(new Set(iz.map((x) => x.sinif).filter(Boolean)));
-      return `${siniflar.length ? `${siniflar.join(', ')} sınıfında ` : ''}${iz.length} öğrencinin planına görev verme yetkiniz yok (sınıf size atanmamış). Kurum yöneticiniz Yönetim › Öğretmenler › Sınıflar ve dersler'den açabilir.`;
+      return `${siniflar.length ? `${siniflar.join(', ')} sınıfında ` : ''}${iz.length} öğrencinin planına görev verme yetkiniz yok (sınıf size atanmamış). Kurum yöneticiniz Yönetim › Öğretmen hesapları › Sınıflar ve dersler'den açabilir.`;
     }
     return null;
   } catch {
@@ -907,8 +902,7 @@ export async function applyPlan(opts: {
   canUseSubject: (subject: string) => boolean;
 }): Promise<ApplyResult> {
   const out: ApplyResult = { students: 0, added: 0, skipped: 0, notAllowed: 0, failed: [] };
-  // Aşama 538: sınıf planından gelen görevler öğrenciye ayrıca kopyalanmaz (sınıf planı kendi "Başka haftaya kopyala"sıyla taşınır)
-  const allowed = opts.items.filter((i) => opts.canUseSubject(i.subject) && !i.kaynakGorev);
+  const allowed = opts.items.filter((i) => opts.canUseSubject(i.subject));
   out.notAllowed = opts.items.length - allowed.length;
   for (const sid of opts.targetStudentIds) {
     try {

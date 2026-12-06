@@ -7,9 +7,9 @@ import { MoreMenu } from '../../ui/MoreMenu';
 import { EtutStatusLegend } from '../EtutStatusLegend';
 import { EtutTakipView, DatePreset, DATE_PRESETS, TeacherPicker } from './ortak';
 import { useEtutBaglam } from './useEtutYonetimi';
+import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 
 // Aşama 448: görünüm düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı
-const AD = { calendar: 'Haftalık takvim', cards: 'Liste', attendance: 'Yoklama', takip: 'Takip' } as const;
 
 export function EtutlerUst() {
   const { etuts, students, classes, viewMode, setViewEtut, setIsSentCommunicationsOpen, setIsReportModalOpen, setIsScheduleExportOpen, setReportSelectedStudentId, isAdminView, wideView, scopeFilter, setScopeFilter, myEtuts, activeEtuts, setListSubject, listSubjects, effectiveListSubject, setListTeacher, subjectScopedEtuts, listTeachers, effectiveListTeacher, missingEtutIdsByTeacher, missingAttendanceByTeacher, ackMissing, blinkingTeachers, datePreset, setDatePreset, rangeFrom, setRangeFrom, rangeTo, setRangeTo, listEtuts, setListTime, timeFilterOn, timeSource, listTimes, effectiveListTime, cardEtuts, calendarEtuts, filtersOn, clearFilters, openEtutForm } = useEtutBaglam();
@@ -20,7 +20,7 @@ export function EtutlerUst() {
         icon={CalendarDays}
         tone="info"
         ust="Etütler"
-        title={AD[viewMode]}
+        title={altSayfaAdi('etuts', viewMode) || 'Etütler'}
         sayi={viewMode === 'cards' ? activeEtuts.length : undefined}
         description="Etüt ve birebir çalışma planı, yoklama ve analiz"
         actions={

@@ -870,7 +870,7 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
             <div className="flex flex-wrap items-center gap-2" id="plan-status">
               {/* Aşama 265: plan kapalı sınıf / öğrenci (öğrenci görünümündeki uyarıyla aynı) */}
               {planKapali.size > 0 && (
-                <span className="ui-chip ui-chip-warning" id="plan-ogr-kapali" title="Yönetim › Bölümler ve sınıflar › Öğrenci bölümlerinden açılabilir">
+                <span className="ui-chip ui-chip-warning" id="plan-ogr-kapali" title="Yönetim › Açık bölümler › Öğrenci bölümlerinden açılabilir">
                   <Lock className="w-3.5 h-3.5" />
                   {planHepsiKapali
                     ? `Haftalık plan ${kapaliSiniflar.length === 1 ? `${className(kapaliSiniflar[0])} sınıfına` : 'seçili sınıflara'} kapalı`

@@ -693,7 +693,7 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
 
       {can.ders && hata && !veri && <p className="od-err">{hata}</p>}
       {can.ders && veri && !ayar?.kayitli && (
-        <p className="od-sub">Ders saatleri kaydedilmemiş; yoklama haritası kurum yöneticisi Yönetim › Ders programı'nı tamamlayınca görünür.</p>
+        <p className="od-sub">Ders saatleri kaydedilmemiş; yoklama haritası kurum yöneticisi Yönetim › Program kurulumu'nu tamamlayınca görünür.</p>
       )}
 
       {/* ===== YOKLAMA HARİTASI ===== */}

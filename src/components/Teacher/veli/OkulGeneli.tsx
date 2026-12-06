@@ -89,7 +89,7 @@ const ToplantiTakibi: React.FC<{ toplantilar: Toplanti[] }> = ({ toplantilar }) 
   if (!t) {
     return (
       <div className="ui-card">
-        <EmptyState icon={CalendarDays} title="Son 60 günde veli toplantısı yok" description="Toplantı randevusu sekmesinden açılan toplantılar burada izlenir." />
+        <EmptyState icon={CalendarDays} title="Son 60 günde veli toplantısı yok" description="Veli toplantısı sayfasından açılan toplantılar burada izlenir." />
       </div>
     );
   }

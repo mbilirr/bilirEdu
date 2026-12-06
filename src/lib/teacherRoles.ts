@@ -77,7 +77,7 @@ export type PermKey = 'karne_gonder' | 'duyuru' | 'veli_bilgi' | 'ogrenci_ekle_s
 export const PERM_PREFIX = 'izin:';
 export const PERM_DEFS: Array<{ key: PermKey; label: string; hint: string }> = [
   { key: 'karne_gonder', label: 'Sınav karnesi gönderme', hint: 'Deneme karnesini öğrenciye / veliye e-posta ve SMS ile gönderir' },
-  { key: 'duyuru', label: 'Veli / öğrenci duyurusu', hint: 'Mesajlar › Veli / Öğrenci Duyurusu (e-posta, SMS)' },
+  { key: 'duyuru', label: 'Veli / öğrenci duyurusu', hint: 'Mesajlar › Veli duyurusu / Öğrenci duyurusu (e-posta, SMS)' },
   { key: 'veli_bilgi', label: 'Veli iletişim bilgileri', hint: 'Veli ve öğrenci telefonu / e-postasını görür' },
   { key: 'ogrenci_ekle_sil', label: 'Öğrenci ekleme / silme', hint: 'Kuruma öğrenci ekler, öğrenci siler' },
   { key: 'ogrenci_duzenle', label: 'Öğrenci düzenleme', hint: 'Öğrenci bilgisini düzenler, sınıfını değiştirir' },

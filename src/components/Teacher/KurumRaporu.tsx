@@ -363,7 +363,7 @@ export const KurumRaporu: React.FC<Props> = ({ open, onClose, ilkBolum = 'yoklam
               {gt.ayar?.kayitli && <span className="text-muted">Geciken: ders bitiminden {gt.ayar.gecikmeDk} dk sonra</span>}
             </div>
             {!gt.ayar?.kayitli ? (
-              <p className="text-xs text-muted">Ders saatleri kaydedilmemiş (Yönetim › Ders programı).</p>
+              <p className="text-xs text-muted">Ders saatleri kaydedilmemiş (Yönetim › Program kurulumu).</p>
             ) : gunSatirlar.length === 0 ? (
               <p className="text-xs text-muted">Bu gün programda ders yok.</p>
             ) : (

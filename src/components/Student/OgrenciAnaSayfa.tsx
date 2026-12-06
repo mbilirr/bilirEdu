@@ -607,14 +607,14 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   }, [student.id, can.deneme, denemeSurum]);
 
   // ================================================================ MENÜ (sol şerit)
-  const menu: AkMenuOge[] = [ // Aşama 438: kisa = simge altındaki ad
+  const menu: AkMenuOge[] = [ // Aşama 438: kisa = simge altındaki ad · 571: adlar StudentPortal SOL_MENU ile aynı
     { id: 'home', title: 'Ana sayfa', icon: Home, current: true, onClick: () => undefined },
     ...(can.odev ? [{ id: 'homework', title: 'Ödevlerim', kisa: 'Ödev', icon: BookOpen, badge: yeni.odev.length, onClick: () => go('homework') }] : []),
     ...(can.etut ? [{ id: 'etuts', title: 'Etütlerim', kisa: 'Etüt', icon: Calendar, badge: yeni.etut.length, onClick: () => go('etuts') }] : []),
-    ...(can.soru ? [{ id: 'questions', title: 'Soru sayım', kisa: 'Soru', icon: HelpCircle, onClick: () => go('questions') }] : []),
-    ...(can.ders ? [{ id: 'grades', title: 'Dersler ve devamsızlık', kisa: 'Ders', icon: Award, onClick: () => go('grades') }] : []),
+    ...(can.soru ? [{ id: 'questions', title: 'Soru takibim', kisa: 'Soru', icon: HelpCircle, onClick: () => go('questions') }] : []),
+    ...(can.ders ? [{ id: 'grades', title: 'Derslerim', kisa: 'Ders', icon: Award, onClick: () => go('grades') }] : []),
     ...(can.deneme ? [{ id: 'deneme', title: 'Deneme sonuçlarım', kisa: 'Deneme', icon: BarChart3, onClick: () => go('deneme') }] : []),
-    ...(can.mesaj ? [{ id: 'messages', title: 'Öğretmene soru sor', kisa: 'Mesaj', icon: MessageSquare, badge: yeni.mesaj.length, onClick: () => go('messages') }] : []),
+    ...(can.mesaj ? [{ id: 'messages', title: 'Öğretmene sor', kisa: 'Mesaj', icon: MessageSquare, badge: yeni.mesaj.length, onClick: () => go('messages') }] : []),
     ...(serbestAcik ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => setKendinAcik(true) }] : []), // Aşama 397
     { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifs, onClick: onOpenNotifications },
   ].map((m, i) => ({ ...(i === 1 ? { ...m, sep: true } : m), alt: altGrup ? () => altGrup(m.id) : undefined })); // ana sayfadan sonra ayraç · Aşama 448: alt sayfalar
@@ -1025,7 +1025,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
           <p>Günlük soru sayın{hafta.hedef ? ' · kesik çizgi günlük hedef' : ''}</p>
         </div>
         <button type="button" className="od-link" onClick={() => go('questions')}>
-          Soru sayım <ArrowRight />
+          Soru takibim <ArrowRight />
         </button>
       </div>
       <div className="kl-bars7" aria-label={`Bu hafta ${hafta.toplam} soru`}>
@@ -1233,7 +1233,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                     <Plus /> Soru gir
                   </button>
                   <button type="button" className="ak-btn ghost" onClick={() => go('questions')}>
-                    Soru sayım
+                    Soru takibim
                   </button>
                 </div>
               </div>

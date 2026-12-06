@@ -39,6 +39,7 @@ import { SolMenu, type AkMenuOge, type AkAltGrup } from '../Layout/SolMenu'; // 
 import type { AltSayfa } from '../Layout/altSayfalar';
 import { altSayfaIste, guncelDeger, useHistoryState } from '../../lib/useHistoryState'; // Aşama 448
 import { IconBox, Modal, PageHeader, type Tone } from '../ui/kit'; // Aşama 351: Modal · 405: PageHeader
+import { baslikYaz } from '../../lib/baslik'; // Aşama 571
 import { ogrenciEtutDurum } from '../../lib/etutOgrenciDurum'; // Aşama 214
 import { readStudentTab, pushStudentTab } from '../../lib/studentRoute';
 import { PushOptInCard } from '../Common/PushOptInCard';
@@ -64,22 +65,23 @@ const ALT_BOX = 'inline-flex items-center justify-center md:justify-start gap-1.
 const STUDENT_TILES: Array<{ tab: StudentTabType; id: string; label: string; icon: typeof BookOpen; tone: Tone }> = [
   { tab: 'homework', id: 'student-nav-homework-card-btn', label: 'Ödevlerim', icon: BookOpen, tone: 'warning' },
   { tab: 'etuts', id: 'student-nav-etuts-card-btn', label: 'Etütlerim', icon: Calendar, tone: 'info' },
-  { tab: 'questions', id: 'student-nav-questions-card-btn', label: 'Soru Sayısı', icon: HelpCircle, tone: 'success' },
-  { tab: 'grades', id: 'student-nav-grades-card-btn', label: 'Not-Devamsızlık', icon: Award, tone: 'brand' },
-  { tab: 'messages', id: 'student-nav-messages-card-btn', label: 'Öğretmene Soru Sor', icon: MessageSquare, tone: 'info' },
+  { tab: 'questions', id: 'student-nav-questions-card-btn', label: 'Soru Takibim', icon: HelpCircle, tone: 'success' },
+  { tab: 'grades', id: 'student-nav-grades-card-btn', label: 'Derslerim', icon: Award, tone: 'brand' },
+  { tab: 'messages', id: 'student-nav-messages-card-btn', label: 'Öğretmene Sor', icon: MessageSquare, tone: 'info' },
   { tab: 'deneme', id: 'student-nav-deneme-card-btn', label: 'Deneme Sonuçlarım', icon: BarChart3, tone: 'neutral' },
 ];
 
 // Aşama 260: sol simge menü (ana sayfadaki menüyle aynı ad, simge ve sıra)
+// Aşama 571: adlar sadeleşti (Soru takibim, Derslerim, Öğretmene sor, Etüt listesi, Genel karne, Kazanım takibi)
 // Aşama 448: öğrenci bölümlerinin alt sayfaları (sayfadaki seçim düğmeleri kaldırıldı; menüden seçilir)
 const OGR_ALT: Partial<Record<StudentTabType, { anahtar: string; ilk: string; liste: AltSayfa[] }>> = {
-  etuts: { anahtar: 'ogr.etut.view', ilk: 'calendar', liste: [{ id: 'calendar', title: 'Haftalık takvim' }, { id: 'cards', title: 'Kartlar' }] },
+  etuts: { anahtar: 'ogr.etut.view', ilk: 'calendar', liste: [{ id: 'calendar', title: 'Haftalık takvim' }, { id: 'cards', title: 'Etüt listesi' }] },
   deneme: {
     anahtar: 'ogr.deneme.tur',
     ilk: 'genel',
     liste: [
-      { id: 'genel', title: 'Birleştirilmiş karne' },
-      { id: 'kazanim', title: 'Kazanım takip' },
+      { id: 'genel', title: 'Genel karne' },
+      { id: 'kazanim', title: 'Kazanım takibi' },
       { id: 'plan', title: 'Çalışma planı' },
       { id: 'oncelik', title: 'Öncelikli konular' },
     ],
@@ -89,10 +91,10 @@ const OGR_ALT: Partial<Record<StudentTabType, { anahtar: string; ilk: string; li
 const SOL_MENU: Array<{ tab: Exclude<StudentTabType, 'home'>; title: string; kisa: string; icon: React.ComponentType }> = [ // Aşama 438: kisa = simge altındaki ad
   { tab: 'homework', title: 'Ödevlerim', kisa: 'Ödev', icon: BookOpen },
   { tab: 'etuts', title: 'Etütlerim', kisa: 'Etüt', icon: Calendar },
-  { tab: 'questions', title: 'Soru sayım', kisa: 'Soru', icon: HelpCircle },
-  { tab: 'grades', title: 'Dersler ve devamsızlık', kisa: 'Ders', icon: Award },
+  { tab: 'questions', title: 'Soru takibim', kisa: 'Soru', icon: HelpCircle },
+  { tab: 'grades', title: 'Derslerim', kisa: 'Ders', icon: Award },
   { tab: 'deneme', title: 'Deneme sonuçlarım', kisa: 'Deneme', icon: BarChart3 },
-  { tab: 'messages', title: 'Öğretmene soru sor', kisa: 'Mesaj', icon: MessageSquare },
+  { tab: 'messages', title: 'Öğretmene sor', kisa: 'Mesaj', icon: MessageSquare },
 ];
 
 // Aşama 165: sekme → öğrenci bölümü
@@ -200,7 +202,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     if (!t || !tabOpen(tab as StudentTabType)) return null;
     const g = guncelDeger(t.anahtar);
     return {
-      liste: t.liste,
+      liste: t.liste.map((x) => ({ ...x, title: baslikYaz(x.title) })), // Aşama 571: menüde başlık yazımı (sayfa başlığıyla aynı)
       secili: activeTab === tab ? (typeof g === 'string' ? g : t.ilk) : null,
       sec: (id) => {
         altSayfaIste(t.anahtar, id);
@@ -568,7 +570,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               id="student-subnav-messages-btn"
               type="button"
               aria-pressed={activeTab === 'messages'}
-              title="Öğretmene Soru Sor"
+              title="Öğretmene Sor"
               onClick={() => setActiveTab('messages')}
               className={`ui-btn ui-btn-sm ${ALT_BOX} ${activeTab === 'messages' ? 'ui-btn-primary' : 'ui-btn-secondary'} md:hidden`}
             >
@@ -823,7 +825,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               <h3 className="text-base font-bold text-fg flex items-center space-x-2">
                 <Calendar className="w-5 h-5 text-brand-fg" />
                 {/* Aşama 448: görünüm düğmeleri kaldırıldı (menüde); başlık bulunulan alt sayfanın adı */}
-                <span>{etutViewMode === 'calendar' ? 'Haftalık takvim' : `Kartlar (${myEtuts.length})`}</span>
+                <span>{etutViewMode === 'calendar' ? 'Haftalık Takvim' : `Etüt Listesi (${myEtuts.length})`}</span>
               </h3>
               <p className="text-xs text-muted mt-0.5">
                 Size tanımlanmış haftalık etütleri inceleyebilir, takviminize ekleyebilirsiniz.
@@ -933,7 +935,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       {/* TAB 3: GRADES & ATTENDANCE */}
       {activeTab === 'grades' && tabOpen('grades') && (
         <div className="space-y-6">
-          <PageHeader icon={Award} tone="brand" title="Not ve Devamsızlık" description="Ders programın, devamsızlığın ve sınav notların" />
+          <PageHeader icon={Award} tone="brand" title="Derslerim" description="Ders programın, devamsızlığın ve sınav notların" />
           {/* Aşama 223: ders saati yoklamasından kendi devamsızlığı (yalnız bu sekme açılınca okunur) */}
           {/* Aşama 231: kendi sınıfının haftalık ders programı (ders programı kullanılmayan kurumda görünmez) */}
           {/* Aşama 292: iki bölüm de aynı bağlantı hatasını yazarsa uyarı bir kez görünür */}
@@ -1051,7 +1053,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       {/* TAB 4: MESSAGES */}
       {activeTab === 'messages' && tabOpen('messages') && (
         <div className="space-y-6">
-        <PageHeader icon={MessageSquare} tone="info" title="Öğretmene Soru Sor" description="Sorunu yaz, öğretmenin yanıtı burada görünür" />
+        <PageHeader icon={MessageSquare} tone="info" title="Öğretmene Sor" description="Sorunu yaz, öğretmenin yanıtı burada görünür" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Send Form */}
           <div className="lg:col-span-5 bg-surface border border-line rounded-2xl p-6 shadow-xl space-y-4">

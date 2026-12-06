@@ -23,6 +23,7 @@ import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
 import { SIK_HARF, TUR_AD, ZORLUK_AD, listOyunSorulari, silOyunSorulari, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
+import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { OYUN_SINIFLARI, tarihYaz } from './ortak';
 
 const TahtaKurulum = lazyNamed<React.ComponentProps<typeof import('./tahta/TahtaKurulum').TahtaKurulum>>(() => import('./tahta/TahtaKurulum'), 'TahtaKurulum');
@@ -42,7 +43,6 @@ type TurSuzgec = '' | OyunSoruTur;
 const norm = (v: string) => v.toLocaleLowerCase('tr-TR');
 
 // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı
-const OYUN_SEKME_AD = { oyunlarim: 'Oyunlarım', ogrenciler: 'Öğrenciler', turnuva: 'Turnuvalar', banka: 'Soru bankası' } as const;
 
 export const OyunlarSayfasi: React.FC = () => {
   const [liste, setListe] = useState<OyunSoru[] | null>(null);
@@ -145,7 +145,7 @@ export const OyunlarSayfasi: React.FC = () => {
         icon={Gamepad2}
         tone="info"
         ust="Oyunlar"
-        title={OYUN_SEKME_AD[sekme]}
+        title={altSayfaAdi('oyunlar', sekme) || 'Oyunlar'}
         description="Soru bankasından oyun hazırla, bağlantıyı öğrencilerine ver"
         actions={
           sekme === 'banka' ? (

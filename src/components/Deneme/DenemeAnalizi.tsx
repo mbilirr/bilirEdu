@@ -20,6 +20,7 @@ import { usePagedList, ShowMoreBar } from '../../lib/listPaging';
 import { matchTurkishSearch, turkishCompare } from '../../utils/turkishSearch';
 import { currentAcademicYear } from '../../lib/importNormalize';
 import { useQuickFocus } from '../../lib/quickFocus';
+import { altSayfaAdi } from '../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 
 // Aşama 111: deneme listesi süzgeçleri (herkese aynı; öğretmende seçenekler yalnız görebildiği denemelerden gelir)
@@ -66,7 +67,6 @@ const DenemeWizard: React.FC<DenemeWizardProps> = (p) => (
 );
 
 type Tab = 'denemeler' | 'karne' | 'etut' | 'kazanim';
-const DENEME_SEKME_AD: Record<Tab, string> = { denemeler: 'Denemeler', karne: 'Karneler', etut: 'Etüt yönlendirme', kazanim: 'Kazanım bankası' };
 // Aşama 52: görünüm tarayıcı geçmişine yazılır (yalnızca kimlik tutulur; deneme nesnesi bellekte kalır)
 // Aşama 90: 'draft' = yarım kalmış yeni deneme (kaldığı adımdan sihirbazda açılır)
 type View = { kind: 'list' } | { kind: 'new' } | { kind: 'upload'; id: string } | { kind: 'detail'; id: string } | { kind: 'draft'; id: string };
@@ -302,7 +302,7 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
       icon={BarChart3}
       tone="brand"
       ust="Deneme Analizi"
-      title={DENEME_SEKME_AD[tab]} // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde)
+      title={altSayfaAdi('deneme', tab) || 'Deneme Analizi'} // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde)
       description={sinif ? `${sinifEtiketi(sinif)}: optik sonuçları, puan, kazanım analizi, karneler ve etüt yönlendirme` : "5-8. sınıf optik sonuçları, puan, kazanım analizi, karneler ve etüt yönlendirme"}
       actions={
         sinif && tab === 'denemeler' && view.kind === 'list' && !setupMissing && (!readOnly || !plain) ? (

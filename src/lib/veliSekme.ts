@@ -13,8 +13,8 @@ export const VELI_SEKME_ANAHTARI = 'veli.sekme';
 export const VELI_SEKME_AD: Record<VeliSekme, string> = {
   sinifim: 'Sınıfım',
   okul: 'Okul geneli',
-  gelen: 'Size yönlendirilenler',
-  toplanti: 'Toplantı randevusu',
+  gelen: 'Bana yönlendirilenler', // Aşama 571
+  toplanti: 'Veli toplantısı', // Aşama 571
   masa: 'Öğretmen masası',
 };
 

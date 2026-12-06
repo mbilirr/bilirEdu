@@ -314,8 +314,8 @@ const STUDENT_ITEMS: Array<{ id: StudentBottomTab; title: string; icon: React.Co
   { id: 'home', title: 'Ana Sayfa', icon: Home },
   { id: 'homework', title: 'Ödevler', icon: BookOpen },
   { id: 'etuts', title: 'Etütler', icon: CalendarDays },
-  { id: 'questions', title: 'Sorular', icon: HelpCircle },
-  { id: 'grades', title: 'Notlar', icon: Award },
+  { id: 'questions', title: 'Soru', icon: HelpCircle }, // Aşama 571: sol menüdeki kısa adlarla aynı
+  { id: 'grades', title: 'Ders', icon: Award },
 ];
 
 export const StudentBottomNav: React.FC<{

@@ -41,7 +41,7 @@ export const TEACHER_NAV: TeacherNavItem[] = [
     id: 'user_management',
     kisa: 'Yönetim',
     title: 'Yönetim',
-    description: 'Kullanıcılar, yetkiler ve veri yedeği',
+    description: 'Kurum ayarları, hesaplar ve yetkiler', // Aşama 571: alt sayfa adlarıyla aynı dil
     icon: ShieldCheck,
     tone: 'warning',
     adminOnly: true,

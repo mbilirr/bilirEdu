@@ -206,7 +206,7 @@ export const YeniKurumModal: React.FC<{ open: boolean; onClose: () => void; onDo
           <p className="text-muted">
             {/* Aşama 187: kısaltıldı */}
             {bireysel
-              ? 'Sonraki adım: hesap sahibi Yönetim > Öğrenciler bölümünden sınıf ve öğrencilerini ekler; ödev, etüt ve haftalık planı kendi verir.'
+              ? 'Sonraki adım: hesap sahibi Yönetim › Öğrenci hesapları bölümünden sınıf ve öğrencilerini ekler; ödev, etüt ve haftalık planı kendi verir.'
               : 'Sonraki adım: kurum yöneticisi öğretmen, sınıf ve öğrencilerini ekler. Roller verilince "Kurum Ayarları"ndan Rol yetkilerini açın.'}
           </p>
         </div>

@@ -22,6 +22,7 @@ import type { KurumRow } from '../../lib/kurumSettings';
 import { useQuickFocus } from '../../lib/quickFocus'; // Aşama 244
 import { useHistoryState } from '../../lib/useHistoryState';
 import { KurumOzetKartlari } from './KurumOzetKartlari'; // Aşama 336
+import { YONETIM_KURUM_AD, YONETIM_UST_AD } from '../Layout/altSayfalar'; // Aşama 571
 
 // ============================================================================
 // Aşama 143: YÖNETİM SAYFASI — tek uzun sayfa yerine bölümler (Örnek A, 3 Kasım 2026)
@@ -51,7 +52,7 @@ type UstSekme = 'kurumlar' | 'bildirim' | 'yedek' | 'kendi';
 type KurumSekme = 'genel' | 'ogretmen' | 'ogrenci' | 'roller' | 'bolumler' | 'dersler' | 'yil' | 'gecmis'; // Aşama 217: dersler · 307: gecmis · 350: yil
 
 const STORE_KEY = 'edu_yonetim_v1';
-const UST_AD: Record<UstSekme, string> = { kurumlar: 'Kurumlar', bildirim: 'Bildirim ve SMS', yedek: 'Yedek ve bakım', kendi: 'Kendi alanım' };
+const UST_AD: Record<UstSekme, string> = YONETIM_UST_AD; // Aşama 571: adlar tek kaynak (Layout/altSayfalar)
 interface Saved {
   ust?: UstSekme;
   kurumId?: string;
@@ -186,15 +187,16 @@ export const YonetimSayfasi: React.FC<{
     }
   };
 
+  // Aşama 571: adlar tek kaynak (YONETIM_KURUM_AD; menüyle aynı)
   const tumAltSekmeler: Array<{ value: KurumSekme; label: string; id: string }> = [
-    { value: 'genel', label: 'Genel', id: 'yonetim-alt-genel' },
-    { value: 'ogretmen', label: 'Öğretmenler', id: 'yonetim-alt-ogretmen' },
-    { value: 'ogrenci', label: 'Öğrenciler', id: 'yonetim-alt-ogrenci' },
-    { value: 'roller', label: 'Roller ve yetkiler', id: 'yonetim-alt-roller' },
-    { value: 'bolumler', label: 'Bölümler ve sınıflar', id: 'yonetim-alt-bolumler' },
-    { value: 'dersler', label: 'Ders programı', id: 'yonetim-alt-dersler' }, // Aşama 217
-    { value: 'yil', label: 'Eğitim yılı', id: 'yonetim-alt-yil' }, // Aşama 350
-    { value: 'gecmis', label: 'İşlem geçmişi', id: 'yonetim-alt-gecmis' }, // Aşama 307
+    { value: 'genel', label: YONETIM_KURUM_AD.genel, id: 'yonetim-alt-genel' },
+    { value: 'ogretmen', label: YONETIM_KURUM_AD.ogretmen, id: 'yonetim-alt-ogretmen' },
+    { value: 'ogrenci', label: YONETIM_KURUM_AD.ogrenci, id: 'yonetim-alt-ogrenci' },
+    { value: 'roller', label: YONETIM_KURUM_AD.roller, id: 'yonetim-alt-roller' },
+    { value: 'bolumler', label: YONETIM_KURUM_AD.bolumler, id: 'yonetim-alt-bolumler' },
+    { value: 'dersler', label: YONETIM_KURUM_AD.dersler, id: 'yonetim-alt-dersler' }, // Aşama 217
+    { value: 'yil', label: YONETIM_KURUM_AD.yil, id: 'yonetim-alt-yil' }, // Aşama 350
+    { value: 'gecmis', label: YONETIM_KURUM_AD.gecmis, id: 'yonetim-alt-gecmis' }, // Aşama 307
   ];
   const BIREYSEL_SEKMELER: KurumSekme[] = ['genel', 'ogrenci', 'bolumler', 'yil'];
   // Aşama 434: Ders programı sekmesi yalnız kayıt işleri içerir; Ders programı ve Devamsızlık görev alanları ikisi de kapalı

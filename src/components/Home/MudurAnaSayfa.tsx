@@ -779,7 +779,7 @@ export const MudurAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
           </span>
           <span>
             <b>Tatil günleri girilmedi.</b> Resmi tatillerde dersler "yoklama gecikti" sayılır, öğretmenlere boşuna hatırlatma gider.
-            {!can.tatilYaz && ' Kurum yöneticisi Yönetim › Ders programı bölümünden ekleyebilir.'}
+            {!can.tatilYaz && ' Kurum yöneticisi Yönetim › Program kurulumu bölümünden ekleyebilir.'}
           </span>
           {can.tatilYaz && (
             <button type="button" className="ak-btn w-24" onClick={() => setTatilAcik(true)}>

@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { PageHeader, cx } from '../ui/kit';
+import { altSayfaAdi } from '../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { TeacherAnnouncements } from './TeacherAnnouncements';
 import { ParentAnnouncements } from './ParentAnnouncements';
 import { EtutNotesInbox, useEtutNotes } from './EtutNotesInbox';
@@ -179,7 +180,7 @@ export const TeacherMessages: React.FC<TeacherMessagesProps> = ({ messages }) =>
         tone="danger"
         description={unreadCount ? `${unreadCount} okunmamış mesaj` : 'Öğrenci soruları ve duyurular'} // Aşama 405: alt yazı her zaman (öteki sayfalarla aynı başlık düzeni)
         ust="Mesajlar"
-        title={section === 'announce' ? 'Duyuru gönder' : section === 'parents' ? 'Veli duyurusu' : section === 'etutNotes' ? 'Etüt notları' : 'Gelen'}
+        title={altSayfaAdi('messages', section) || 'Mesajlar'}
         sayi={section === 'etutNotes' && etutNotes.unseen ? etutNotes.unseen : undefined}
       />
 

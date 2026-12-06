@@ -4,11 +4,13 @@
 // buradan okur. Sayfanın üstündeki sekme düğmeleri kaldırıldı; sayfa seçili alt sayfayı kendi geçmiş anahtarından
 // (useHistoryState) okur, menü aynı anahtara yazar (altSayfaIste). Koşullar sayfanın kendi koşullarıyla aynı
 // dataService işlevleridir: kapalı / yetkisiz alt sayfa hiçbir yerde çizilmez.
+// Aşama 571: adlar sadeleşti (Ödev kontrolü, Etüt listesi, Gelen mesajlar, Ders programım, Kurum ayarları…), sayfa başlıkları altSayfaAdi ile buradan okunur.
 // Aşama 462: Veli İletişimi de burada; alt sayfaları sunucudaki özetten gelir (lib/veliSekme.ts son bilinen liste).
 // ============================================================================
 import type { TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
 import { altSayfaIste, guncelDeger } from '../../lib/useHistoryState';
+import { baslikYaz } from '../../lib/baslik';
 import { VELI_SEKME_AD, VELI_SEKME_ANAHTARI, veliMenuSekmeleri, veliMenuYukle } from '../../lib/veliSekme';
 
 export interface AltSayfa {
@@ -25,20 +27,27 @@ interface Tanim {
   ek?: Record<string, unknown>; // alt sayfa değişince birlikte sıfırlanan anahtarlar
 }
 
+/** Aşama 571: Yönetim › kurum alt sayfalarının adları tek kaynak (menü + YonetimSayfasi başlık ve düğmeleri) */
+export const YONETIM_KURUM_AD = {
+  genel: 'Kurum ayarları',
+  ogretmen: 'Öğretmen hesapları',
+  ogrenci: 'Öğrenci hesapları',
+  roller: 'Roller ve yetkiler',
+  bolumler: 'Açık bölümler',
+  dersler: 'Program kurulumu',
+  yil: 'Eğitim yılı',
+  gecmis: 'İşlem geçmişi',
+} as const;
+/** Aşama 571: sistem sahibinin Yönetim alt sayfaları (menü + sayfa başlığı) */
+export const YONETIM_UST_AD = { kurumlar: 'Kurumlar', bildirim: 'Bildirim ve SMS', yedek: 'Yedek ve bakım', kendi: 'Kendi alanım' } as const;
+
 const yonetimKurum = (): Array<AltSayfa | false> => {
   const bireysel = dataService.getMyKurum().tur === 'bireysel';
   const ders = dataService.idareAlan('ders') || dataService.idareAlan('devam');
-  const hepsi: Array<AltSayfa & { bireysel?: boolean }> = [
-    { id: 'genel', title: 'Genel', bireysel: true },
-    { id: 'ogretmen', title: 'Öğretmenler' },
-    { id: 'ogrenci', title: 'Öğrenciler', bireysel: true },
-    { id: 'roller', title: 'Roller ve yetkiler' },
-    { id: 'bolumler', title: 'Bölümler ve sınıflar', bireysel: true },
-    { id: 'dersler', title: 'Ders programı' },
-    { id: 'yil', title: 'Eğitim yılı', bireysel: true },
-    { id: 'gecmis', title: 'İşlem geçmişi' },
-  ];
-  return hepsi.map((x) => (bireysel && !x.bireysel) || (x.id === 'dersler' && !ders) ? false : { id: x.id, title: x.title });
+  const BIREYSEL = ['genel', 'ogrenci', 'bolumler', 'yil'];
+  return (Object.keys(YONETIM_KURUM_AD) as Array<keyof typeof YONETIM_KURUM_AD>).map((id) =>
+    (bireysel && !BIREYSEL.includes(id)) || (id === 'dersler' && !ders) ? false : { id, title: YONETIM_KURUM_AD[id] }
+  );
 };
 
 const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
@@ -57,7 +66,7 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
     anahtar: 'hw.tab',
     ilk: 'tracker',
     sayfalar: () => [
-      { id: 'tracker', title: 'Ödev kontrol' },
+      { id: 'tracker', title: 'Ödev kontrolü' },
       { id: 'all', title: 'Tüm ödevler' },
       { id: 'plan', title: 'Haftalık plan' },
     ],
@@ -67,18 +76,18 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
     ilk: 'calendar',
     sayfalar: () => [
       { id: 'calendar', title: 'Haftalık takvim' },
-      { id: 'cards', title: 'Liste' },
+      { id: 'cards', title: 'Etüt listesi' },
       { id: 'attendance', title: 'Yoklama' },
-      dataService.seesAllEtuts() && { id: 'takip', title: 'Takip' },
+      dataService.seesAllEtuts() && { id: 'takip', title: 'Katılım takibi' },
     ],
   }),
   messages: () => ({
     anahtar: 'messages.section',
     ilk: 'inbox',
     sayfalar: () => [
-      { id: 'inbox', title: 'Gelen' },
+      { id: 'inbox', title: 'Gelen mesajlar' },
       dataService.canSeeEtutNotesTab() && { id: 'etutNotes', title: 'Etüt notları' },
-      { id: 'announce', title: 'Duyuru gönder' },
+      { id: 'announce', title: 'Öğrenci duyurusu' },
       dataService.canSendParentAnnouncements() && { id: 'parents', title: 'Veli duyurusu' },
     ],
   }),
@@ -89,8 +98,8 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
       ilk: idare ? 'okul' : 'program',
       sayfalar: () => [
         idare && { id: 'okul', title: 'Okul geneli' },
-        { id: 'program', title: idare ? 'Programım' : 'Program' },
-        dataService.canUseNotlar() && { id: 'notlar', title: 'Notlar' },
+        { id: 'program', title: 'Ders programım' },
+        dataService.canUseNotlar() && { id: 'notlar', title: 'Sınav notları' },
       ],
     };
   },
@@ -121,7 +130,7 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
     ilk: 'oyunlarim',
     sayfalar: () => [
       { id: 'oyunlarim', title: 'Oyunlarım' },
-      { id: 'ogrenciler', title: 'Öğrenciler' },
+      { id: 'ogrenciler', title: 'Öğrenci gelişimi' },
       { id: 'turnuva', title: 'Turnuvalar' },
       { id: 'banka', title: 'Soru bankası' },
     ],
@@ -142,12 +151,7 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
       ? {
           anahtar: 'yonetim.ust',
           ilk: 'kurumlar',
-          sayfalar: () => [
-            { id: 'kurumlar', title: 'Kurumlar' },
-            { id: 'bildirim', title: 'Bildirim ve SMS' },
-            { id: 'yedek', title: 'Yedek ve bakım' },
-            { id: 'kendi', title: 'Kendi alanım' },
-          ],
+          sayfalar: () => (Object.keys(YONETIM_UST_AD) as Array<keyof typeof YONETIM_UST_AD>).map((id) => ({ id, title: YONETIM_UST_AD[id] })),
         }
       : { anahtar: 'yonetim.alt', ilk: 'ogrenci', sayfalar: yonetimKurum },
 };
@@ -162,7 +166,8 @@ export interface AltSayfaGrubu {
 export function altSayfaGrubu(tab: TeacherTabType): AltSayfaGrubu | null {
   const t = TANIMLAR[tab]?.();
   if (!t) return null;
-  const liste = t.sayfalar().filter((x): x is AltSayfa => !!x);
+  // Aşama 571: menüde alt sayfa adları sayfa başlığıyla aynı yazımda (baslikYaz; sayfa başlığı PageHeader'da aynı kuralla yazılır)
+  const liste = t.sayfalar().filter((x): x is AltSayfa => !!x).map((x) => ({ ...x, title: baslikYaz(x.title) }));
   if (liste.length < 2) return null;
   const g = guncelDeger(t.anahtar);
   const secili = typeof g === 'string' && liste.some((x) => x.id === g) ? g : liste.some((x) => x.id === t.ilk) ? t.ilk : liste[0].id;
@@ -176,7 +181,7 @@ export function altSayfaGrubu(tab: TeacherTabType): AltSayfaGrubu | null {
   };
 }
 
-/** Sayfa başlığı için seçili alt sayfanın adı (yoksa undefined) */
+/** Sayfa başlığı için seçili alt sayfanın adı (yoksa undefined). Aşama 571: sayfalar başlığı buradan okur (adlar tek kaynak) */
 export function altSayfaAdi(tab: TeacherTabType, id: string): string | undefined {
   const t = TANIMLAR[tab]?.();
   const x = t?.sayfalar().find((s) => s && s.id === id);

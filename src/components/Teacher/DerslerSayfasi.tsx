@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useRef } from 'react';
 import { ClipboardCheck } from 'lucide-react';
 import { PageHeader } from '../ui/kit';
+import { altSayfaAdi } from '../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { useHistoryState } from '../../lib/useHistoryState';
 import { lazyNamed } from '../../lib/lazyLoad';
 import { useQuickFocus, setQuickFocus } from '../../lib/quickFocus';
@@ -54,7 +55,6 @@ export const DerslerSayfasi: React.FC<{
   const bolum: Bolum = (bolumSecili === 'notlar' && !notlarAcik) || (bolumSecili === 'okul' && !idare) ? 'program' : bolumSecili;
   // Aşama 448: bölüm düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan bölümün adı
   const altVar = idare || notlarAcik;
-  const AD: Record<Bolum, string> = { okul: 'Okul geneli', program: idare ? 'Programım' : 'Program', notlar: 'Notlar' };
   const setBolum = (b: Bolum) => setBolumState(b);
 
   // Gelen seçim ilgili bölümü açar ve o bölüme yeniden iletilir (bölüm açılınca bekleyen seçimi kendisi alır).
@@ -79,7 +79,7 @@ export const DerslerSayfasi: React.FC<{
         icon={ClipboardCheck}
         tone="success"
         ust={altVar ? 'Dersler' : undefined}
-        title={altVar ? AD[bolum] : 'Dersler'}
+        title={(altVar && altSayfaAdi('grades', bolum)) || 'Dersler'}
         description={
           idare
             ? 'Okulun ders yoklaması, kendi programınız' + (notlarAcik ? ' ve notlar' : '')

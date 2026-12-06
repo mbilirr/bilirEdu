@@ -2,9 +2,9 @@
 import { BookOpen, Plus } from 'lucide-react';
 import { PageHeader } from '../../ui/kit';
 import { useOdevBaglam } from './useOdevYonetimi';
+import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 
-// Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı
-const AD = { tracker: 'Ödev kontrol', all: 'Tüm ödevler', plan: 'Haftalık plan' } as const;
+// Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı (571: menüdeki adla aynı)
 
 export function OdevlerUst() {
   const { homeworks, activeTab, canGive, openHomeworkForm } = useOdevBaglam();
@@ -15,7 +15,7 @@ export function OdevlerUst() {
         icon={BookOpen}
         tone="success"
         ust="Ödevler"
-        title={AD[activeTab]}
+        title={altSayfaAdi('homework', activeTab) || 'Ödevler'}
         sayi={activeTab === 'all' ? homeworks.length : undefined}
         description={canGive ? 'Ödev oluşturun, teslimleri kontrol edin' : 'Öğretmenlerin verdiği ödevleri ve teslimleri inceleyin'}
         actions={

@@ -143,7 +143,7 @@ export const TeacherApprovalModal: React.FC<TeacherApprovalModalProps> = ({ isOp
                 <div>
                   <span className="font-bold">Veri Gizliliği & Yetkilendirme Kuralı:</span>
                   <p className="mt-0.5 text-fg-2 text-xs leading-relaxed">
-                    Standart öğretmenler yalnızca <strong>kendi kaydettikleri öğrencileri</strong> ve <strong>yöneticinin izin verdiği sınıf / öğrencileri</strong> görebilir. Sınıf ve öğrenci erişimi <strong>Yönetim › Öğretmenler</strong> bölümündeki <strong>Erişim Matrisi</strong> düğmesinden verilir.
+                    Standart öğretmenler yalnızca <strong>kendi kaydettikleri öğrencileri</strong> ve <strong>yöneticinin izin verdiği sınıf / öğrencileri</strong> görebilir. Sınıf ve öğrenci erişimi <strong>Yönetim › Öğretmen hesapları</strong> bölümündeki <strong>Erişim Matrisi</strong> düğmesinden verilir.
                   </p>
                 </div>
               </div>
@@ -233,7 +233,7 @@ export const TeacherApprovalModal: React.FC<TeacherApprovalModalProps> = ({ isOp
                         <div className="flex items-center space-x-2 text-xs text-fg-2 bg-surface-2 p-2.5 rounded-xl border border-line" data-k="onay-erisim-matrisi-notu">
                           <ShieldCheck className="w-4 h-4 text-brand-fg shrink-0" />
                           <span>
-                            Sınıf ve öğrenci erişimi <strong>Yönetim › Öğretmenler › Erişim Matrisi</strong> ile verilir (kaydedilen yetki öğretmende hemen görünür).
+                            Sınıf ve öğrenci erişimi <strong>Yönetim › Öğretmen hesapları › Erişim Matrisi</strong> ile verilir (kaydedilen yetki öğretmende hemen görünür).
                           </span>
                         </div>
                       )}

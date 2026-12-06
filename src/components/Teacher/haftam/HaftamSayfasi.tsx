@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck } from 'lucide-react';
 import { PageHeader } from '../../ui/kit';
+import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { useHistoryState } from '../../../lib/useHistoryState';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
@@ -120,7 +121,7 @@ export const HaftamSayfasi: React.FC<{ onNavigate?: (tab: TeacherTabType) => voi
       <PageHeader
         icon={CalendarCheck}
         ust={idare ? 'Haftam' : undefined}
-        title={idare ? (gorunenSekme === 'dagitim' ? 'Plan dağıtımı' : 'Planlarım') : 'Haftam'}
+        title={(idare && altSayfaAdi('haftam', gorunenSekme)) || 'Haftam'}
         description={gorunenSekme === 'dagitim' ? 'Haftalık ders planlarını öğretmenlere dağıtın' : 'Haftalık ders planınız: ders ders, adım adım'}
       />
       {gorunenSekme === 'dagitim' && dagitim ? (
