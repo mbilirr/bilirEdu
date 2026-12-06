@@ -167,9 +167,22 @@ export const AdminMaintenancePanel: React.FC = () => {
         {/* Aşama 187: kısaltıldı, ayrıntı ⓘ içinde */}
         <p className="text-xs text-muted flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0" />
-          <span>Excel ve JSON tek şifreli dosyada iner. Haftada bir yedek alın.</span>
-          <InfoTip text="Dosyada bütün öğrenci bilgileri olduğu için yedek, verdiğiniz parolayla şifrelenir (.biliryedek). Parola hiçbir yerde saklanmaz; unutulursa yedek açılamaz. Açmak için aşağıdaki 'Şifreli yedeği aç'. Excel okumak içindir, JSON bütün tabloların tam kopyasıdır (giriş şifreleri girmez). Sistem bozulursa asıl geri dönüş Supabase'in kendi yedeğidir. Dosyayı bilgisayarınızda ve ayrıca Google Drive gibi ikinci bir yerde saklayın." />
+          <span>Okunabilir arşiv: Excel ve JSON tek şifreli dosyada iner. Ayda bir yeter.</span>
+          <InfoTip text="Dosyada bütün öğrenci bilgileri olduğu için yedek, verdiğiniz parolayla şifrelenir (.biliryedek). Parola hiçbir yerde saklanmaz; unutulursa yedek açılamaz. Açmak için aşağıdaki 'Şifreli yedeği aç'. Excel okumak içindir, JSON tabloların kopyasıdır (giriş şifreleri, bağlantı anahtarları ve dosyalar girmez). Bu dosya geri yüklenmez; sistem bozulursa geri dönüş aşağıdaki asıl yedeklerdendir." />
         </p>
+        {/* Aşama 587: asıl yedekler (Supabase Pro günlük yedeği + gece dış yedeği) ve geri dönme yolu */}
+        <div id="asil-yedekler" className="rounded-xl border border-line bg-surface-2 px-3 py-2.5 space-y-1.5">
+          <p className="ui-eyebrow flex items-center gap-1.5">
+            Asıl yedekler
+            <InfoTip text="Geri dönme: 1) Mümkünse önce bu sayfadan arşiv indirin. 2) Supabase › Database › Backups › hatadan önceki en yakın yedek › Restore. 3) Bitince bir öğrenci, bir not, bir yoklama ve bir giriş deneyin. 4) Silinen dosya gerekirse gece dış yedeğinin haftalık dosya kopyasından geri konur. 5) Proje tamamen kaybolursa: yeni proje + dış yedek + Vercel ayarları (denetim/yedek-pro-durum raporu, Bölüm 5)." />
+          </p>
+          <p className="text-xs text-fg-2">
+            <strong className="text-fg">Supabase günlük yedeği:</strong> her gün otomatik, son 7 gün (Database › Backups).
+          </p>
+          <p className="text-xs text-fg-2">
+            <strong className="text-fg">Gece dış yedeği:</strong> her gece veritabanının tamamı, haftada bir dosyalar; şifreli, GitHub'da 30 gün.
+          </p>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <input
             type="password"

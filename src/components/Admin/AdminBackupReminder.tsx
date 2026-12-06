@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { DatabaseBackup, X } from 'lucide-react';
 import { getLastBackupDate, BACKUP_REMINDER_DAYS } from '../../services/maintenanceService';
 
-// Yöneticiye: son yedek 7 günden eskiyse (veya hiç yoksa) hatırlatma bandı
+// Yöneticiye: son arşiv yedeği BACKUP_REMINDER_DAYS (Aşama 587: 30) günden eskiyse (veya hiç yoksa) hatırlatma bandı
 export const AdminBackupReminder: React.FC<{ onOpenBackup: () => void }> = ({ onOpenBackup }) => {
   const [days, setDays] = useState<number | null | undefined>(undefined); // null = hiç yedek yok
   const [dismissed, setDismissed] = useState(false);
@@ -37,7 +37,7 @@ export const AdminBackupReminder: React.FC<{ onOpenBackup: () => void }> = ({ on
       <div className="flex items-center gap-2.5 text-sm">
         <DatabaseBackup className="w-4 h-4 text-success-fg shrink-0" />
         <span>
-          {days === null ? 'Henüz hiç veri yedeği alınmadı.' : `Son veri yedeği ${days} gün önce alındı.`} Haftada bir yedek
+          {days === null ? 'Henüz hiç veri yedeği alınmadı.' : `Son veri yedeği ${days} gün önce alındı.`} Ayda bir arşiv yedeği
           almanız önerilir.
         </span>
       </div>

@@ -18,11 +18,12 @@ async function fetchAllRows(table: string, columns = '*', apply?: (q: any) => an
   for (let from = 0; ; from += PAGE_SIZE) {
     let q: any = supabase.from(table).select(columns);
     if (apply) q = apply(q);
-    if (ordered) q = q.order(orderBy, { ascending: true });
+    // Aşama 587: bileşik anahtarlı tablolarda sıra bütün anahtar sütunlarıyla (sayfa geçişinde satır atlanmasın / yinelenmesin)
+    if (ordered) for (const col of orderBy.split(',')) q = q.order(col.trim(), { ascending: true });
     const { data, error } = await q.range(from, from + PAGE_SIZE - 1);
     if (error) {
       // "id" sütunu yoksa sırasız dene (tek sefer)
-      if (ordered && from === 0 && (error.code === '42703' || new RegExp(`column .*${orderBy}`, 'i').test(error.message || ''))) {
+      if (ordered && from === 0 && (error.code === '42703' || new RegExp(`column .*(${orderBy.split(',').map((c) => c.trim()).join('|')})`, 'i').test(error.message || ''))) {
         ordered = false;
         from = -PAGE_SIZE;
         continue;
@@ -134,6 +135,52 @@ const BACKUP_TABLES: BackupTableDef[] = [
   { table: 'veli_gorusme', sheet: 'Veli Görüşmeleri', columns: 'id,kurum_id,student_id,class_id,ogretmen_ad,kaynak,ay,durum,gorusulen,veli_sira,notu,tekrar_tarihi,created_at,updated_at' },
   { table: 'veli_yonlendirme', sheet: 'Veli Yönlendirmeleri' },
   { table: 'haftalik_ders_plani', sheet: 'Haftalık Ders Planları', columns: 'id,kurum_id,kaynak,ders,sinif_duzeyi,hafta_bas,hafta_bit,yukleyen_ad,dosya_adi,ozet,created_at,updated_at' },
+  // Aşama 587 (rapor D6): 312'den sonra eklenen bölümlerin tabloları. Hariç (bilerek): şifreler ve giriş anahtarları
+  // (initial_credentials, kurum/öğretmen posta hesapları, bağlı hesaplar, veli / karne bağlantı anahtarları, telefon
+  // bildirim kayıtları), TC parmak izleri (teacher_tc), işlem / giriş / hata geçmişi, gönderim ve tarama kayıtları,
+  // sinyal tabloları, oyun görselleri ve eski yedek tabloları. RLS: yedeği alan yalnız görebildiğini alır.
+  { table: 'study_plan_groups', sheet: 'Plan Grupları' },
+  { table: 'ders_planlari', sheet: 'Haftalık Plan Kayıtları' },
+  { table: 'ders_plani_siniflari', sheet: 'Plan Sınıfları', orderBy: 'plan_id,class_id' },
+  { table: 'ders_plani_ogrencileri', sheet: 'Plan Öğrencileri', orderBy: 'plan_id,student_id' },
+  { table: 'ders_plani_gorevleri', sheet: 'Plan Kayıt Görevleri' },
+  { table: 'ders_yoklama_gecmis', sheet: 'Ders Yoklama Geçmişi' },
+  { table: 'ders_sinir_uyari', sheet: 'Devamsızlık Sınırı', orderBy: 'student_id,yil_bas,esik' },
+  { table: 'sinif_ogretmeni', sheet: 'Sınıf Öğretmenleri', orderBy: 'kurum_id,class_id' },
+  { table: 'idare_gorev_alani', sheet: 'İdare Görev Alanları', orderBy: 'teacher_id' },
+  { table: 'takip_duzey', sheet: 'Takip Düzeyleri', orderBy: 'teacher_id' },
+  { table: 'giris_guvenlik_ayar', sheet: 'Giriş Güvenliği Ayarı', orderBy: 'anahtar' },
+  { table: 'ogrenci_bolum_ayar', sheet: 'Öğrenci Bölüm Ayarları' },
+  { table: 'kurum_durumlari', sheet: 'Kurum Durumları', orderBy: 'kurum_id' },
+  { table: 'kurum_durum_gecmisi', sheet: 'Kurum Durum Geçmişi' },
+  { table: 'yil_devirleri', sheet: 'Yıl Devirleri' },
+  { table: 'deleted_records', sheet: 'Silinen Kayıtlar' },
+  { table: 'akademik_takvim_durum', sheet: 'Takvim Etkinlik Durumu', orderBy: 'kurum_id,anahtar' },
+  { table: 'akademik_takvim_durum_gecmis', sheet: 'Takvim Durum Geçmişi' },
+  { table: 'akademik_zumre_uye', sheet: 'Zümre Üyeleri', orderBy: 'kurum_id,zumre,teacher_id' },
+  { table: 'akademik_zumre_haric', sheet: 'Zümre Dışı Bırakılanlar', orderBy: 'kurum_id,zumre,teacher_id' },
+  { table: 'etut_konu_ayar', sheet: 'Etüt Konu Ayarı' },
+  { table: 'etut_konu_onay', sheet: 'Etüt Konu Onayları', orderBy: 'etut_id,ogretmen_id' },
+  { table: 'etut_onerisi', sheet: 'Etüt Önerileri' },
+  { table: 'haftam_ders_notu', sheet: 'Haftam Ders Notları' },
+  { table: 'haftam_ek', sheet: 'Haftam Ekleri' },
+  { table: 'kocluk_gruplari', sheet: 'Koçluk Grupları' },
+  { table: 'kocluk_grup_uyeleri', sheet: 'Koçluk Grup Üyeleri' },
+  { table: 'kocluk_gorus', sheet: 'Koçluk Görüşleri' },
+  { table: 'kocluk_gorusme', sheet: 'Koçluk Görüşmeleri' },
+  { table: 'kocluk_ozdeg', sheet: 'Koçluk Öz Değerlendirme' },
+  { table: 'kocluk_ogrenci_mesaj', sheet: 'Koçluk Öğrenci Mesajları' },
+  { table: 'kocluk_uyari_kapanis', sheet: 'Koçluk Uyarı Kapanışları' },
+  { table: 'talep', sheet: 'Talepler' },
+  { table: 'talep_ayar', sheet: 'Talep Ayarları', orderBy: 'kurum_id' },
+  { table: 'talep_yer', sheet: 'Talep Yerleri' },
+  { table: 'veli_toplanti', sheet: 'Veli Toplantıları' },
+  { table: 'veli_toplanti_sinif', sheet: 'Veli Toplantı Sınıfları', orderBy: 'toplanti_id,class_id' },
+  { table: 'veli_toplanti_davet', sheet: 'Veli Toplantı Davetleri' },
+  { table: 'veli_toplanti_bitti', sheet: 'Veli Toplantı Kapanışları' },
+  { table: 'oyun_turnuvalari', sheet: 'Oyun Turnuvaları' },
+  { table: 'oyun_ogrenci_ozet', sheet: 'Oyun Öğrenci Özeti', orderBy: 'student_id' },
+  { table: 'oyun_rozetleri', sheet: 'Oyun Rozetleri', orderBy: 'student_id,rozet' },
 ];
 
 // Excel'de bir sayfa en çok bu kadar satır alır (dosya şişip açılmaz olmasın); tamamı .json dosyasındadır
@@ -175,7 +222,8 @@ function downloadBlob(blob: Blob, fileName: string) {
 
 // Tüm verileri buluttan okuyup Excel (okunabilir) ve JSON (tam) dosyaları olarak indirir.
 // Yedek hatırlatması kaç günde bir gösterilir
-export const BACKUP_REMINDER_DAYS = 7;
+// Aşama 587: asıl yedek Supabase günlük yedeği + gece dış yedeği (GitHub); bu indirme okunabilir arşivdir, ayda bir yeter
+export const BACKUP_REMINDER_DAYS = 30;
 
 // Aşama 345: yedek yalnız ŞİFRELİ iner (Excel + JSON tek .biliryedek dosyasında, verilen parolayla).
 // Açmak için: Yönetim › Yedek ve bakım › Şifreli yedeği aç (openEncryptedBackup).
