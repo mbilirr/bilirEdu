@@ -19,6 +19,7 @@
   .sol-menu {
     display: block;
     position: fixed;
+    margin: 0; /* Aşama 570: üst kabın boşluk kuralı (öğrenci sayfası space-y-6) sabit menüyü 1,5rem kısaltıyordu */
     left: 0;
     top: var(--sol-menu-ust);
     bottom: 0;
@@ -77,7 +78,9 @@
     transition: color .2s;
   }
   .sol-menu button:active .ikon { transform: scale(.94); }
-  .sol-menu [aria-current="page"] { cursor: default; color: var(--color-brand-fg); }
+  .sol-menu [aria-current="page"] { color: var(--color-brand-fg); }
+  /* Aşama 570: alt sayfası olan seçili düğme tıklanır (alt menüyü açar); ok imleci yalnız tıklanmayan seçili düğmede */
+  .sol-menu [aria-current="page"]:not([aria-haspopup]) { cursor: default; }
   .sol-menu [aria-current="page"] .ikon { background: var(--color-brand-soft); color: var(--color-brand-fg); }
   .sol-menu button:focus-visible { outline: none; }
   .sol-menu button:focus-visible .ikon { outline: 2px solid var(--color-brand); outline-offset: 2px; }

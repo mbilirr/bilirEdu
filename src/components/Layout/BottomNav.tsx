@@ -116,7 +116,10 @@ export const TeacherBottomNav: React.FC<{
     (o) => o.id !== 'user_management' || isAdmin
   );
   const altGrup = (id: string) => ogeler.find((o) => o.id === id)?.alt?.() ?? null;
-  const primary = BOTTOM_NAV_PRIMARY.map((id) => ogeler.find((o) => o.id === id)).filter((o): o is AkMenuOge => !!o);
+  // Aşama 570: tercih edilen dördünden biri kapalıysa (ör. Ölçme rolünde Ödev/Etüt yok) boş hücre kalmasın;
+  // yer menü sırasındaki sonraki öğeyle dolar (Yönetim hariç), alt menü öğe sayısı kadar sütun olur
+  const tercih = BOTTOM_NAV_PRIMARY.map((id) => ogeler.find((o) => o.id === id)).filter((o): o is AkMenuOge => !!o);
+  const primary = [...tercih, ...ogeler.filter((o) => !tercih.includes(o) && o.id !== 'user_management')].slice(0, BOTTOM_NAV_PRIMARY.length);
   const more = ogeler.filter((o) => !primary.includes(o));
   const moreActive = more.some((o) => o.current);
 
@@ -136,7 +139,7 @@ export const TeacherBottomNav: React.FC<{
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${primary.length + 1}, minmax(0, 1fr))` }}>
           {primary.map((item) => {
             const Icon = item.icon as React.ComponentType<{ className?: string }>;
             const active = !!item.current;

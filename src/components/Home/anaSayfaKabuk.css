@@ -61,7 +61,8 @@
 .ak-rail .ad { max-width: 100%; font-size: calc(0.6875 * var(--ak-rem)); line-height: 1.1; font-weight: 600; letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .15s; }
 .ak-rail svg { width: calc(1.25 * var(--ak-rem)); height: calc(1.25 * var(--ak-rem)); }
 .ak-rail button:active .ikon { transform: scale(.94); }
-.ak-rail [aria-current="page"] { color: #fff; cursor: default; }
+.ak-rail [aria-current="page"] { color: #fff; }
+.ak-rail [aria-current="page"]:not([aria-haspopup]) { cursor: default; } /* Aşama 570: alt sayfası olan seçili düğme tıklanır */
 .ak-rail [aria-current="page"] .ikon { background: rgb(255 255 255 / .08); box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
 .ak-rail .badge { position: absolute; top: calc(0.25 * var(--ak-rem)); right: calc(0.25 * var(--ak-rem)); min-width: calc(1 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--red); color: #fff; font-size: calc(0.625 * var(--ak-rem)); font-weight: 700; line-height: calc(1 * var(--ak-rem)); text-align: center; }
 .ak .ak-rail :focus-visible { outline: none; }

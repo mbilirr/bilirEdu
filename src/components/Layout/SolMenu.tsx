@@ -344,6 +344,14 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
     [olcu, onKapat, idOnEk, grup, ilkGrup]
   );
 
+  // Aşama 570: menü açıkken öğe listesi değişirse (bölüm canlı açılıp kapanınca) ölçüler eskir; katman kapanır.
+  // Eskiden yeni öğenin ölçüsü olmadığı için çizim hata verip sayfayı düşürebiliyordu.
+  const imza = ogeler.map((m) => m.id).join('|');
+  const [ilkImza] = useState(imza);
+  useEffect(() => {
+    if (imza !== ilkImza) kapat(false);
+  }, [imza, ilkImza, kapat]);
+
   // dışarı tıklama ve Esc
   useEffect(() => {
     const tus = (e: KeyboardEvent) => {
@@ -420,6 +428,7 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
             const Icon = m.icon;
             const g = gruplar.get(m.id);
             const yer = olcu.satir[i];
+            if (!yer) return null; // Aşama 570: açılıştan sonra eklenen öğe (katman zaten kapanıyor)
             const bosluk = i === 0 ? 0 : yer.ust - (olcu.satir[i - 1].ust + olcu.satir[i - 1].boy);
             const badge = rozetYaz(m.badge);
             const acikMi = grup === m.id && !!g;
