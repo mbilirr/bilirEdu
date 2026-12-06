@@ -685,9 +685,14 @@ export const ExcelStudentUpdateModal: React.FC<Props> = ({ isOpen, onClose, clas
         if (Object.keys(upd).length) await dataService.updateStudent(s.id, upd);
         if (!r.changes.some((c) => c.field === 'tc')) ok++;
       } catch (e: any) {
-        failed.push({ name: s.name, error: e?.message || 'Kaydedilemedi' });
+        const hata = { name: s.name, error: e?.message || 'Kaydedilemedi' };
+        failed.push(hata);
         const orig = tempOf.get(s.id);
-        if (orig) await dataService.updateStudent(s.id, { studentNumber: orig }).catch(() => {}); // eski numarasına döner
+        if (orig) {
+          // eski numarasına döner; Aşama 585: dönemezse geçici numarada kaldığı söylenir
+          const geriOk = await dataService.updateStudent(s.id, { studentNumber: orig }).then(() => true).catch(() => false);
+          if (!geriOk) hata.error += ` · Geçici numarada kaldı; numarayı elle ${orig} yapın.`;
+        }
         const k = tcList.findIndex((x) => x.id === s.id);
         if (k >= 0) tcList.splice(k, 1);
       }

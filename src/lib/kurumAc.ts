@@ -99,8 +99,13 @@ export async function openKurum(input: KurumAcInput, onStep: (s: KurumAcStep) =>
   try {
     await dataService.adminChangeUserRole(teacher.id, 'admin');
   } catch (e: any) {
-    await dataService.adminDeleteUser(teacher.id).catch(() => {});
-    throw new Error(`Yönetici yetkisi verilemedi, açılan hesap geri alındı: ${e?.message || 'bilinmeyen hata'}`);
+    // Aşama 585: geri alma da başarısızsa "geri alındı" denmez; yetim hesap kullanıcıya söylenir
+    const geriOk = await dataService.adminDeleteUser(teacher.id).then(() => true).catch(() => false);
+    throw new Error(
+      geriOk
+        ? `Yönetici yetkisi verilemedi, açılan hesap geri alındı: ${e?.message || 'bilinmeyen hata'}`
+        : `Yönetici yetkisi verilemedi ve açılan hesap geri alınamadı (${e?.message || 'bilinmeyen hata'}). Kullanıcılar listesinden "${input.adminName}" hesabını silin.`
+    );
   }
 
   // 3) açılan kurum

@@ -818,8 +818,12 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
         Object.keys(patch).forEach((k) => {
           undo[k] = (before as any)[k];
         });
-        await this.patchStudentRow(id, undo).catch(() => {});
+        // Aşama 585: geri yazma başarısızsa ekran veritabanından yenilenir, çağıran "geri alındı" demez
+        const geriOk = await this.patchStudentRow(id, undo).then((r) => r.success).catch(() => false);
+        if (!geriOk) this.resyncStudentsAfterPartialWrite(new Set([id]));
+        return geriOk;
       }
+      return true;
     };
 
     const res = await this.patchStudentRow(id, patch);
@@ -838,8 +842,12 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
         await this.syncLoginAccount('student', next, newPassword || undefined, options.mustChangePassword);
       } catch (err: any) {
         if (numberChanged) {
-          await rollback(true);
-          throw new Error(`Öğrenci numarası değiştirilemedi: ${err?.message || 'bilinmeyen hata'}. Değişiklikler geri alındı.`);
+          const geriOk = await rollback(true);
+          throw new Error(
+            geriOk
+              ? `Öğrenci numarası değiştirilemedi: ${err?.message || 'bilinmeyen hata'}. Değişiklikler geri alındı.`
+              : `Öğrenci numarası değiştirilemedi: ${err?.message || 'bilinmeyen hata'}. Kayıt geri alınamadı; liste yenilendi, öğrencinin numarasını kontrol edin.`
+          );
         }
         throw new Error(`Bilgiler kaydedildi ancak şifre belirlenemedi: ${err?.message || 'bilinmeyen hata'}`);
       }
