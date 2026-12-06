@@ -67,6 +67,13 @@ let kalici = acikKalGecerli() && anahtarlar(ss()).length === 0;
 
 export const acikKalSekmesi = (): boolean => kalici;
 
+/** Aşama 550: şifre yenileme bağlantısıyla açılan sekme. Bağlantının açtığı geçici oturum YALNIZ bu sekmede yaşar;
+ *  cihazdaki "açık kal" oturumunun üstüne yazılmaz. (Eskiden kalıcı oturumu olan cihazda bağlantı açılınca geçici oturum
+ *  cihaza yazılıyordu: cihazdaki asıl oturum siliniyor, aynı cihazdaki öbür açık sekmeler o hesaba geçebiliyordu.) */
+export function acikKalGeciciSekme(): void {
+  kalici = false;
+}
+
 /** Girişten hemen ÖNCE: kutu işaretliyse oturum cihaza, değilse yalnız bu sekmeye yazılır. */
 export function acikKalGiris(isaretli: boolean): void {
   try {

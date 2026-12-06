@@ -1054,16 +1054,19 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
     const clean = (kimlik || '').trim().toLowerCase();
     if (tur === 'ogrenci' ? clean.length < 1 : clean.length < 3)
       throw new Error(tur === 'ogrenci' ? 'Okul numaranı ya da kayıtlı e-posta adresini yaz.' : 'Kullanıcı adınızı ya da kayıtlı e-posta adresinizi yazın.');
+    // Aşama 550: istek robot doğrulamasıyla gider (sunucu TURNSTILE_SECRET_KEY varsa denetler; koruma kapalıysa jetonsuz)
+    const robot = await robotJetonu();
     let res: Response;
     try {
       res = await fetch('/api/mail', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sifre-sifirla', kimlik: clean, tur }),
+        body: JSON.stringify({ action: 'sifre-sifirla', kimlik: clean, tur, ...(robot ? { robot } : {}) }),
       });
     } catch {
       throw new Error('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.');
     }
+    if (res.status === 400 && (await res.json().catch(() => null))?.robot) throw new Error(ROBOT_RED);
     if (!res.ok) throw new Error('Şifre yenileme e-postası şu an gönderilemiyor. Lütfen biraz sonra tekrar deneyin.');
   }
 

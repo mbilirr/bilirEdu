@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { oturumDeposu } from './acikKal';
+import { oturumDeposu, acikKalGeciciSekme } from './acikKal';
 import { portalFetchYap } from './portalBasligi'; // Aşama 473
 
 // Safe placeholder key for initialisation when VITE_SUPABASE_ANON_KEY is not yet set in environment.
@@ -34,6 +34,10 @@ export const SUPABASE_CONFIG = {
 const initialUrlIsRecovery =
   typeof window !== 'undefined' &&
   /type=recovery/.test(`${window.location.hash}${window.location.search}`);
+
+// Aşama 550: şifre yenileme bağlantısıyla (kendi e-postamız ?sifre= ya da eski type=recovery) açılan sekmede geçici oturum
+// yalnız bu sekmeye yazılır; cihazdaki "Bu cihazda açık kal" oturumu (başka bir hesap da olabilir) bozulmaz.
+if (typeof window !== 'undefined' && (initialUrlIsRecovery || /[?&]sifre=/.test(window.location.search))) acikKalGeciciSekme();
 
 // GÜVENLİK: Giriş oturumu (JWT) varsayılan olarak yalnızca bu sekme açıkken saklanır (sessionStorage).
 // Sekme/tarayıcı kapanınca oturum da biter; "uygulamadan çıkılmış ama arka planda geçerli oturum kalmış" durumu oluşmaz.

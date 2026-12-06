@@ -26,6 +26,7 @@ import { pushEnv, sendToUsers } from './push.js';
 import { dispatchSms } from './_sms.js';
 import { dondurulmusDisinda } from './_dondurma.js'; // Aşama 368
 import { createHmac } from 'node:crypto'; // Aşama 439
+import { istemciIp, robotGecerli } from './_robot.js'; // Aşama 550
 
 const APP_URL = 'https://www.biliredu.com';
 
@@ -118,26 +119,7 @@ function adaySiniriAsildi(ip) {
   return r.n > 1500;
 }
 
-function istemciIp(req) {
-  const real = String(req.headers['x-real-ip'] || '').trim();
-  if (real) return real.slice(0, 64);
-  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim().slice(0, 64);
-}
-
-async function robotGecerli(token, ip) {
-  const secret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
-  if (!secret) return true; // anahtar girilmemiş: yalnız IP sınırı
-  if (typeof token !== 'string' || !token || token.length > 4096) return false;
-  try {
-    const form = new URLSearchParams({ secret, response: token });
-    if (ip) form.set('remoteip', ip);
-    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
-    const d = await readJson(r);
-    return !!(d && d.success);
-  } catch {
-    return false;
-  }
-}
+// Aşama 550: istemciIp ve robotGecerli ortak dosyada (api/_robot.js; şifremi unuttum da kullanır)
 
 function saat() {
   return new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).format(new Date());

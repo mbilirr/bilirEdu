@@ -15,6 +15,15 @@
 // ("Tekrar deneyin"; kayıt saklanmıyordu). Gizli değer kayıtta gelmezse ikinci doğrulama AYRI bir dokunuşla istenir
 // (BiometricIkinciAdim); reddedilirse bir kez kısa beklemeyle yeniden denenir. Anahtarın taşıma yolları kaydedilir.
 // PRF desteklemeyen eski tarayıcılarda özellik görünmez (güvenli olmayan yedek yöntem kullanılmaz).
+// Aşama 550 (Android / iOS / Windows denetimi):
+//  - Anahtarın kullanıcı kimliği artık hesaptan türetilir (rastgele değil): parmak izi yeniden açılınca (şifre değişti,
+//    iPhone Safari 7 gün kullanılmayınca site verisini sildi vb.) cihazda YENİ bir geçiş anahtarı birikmez, eskisinin
+//    yerine yazılır (iCloud Anahtar Zinciri, Google Şifre Yöneticisi, Windows Hello).
+//  - "Parmak izini kaldır" ve yarım kalan kayıt, destekleyen tarayıcıda (Chrome 132+, Safari 26+) anahtarı cihazdan da
+//    siler (Signal API); desteklemeyende yalnız bu sitedeki kayıt silinir (eskisi gibi).
+//  - Tarayıcı PRF desteğini önceden söylüyorsa (getClientCapabilities) desteklemeyen tarayıcıda (ör. Android Firefox)
+//    seçenek hiç gösterilmez; eskiden anahtar oluşturulup sonra "desteklemiyor" deniyordu.
+//  - Kayıt, düğmeye basılır basılmaz başlar (araya bekleme girmez): iPhone Safari dokunuşla başlamayan isteği reddediyordu.
 // ============================================================================
 
 export type BiometricRole = 'teacher' | 'student';
@@ -109,6 +118,17 @@ export async function getBiometricSupport(): Promise<{ ok: boolean; reason: stri
     if (typeof PKC.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') {
       return { ok: false, reason: 'Bu tarayıcı parmak izi ile girişi desteklemiyor. Chrome, Edge veya Safari\'nin güncel sürümünü kullanın.' };
     }
+    // Aşama 550: tarayıcı yetenek listesini veriyorsa ve PRF'yi açıkça desteklemiyorsa seçenek gösterilmez
+    if (typeof PKC.getClientCapabilities === 'function') {
+      try {
+        const caps = await PKC.getClientCapabilities();
+        if (caps && caps['extension:prf'] === false) {
+          return { ok: false, reason: 'Bu tarayıcı güvenli parmak izi girişini desteklemiyor. Chrome, Edge veya Safari\'nin güncel sürümünü kullanın.' };
+        }
+      } catch {
+        /* liste alınamadı: kayıt sırasında denenir */
+      }
+    }
     // Bu kontrol bazı tarayıcılarda (ör. Touch ID açık olsa bile) yanlışlıkla "false" dönebiliyor.
     // Bu yüzden artık engellemiyoruz: sonucu sadece deniyoruz, gerçek hata kayıt sırasında gösterilir.
     try {
@@ -139,11 +159,30 @@ export function getBiometricProfile(role: BiometricRole): BiometricProfile | nul
   }
 }
 export function removeBiometricProfile(role: BiometricRole): void {
+  const eski = getBiometricProfile(role);
   try {
     localStorage.removeItem(STORE_KEY(role));
   } catch {
     /* tarayıcı depolaması yoksa yapılacak bir şey yok */
   }
+  if (eski) anahtariCihazdanSil(eski.credentialId); // Aşama 550
+}
+
+/** Aşama 550: kullanılmayan geçiş anahtarını cihazın anahtar yöneticisinden de siler (destekleyen tarayıcıda; sessiz). */
+function anahtariCihazdanSil(credentialId: string): void {
+  try {
+    const PKC: any = typeof window !== 'undefined' ? window.PublicKeyCredential : null;
+    if (!credentialId || !PKC || typeof PKC.signalUnknownCredential !== 'function') return;
+    void Promise.resolve(PKC.signalUnknownCredential({ rpId: window.location.hostname, credentialId })).catch(() => undefined);
+  } catch {
+    /* desteklenmiyor: yalnız bu sitedeki kayıt silinmiştir */
+  }
+}
+
+/** Aşama 550: anahtarın kullanıcı kimliği hesaptan türetilir; aynı hesap yeniden açılınca cihazdaki eski anahtarın yerine yazılır */
+async function kullaniciKimligi(role: BiometricRole, identifier: string): Promise<Uint8Array> {
+  const ham = new TextEncoder().encode(`biliredu|${role}|${(identifier || '').trim().toLowerCase()}`);
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', ham));
 }
 function saveProfile(p: BiometricProfile) {
   try {
@@ -181,8 +220,13 @@ export async function enableBiometricLogin(opts: {
   name: string;
   password: string;
 }): Promise<BiometricProfile> {
-  if (!(await isBiometricAvailable())) throw new Error('Bu cihazda parmak izi / yüz tanıma doğrulayıcısı bulunamadı.');
+  // Aşama 550: tarayıcı isteği düğme dokunuşuna bağlı sayılsın diye create'ten önce yalnız kısa işler yapılır
+  // (eskiden önce cihaz denetimi bekleniyordu; iPhone Safari bu yüzden isteği reddedebiliyordu). Destek açılışta denetlendi.
+  if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials) {
+    throw new Error('Bu cihazda parmak izi / yüz tanıma doğrulayıcısı bulunamadı.');
+  }
   const salt = randomBytes(32);
+  const userId = await kullaniciKimligi(opts.role, opts.identifier);
   let credential: any;
   try {
     credential = await navigator.credentials.create({
@@ -190,7 +234,7 @@ export async function enableBiometricLogin(opts: {
         challenge: randomBytes(32),
         rp: { name: RP_NAME },
         user: {
-          id: randomBytes(16),
+          id: userId as BufferSource,
           name: `${opts.identifier}${opts.role === 'student' ? ' (öğrenci)' : ' (öğretmen)'}`,
           displayName: opts.name || opts.identifier,
         },
@@ -210,6 +254,7 @@ export async function enableBiometricLogin(opts: {
   if (!credential) throw new Error('Parmak izi kaydı oluşturulamadı.');
   const ext = credential.getClientExtensionResults?.() || {};
   if (ext.prf && ext.prf.enabled === false) {
+    anahtariCihazdanSil(toB64u(new Uint8Array(credential.rawId))); // Aşama 550: kullanılamayacak anahtar cihazda kalmasın
     throw new Error('Bu cihaz veya tarayıcı güvenli parmak izi girişini desteklemiyor. Chrome, Edge veya Safari\'nin güncel sürümünü kullanın.');
   }
   const credentialId = new Uint8Array(credential.rawId);
@@ -247,6 +292,11 @@ export async function biometricKaydiTamamla(
   return kaydiYaz(opts, bekleyen.credentialId, bekleyen.salt, bekleyen.transports, secret);
 }
 
+/** Aşama 550: ikinci adım tamamlanmadan vazgeçildi ("Şimdi değil"): oluşturulan ama kullanılmayacak anahtar cihazdan silinir */
+export function biometricYarimKaydiSil(bekleyen: { credentialId: Uint8Array }): void {
+  anahtariCihazdanSil(toB64u(bekleyen.credentialId));
+}
+
 async function kaydiYaz(
   opts: { role: BiometricRole; identifier: string; name: string; password: string },
   credentialId: Uint8Array,
@@ -269,7 +319,10 @@ async function kaydiYaz(
     createdAt: new Date().toISOString(),
     transports,
   };
+  const eski = getBiometricProfile(opts.role);
   saveProfile(profile);
+  // Aşama 550: yeniden açılışta eski anahtar (farklıysa) cihazdan da kalkar
+  if (eski && eski.credentialId !== profile.credentialId) anahtariCihazdanSil(eski.credentialId);
   return profile;
 }
 

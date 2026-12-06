@@ -11,6 +11,7 @@ import {
   getBiometricProfile,
   removeBiometricProfile,
   biometricKaydiTamamla,
+  biometricYarimKaydiSil,
   BiometricIkinciAdim,
   enableBiometricLogin,
   unlockBiometricLogin,
@@ -471,6 +472,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   };
   const handleSkipBiometric = () => {
     if (!pendingBio) return;
+    if (bioIkinci) biometricYarimKaydiSil(bioIkinci); // Aşama 550: yarım kalan anahtar cihazda birikmesin
     setBioIkinci(null);
     const { session } = pendingBio;
     setPendingBio(null);
@@ -492,7 +494,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
         // kişi şifresiyle girip kutuyu yeniden işaretler; yeni kayıt eskisinin yerine yazılır. Kaldırmak isterse düğmesi var.
         setLoginUsername(cred.identifier);
         setBioFallback(true);
-        setError('Parmak izinde kayıtlı şifre tutmadı. Şifreniz değiştiyse şifrenizle girip "Parmak izi ile girişi aç" kutusunu yeniden işaretleyin; eski kayıt yenisiyle değişir.');
+        setError('Parmak izinde kayıtlı şifre tutmadı. Şifreniz değiştiyse şifrenizle girerken "Parmak izini yenile" kutusunu işaretleyin; eski kayıt yenisiyle değişir.');
         setTimeout(() => passwordInputRef.current?.focus(), 80);
         return;
       }
@@ -802,7 +804,9 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                       <input type="checkbox" checked={acikKal} onChange={(e) => setAcikKal(e.target.checked)} className="auth-check" />
                       <span>Bu cihazda açık kal</span>
                     </label>
-                    {!activeBioProfile && bioAvailable && (
+                    {/* Aşama 550: parmak izi kayıtlıyken şifreyle girişte de görünür ("Parmak izini yenile"): parmak izindeki
+                        şifre tutmayınca kişiye bu kutu işaret ediliyordu ama kutu gizliydi; yeni kayıt eskisinin yerine yazılır */}
+                    {bioAvailable && (!activeBioProfile || bioFallback) && (
                       <label
                         className="flex items-center gap-2.5 cursor-pointer text-sm lg:text-sm text-fg-2 select-none"
                         id="biometric-optin"
@@ -815,7 +819,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                           className="auth-check"
                         />
                         <Fingerprint className="w-4 h-4 text-brand-fg" />
-                        <span>Parmak izi ile girişi aç</span>
+                        <span>{activeBioProfile ? 'Parmak izini yenile' : 'Parmak izi ile girişi aç'}</span>
                       </label>
                     )}
                     <button
