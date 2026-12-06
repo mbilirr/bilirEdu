@@ -384,6 +384,24 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
     if (s?.role !== 'teacher') return true;
     return !m.toTeacherId || m.toTeacherId === s.user.id;
   }
+  // Aşama 584: bileşenlerdeki doğrudan mail_log / notification_policy sorguları servise taşındı (sorgular ve davranış aynı)
+  /** Giden e-postalar listesi (son 300) */
+  public gidenEpostalar() {
+    return supabase.from('mail_log').select('*').order('created_at', { ascending: false }).limit(300);
+  }
+  /** E-posta durum sayımı için satırlar (tarihli: Bildirim ve SMS ekranı son 7 gün; tarihsiz: sistem sahibi bugün) */
+  public epostaDurumlari(sinceIso: string, tarihli: boolean) {
+    return tarihli
+      ? supabase.from('mail_log').select('status,created_at,geri_donus_at').gte('created_at', sinceIso).order('created_at', { ascending: false }).limit(10000)
+      : supabase.from('mail_log').select('status,geri_donus_at').gte('created_at', sinceIso).limit(5000);
+  }
+  /** Bildirim izinleri (tek satır 'default') */
+  public bildirimIzniOku() {
+    return supabase.from('notification_policy').select('policy,updated_at').eq('id', 'default').maybeSingle();
+  }
+  public bildirimIzniKaydet(policy: unknown, updatedBy: string) {
+    return supabase.from('notification_policy').upsert({ id: 'default', policy, updated_at: new Date().toISOString(), updated_by: updatedBy }, { onConflict: 'id' });
+  }
   /** Aşama 578: okunmamış mesaj kuralı tek yerde; menü sayacı, Mesajlar sayfası ve ana sayfa kartı aynı sayıyı gösterir */
   public okunmamisMesajlar(list: StudentMessage[] = this.getMessages()): StudentMessage[] {
     return list.filter((m) => !m.read && this.isMessageForMe(m));

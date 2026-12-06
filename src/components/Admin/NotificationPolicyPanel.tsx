@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { HelpDisclosure } from '../ui/Compact'; // Aşama 187
 import { BellRing, Loader2, Save, RotateCcw, AlertTriangle, Info } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { dataService } from '../../services/dataService';
 import { Panel, Segmented } from '../ui/kit';
 import {
@@ -42,7 +41,7 @@ export const NotificationPolicyPanel: React.FC = () => {
     let alive = true;
     (async () => {
       try {
-        const { data, error } = await supabase.from('notification_policy').select('policy,updated_at').eq('id', 'default').maybeSingle();
+        const { data, error } = await dataService.bildirimIzniOku(); // Aşama 584
         if (!alive) return;
         if (error) {
           if (/notification_policy|does not exist|schema cache|PGRST205|42P01/i.test(`${error.code || ''} ${error.message || ''}`)) setMissing(true);
@@ -84,10 +83,7 @@ export const NotificationPolicyPanel: React.FC = () => {
     setBusy(true);
     setMsg(null);
     try {
-      const { error } = await supabase.from('notification_policy').upsert(
-        { id: 'default', policy, updated_at: new Date().toISOString(), updated_by: dataService.getCurrentTeacher()?.name || 'Yönetici' },
-        { onConflict: 'id' }
-      );
+      const { error } = await dataService.bildirimIzniKaydet(policy, dataService.getCurrentTeacher()?.name || 'Yönetici'); // Aşama 584
       if (error) {
         if (/notification_policy|does not exist|schema cache|PGRST205|42P01/i.test(`${error.code || ''} ${error.message || ''}`)) {
           setMissing(true);

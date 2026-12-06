@@ -2,7 +2,6 @@ import { dondurmaOzeti, useKurumDurumlari, type KurumDurumu } from '../../servic
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
 import { dataService, KURUM_MODULES } from '../../services/dataService';
-import { supabase } from '../../lib/supabase';
 import { callMail } from '../../lib/mailApi';
 import { setQuickFocus } from '../../lib/quickFocus';
 import { BACKUP_REMINDER_DAYS, createFullBackup, getLastBackupDate } from '../../services/maintenanceService';
@@ -112,7 +111,7 @@ export const SistemSahibiAnaSayfa: React.FC<Props> = ({ currentTeacher, unreadMe
   const durumOku = useCallback(async () => {
     const [r, m, y] = await Promise.all([
       callMail('sms-status').catch((e) => ({ ok: false, error: e?.message } as any)),
-      supabase.from('mail_log').select('status,geri_donus_at').gte('created_at', bugunBasi()).limit(5000),
+      dataService.epostaDurumlari(bugunBasi(), false), // Aşama 584
       getLastBackupDate().catch(() => 'unavailable' as const),
     ]);
     setSms(r.ok && r.sms ? { s: 'tamam', v: r.sms as SmsDurum } : { s: 'hata', mesaj: r.error || 'SMS durumu okunamadı.' });

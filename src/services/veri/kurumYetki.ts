@@ -966,6 +966,10 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     return this.permOr('karne_gonder', () => this.idareYazar('sinav') || this.roleWideView()); // Aşama 434
   }
   /** Mesajlar › Etüt Notları sekmesi açık mı (Ölçme Değerlendirme gibi etütle ilgisi olmayan roller görmez) */
+  /** Aşama 584: bir kurumun açık bölümleri (genel yönetici kurumu dışarıdan görürken; eskiden bileşende doğrudan sorgu) */
+  public kurumBolumleriOku(kurumId: string) {
+    return supabase.from('kurumlar').select('modules').eq('id', kurumId).maybeSingle();
+  }
   public canSeeEtutNotesTab(): boolean {
     if (!this.rolesActive() || this.isKurumAdmin()) return true;
     const r = this.myKurum.roles || [];

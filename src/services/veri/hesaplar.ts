@@ -1483,6 +1483,14 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
    * kayıt silinir, tarayıcı izni ve aboneliği kalır (sonraki girişte yeniden sorulmaz; pushEsitle yeni hesaba bağlar). Hareketsizlikten ya da
    * süresi dolan oturumdan çıkışta abonelik durur (kişinin kendi telefonu boşta kalınca bildirimleri kesilmesin).
    */
+  /** Aşama 584: "kullanıcı gözüyle bak" son 8 bakış (eskiden bileşende doğrudan sorgu) */
+  public sonGozuyleBakislar() {
+    return supabase
+      .from('kullanici_gozu_oturumlari')
+      .select('session_id,hedef_ad,hedef_tur,kurum_ad,basladi,bitti,kullanici_gozu_islemleri(count)')
+      .order('basladi', { ascending: false })
+      .limit(8);
+  }
   public logout(elle = false): void {
     // Aşama 343: bekleyen kayıtlar bu oturuma aittir; çıkıştan sonra başka hesapla gönderilmesin diye kutu boşaltılır
     // (elle çıkışta kullanıcıya önceden sorulur, hareketsizlik çıkışı bekleyen kayıt varken yapılmaz)

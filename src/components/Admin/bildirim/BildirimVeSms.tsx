@@ -9,7 +9,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Mail, MailX, MessageSquareText, RefreshCw, List } from 'lucide-react';
 import { callMail } from '../../../lib/mailApi';
-import { supabase } from '../../../lib/supabase';
+import { dataService } from '../../../services/dataService'; // Aşama 584
 import { lazyNamed } from '../../../lib/lazyLoad';
 import { StatCard } from '../../ui/kit';
 import { NotificationPolicyPanel } from '../NotificationPolicyPanel';
@@ -113,12 +113,7 @@ export const BildirimVeSms: React.FC = () => {
   const mailOku = useCallback(async () => {
     setMailYuk(true);
     setMailErr(null);
-    const { data, error } = await supabase
-      .from('mail_log')
-      .select('status,created_at,geri_donus_at')
-      .gte('created_at', gunBasi(6).toISOString())
-      .order('created_at', { ascending: false })
-      .limit(10000);
+    const { data, error } = await dataService.epostaDurumlari(gunBasi(6).toISOString(), true); // Aşama 584
     if (error) {
       setMailErr(/mail_log/.test(error.message || '') ? 'E-posta kaydı tablosu bulunamadı (13 numaralı SQL çalıştırılmalı).' : 'E-posta kaydı okunamadı.');
     } else {

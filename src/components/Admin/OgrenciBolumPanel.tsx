@@ -3,7 +3,7 @@ import { InfoTip } from '../ui/Compact'; // Aşama 187
 import { GraduationCap, Info, Loader2, RotateCcw, Save } from 'lucide-react';
 import type { ClassGroup } from '../../types';
 import { cx } from '../ui/kit';
-import { supabase } from '../../lib/supabase';
+import { dataService } from '../../services/dataService'; // Aşama 584
 import { usePagedList, ShowMoreBar } from '../../lib/listPaging';
 import {
   OGR_BOLUMLER,
@@ -67,11 +67,8 @@ export const OgrenciBolumPanel: React.FC<{
     setLoadedMods(null);
     if (kurumModules !== undefined || !kurumId) return;
     let alive = true;
-    supabase
-      .from('kurumlar')
-      .select('modules')
-      .eq('id', kurumId)
-      .maybeSingle()
+    dataService
+      .kurumBolumleriOku(kurumId) // Aşama 584
       .then(({ data }) => {
         if (alive && data && typeof (data as any).modules === 'object') setLoadedMods((data as any).modules || {});
       });

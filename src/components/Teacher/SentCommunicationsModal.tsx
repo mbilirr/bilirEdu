@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Mail, Search, CheckCircle2, XCircle, RefreshCw } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { dataService } from '../../services/dataService'; // Aşama 584
 import { Modal, cx } from '../ui/kit';
 import { Yukleniyor } from '../ui/Durum'; // Aşama 305
 import { chipCls } from './FormParts';
@@ -50,7 +50,7 @@ export const SentCommunicationsModal: React.FC<SentCommunicationsModalProps> = (
   const load = async () => {
     setError(null);
     setRows(null);
-    const { data, error: err } = await supabase.from('mail_log').select('*').order('created_at', { ascending: false }).limit(300);
+    const { data, error: err } = await dataService.gidenEpostalar(); // Aşama 584
     if (err) {
       setRows([]);
       setError(/mail_log/.test(err.message || '') ? 'E-posta kaydı tablosu bulunamadı (13 numaralı SQL çalıştırılmalı).' : err.message);

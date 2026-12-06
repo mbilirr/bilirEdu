@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { supabase } from '../../lib/supabase';
+import { dataService } from '../../services/dataService'; // Aşama 584
 import { ROLE_BY_CODE } from '../../lib/teacherRoles';
 import { gozuKisiAra, gozuSunucuIsit, gozuyleBak, type GozuAday } from '../../lib/kurumGecis';
 import { AkSheet, akBasHarf } from './AnaSayfaKabuk';
@@ -62,11 +62,8 @@ export const GozuyleBakSheet: React.FC<{
     onbellek.current.clear();
     gozuSunucuIsit();
     let iptal = false;
-    supabase
-      .from('kullanici_gozu_oturumlari')
-      .select('session_id,hedef_ad,hedef_tur,kurum_ad,basladi,bitti,kullanici_gozu_islemleri(count)')
-      .order('basladi', { ascending: false })
-      .limit(8)
+    dataService
+      .sonGozuyleBakislar() // Aşama 584
       .then(({ data, error }) => {
         if (!iptal) setSon(error ? 'yok' : ((data || []) as unknown as SonBakis[]));
       });
