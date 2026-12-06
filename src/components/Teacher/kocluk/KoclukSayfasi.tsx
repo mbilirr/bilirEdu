@@ -218,12 +218,13 @@ const OgrenciTamSayfa: React.FC<{ grup: KoclukGrup; ogrenciId: string; yazar: bo
   }, [ogrenciId]);
   // grubun sahibi koç (açık grupta) soru hedefi verir; GrupSayfasi ile aynı kural
   const hedefVerir = grup.benim && !grup.arsiv_at && dataService.canUseTab('question_tracking') && (dataService.roleCanTeach() || dataService.sectionExplicitAllow('question_tracking'));
-  const koc = useMemo(() => {
-    const u = uyeler?.find((x) => x.id === ogrenciId);
-    return hedefVerir && u && u.sinif_id && uyeler ? { ogrenci: uyeOgrencisi(u), siniflar: uyeSiniflari(uyeler) } : null;
-  }, [hedefVerir, uyeler, ogrenciId]);
+  const uye = uyeler?.find((x) => x.id === ogrenciId) || null;
+  const koc = useMemo(() => (hedefVerir && uye && uye.sinif_id && uyeler ? { ogrenci: uyeOgrencisi(uye), siniflar: uyeSiniflari(uyeler) } : null), [hedefVerir, uye, uyeler]);
+  // Aşama 535: kazanım önerilerini plana aktarma (grubun koçu, plan yazma yetkisiyle; GrupSayfasi planAcilir ile aynı)
+  const planAcilir = grup.benim && !grup.arsiv_at && dataService.canEditPlans();
+  const planOgrenci = useMemo(() => (planAcilir && uye ? uyeOgrencisi(uye) : null), [planAcilir, uye]);
   return (
-    <OgrenciPenceresi acik grupId={grup.id} ogrenciId={ogrenciId} yazar={yazar} koc={koc} ekVar={ekVar} uyariKapatir={yazar} tamSayfa={{ geri, grupAd: grup.ad }} onKapat={onGeri} onDegisti={onDegisti} />
+    <OgrenciPenceresi acik grupId={grup.id} ogrenciId={ogrenciId} yazar={yazar} koc={koc} planOgrenci={planOgrenci} ekVar={ekVar} uyariKapatir={yazar} tamSayfa={{ geri, grupAd: grup.ad }} onKapat={onGeri} onDegisti={onDegisti} />
   );
 };
 

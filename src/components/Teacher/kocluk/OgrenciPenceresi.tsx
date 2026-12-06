@@ -10,6 +10,8 @@
 // Aşama 526: ÖĞRENCİ DOSYASI — geniş pencere, üstte renkli özet kutuları, sekmeler: Özet, Plan (hafta ileri/geri), Soru,
 //   Deneme (ders netleri), Ödev · Etüt, Devamsızlık, Koçluk (not, görüşme, görüş, öz değerlendirme). Veri sql/526'dan;
 //   CANLI: plan sinyali, deneme / yoklama / koçluk sinyalleri, sekmeye dönüş ve görünürken dakikada bir yenilenir.
+// Aşama 534: tamSayfa verilirse aynı içerik tam sayfa çizilir (Koçluk › Öğrenciler seçimi); pencerede "Tam sayfa" düğmesi.
+// Aşama 535: "Kazanımlar" sekmesi (KazanimSekmesi; Deneme Analizi karnesiyle aynı hesap, plana aktarma koçta).
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { usePlanCanli } from '../../../lib/planCanli';
@@ -27,13 +29,14 @@ import { hedefKimYazisi, hedefOnayGerekir, hedefOrani, hedefeKalan, kisaTarih, n
 import { classBtnCls, classCtrlCls } from '../ogrenciler/ortak';
 
 const KocOgrenciEki = lazyNamed<React.ComponentProps<typeof import('./KocOgrenciEki').default>>(() => import('./KocOgrenciEki'), 'default'); // Aşama 504
+const KazanimSekmesi = lazyNamed<React.ComponentProps<typeof import('./KazanimSekmesi').default>>(() => import('./KazanimSekmesi'), 'default'); // Aşama 535
 const KocSoruHedefleri = lazyNamed<React.ComponentProps<typeof import('./KocSoruHedefleri').default>>(() => import('./KocSoruHedefleri'), 'default');
 
 const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 className="ui-eyebrow mb-1.5">{children}</h3>;
 const DOSYA_TABLOLARI = ['deneme_results', 'deneme_exams', 'ders_yoklama_oturum', 'kocluk'] as const; // Aşama 526 (modül düzeyinde sabit)
 const CANLI_YEDEK_MS = 60_000; // görünürken dakikada bir (ödev / etüt / soru sinyali başka kurumdan gelmeyebilir)
 
-export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; tamSayfa?: { geri: string; grupAd?: string } | null; onTamSayfa?: (() => void) | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, tamSayfa = null, onTamSayfa = null, onKapat, onDegisti }) => {
+export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; tamSayfa?: { geri: string; grupAd?: string } | null; planOgrenci?: Student | null; onTamSayfa?: (() => void) | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, tamSayfa = null, planOgrenci = null, onTamSayfa = null, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState('');
@@ -190,6 +193,7 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
   if (dosya?.plan_acik) sekmeler.push({ value: 'plan', label: 'Plan' });
   if (a?.soru_acik) sekmeler.push({ value: 'soru', label: 'Soru' });
   if (a?.deneme_acik && dosya) sekmeler.push({ value: 'deneme', label: 'Deneme' });
+  if (a?.deneme_acik) sekmeler.push({ value: 'kazanim', label: 'Kazanımlar' }); // Aşama 535
   if (dosya && (dosya.odev_acik || dosya.etut_acik)) sekmeler.push({ value: 'odev', label: dosya.odev_acik && dosya.etut_acik ? 'Ödev · Etüt' : dosya.odev_acik ? 'Ödev' : 'Etüt' });
   if (dosya?.devam_acik) sekmeler.push({ value: 'devam', label: 'Devamsızlık' });
   if (ekVar) sekmeler.push({ value: 'kocluk', label: 'Koçluk' });
@@ -234,6 +238,11 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
             </div>
           )}
           {gorunen === 'deneme' && dosya && <DenemeSekmesi d={dosya} />}
+          {gorunen === 'kazanim' && (
+            <Suspense fallback={<Yukleniyor satir={4} />}>
+              <KazanimSekmesi grupId={grupId} ogrenciId={a.id} planOgrenci={planOgrenci && planOgrenci.id === a.id ? planOgrenci : null} surum={surum + tabloSurum} />
+            </Suspense>
+          )}
           {gorunen === 'odev' && dosya && <OdevEtutSekmesi d={dosya} />}
           {gorunen === 'devam' && dosya && <DevamSekmesi d={dosya} />}
           {gorunen === 'kocluk' && ekVar && (

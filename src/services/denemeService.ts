@@ -102,7 +102,8 @@ const examFromRow = (r: any): DenemeExam => {
   return e;
 };
 
-const examFromRowBase = (r: any): DenemeExam => ({
+/** Aşama 535: koçluk öğrenci kazanımları da aynı dönüştürmeyi kullanır (tek kaynak) */
+export const examFromRowBase = (r: any): DenemeExam => ({
   id: r.id,
   kurumId: r.kurum_id ?? null,
   name: r.name || '',
@@ -118,7 +119,7 @@ const examFromRowBase = (r: any): DenemeExam => ({
   createdAt: r.created_at || '',
 });
 
-const resultFromRow = (r: any): DenemeResult => ({
+export const resultFromRow = (r: any): DenemeResult => ({
   id: r.id,
   examId: r.exam_id,
   studentId: r.student_id,

@@ -56,7 +56,7 @@ const Kutu: React.FC<{ ton: Ton; Ikon: typeof Target; e: string; deger: React.Re
   );
 };
 
-export type DosyaSekme = 'ozet' | 'plan' | 'soru' | 'deneme' | 'odev' | 'devam' | 'kocluk';
+export type DosyaSekme = 'ozet' | 'plan' | 'soru' | 'deneme' | 'kazanim' | 'odev' | 'devam' | 'kocluk'; // Aşama 535: kazanim
 
 export const DosyaKutulari: React.FC<{ d: KoclukDosya; onSekme: (s: DosyaSekme) => void }> = ({ d, onSekme }) => {
   const p = dosyaPlanOzeti(d.plan);

@@ -178,6 +178,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
   const acik = acikOgrenci ? ozet?.ogrenciler.find((o) => o.id === acikOgrenci) || null : null;
   const siniflar = useMemo(() => (uyeler ? uyeSiniflari(uyeler) : []), [uyeler]);
   const acikUye = acik && uyeler ? uyeler.find((u) => u.id === acik.id) || null : null;
+  const planOgrenci = useMemo(() => (planAcilir && acikUye ? uyeOgrencisi(acikUye) : null), [planAcilir, acikUye]); // Aşama 535
   const kocBilgi = useMemo(() => (hedefVerir && acikUye && acikUye.sinif_id ? { ogrenci: uyeOgrencisi(acikUye), siniflar } : null), [hedefVerir, acikUye, siniflar]);
 
   const cikar = useCallback(
@@ -427,7 +428,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
       )}
 
       <Suspense fallback={null}>
-        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} uyariKapatir={yazar} onTamSayfa={onOgrenciTamSayfa && acik ? () => { const id = acik.id; setAcikOgrenci(null); onOgrenciTamSayfa(id); } : null} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
+        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} planOgrenci={planOgrenci} ekVar={!!ek} surum={surum} uyariKapatir={yazar} onTamSayfa={onOgrenciTamSayfa && acik ? () => { const id = acik.id; setAcikOgrenci(null); onOgrenciTamSayfa(id); } : null} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
       </Suspense>
       {notAcik && ozet && (
         <Suspense fallback={null}>

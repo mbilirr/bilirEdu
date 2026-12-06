@@ -321,3 +321,16 @@ export async function koclukOgrenciDosya(grup: string, ogrenci: string, bas: str
     soru: d.soru ? { gunler: d.soru.gunler || [], dersler: d.soru.dersler || [] } : null,
   };
 }
+
+// ---------------------------------------------------------------------------- Aşama 535 (sql/535)
+const KURULU_DEGIL_535 = "Kazanımlar için veritabanı güncel değil. Supabase SQL Editor'de sql/535_kocluk_ogrenci_kazanimlari.sql dosyasını çalıştırın.";
+/** Öğrencinin son denemeleri (sorular, anahtar, kazanım) ve YALNIZ kendi cevapları; ham satırlar (denemeService dönüştürür). */
+export async function koclukOgrenciKazanim(grup: string, ogrenci: string, son = 6): Promise<{ acik: boolean; sinavlar: any[]; sonuclar: any[] }> {
+  const { data, error } = await supabase.rpc('kocluk_ogrenci_kazanim', { p_grup: grup, p_ogrenci: ogrenci, p_son: son });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error(KURULU_DEGIL_535);
+    throw hata(error, 'Kazanımlar okunamadı.');
+  }
+  const d = (data || {}) as { acik?: boolean; sinavlar?: any[]; sonuclar?: any[] };
+  return { acik: d.acik !== false, sinavlar: Array.isArray(d.sinavlar) ? d.sinavlar : [], sonuclar: Array.isArray(d.sonuclar) ? d.sonuclar : [] };
+}
