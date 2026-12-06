@@ -148,7 +148,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
           6,
           async (st) => {
             try {
-              const t = await syncSentPlan(st, weekStart, canSubject);
+              const t = await syncSentPlan(st, weekStart, canSubject, false, false); // Aşama 537: tazeleme sonda bir kez
               if (t?.subjects.length) setTransferred((n) => n + 1);
               if (t?.questionTotal) setTransferredQ((n) => n + t.questionTotal);
             } catch {
@@ -157,6 +157,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
           },
           (done, total) => setBar({ done, total })
         );
+        void dataService.syncQuestionTargetsFromSupabase(true).catch(() => undefined);
       }
       // 3) E-posta / WhatsApp: yalnız BENİM gönderilmiş görevlerim
       if (mail || wa || veli) {

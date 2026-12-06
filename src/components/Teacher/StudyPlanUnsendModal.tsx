@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { Modal, cx } from '../ui/kit';
+import { dataService } from '../../services/dataService';
 import { setPlanItemsSent, weekRangeLabel, type PlanHeader } from '../../services/studyPlanService';
 import { runPool, syncSentPlan } from '../../lib/planToTarget';
 import { PlanTargetPicker, usePlanTarget } from './PlanTargetPicker';
@@ -69,13 +70,14 @@ export const StudyPlanUnsendModal: React.FC<StudyPlanUnsendModalProps> = ({ week
           6,
           async (st) => {
             try {
-              await syncSentPlan(st, weekStart, canSubject, true);
+              await syncSentPlan(st, weekStart, canSubject, true, false); // Aşama 537: tazeleme sonda bir kez
             } catch {
               cleanFailed++;
             }
           },
           (done, total) => setBar({ done, total })
         );
+        void dataService.syncQuestionTargetsFromSupabase(true).catch(() => undefined);
       }
       setResult({ students: hit.length, tasks, cleanFailed });
       setPhase('done');

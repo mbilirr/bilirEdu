@@ -46,7 +46,6 @@ import { MultiCheckSelect } from './MultiCheckSelect';
 import { subjectTone } from './StudyPlanManager';
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici';
 import { planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
-import { transferPlansForStudents } from '../../lib/planToTarget';
 import { usePlanCanli } from '../../lib/planCanli';
 import { useBildirimKanali } from '../../lib/bildirim';
 import { appConfirm } from '../../lib/appDialog';
@@ -204,19 +203,12 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
   const cakisanIds = Object.keys(cakisan);
   const cakisanHaftalar = Array.from(new Set(cakisanIds.flatMap((id) => cakisan[id]))).sort();
 
-  // ---- Soru Kaydet / soru hedefi eşitlemesi (gönderilmiş planda; plandan çıkanlar da: hedefleri temizlenir)
-  const esitle = useCallback(
-    (ids: string[], gonderildi: boolean) => {
-      const list = Array.from(new Set(ids))
-        .map((id) => ogrenciById.get(id))
-        .filter((s): s is Student => !!s);
-      if (!list.length || !gonderildi) return;
-      void transferPlansForStudents(list, weekStart, canSubject, undefined, true).catch(() =>
-        say('warning', 'Plan kaydedildi ama bazı öğrencilerin Soru Kaydet bölümüne işlenemedi; plan ekranını yeniden açınca tekrar denenir.')
-      );
-    },
-    [ogrenciById, weekStart, canSubject, say]
-  );
+  // ---- Soru Kaydet / soru hedefi: Aşama 537 ile veritabanı plan değişikliğiyle AYNI İŞLEMDE eşitler (eski ve yeni
+  //      öğrenciler dahil); burada yalnız ekrandaki hedefler bir kez tazelenir.
+  const esitle = useCallback((ids: string[], gonderildi: boolean) => {
+    if (!ids.length || !gonderildi) return;
+    void dataService.syncQuestionTargetsFromSupabase(true).catch(() => undefined);
+  }, []);
   const sonraYukle = async (oncekiAlanlar: string[], gonderildi: boolean) => {
     await yukle(true);
     // Yeni durum yüklendikten sonra eski ve yeni öğrencilerin hepsi eşitlenir
@@ -432,9 +424,8 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
     try {
       await planGonder(plan.id, false);
       await yukle(true);
-      // Gönderilmemiş görevler Soru Kaydet'ten çıkar (aktarım yalnız gönderilmiş görevleri işler)
-      const list = alanlar.map((id) => ogrenciById.get(id)).filter((s): s is Student => !!s);
-      if (list.length) await transferPlansForStudents(list, weekStart, canSubject, undefined, true).catch(() => undefined);
+      // Aşama 537: geri çekilen görevlerin soru hedefleri veritabanında aynı işlemde kalktı; ekran tazelenir
+      void dataService.syncQuestionTargetsFromSupabase(true).catch(() => undefined);
       say('info', 'Plan geri çekildi.');
     } catch (e: any) {
       say('danger', e?.message || 'Plan geri çekilemedi.');
