@@ -35,8 +35,6 @@ interface Props {
   presetKind?: 'student' | 'class';
   presetStudentId?: string;
   presetClassId?: string;
-  /** Aşama 528: yeni hedefte seçili gelecek ders (Zayıf Dersler duvarı) */
-  presetSubject?: string;
   defaultStart: string;
   defaultEnd: string;
   onSaved: (r: TargetFormSaved) => void;
@@ -77,7 +75,7 @@ const subjectTargetsOf = (t?: WeeklyQuestionTarget | null): Record<string, strin
 };
 
 export const WeeklyTargetModal: React.FC<Props> = (props) =>
-  props.open ? <TargetFormContent key={props.editTarget?.id || `new-${props.presetKind}-${props.presetStudentId}-${props.presetClassId}-${props.presetSubject || ''}`} {...props} /> : null;
+  props.open ? <TargetFormContent key={props.editTarget?.id || `new-${props.presetKind}-${props.presetStudentId}-${props.presetClassId}`} {...props} /> : null;
 
 const TargetFormContent: React.FC<Props> = ({
   onClose,
@@ -87,7 +85,6 @@ const TargetFormContent: React.FC<Props> = ({
   presetKind,
   presetStudentId,
   presetClassId,
-  presetSubject,
   defaultStart,
   defaultEnd,
   onSaved,
@@ -117,7 +114,7 @@ const TargetFormContent: React.FC<Props> = ({
       kind,
       studentId: st ? studentId : '',
       classId,
-      subjects: targetSubjectList(t ? t.subject : presetSubject),
+      subjects: targetSubjectList(t?.subject),
       start,
       end,
       daily: String(daily),

@@ -20,7 +20,6 @@ export function HedefPencereleri() {
         presetKind={targetForm.presetKind}
         presetStudentId={targetForm.presetStudentId}
         presetClassId={targetForm.presetClassId}
-        presetSubject={targetForm.presetSubject}
         defaultStart={currentWeekStartDate}
         defaultEnd={currentWeekEndDate}
         onSaved={handleTargetSaved}
