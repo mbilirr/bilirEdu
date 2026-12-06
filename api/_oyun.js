@@ -11,6 +11,7 @@
 // Buradaki oyun kuralları saf işlevdir (tests/oyun.test.ts sınar); veritabanı işleri oyunApi() içindedir.
 // ============================================================================
 import crypto from 'node:crypto';
+import * as dondurma from './_dondurma.js'; // Aşama 576
 
 const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
@@ -630,6 +631,8 @@ export function oyunApi(deps) {
     // Oyunlar bölümü kurumda kapatılınca bütün açık bağlantılar çalışmaz (kayıtlar silinmez)
     const kr = await rest(`kurumlar?select=modules&id=eq.${encodeURIComponent(String(o.kurum_id))}`, sv);
     if (!kr || !kr[0] || !kr[0].modules || kr[0].modules.oyun !== true) throw new HttpError(403, 'Oyunlar bu kurumda şu an kapalı.', { code: 'kapali' });
+    // Aşama 576: dondurulmuş kurumun girişsiz oyun bağlantısı çalışmaz (veli/karne bağlantısıyla aynı kural)
+    if (await dondurma.kurumDondurulmus((p) => rest(p, sv), o.kurum_id)) throw new HttpError(410, dondurma.DONDURMA_SAYFA_YAZI, { code: 'donduruldu' });
     let ogrenci = null;
     if (ogrenciGerek) {
       const sid = t.studentId || clean(body.studentId || '').slice(0, 120);
