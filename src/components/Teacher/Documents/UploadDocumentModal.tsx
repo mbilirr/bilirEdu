@@ -6,7 +6,8 @@ import confetti from 'canvas-confetti';
 import { TeacherDocument, DocumentCategory } from '../../../types';
 import { sanitizeHtml } from '../../../lib/sanitizeHtml';
 import { ALL_SUBJECTS } from '../../../lib/subjects';
-import { MAX_UPLOAD_BYTES, UPLOAD_LIMIT_MESSAGE, formatBytes } from '../../../lib/fileStorage';
+import { MAX_UPLOAD_BYTES, dosyaSiniriMesaji, formatBytes } from '../../../lib/fileStorage';
+import { useDosyaSiniri } from '../../../lib/dosyaSiniri'; // Aşama 560
 import { pdfKapakUret, type Kapak } from '../../../lib/belgeKapak';
 import { Modal } from '../../ui/kit';
 import { SelectBox, inputCls } from '../FormParts';
@@ -48,6 +49,7 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = (props) =
 
 const UploadDocumentModalContent: React.FC<UploadDocumentModalProps> = ({ isOpen, onClose, onUploadSuccess, defaultSubject, defaultCategory }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sinirMb = useDosyaSiniri(); // Aşama 560: kuruma verilen belge boyutu
   const initialSubject = defaultSubject && defaultSubject !== 'all' ? defaultSubject : '';
   const dersler = useMemo(() => (initialSubject && !ALL_SUBJECTS.includes(initialSubject) ? [initialSubject, ...ALL_SUBJECTS] : ALL_SUBJECTS), [initialSubject]);
 
@@ -78,8 +80,8 @@ const UploadDocumentModalContent: React.FC<UploadDocumentModalProps> = ({ isOpen
       setErrorMsg('Lütfen yalnız .pdf, .docx veya .xlsx/.xls uzantılı belge yükleyin.');
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setErrorMsg(UPLOAD_LIMIT_MESSAGE);
+    if (file.size > sinirMb * 1024 * 1024) {
+      setErrorMsg(dosyaSiniriMesaji(sinirMb));
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -113,10 +115,13 @@ const UploadDocumentModalContent: React.FC<UploadDocumentModalProps> = ({ isOpen
     setIsProcessing(true);
     setErrorMsg(null);
     try {
-      const arrayBuffer = await selectedFile.arrayBuffer();
+      // Aşama 560: 10 MB'tan büyük Word/Excel'de önizleme üretilmez (kayıt satırı şişmez, telefon kasmaz);
+      // belge arşivde indirilerek açılır.
+      const onizle = selectedFile.size <= MAX_UPLOAD_BYTES && fileFormat !== 'pdf';
+      const arrayBuffer = onizle ? await selectedFile.arrayBuffer() : new ArrayBuffer(0);
       let htmlPreview: string | undefined;
       let tableSheets: Array<{ name: string; rows: Array<Array<string | number>> }> | undefined;
-      if (fileFormat === 'xlsx') {
+      if (onizle && fileFormat === 'xlsx') {
         try {
           const workbook = XLSX.read(arrayBuffer, { type: 'array' });
           tableSheets = workbook.SheetNames.map((sheetName) => ({
@@ -127,7 +132,7 @@ const UploadDocumentModalContent: React.FC<UploadDocumentModalProps> = ({ isOpen
           console.warn('Excel parse error:', err);
         }
       }
-      if (fileFormat === 'docx') {
+      if (onizle && fileFormat === 'docx') {
         try {
           // GÜVENLİK: Word'den üretilen HTML kaydedilmeden önce temizlenir
           htmlPreview = sanitizeHtml((await mammoth.convertToHtml({ arrayBuffer })).value);
@@ -170,7 +175,7 @@ const UploadDocumentModalContent: React.FC<UploadDocumentModalProps> = ({ isOpen
       onClose={onClose}
       icon={Upload}
       title="Yeni belge"
-      description="PDF, Word veya Excel · en fazla 10 MB"
+      description={`PDF, Word veya Excel · en fazla ${sinirMb} MB`}
       size="sm"
       closeOnBackdrop={false}
       id="upload-document-modal"

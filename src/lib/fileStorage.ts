@@ -2,14 +2,57 @@
 // Dosyalar artık kayıtların içine gömülmez; gizli depoda saklanır ve gerektiğinde
 // kısa süreli (imzalı) bağlantıyla açılır. Kayıtta yalnızca "storage://<yol>" adresi tutulur.
 import { supabase } from './supabase';
-
-export const FILE_BUCKET = 'okul-dosyalari';
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB (depodaki sınırla aynı)
-export const MAX_UPLOAD_LABEL = '10 MB';
+// Aşama 560: kurum başına belge boyutu; saf yardımcılar dosyaKovasi.ts'te (eski içe aktarmalar buradan sürer)
+import {
+  DOSYA_SINIR_SECENEKLERI,
+  VARSAYILAN_DOSYA_SINIRI,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_LABEL,
+  UPLOAD_LIMIT_MESSAGE,
+  dosyaSiniriMesaji,
+  storageBucketOf,
+  dosyaKovasiSec,
+  gecerliSinir,
+  type DosyaSiniriMb,
+} from './dosyaKovasi';
+export {
+  DOSYA_SINIR_SECENEKLERI,
+  VARSAYILAN_DOSYA_SINIRI,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_LABEL,
+  UPLOAD_LIMIT_MESSAGE,
+  dosyaSiniriMesaji,
+  storageBucketOf,
+  dosyaKovasiSec,
+  type DosyaSiniriMb,
+};
+export { FILE_BUCKET } from './dosyaKovasi';
 export const STORAGE_URL_PREFIX = 'storage://';
 
-export const UPLOAD_LIMIT_MESSAGE =
-  `Dosya ${MAX_UPLOAD_LABEL} sınırını aşıyor. Büyük videoları YouTube, büyük dosyaları Google Drive bağlantısı olarak ekleyebilirsiniz.`;
+/** Yolları kutularına göre gruplar (toplu imza ve silme her kutuya tek istek) */
+function kutulara(paths: string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of paths) {
+    const k = storageBucketOf(p);
+    const l = out.get(k);
+    if (l) l.push(p);
+    else out.set(k, [p]);
+  }
+  return out;
+}
+
+/**
+ * Oturumdaki kişinin yükleme sınırı (MB), her çağrıda sunucudan (tam senkron: sistem sahibi değiştirince
+ * bir sonraki yükleme yeni sınırı kullanır). 560 SQL'i yoksa ya da okunamazsa 10 MB.
+ */
+export async function dosyaSiniriniOku(): Promise<DosyaSiniriMb> {
+  try {
+    const { data, error } = await supabase.rpc('benim_dosya_sinirim');
+    return error ? VARSAYILAN_DOSYA_SINIRI : gecerliSinir(data);
+  } catch {
+    return VARSAYILAN_DOSYA_SINIRI;
+  }
+}
 
 export const isStoredFileUrl = (url?: string | null): boolean => !!url && url.startsWith(STORAGE_URL_PREFIX);
 export const storagePathFromUrl = (url?: string | null): string | null =>
@@ -55,10 +98,10 @@ export function formatBytes(bytes: number): string {
 
 const rand = () => Math.random().toString(36).slice(2, 8);
 
-const friendlyStorageError = (error: any): string => {
+const friendlyStorageError = (error: any, sinirMb: number = VARSAYILAN_DOSYA_SINIRI): string => {
   const msg = String(error?.message || error || '');
   const status = String(error?.statusCode || error?.status || '');
-  if (status === '413' || /maximum allowed size|too large/i.test(msg)) return UPLOAD_LIMIT_MESSAGE;
+  if (status === '413' || /maximum allowed size|too large/i.test(msg)) return dosyaSiniriMesaji(sinirMb);
   if (status === '415' || /mime type/i.test(msg)) return 'Bu dosya türü desteklenmiyor. PDF, resim, video, Word veya Excel dosyası seçin.';
   if (status === '403' || /row-level security|unauthorized/i.test(msg)) return 'Bu dosyayı yükleme yetkiniz yok.';
   if (/failed to fetch|network/i.test(msg)) return 'Bağlantı sorunu nedeniyle dosya yüklenemedi. İnternetinizi kontrol edip tekrar deneyin.';
@@ -75,18 +118,22 @@ export interface UploadedFile {
 }
 
 // Dosyayı verilen klasöre yükler. Hata olursa anlaşılır Türkçe mesajla Error fırlatır.
+// Aşama 560: sınır kişinin kurumundan (sunucu) okunur; dosya sığdığı en küçük kutuya yüklenir.
 export async function uploadFile(folder: string, file: File): Promise<UploadedFile> {
-  if (file.size > MAX_UPLOAD_BYTES) throw new Error(UPLOAD_LIMIT_MESSAGE);
+  const sinirMb = file.size > MAX_UPLOAD_BYTES ? await dosyaSiniriniOku() : VARSAYILAN_DOSYA_SINIRI;
+  const kova = dosyaKovasiSec(file.size, sinirMb);
+  if (!kova) throw new Error(dosyaSiniriMesaji(sinirMb));
   const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
-  const path = `${cleanFolder}/${Date.now()}-${rand()}-${safeFileName(file.name)}`;
+  const onek = kova === VARSAYILAN_DOSYA_SINIRI ? '' : `b${kova}-`;
+  const path = `${cleanFolder}/${onek}${Date.now()}-${rand()}-${safeFileName(file.name)}`;
   const mimeType = guessMimeType(file);
   const body = file.type ? file : new Blob([file], { type: mimeType });
-  const { error } = await supabase.storage.from(FILE_BUCKET).upload(path, body, {
+  const { error } = await supabase.storage.from(storageBucketOf(path)).upload(path, body, {
     upsert: false,
     contentType: mimeType,
     cacheControl: '3600',
   });
-  if (error) throw new Error(friendlyStorageError(error));
+  if (error) throw new Error(friendlyStorageError(error, sinirMb));
   return {
     path,
     url: toStoredFileUrl(path),
@@ -106,7 +153,7 @@ export async function getSignedFileUrl(path: string, downloadName?: string): Pro
   const cached = signedCache.get(key);
   if (cached && cached.until > Date.now()) return cached.url;
   const { data, error } = await supabase.storage
-    .from(FILE_BUCKET)
+    .from(storageBucketOf(path)) // Aşama 560
     .createSignedUrl(path, SIGNED_TTL_SECONDS, downloadName ? { download: downloadName } : undefined);
   if (error || !data?.signedUrl) {
     throw new Error('Dosya açılamadı. Silinmiş olabilir ya da görüntüleme yetkiniz yok.');
@@ -126,24 +173,29 @@ export async function getSignedFileUrls(paths: string[]): Promise<Map<string, st
     else eksik.push(p);
   }
   if (eksik.length === 0) return out;
-  try {
-    const { data, error } = await supabase.storage.from(FILE_BUCKET).createSignedUrls(eksik, SIGNED_TTL_SECONDS);
-    if (error || !Array.isArray(data)) return out;
-    for (const r of data) {
-      if (!r?.path || !r.signedUrl || r.error) continue;
-      out.set(r.path, r.signedUrl);
-      signedCache.set(`${r.path}|`, { url: r.signedUrl, until: Date.now() + (SIGNED_TTL_SECONDS - 300) * 1000 });
-    }
-  } catch {
-    /* bağlantı yoksa kapaklar düz görünür */
-  }
+  // Aşama 560: her kutuya tek istek (kapaklar hep 10 MB kutusunda: pratikte yine tek istek)
+  await Promise.all(
+    Array.from(kutulara(eksik)).map(async ([kova, yollar]) => {
+      try {
+        const { data, error } = await supabase.storage.from(kova).createSignedUrls(yollar, SIGNED_TTL_SECONDS);
+        if (error || !Array.isArray(data)) return;
+        for (const r of data) {
+          if (!r?.path || !r.signedUrl || r.error) continue;
+          out.set(r.path, r.signedUrl);
+          signedCache.set(`${r.path}|`, { url: r.signedUrl, until: Date.now() + (SIGNED_TTL_SECONDS - 300) * 1000 });
+        }
+      } catch {
+        /* bağlantı yoksa kapaklar düz görünür */
+      }
+    })
+  );
   return out;
 }
 
 // Aşama 450: hazır bir resmi verilen yola yazar (kapak). Aynı yol varsa üzerine yazılır; uzun süre önbellekte kalır
 // (yol belgeye özgü ve değişmez: tekrar açılışta indirme olmaz).
 export async function uploadBlobTo(path: string, blob: Blob): Promise<string> {
-  const { error } = await supabase.storage.from(FILE_BUCKET).upload(path, blob, {
+  const { error } = await supabase.storage.from(storageBucketOf(path)).upload(path, blob, {
     upsert: true,
     contentType: blob.type || 'image/webp',
     cacheControl: '31536000',
@@ -159,22 +211,28 @@ export async function uploadBlobTo(path: string, blob: Blob): Promise<string> {
 export async function removeStoredFiles(paths: Array<string | null | undefined>): Promise<number> {
   const clean = Array.from(new Set(paths.filter((p): p is string => !!p)));
   if (clean.length === 0) return 0;
-  try {
-    const { data, error } = await supabase.storage.from(FILE_BUCKET).remove(clean);
-    if (error) {
-      console.warn('[Storage] Dosya silinemedi:', error);
-      return 0;
-    }
-    clean.forEach((p) => {
-      Array.from(signedCache.keys()).forEach((k) => {
-        if (k.startsWith(`${p}|`)) signedCache.delete(k);
-      });
-    });
-    return Array.isArray(data) ? data.length : 0;
-  } catch (e) {
-    console.warn('[Storage] Dosya silme hatası:', e);
-    return 0;
-  }
+  // Aşama 560: her kutuya tek istek
+  const sayilar = await Promise.all(
+    Array.from(kutulara(clean)).map(async ([kova, yollar]) => {
+      try {
+        const { data, error } = await supabase.storage.from(kova).remove(yollar);
+        if (error) {
+          console.warn('[Storage] Dosya silinemedi:', error);
+          return 0;
+        }
+        yollar.forEach((p) => {
+          Array.from(signedCache.keys()).forEach((k) => {
+            if (k.startsWith(`${p}|`)) signedCache.delete(k);
+          });
+        });
+        return Array.isArray(data) ? data.length : 0;
+      } catch (e) {
+        console.warn('[Storage] Dosya silme hatası:', e);
+        return 0;
+      }
+    })
+  );
+  return sayilar.reduce((a, b) => a + b, 0);
 }
 
 // Kaynak listelerindeki depo dosyası yolları

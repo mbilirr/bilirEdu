@@ -13,6 +13,9 @@ import { appConfirm } from '../../lib/appDialog';
 import { dondurmaOzeti, kurumEtkinlestir, useKurumDurumlari } from '../../services/kurumDurumu'; // Aşama 368
 import { veliPaylasimIzinKaydet, veliPaylasimIzinleri, veliPaylasimOzet, type VeliPaylasimSatiri } from '../../services/veliIletisimService'; // Aşama 452
 import { VeliPaylasimIzni } from './VeliPaylasimIzni';
+import { BelgeBoyutuIzni } from './BelgeBoyutuIzni'; // Aşama 560
+import { kurumDosyaSinirlari } from '../../lib/dosyaSiniri';
+import type { DosyaSiniriMb } from '../../lib/fileStorage';
 
 // Aşama 452: iki sınıf listesi aynı mı (sıra önemsiz)
 const ayniKume = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -91,6 +94,8 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
   const [veliSrv, setVeliSrv] = useState<Record<string, string[]> | null>({});
   const [veliDraft, setVeliDraft] = useState<Record<string, string[]>>({});
   const [veliOzet, setVeliOzet] = useState<VeliPaylasimSatiri[]>([]);
+  // Aşama 560: kurum başına belge yükleme boyutu. null = 560 SQL'i henüz yok
+  const [boyutSrv, setBoyutSrv] = useState<Record<string, DosyaSiniriMb> | null>({});
   const [teachers, setTeachers] = useState<Teacher[]>(() => dataService.getAllTeachersInternal());
   const [students, setStudents] = useState<Student[]>(() => dataService.getAllStudents());
 
@@ -127,6 +132,7 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
         if (m) setVeliDraft((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id, v]) => !ayniKume(v, m[id] || []))) }));
       });
       void veliPaylasimOzet().then(setVeliOzet);
+      void kurumDosyaSinirlari().then(setBoyutSrv);
       void loadKurumGrantMove().then((m) => {
         setMoveSrv(m);
         if (m) setMoveDraft((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id, v]) => m[id] !== undefined && v !== m[id])) }));
@@ -543,6 +549,14 @@ export const KurumManagement: React.FC<{ classes: ClassGroup[]; onlyKurumId?: st
                       </button>
                     )}
                   </div>
+
+                  {/* Aşama 560: belge yükleme boyutu (10/25/50/100 MB), seçince kaydedilir */}
+                  <BelgeBoyutuIzni
+                    kurumId={k.id}
+                    kurumAdi={k.name}
+                    deger={boyutSrv === null ? null : boyutSrv[k.id] ?? 10}
+                    onKaydedildi={(mb) => setBoyutSrv((p) => ({ ...(p || {}), [k.id]: mb }))}
+                  />
 
                   {/* Aşama 368: hesap durumu; dondurulan kurumda kimse giremez, kayıtlar silinmez */}
                   {(() => {

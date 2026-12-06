@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Video, FileText, Image as ImageIcon, Plus, Trash2, UploadCloud, AlertCircle, Globe } from 'lucide-react';
 import { HomeworkResource, HomeworkResourceType } from '../../types';
-import { uploadFile, removeStoredFiles, storagePathFromUrl, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UPLOAD_LIMIT_MESSAGE } from '../../lib/fileStorage';
+import { uploadFile, removeStoredFiles, storagePathFromUrl, dosyaSiniriMesaji } from '../../lib/fileStorage';
+import { useDosyaSiniri } from '../../lib/dosyaSiniri'; // Aşama 560
 import { newId } from '../../lib/ids';
 import { Segmented, cx } from '../ui/kit';
 import { InfoTip } from '../ui/Compact'; // Aşama 186
@@ -38,9 +39,11 @@ export const HomeworkResourceUploader: React.FC<HomeworkResourceUploaderProps> =
   const sessionUploadsRef = useRef<Set<string>>(new Set());
   const resourcesRef = useRef(resources);
   resourcesRef.current = resources;
-  const maxFileBytes = storageFolder ? MAX_UPLOAD_BYTES : MAX_RESOURCE_FILE_BYTES;
-  const maxFileLabel = storageFolder ? MAX_UPLOAD_LABEL : '1 MB';
-  const fileLimitMessage = storageFolder ? UPLOAD_LIMIT_MESSAGE : INLINE_FILE_LIMIT_MESSAGE;
+  // Aşama 560: depoya yüklemede sınır kişinin kurumuna verilen boyut (sunucu ayrıca zorlar)
+  const sinirMb = useDosyaSiniri(!!storageFolder);
+  const maxFileBytes = storageFolder ? sinirMb * 1024 * 1024 : MAX_RESOURCE_FILE_BYTES;
+  const maxFileLabel = storageFolder ? `${sinirMb} MB` : '1 MB';
+  const fileLimitMessage = storageFolder ? dosyaSiniriMesaji(sinirMb) : INLINE_FILE_LIMIT_MESSAGE;
 
   useEffect(() => {
     onBusyChange?.(!!uploadingName);
