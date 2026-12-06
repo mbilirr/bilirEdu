@@ -59,6 +59,11 @@ const TIME_BUDGET_MS = 30000; // bir çağrıda en fazla bu kadar süre e-posta 
 // Aşama 153: zamanlayıcı çağrısında (her 10 dk) daha uzun süre: işlev sınırı 60 sn, Gmail bekleme payı 12 sn
 const CRON_TIME_BUDGET_MS = 40000;
 const SOCKET_TIMEOUT_MS = 12000;
+// Aşama 545 (HIZ): bir gönderimde aynı Gmail hesabına aynı anda açılan en çok SMTP bağlantısı. E-postalar eskiden tek
+// bağlantıdan sırayla gidiyordu (her biri Gmail'in "alındı" cevabını bekliyordu); 3 bağlantı ~3 kat hız verir.
+// Gmail'in eşzamanlı bağlantı sınırının çok altındadır. MAIL_PARALEL (1–5) ile değiştirilebilir; 1 = eski davranış.
+const SMTP_PARALEL = Math.max(1, Math.min(5, Math.floor(Number(process.env.MAIL_PARALEL)) || 3));
+const SMTP_ISCI_BASI = 4; // bağlantı başına en az bu kadar e-posta yoksa yeni bağlantı açılmaz (kısa gönderimde boşa el sıkışma yok)
 const REPEAT_LIMIT_PER_DAY = 4; // aynı etüt için aynı kişiye günde en fazla bu kadar 'değişti/iptal' e-postası
 const HOURLY_LIMIT_PER_SENDER = 400; // bir öğretmenin saatte gönderebileceği en fazla e-posta
 // Aşama 291: bir Gmail HESABINDAN 24 saatte çıkabilecek en fazla e-posta. Gmail'in kendi sınırı kişisel hesapta
@@ -1688,12 +1693,14 @@ async function actionParentAnnounce(caller, body, deadline) {
     if (!any) noContact.push(s.name || '—');
   }
 
-  // SMS (önce: hızlıdır; hata olsa da e-posta devam eder)
+  // SMS (hata olsa da e-posta devam eder). Aşama 545 (HIZ): SMS ile e-posta AYNI ANDA gider; eskiden e-posta SMS'in
+  // bitmesini bekliyordu. SMS sonucu yanıt verilmeden önce beklenir.
   let smsRes = null;
+  let smsIs = null;
   if (wantSms) {
     if (!sm) smsRes = { available: false, error: 'SMS dosyası (api/_sms.js) sunucuda bulunamadı.' };
     else if (!sm.smsConfigured()) smsRes = { available: false, error: 'SMS sağlayıcı bilgileri Vercel ayarlarında eksik.' };
-    else {
+    else smsIs = (async () => {
       const e = sm.smsEnv();
       const text = String(message).slice(0, 300); // Aşama 137: başta uygulama adı yok
       const jobs = [...phones].map(([phone, role]) => ({ event: 'parent-announce', refId: sendId, once: true, role, phone, text }));
@@ -1709,47 +1716,53 @@ async function actionParentAnnounce(caller, body, deadline) {
         limited: r.limited,
         errors: (r.errors || []).slice(0, 3),
       };
-    }
+    })().catch((err) => {
+      smsRes = { available: true, live: false, recipients: phones.size, sent: 0, dry: 0, failed: phones.size, skipped: 0, limited: 0, errors: [String((err && err.message) || err).slice(0, 200)] };
+    });
   }
 
   // E-posta
   let mailRes = { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] };
-  if (wantMail && byMail.size) {
-    // Aşama 273: duyuruyu öğretmen kendisi yazar → veli "Yanıtla"ya basınca yanıt öğretmene gider
-    const sender = await resolveSender(caller, { kisisel: true });
-    const items = [];
-    for (const [em, v] of byMail) {
-      const isStudent = v.kind === 'ogrenci';
-      const who = v.name || (isStudent ? 'Öğrenci' : 'Veli');
-      const { html, text } = layout({
-        heading: subject,
-        greeting: isStudent ? `Merhaba ${who},` : `Sayın ${who},`,
-        rows: isStudent
-          ? [['Gönderen', caller.name]]
-          : [
-              [v.students.length > 1 ? 'Öğrenciler' : 'Öğrenci', v.students.join(', ')],
-              ['Gönderen', caller.name],
-            ],
-        extraHtml: `<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#334155;white-space:pre-wrap">${esc(message)}</p>`,
-        extraText: message,
-        footer: isStudent
-          ? 'Bu e-posta, kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.'
-          : 'Bu e-posta, öğrencinizin velisi olarak kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.',
-      });
-      items.push({
-        event: 'parent-announce',
-        refId: sendId,
-        refTitle: subject,
-        to: em,
-        toName: (isStudent ? who : `${who} (${v.students[0]} velisi)`).slice(0, 120),
-        role: isStudent ? 'ogrenci' : 'veli',
-        studentId: v.studentId,
-        subject,
-        html,
-        text,
-      });
+  try {
+    if (wantMail && byMail.size) {
+      // Aşama 273: duyuruyu öğretmen kendisi yazar → veli "Yanıtla"ya basınca yanıt öğretmene gider
+      const sender = await resolveSender(caller, { kisisel: true });
+      const items = [];
+      for (const [em, v] of byMail) {
+        const isStudent = v.kind === 'ogrenci';
+        const who = v.name || (isStudent ? 'Öğrenci' : 'Veli');
+        const { html, text } = layout({
+          heading: subject,
+          greeting: isStudent ? `Merhaba ${who},` : `Sayın ${who},`,
+          rows: isStudent
+            ? [['Gönderen', caller.name]]
+            : [
+                [v.students.length > 1 ? 'Öğrenciler' : 'Öğrenci', v.students.join(', ')],
+                ['Gönderen', caller.name],
+              ],
+          extraHtml: `<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#334155;white-space:pre-wrap">${esc(message)}</p>`,
+          extraText: message,
+          footer: isStudent
+            ? 'Bu e-posta, kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.'
+            : 'Bu e-posta, öğrencinizin velisi olarak kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.',
+        });
+        items.push({
+          event: 'parent-announce',
+          refId: sendId,
+          refTitle: subject,
+          to: em,
+          toName: (isStudent ? who : `${who} (${v.students[0]} velisi)`).slice(0, 120),
+          role: isStudent ? 'ogrenci' : 'veli',
+          studentId: v.studentId,
+          subject,
+          html,
+          text,
+        });
+      }
+      mailRes = await deliver(sender, caller, items, deadline);
     }
-    mailRes = await deliver(sender, caller, items, deadline);
+  } finally {
+    if (smsIs) await smsIs; // dispatchSms hata fırlatmaz
   }
 
   return {
@@ -2200,17 +2213,19 @@ async function actionTeacherCredentialsSend(caller, body, raw, sendId, req, dead
   return result;
 }
 
-async function applyMailPolicy(items) {
+// Aşama 545 (HIZ): SMS artık e-postayı bekletmez; gönderimi başlatılır, söz (promise) "sms" kutusuna konur ve
+// deliver() dönmeden önce mutlaka beklenir (sunucu işlevi yanıt verince durdurulabildiği için yarım kalmaz).
+async function applyMailPolicy(items, sms) {
   const pm = await policyMod();
   if (!pm) return items; // izin dosyası yoksa eski davranış: e-postalar olduğu gibi gider
   const { loadPolicy, allowed, MAIL_EVENT_CATEGORY } = pm;
   const policy = await loadPolicy(rest);
   // Aşama 73: SMS (yönetici izin verdiyse) — e-postadan bağımsız; hata olsa da e-posta devam eder
-  try {
-    await sendPolicySms(items, policy);
-  } catch (err) {
+  const smsIs = sendPolicySms(items, policy).catch((err) => {
     console.error('[sms] gönderim hazırlanamadı', err && err.message);
-  }
+  });
+  if (sms) sms.is = smsIs;
+  else await smsIs;
   const out = [];
   const veliFor = [];
   for (const it of items) {
@@ -2254,6 +2269,14 @@ async function personelAdresleri(adresler) {
   return out;
 }
 async function deliver(sender, senderMeta, items, deadline, opts = {}) {
+  const sms = { is: null };
+  try {
+    return await gonder(sender, senderMeta, items, deadline, opts, sms);
+  } finally {
+    if (sms.is) await sms.is; // Aşama 545: e-postayla aynı anda giden SMS'in bitmesi beklenir
+  }
+}
+async function gonder(sender, senderMeta, items, deadline, opts, sms) {
   const summary = {
     sent: 0,
     failed: 0,
@@ -2270,7 +2293,7 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     summary.skipped = items.length;
     return summary;
   }
-  items = await applyMailPolicy(items);
+  items = await applyMailPolicy(items, sms);
   let valid = [];
   for (const it of items) {
     if (!isEmail(it.to)) {
@@ -2450,9 +2473,13 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     }
   }
 
-  let client;
+  // Aşama 545 (HIZ): e-postalar aynı hesaba açılan birkaç bağlantıdan (SMTP_PARALEL) aynı anda gider. Her bağlantı
+  // sıradaki e-postayı ortak kuyruktan alır. Güvenlik aynen: tek seferlik e-postada "gönderiliyor" kaydı (claimMail) her
+  // e-postadan ÖNCE alınır (veritabanındaki benzersizlik aynı kişiye ikinci kez gitmeyi engeller); saatlik ve günlük
+  // sınır yukarıda kuyruk kısaltılarak uygulandı; her e-postanın Message-ID'si kayda yazılır (511 geri dönüş eşlemesi).
+  let ilk;
   try {
-    client = await openSmtp(sender);
+    ilk = await openSmtp(sender);
   } catch (err) {
     summary.failed = queue.length;
     summary.errors.push(err.message);
@@ -2460,64 +2487,82 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     return summary;
   }
   // Aşama 332 (HIZ): gönderim kaydı bir sonraki e-posta gönderilirken yazılır (her e-postada bir veritabanı turu beklenmez);
-  // bütün kayıtlar bağlantı kapanmadan önce beklenir. "Gönderiliyor" kaydı (claimMail) eskisi gibi gönderimden ÖNCE alınır.
+  // bütün kayıtlar bağlantılar kapanmadan önce beklenir.
   const kayitlar = [];
-  try {
-    for (let i = 0; i < queue.length; i++) {
-      const it = queue[i];
-      if (Date.now() > deadline) {
-        summary.remaining += queue.length - i;
-        break;
+  let sira = 0;
+  const birE = async (client, it) => {
+    it.messageId = yeniMesajKimligi(sender.user); // Aşama 511: kayıtla aynı kimlik e-postaya yazılır
+    // Tek seferlik e-postada önce "gönderiliyor" kaydı alınır: aynı anda iki çağrı aynı kişiye iki kez gönderemez
+    let claimId = null;
+    if (ONCE_EVENTS.has(it.event)) {
+      claimId = await claimMail(senderMeta, sender, it);
+      if (claimId === 'taken') {
+        summary.skipped++;
+        return 'ok';
       }
-      it.messageId = yeniMesajKimligi(sender.user); // Aşama 511: kayıtla aynı kimlik e-postaya yazılır
-      // Tek seferlik e-postada önce "gönderiliyor" kaydı alınır: aynı anda iki çağrı aynı kişiye iki kez gönderemez
-      let claimId = null;
-      if (ONCE_EVENTS.has(it.event)) {
-        claimId = await claimMail(senderMeta, sender, it);
-        if (claimId === 'taken') {
-          summary.skipped++;
-          continue;
-        }
-      }
-      let status = 'sent';
-      let error = null;
-      try {
-        const msg = buildMessage({
-          fromName: sender.fromName,
-          fromAddr: sender.user,
-          toName: it.toName,
-          toAddr: it.to,
-          replyTo: sender.replyTo,
-          subject: it.subject,
-          text: it.text,
-          html: it.html,
-          attachments: it.attachments,
-          inline: it.inline,
-          messageId: it.messageId,
-        });
-        await client.sendRaw(sender.user, it.to, msg);
-        summary.sent++;
-      } catch (err) {
-        status = 'failed';
-        error = String(err.message || err).slice(0, 300);
-        summary.failed++;
-        if (summary.errors.length < 5) summary.errors.push(`${it.toName || it.to}: ${error}`);
-      }
-      kayitlar.push(claimId ? finishClaim(claimId, status, error) : logMail(senderMeta, sender, it, status, error));
-      if (status === 'failed' && client.closedError) {
-        // bağlantı koptu: yeniden bağlanmayı bir kez dene
+    }
+    let status = 'sent';
+    let error = null;
+    try {
+      const msg = buildMessage({
+        fromName: sender.fromName,
+        fromAddr: sender.user,
+        toName: it.toName,
+        toAddr: it.to,
+        replyTo: sender.replyTo,
+        subject: it.subject,
+        text: it.text,
+        html: it.html,
+        attachments: it.attachments,
+        inline: it.inline,
+        messageId: it.messageId,
+      });
+      await client.sendRaw(sender.user, it.to, msg);
+      summary.sent++;
+    } catch (err) {
+      status = 'failed';
+      error = String(err.message || err).slice(0, 300);
+      summary.failed++;
+      if (summary.errors.length < 5) summary.errors.push(`${it.toName || it.to}: ${error}`);
+    }
+    kayitlar.push(claimId ? finishClaim(claimId, status, error) : logMail(senderMeta, sender, it, status, error));
+    return status === 'failed' && client.closedError ? 'koptu' : 'ok';
+  };
+  const isci = async (baslangic) => {
+    let client = baslangic;
+    try {
+      while (sira < queue.length && Date.now() <= deadline) {
+        const it = queue[sira++];
+        if ((await birE(client, it)) !== 'koptu') continue;
+        // bağlantı koptu: yeniden bağlanmayı bir kez dene; olmazsa bu bağlantı durur, kalanları diğerleri gönderir
         try {
           client = await openSmtp(sender);
         } catch {
-          summary.remaining += queue.length - i - 1;
-          break;
+          client = null;
+          return;
         }
       }
+    } finally {
+      if (client) await client.quit();
     }
+  };
+  try {
+    const ekSay = Math.min(SMTP_PARALEL, Math.ceil(queue.length / SMTP_ISCI_BASI)) - 1;
+    const isciler = [isci(ilk)];
+    // Ek bağlantılar ilk bağlantı gönderirken açılır; açılamayan (ör. Gmail "çok fazla bağlantı") sessizce atlanır
+    for (let n = 0; n < ekSay; n++)
+      isciler.push(
+        openSmtp(sender).then(
+          (c) => isci(c),
+          (err) => console.error('[mail] ek bağlantı açılamadı:', err && err.message),
+        ),
+      );
+    await Promise.all(isciler);
   } finally {
     await Promise.all(kayitlar);
-    if (client) await client.quit();
   }
+  // süre doldu ya da bağlantılar koptu: gönderilemeyenler sonraki çağrıya kalır
+  if (sira < queue.length) summary.remaining += queue.length - sira;
   return summary;
 }
 
