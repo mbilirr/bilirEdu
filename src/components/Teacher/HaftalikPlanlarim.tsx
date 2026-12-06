@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, FileSpreadsheet, FolderOpen, Repeat } from 'lucide-react';
+import { CalendarRange, FileSpreadsheet, FolderOpen, MailCheck, Repeat } from 'lucide-react';
+import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import { addDaysYmd, planDayName, weekRangeLabel, ymd } from '../../services/studyPlanService';
 import { planlarim, type PlanOzeti } from '../../services/dersPlaniService'; // Aşama 538
 import { cx, EmptyState, Segmented } from '../ui/kit';
@@ -40,6 +41,7 @@ export const HaftalikPlanlarim: React.FC<{
   const [from, setFrom] = useState(() => addDaysYmd(bugun, -ARALIK));
   const [rows, setRows] = useState<PlanOzeti[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
+  const [sonucHafta, setSonucHafta] = useState<string | null>(null); // Aşama 546
 
   const yukle = useCallback(async () => {
     setHata(null);
@@ -123,8 +125,17 @@ export const HaftalikPlanlarim: React.FC<{
       {haftalar.map(([ws, list]) => (
         <section key={ws} className="ui-card overflow-hidden" data-hafta={ws}>
           <header className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-line">
-            <h3 className="text-sm font-semibold text-fg">{weekRangeLabel(ws)}</h3>
-            <span className="text-xs text-muted">{planDayName(ws, 0)} Başlangıçlı</span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-fg">{weekRangeLabel(ws)}</h3>
+              <span className="text-xs text-muted">{planDayName(ws, 0)} Başlangıçlı</span>
+            </div>
+            {/* Aşama 546: bu haftanın sonuç raporunu elle gönder (20:00 raporu gitmediyse) */}
+            {sekme !== 'taslak' && (
+              <button type="button" data-sonuc className={dugmeCls} onClick={() => setSonucHafta(ws)} title="Yapılan / yapılmayan görev özetini şimdi size ve isterseniz velilere gönderir">
+                <MailCheck />
+                Sonucu Gönder
+              </button>
+            )}
           </header>
           <ul className="divide-y divide-line">
             {list.map((r) => (
@@ -155,6 +166,8 @@ export const HaftalikPlanlarim: React.FC<{
           </ul>
         </section>
       ))}
+
+      {sonucHafta && <PlanSonucPenceresi weekStart={sonucHafta} aciklama="Bu haftaki gönderimlerim" onClose={() => setSonucHafta(null)} />}
 
       {sekme !== 'suren' && rows !== null && (
         <div className="flex justify-center">

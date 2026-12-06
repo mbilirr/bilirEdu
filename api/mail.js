@@ -24,6 +24,7 @@ import crypto from 'node:crypto';
 import { ikiAdimEksik, IKI_ADIM_MESAJ } from './_ikiAdim.js'; // Aşama 294
 import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 109/379: genel yönetici e-postası tek yerde
+import { istemciIp, robotGecerli } from './_robot.js'; // Aşama 550
 // Aşama 75: yardımcı dosyalar (bildirim izinleri, SMS) GÜVENLİ yüklenir. Dosya eksik ya da hatalıysa
 // e-posta sistemi çökmez; izinler varsayılan (eski davranış) kalır, SMS gönderilmez. Hata Vercel günlüğüne yazılır.
 let policyModCache;
@@ -58,6 +59,11 @@ const TIME_BUDGET_MS = 30000; // bir çağrıda en fazla bu kadar süre e-posta 
 // Aşama 153: zamanlayıcı çağrısında (her 10 dk) daha uzun süre: işlev sınırı 60 sn, Gmail bekleme payı 12 sn
 const CRON_TIME_BUDGET_MS = 40000;
 const SOCKET_TIMEOUT_MS = 12000;
+// Aşama 545 (HIZ): bir gönderimde aynı Gmail hesabına aynı anda açılan en çok SMTP bağlantısı. E-postalar eskiden tek
+// bağlantıdan sırayla gidiyordu (her biri Gmail'in "alındı" cevabını bekliyordu); 3 bağlantı ~3 kat hız verir.
+// Gmail'in eşzamanlı bağlantı sınırının çok altındadır. MAIL_PARALEL (1–5) ile değiştirilebilir; 1 = eski davranış.
+const SMTP_PARALEL = Math.max(1, Math.min(5, Math.floor(Number(process.env.MAIL_PARALEL)) || 3));
+const SMTP_ISCI_BASI = 4; // bağlantı başına en az bu kadar e-posta yoksa yeni bağlantı açılmaz (kısa gönderimde boşa el sıkışma yok)
 const REPEAT_LIMIT_PER_DAY = 4; // aynı etüt için aynı kişiye günde en fazla bu kadar 'değişti/iptal' e-postası
 const HOURLY_LIMIT_PER_SENDER = 400; // bir öğretmenin saatte gönderebileceği en fazla e-posta
 // Aşama 291: bir Gmail HESABINDAN 24 saatte çıkabilecek en fazla e-posta. Gmail'in kendi sınırı kişisel hesapta
@@ -1687,12 +1693,14 @@ async function actionParentAnnounce(caller, body, deadline) {
     if (!any) noContact.push(s.name || '—');
   }
 
-  // SMS (önce: hızlıdır; hata olsa da e-posta devam eder)
+  // SMS (hata olsa da e-posta devam eder). Aşama 545 (HIZ): SMS ile e-posta AYNI ANDA gider; eskiden e-posta SMS'in
+  // bitmesini bekliyordu. SMS sonucu yanıt verilmeden önce beklenir.
   let smsRes = null;
+  let smsIs = null;
   if (wantSms) {
     if (!sm) smsRes = { available: false, error: 'SMS dosyası (api/_sms.js) sunucuda bulunamadı.' };
     else if (!sm.smsConfigured()) smsRes = { available: false, error: 'SMS sağlayıcı bilgileri Vercel ayarlarında eksik.' };
-    else {
+    else smsIs = (async () => {
       const e = sm.smsEnv();
       const text = String(message).slice(0, 300); // Aşama 137: başta uygulama adı yok
       const jobs = [...phones].map(([phone, role]) => ({ event: 'parent-announce', refId: sendId, once: true, role, phone, text }));
@@ -1708,47 +1716,53 @@ async function actionParentAnnounce(caller, body, deadline) {
         limited: r.limited,
         errors: (r.errors || []).slice(0, 3),
       };
-    }
+    })().catch((err) => {
+      smsRes = { available: true, live: false, recipients: phones.size, sent: 0, dry: 0, failed: phones.size, skipped: 0, limited: 0, errors: [String((err && err.message) || err).slice(0, 200)] };
+    });
   }
 
   // E-posta
   let mailRes = { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] };
-  if (wantMail && byMail.size) {
-    // Aşama 273: duyuruyu öğretmen kendisi yazar → veli "Yanıtla"ya basınca yanıt öğretmene gider
-    const sender = await resolveSender(caller, { kisisel: true });
-    const items = [];
-    for (const [em, v] of byMail) {
-      const isStudent = v.kind === 'ogrenci';
-      const who = v.name || (isStudent ? 'Öğrenci' : 'Veli');
-      const { html, text } = layout({
-        heading: subject,
-        greeting: isStudent ? `Merhaba ${who},` : `Sayın ${who},`,
-        rows: isStudent
-          ? [['Gönderen', caller.name]]
-          : [
-              [v.students.length > 1 ? 'Öğrenciler' : 'Öğrenci', v.students.join(', ')],
-              ['Gönderen', caller.name],
-            ],
-        extraHtml: `<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#334155;white-space:pre-wrap">${esc(message)}</p>`,
-        extraText: message,
-        footer: isStudent
-          ? 'Bu e-posta, kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.'
-          : 'Bu e-posta, öğrencinizin velisi olarak kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.',
-      });
-      items.push({
-        event: 'parent-announce',
-        refId: sendId,
-        refTitle: subject,
-        to: em,
-        toName: (isStudent ? who : `${who} (${v.students[0]} velisi)`).slice(0, 120),
-        role: isStudent ? 'ogrenci' : 'veli',
-        studentId: v.studentId,
-        subject,
-        html,
-        text,
-      });
+  try {
+    if (wantMail && byMail.size) {
+      // Aşama 273: duyuruyu öğretmen kendisi yazar → veli "Yanıtla"ya basınca yanıt öğretmene gider
+      const sender = await resolveSender(caller, { kisisel: true });
+      const items = [];
+      for (const [em, v] of byMail) {
+        const isStudent = v.kind === 'ogrenci';
+        const who = v.name || (isStudent ? 'Öğrenci' : 'Veli');
+        const { html, text } = layout({
+          heading: subject,
+          greeting: isStudent ? `Merhaba ${who},` : `Sayın ${who},`,
+          rows: isStudent
+            ? [['Gönderen', caller.name]]
+            : [
+                [v.students.length > 1 ? 'Öğrenciler' : 'Öğrenci', v.students.join(', ')],
+                ['Gönderen', caller.name],
+              ],
+          extraHtml: `<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:#334155;white-space:pre-wrap">${esc(message)}</p>`,
+          extraText: message,
+          footer: isStudent
+            ? 'Bu e-posta, kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.'
+            : 'Bu e-posta, öğrencinizin velisi olarak kayıtlı e-posta adresinize öğretmeniniz tarafından gönderilmiştir. E-postayı yanıtlarsanız yanıtınız göndericiye ulaşır.',
+        });
+        items.push({
+          event: 'parent-announce',
+          refId: sendId,
+          refTitle: subject,
+          to: em,
+          toName: (isStudent ? who : `${who} (${v.students[0]} velisi)`).slice(0, 120),
+          role: isStudent ? 'ogrenci' : 'veli',
+          studentId: v.studentId,
+          subject,
+          html,
+          text,
+        });
+      }
+      mailRes = await deliver(sender, caller, items, deadline);
     }
-    mailRes = await deliver(sender, caller, items, deadline);
+  } finally {
+    if (smsIs) await smsIs; // dispatchSms hata fırlatmaz
   }
 
   return {
@@ -2199,17 +2213,19 @@ async function actionTeacherCredentialsSend(caller, body, raw, sendId, req, dead
   return result;
 }
 
-async function applyMailPolicy(items) {
+// Aşama 545 (HIZ): SMS artık e-postayı bekletmez; gönderimi başlatılır, söz (promise) "sms" kutusuna konur ve
+// deliver() dönmeden önce mutlaka beklenir (sunucu işlevi yanıt verince durdurulabildiği için yarım kalmaz).
+async function applyMailPolicy(items, sms) {
   const pm = await policyMod();
   if (!pm) return items; // izin dosyası yoksa eski davranış: e-postalar olduğu gibi gider
   const { loadPolicy, allowed, MAIL_EVENT_CATEGORY } = pm;
   const policy = await loadPolicy(rest);
   // Aşama 73: SMS (yönetici izin verdiyse) — e-postadan bağımsız; hata olsa da e-posta devam eder
-  try {
-    await sendPolicySms(items, policy);
-  } catch (err) {
+  const smsIs = sendPolicySms(items, policy).catch((err) => {
     console.error('[sms] gönderim hazırlanamadı', err && err.message);
-  }
+  });
+  if (sms) sms.is = smsIs;
+  else await smsIs;
   const out = [];
   const veliFor = [];
   for (const it of items) {
@@ -2253,6 +2269,14 @@ async function personelAdresleri(adresler) {
   return out;
 }
 async function deliver(sender, senderMeta, items, deadline, opts = {}) {
+  const sms = { is: null };
+  try {
+    return await gonder(sender, senderMeta, items, deadline, opts, sms);
+  } finally {
+    if (sms.is) await sms.is; // Aşama 545: e-postayla aynı anda giden SMS'in bitmesi beklenir
+  }
+}
+async function gonder(sender, senderMeta, items, deadline, opts, sms) {
   const summary = {
     sent: 0,
     failed: 0,
@@ -2269,7 +2293,7 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     summary.skipped = items.length;
     return summary;
   }
-  items = await applyMailPolicy(items);
+  items = await applyMailPolicy(items, sms);
   let valid = [];
   for (const it of items) {
     if (!isEmail(it.to)) {
@@ -2449,9 +2473,13 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     }
   }
 
-  let client;
+  // Aşama 545 (HIZ): e-postalar aynı hesaba açılan birkaç bağlantıdan (SMTP_PARALEL) aynı anda gider. Her bağlantı
+  // sıradaki e-postayı ortak kuyruktan alır. Güvenlik aynen: tek seferlik e-postada "gönderiliyor" kaydı (claimMail) her
+  // e-postadan ÖNCE alınır (veritabanındaki benzersizlik aynı kişiye ikinci kez gitmeyi engeller); saatlik ve günlük
+  // sınır yukarıda kuyruk kısaltılarak uygulandı; her e-postanın Message-ID'si kayda yazılır (511 geri dönüş eşlemesi).
+  let ilk;
   try {
-    client = await openSmtp(sender);
+    ilk = await openSmtp(sender);
   } catch (err) {
     summary.failed = queue.length;
     summary.errors.push(err.message);
@@ -2459,64 +2487,82 @@ async function deliver(sender, senderMeta, items, deadline, opts = {}) {
     return summary;
   }
   // Aşama 332 (HIZ): gönderim kaydı bir sonraki e-posta gönderilirken yazılır (her e-postada bir veritabanı turu beklenmez);
-  // bütün kayıtlar bağlantı kapanmadan önce beklenir. "Gönderiliyor" kaydı (claimMail) eskisi gibi gönderimden ÖNCE alınır.
+  // bütün kayıtlar bağlantılar kapanmadan önce beklenir.
   const kayitlar = [];
-  try {
-    for (let i = 0; i < queue.length; i++) {
-      const it = queue[i];
-      if (Date.now() > deadline) {
-        summary.remaining += queue.length - i;
-        break;
+  let sira = 0;
+  const birE = async (client, it) => {
+    it.messageId = yeniMesajKimligi(sender.user); // Aşama 511: kayıtla aynı kimlik e-postaya yazılır
+    // Tek seferlik e-postada önce "gönderiliyor" kaydı alınır: aynı anda iki çağrı aynı kişiye iki kez gönderemez
+    let claimId = null;
+    if (ONCE_EVENTS.has(it.event)) {
+      claimId = await claimMail(senderMeta, sender, it);
+      if (claimId === 'taken') {
+        summary.skipped++;
+        return 'ok';
       }
-      it.messageId = yeniMesajKimligi(sender.user); // Aşama 511: kayıtla aynı kimlik e-postaya yazılır
-      // Tek seferlik e-postada önce "gönderiliyor" kaydı alınır: aynı anda iki çağrı aynı kişiye iki kez gönderemez
-      let claimId = null;
-      if (ONCE_EVENTS.has(it.event)) {
-        claimId = await claimMail(senderMeta, sender, it);
-        if (claimId === 'taken') {
-          summary.skipped++;
-          continue;
-        }
-      }
-      let status = 'sent';
-      let error = null;
-      try {
-        const msg = buildMessage({
-          fromName: sender.fromName,
-          fromAddr: sender.user,
-          toName: it.toName,
-          toAddr: it.to,
-          replyTo: sender.replyTo,
-          subject: it.subject,
-          text: it.text,
-          html: it.html,
-          attachments: it.attachments,
-          inline: it.inline,
-          messageId: it.messageId,
-        });
-        await client.sendRaw(sender.user, it.to, msg);
-        summary.sent++;
-      } catch (err) {
-        status = 'failed';
-        error = String(err.message || err).slice(0, 300);
-        summary.failed++;
-        if (summary.errors.length < 5) summary.errors.push(`${it.toName || it.to}: ${error}`);
-      }
-      kayitlar.push(claimId ? finishClaim(claimId, status, error) : logMail(senderMeta, sender, it, status, error));
-      if (status === 'failed' && client.closedError) {
-        // bağlantı koptu: yeniden bağlanmayı bir kez dene
+    }
+    let status = 'sent';
+    let error = null;
+    try {
+      const msg = buildMessage({
+        fromName: sender.fromName,
+        fromAddr: sender.user,
+        toName: it.toName,
+        toAddr: it.to,
+        replyTo: sender.replyTo,
+        subject: it.subject,
+        text: it.text,
+        html: it.html,
+        attachments: it.attachments,
+        inline: it.inline,
+        messageId: it.messageId,
+      });
+      await client.sendRaw(sender.user, it.to, msg);
+      summary.sent++;
+    } catch (err) {
+      status = 'failed';
+      error = String(err.message || err).slice(0, 300);
+      summary.failed++;
+      if (summary.errors.length < 5) summary.errors.push(`${it.toName || it.to}: ${error}`);
+    }
+    kayitlar.push(claimId ? finishClaim(claimId, status, error) : logMail(senderMeta, sender, it, status, error));
+    return status === 'failed' && client.closedError ? 'koptu' : 'ok';
+  };
+  const isci = async (baslangic) => {
+    let client = baslangic;
+    try {
+      while (sira < queue.length && Date.now() <= deadline) {
+        const it = queue[sira++];
+        if ((await birE(client, it)) !== 'koptu') continue;
+        // bağlantı koptu: yeniden bağlanmayı bir kez dene; olmazsa bu bağlantı durur, kalanları diğerleri gönderir
         try {
           client = await openSmtp(sender);
         } catch {
-          summary.remaining += queue.length - i - 1;
-          break;
+          client = null;
+          return;
         }
       }
+    } finally {
+      if (client) await client.quit();
     }
+  };
+  try {
+    const ekSay = Math.min(SMTP_PARALEL, Math.ceil(queue.length / SMTP_ISCI_BASI)) - 1;
+    const isciler = [isci(ilk)];
+    // Ek bağlantılar ilk bağlantı gönderirken açılır; açılamayan (ör. Gmail "çok fazla bağlantı") sessizce atlanır
+    for (let n = 0; n < ekSay; n++)
+      isciler.push(
+        openSmtp(sender).then(
+          (c) => isci(c),
+          (err) => console.error('[mail] ek bağlantı açılamadı:', err && err.message),
+        ),
+      );
+    await Promise.all(isciler);
   } finally {
     await Promise.all(kayitlar);
-    if (client) await client.quit();
   }
+  // süre doldu ya da bağlantılar koptu: gönderilemeyenler sonraki çağrıya kalır
+  if (sira < queue.length) summary.remaining += queue.length - sira;
   return summary;
 }
 
@@ -7371,12 +7417,59 @@ function planReportMail(group, students, plans, items) {
   return { subject: `${heading} – %${pctOf(allDone, allTotal)}`, html, text };
 }
 
+// Aşama 546: bir gönderim grubunun gönderilmiş görevleri ve öğrenci planları (otomatik ve elle rapor aynı okumayı kullanır)
+async function planGrubuGorevleri(groupId) {
+  // Aşama 164: grubun görevleri görev satırından (gönderilmiş olanlar); plan başına e-posta bilgisi görevlerden
+  const items =
+    (await rest(
+      `study_plan_items?select=id,plan_id,student_id,day,subject,book,note,position,created_by_name,done_at,mailed_at&group_id=eq.${encodeURIComponent(groupId)}&sent_at=not.is.null&order=day.asc,position.asc&limit=5000`,
+      { token: 'service' },
+    )) || [];
+  const planMap = new Map();
+  for (const it of items) {
+    const p = planMap.get(it.plan_id) || { id: it.plan_id, student_id: it.student_id, mailed_at: null };
+    if (it.mailed_at && (!p.mailed_at || it.mailed_at > p.mailed_at)) p.mailed_at = it.mailed_at;
+    planMap.set(it.plan_id, p);
+  }
+  return { items, live: Array.from(planMap.values()) };
+}
+// Aşama 546: sonuç raporunu gönderir: öğretmene (planı gönderen) ve grup "velilere de" ise her öğrencinin velisine.
+// 20:00 taraması ve öğretmenin "Sonucu gönder" düğmesi AYNI yolu kullanır. Tek seferlik kayıt (plan-report /
+// plan-report-veli) sayesinde raporu almış olana ikinci kez gitmez; yalnız almamış olanlara gider.
+async function planRaporuGonder(g, items, live, deadline, veliyeDe) {
+  const trows = g.teacher_id ? await rest(`teachers?select=id,name,email,auth_user_id&id=eq.${encodeURIComponent(g.teacher_id)}`, { token: 'service' }) : [];
+  const teacher = (trows && trows[0]) || { name: g.teacher_name, email: '', auth_user_id: g.teacher_auth_id };
+  const students = await studentsByIds(live.map((p) => p.student_id), 'service');
+  const mail = planReportMail({ ...g, teacher_name: teacher.name || g.teacher_name }, students, live, items);
+  const owner = { authId: teacher.auth_user_id || g.teacher_auth_id || null, name: teacher.name || g.teacher_name || 'Öğretmen', email: teacher.email || '' };
+  const sender = await resolveSender(owner);
+  const ogretmen = await deliver(
+    sender,
+    { authId: null, name: owner.name },
+    [{ event: 'plan-report', refId: g.id, refTitle: `Plan raporu ${g.week_start}`, to: owner.email, toName: owner.name, role: 'ogretmen', ...mail }],
+    deadline,
+  );
+  // Aşama 441: öğretmen işaretlediyse aynı rapor velilere (öğrenci başına, yalnız kendi çocuğu)
+  let veli = null;
+  if ((g.mail_parents || veliyeDe) && Date.now() < deadline) {
+    try {
+      const v = await planVeliItems({ ...g, teacher_name: owner.name }, items, true);
+      veli = v.items.length ? await deliver(sender, { authId: null, name: owner.name }, v.items, deadline) : { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] };
+      veli.noParentEmail = v.noParentEmail;
+    } catch (err) {
+      console.error('[plan-report-veli]', err && err.message);
+      veli = { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [String((err && err.message) || err).slice(0, 200)] };
+    }
+  }
+  return { ogretmen, veli };
+}
+
 async function actionPlanReports(req, deadline) {
   const now = istanbulNow();
   const out = { groups: 0, due: 0, sent: 0, failed: 0 };
   let groups;
   try {
-    // Aşama 546a: yalnız "Velilere de e-posta" ile (öğrenciye e-posta seçilmeden) gönderilen planlar da taranır.
+    // Aşama 546: yalnız "Velilere de e-posta" ile (öğrenciye e-posta seçilmeden) gönderilen planlar da taranır.
     // Eskiden yalnız mail_students=true aranıyordu; bu planların sonucu ne veliye ne öğretmene gidiyordu.
     groups = await rest(
       `study_plan_groups?select=*&or=(mail_students.is.true,mail_parents.is.true)&report_sent_at=is.null&week_start=gte.${addDaysYmd(now.date, -21)}&week_start=lte.${now.date}&limit=200`,
@@ -7390,19 +7483,7 @@ async function actionPlanReports(req, deadline) {
   for (const g of groups || []) {
     if (Date.now() > deadline) break;
     out.groups++;
-    // Aşama 164: grubun görevleri görev satırından (gönderilmiş olanlar); plan başına e-posta bilgisi görevlerden
-    const items =
-      (await rest(
-        `study_plan_items?select=id,plan_id,student_id,day,subject,book,note,position,created_by_name,done_at,mailed_at&group_id=eq.${encodeURIComponent(g.id)}&sent_at=not.is.null&order=day.asc,position.asc&limit=5000`,
-        { token: 'service' },
-      )) || [];
-    const planMap = new Map();
-    for (const it of items) {
-      const p = planMap.get(it.plan_id) || { id: it.plan_id, student_id: it.student_id, mailed_at: null };
-      if (it.mailed_at && (!p.mailed_at || it.mailed_at > p.mailed_at)) p.mailed_at = it.mailed_at;
-      planMap.set(it.plan_id, p);
-    }
-    const live = Array.from(planMap.values());
+    const { items, live } = await planGrubuGorevleri(g.id);
     // öğrenciye e-posta gitmediyse rapor yok · Aşama 441: velilere gönderilen planın raporu her durumda gider
     if (!live.length || (!live.some((p) => p.mailed_at) && !g.mail_parents)) continue;
     if (!items.length) continue;
@@ -7424,34 +7505,73 @@ async function actionPlanReports(req, deadline) {
     });
     if (!claimed || !claimed.length) continue;
     out.due++;
-    const trows = g.teacher_id ? await rest(`teachers?select=id,name,email,auth_user_id&id=eq.${encodeURIComponent(g.teacher_id)}`, { token: 'service' }) : [];
-    const teacher = (trows && trows[0]) || { name: g.teacher_name, email: '', auth_user_id: g.teacher_auth_id };
-    const students = await studentsByIds(live.map((p) => p.student_id), 'service');
-    const mail = planReportMail({ ...g, teacher_name: teacher.name || g.teacher_name }, students, live, items);
-    const owner = { authId: teacher.auth_user_id || g.teacher_auth_id || null, name: teacher.name || g.teacher_name || 'Öğretmen', email: teacher.email || '' };
-    const sender = await resolveSender(owner);
-    const summary = await deliver(
-      sender,
-      { authId: null, name: owner.name },
-      [{ event: 'plan-report', refId: g.id, refTitle: `Plan raporu ${g.week_start}`, to: owner.email, toName: owner.name, role: 'ogretmen', ...mail }],
-      deadline,
-    );
-    out.sent += summary.sent;
-    // Aşama 441: öğretmen işaretlediyse aynı rapor velilere (öğrenci başına, yalnız kendi çocuğu)
-    if (g.mail_parents && Date.now() < deadline) {
-      try {
-        const v = await planVeliItems({ ...g, teacher_name: owner.name }, items, true);
-        if (v.items.length) out.sent += (await deliver(sender, { authId: null, name: owner.name }, v.items, deadline)).sent;
-      } catch (err) {
-        console.error('[plan-report-veli]', err && err.message);
-      }
-    }
-    if (!summary.sent && !summary.skipped && !summary.noEmail) {
+    const { ogretmen: summary, veli } = await planRaporuGonder(g, items, live, deadline, false);
+    out.sent += summary.sent + (veli ? veli.sent : 0);
+    // Aşama 546: veliye gidemediyse (geçici hata ya da süre) de yeniden denenir; eskiden yalnız öğretmen sonucu bakılıyordu
+    const ogretmenOlmadi = !summary.sent && !summary.skipped && !summary.noEmail;
+    const veliOlmadi = !!veli && (veli.failed > 0 || veli.remaining > 0) && !veli.sent;
+    if (ogretmenOlmadi || veliOlmadi) {
       out.failed++;
-      // Geçici hata: 3 denemeye kadar sonraki turda yeniden dene
+      // Geçici hata: 3 denemeye kadar sonraki turda yeniden dene (gidenlere tek seferlik kayıt sayesinde ikinci kez gitmez)
       if ((Number(g.report_attempts) || 0) + 1 < 3)
         await rest(`study_plan_groups?id=eq.${encodeURIComponent(g.id)}`, { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { report_sent_at: null } });
     }
+  }
+  return out;
+}
+
+// Aşama 546: öğretmen sonucu ELLE gönderir (20:00 raporu gitmediyse ya da beklemeden). Yalnız kendi gönderimleri.
+//  body: { weekStart, studentIds?: string[], veli?: boolean }
+//  studentIds verilirse yalnız o öğrencilerin (son) gönderimleri; verilmezse o haftaki bütün gönderimleri.
+//  veli: true → grup "velilere de" olarak işaretlenir ve sonuç velilere de gider.
+async function actionPlanRapor(caller, body, deadline) {
+  const weekStart = String(body.weekStart || '');
+  if (!isWeekStart(weekStart)) throw new HttpError(400, 'Hafta bilgisi geçersiz.');
+  if (!caller.authId) throw new HttpError(403, 'Oturum bulunamadı.');
+  const ids = uniqIds(arr(body.studentIds).map(String)).slice(0, PLAN_MAX_STUDENTS);
+  const veliyeDe = body.veli === true;
+  let groupIds;
+  if (ids.length) {
+    // öğrencinin görevleri en son hangi gönderimdeyse o (görev satırı en son gönderimin kimliğini taşır)
+    const rows = await rest(
+      `study_plan_items?select=group_id&plan_id=in.${inList(ids.map((sid) => planIdOf(sid, weekStart)))}&sent_at=not.is.null&group_id=not.is.null&created_by=eq.${encodeURIComponent(caller.authId)}&limit=5000`,
+      { token: caller.token },
+    );
+    groupIds = [...new Set((rows || []).map((r) => r.group_id).filter(Boolean))];
+  } else {
+    const rows = await rest(
+      `study_plan_groups?select=id&teacher_auth_id=eq.${encodeURIComponent(caller.authId)}&week_start=eq.${encodeURIComponent(weekStart)}&order=created_at.desc&limit=50`,
+      { token: 'service' },
+    );
+    groupIds = (rows || []).map((r) => r.id);
+  }
+  const out = { ok: true, groups: 0, ogretmen: { sent: 0, skipped: 0, failed: 0 }, veli: { sent: 0, skipped: 0, failed: 0, noParentEmail: 0 }, remaining: 0, errors: [] };
+  if (!groupIds.length) throw new HttpError(404, 'Bu hafta e-postayla gönderilmiş planınız bulunamadı. Sonuç raporu yalnız "E-posta / WhatsApp ile gönder" yapılmış planlar için çıkar.');
+  for (const gid of groupIds) {
+    if (Date.now() > deadline) {
+      out.remaining++;
+      continue;
+    }
+    const gs = await rest(`study_plan_groups?select=*&id=eq.${encodeURIComponent(gid)}`, { token: 'service' });
+    const g = gs && gs[0];
+    if (!g || g.teacher_auth_id !== caller.authId) continue; // yalnız kendi gönderimi
+    const { items, live } = await planGrubuGorevleri(g.id);
+    if (!items.length) continue;
+    out.groups++;
+    if (veliyeDe && !g.mail_parents)
+      await rest(`study_plan_groups?id=eq.${encodeURIComponent(g.id)}`, { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { mail_parents: true } });
+    const r = await planRaporuGonder(g, items, live, deadline, veliyeDe);
+    for (const k of ['sent', 'skipped', 'failed']) out.ogretmen[k] += r.ogretmen[k] || 0;
+    out.remaining += r.ogretmen.remaining || 0;
+    if (r.veli) {
+      for (const k of ['sent', 'skipped', 'failed', 'noParentEmail']) out.veli[k] += r.veli[k] || 0;
+      out.remaining += r.veli.remaining || 0;
+    }
+    for (const e of [...(r.ogretmen.errors || []), ...((r.veli && r.veli.errors) || [])]) if (out.errors.length < 3) out.errors.push(e);
+    if (r.ogretmen.notConfigured) out.notConfigured = true;
+    if (r.ogretmen.authError) out.authError = true;
+    // 20:00 taraması bu gönderimi bir daha denemesin (elle gönderildi)
+    await rest(`study_plan_groups?id=eq.${encodeURIComponent(g.id)}&report_sent_at=is.null`, { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { report_sent_at: new Date().toISOString() } });
   }
   return out;
 }
@@ -7999,6 +8119,9 @@ export default async function handler(req, res) {
     // Aşama 262: şifremi unuttum (giriş gerektirmez; yanıt her durumda aynı)
     if (body.action === 'sifre-sifirla') {
       if (!env().service) throw new HttpError(503, 'Sunucu ayarları eksik.');
+      // Aşama 550: robot doğrulaması (TURNSTILE_SECRET_KEY girildiyse). Robotun başkası adına sürekli bağlantı isteyip
+      // gerçek bağlantıyı geçersiz kılması ve sistemin 10 dakikalık e-posta sınırını doldurması önlenir.
+      if (!(await robotGecerli(body.robot, istemciIp(req)))) return res.status(400).json({ ok: false, robot: true });
       return res.status(200).json(await actionSifreSifirla(body, req, deadline));
     }
     const caller = await getCaller(req);
@@ -8060,6 +8183,9 @@ export default async function handler(req, res) {
         break;
       case 'plan-veli': // Aşama 441
         result = await actionPlanVeli(caller, body, req, deadline);
+        break;
+      case 'plan-rapor': // Aşama 546: plan sonucunu elle gönder
+        result = await actionPlanRapor(caller, body, deadline);
         break;
       case 'deneme-karne':
         result = await actionDenemeKarne(caller, body, req, deadline);

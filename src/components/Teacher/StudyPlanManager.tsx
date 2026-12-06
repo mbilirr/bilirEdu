@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, CalendarRange, Check, Copy, Edit3, FileSpreadsheet, Library, Send, Trash2, Undo2, Users, AlertCircle, FileText, RefreshCw } from 'lucide-react';
+import { BookOpen, CalendarRange, Check, MailCheck, Copy, Edit3, FileSpreadsheet, Library, Send, Trash2, Undo2, Users, AlertCircle, FileText, RefreshCw } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { dataService } from '../../services/dataService';
 import {
@@ -40,6 +40,7 @@ import { FieldLabel, StudentPicker, classLevel, inputCls, chipCls, PICKER_BOX_CL
 import { StudyPlanTaskModal, SaveDaysError } from './StudyPlanTaskModal';
 import { StudyPlanSendModal } from './StudyPlanSendModal';
 import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
+import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import type { PlanGroupKind } from '../../services/studyPlanService';
 import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kayıt
 import { planiAcIste } from '../../services/dersPlaniService';
@@ -419,6 +420,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   const doneCount = shownItems.filter((i) => i.doneAt).length;
   const [busy, setBusy] = useState(false);
   // Aşama 22: gönderme penceresi (uygulama + isteğe bağlı e-posta / WhatsApp)
+  const [sonucAcik, setSonucAcik] = useState(false); // Aşama 546: plan sonucunu elle gönder
   const [sendModal, setSendModal] = useState<{ students: Student[]; kind: PlanGroupKind; classId?: string; weekStart: string; title?: string } | null>(null);
   const doSend = () => {
     if (!student || busy) return;
@@ -727,6 +729,17 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               >
                 <Send className="w-4 h-4 shrink-0" /> E-posta / WhatsApp
               </button>
+              {/* Aşama 546: 20:00 sonuç raporu gitmediyse ya da beklemeden öğretmen kendisi gönderir */}
+              <button
+                type="button"
+                id="plan-sonuc"
+                className={cx(planMainBtnCls, 'ui-btn-secondary')}
+                disabled={busy || !student}
+                onClick={() => setSonucAcik(true)}
+                title="Yapılan / yapılmayan görev özetini şimdi size ve isterseniz veliye e-postayla gönderir"
+              >
+                <MailCheck className="w-4 h-4 shrink-0" /> Sonucu gönder
+              </button>
               <button type="button" id="plan-unsend" className={cx(planMainBtnCls, 'ui-btn-secondary')} disabled={busy} onClick={doUnsend}>
                 <Undo2 className="w-4 h-4 shrink-0" /> Geri çek
               </button>
@@ -870,6 +883,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
             setSendModal(d);
           }}
         />
+      )}
+      {sonucAcik && student && (
+        <PlanSonucPenceresi weekStart={weekStart} studentIds={[student.id]} aciklama={student.name} onClose={() => setSonucAcik(false)} />
       )}
       {sendModal && (
         <StudyPlanSendModal

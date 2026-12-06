@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { newId } from '../lib/ids';
-import { callMail, type MailResult } from '../lib/mailApi';
+import { callMail, callMailOnce, type MailResult } from '../lib/mailApi';
 import { dataService } from './dataService';
 
 // ============================================================================
@@ -1105,6 +1105,22 @@ export async function mailPlanToStudent(groupId: string, studentId: string, pdfB
 // Grup "velilere de" olarak işaretlenir: planın son günü 20:00 sonucu da velilere gider.
 export async function mailPlanToParents(groupId: string): Promise<MailResult> {
   return callMail('plan-veli', { groupId });
+}
+// Aşama 546: planın sonuç raporunu elle gönderir (20:00 raporu gitmediyse ya da beklemeden). Yalnız kendi gönderimleri;
+// studentIds verilmezse o haftaki bütün gönderimler. Raporu almış olana ikinci kez gitmez (sunucuda tek seferlik kayıt).
+export interface PlanRaporSonucu {
+  ok: boolean;
+  error?: string;
+  groups?: number;
+  ogretmen?: { sent: number; skipped: number; failed: number };
+  veli?: { sent: number; skipped: number; failed: number; noParentEmail: number };
+  remaining?: number;
+  errors?: string[];
+  notConfigured?: boolean;
+  authError?: boolean;
+}
+export async function planSonucunuGonder(weekStart: string, studentIds: string[] | null, veli: boolean): Promise<PlanRaporSonucu> {
+  return (await callMailOnce('plan-rapor', { weekStart, studentIds: studentIds || undefined, veli })) as PlanRaporSonucu;
 }
 // WhatsApp mesaj metni ve bağlantısı (tıklayınca WhatsApp açılır, öğretmen gönderir)
 export function planWhatsappText(studentName: string, weekStart: string, items: PlanItem[], markUrl?: string): string {
