@@ -114,6 +114,7 @@ export function useGorulmemisEtutNotu(): number {
   const [seen] = useSeenIds(gorulduAnahtari());
   const onbellek = useRef<{ v: number; items: EtutNoteItem[] } | null>(null);
   return useVeriSecici(['etut'], () => {
+    if (!dataService.canSeeEtutNotesTab()) return 0; // Aşama 578: sekmeyi göremeyene sayılmaz (menü sayacı sayfayla aynı)
     const v = dataService.veriSurumu;
     if (!onbellek.current || onbellek.current.v !== v) onbellek.current = { v, items: etutNotlariniTopla() };
     return gorulmemisSay(onbellek.current.items, seen);

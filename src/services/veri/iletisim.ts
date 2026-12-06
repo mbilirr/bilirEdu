@@ -384,6 +384,10 @@ export abstract class IletisimKatmani extends OkulKayitKatmani {
     if (s?.role !== 'teacher') return true;
     return !m.toTeacherId || m.toTeacherId === s.user.id;
   }
+  /** Aşama 578: okunmamış mesaj kuralı tek yerde; menü sayacı, Mesajlar sayfası ve ana sayfa kartı aynı sayıyı gösterir */
+  public okunmamisMesajlar(list: StudentMessage[] = this.getMessages()): StudentMessage[] {
+    return list.filter((m) => !m.read && this.isMessageForMe(m));
+  }
 
   public async markMessageAsRead(id: string): Promise<void> {
     const target = this.messages.find((m) => m.id === id);

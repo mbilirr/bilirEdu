@@ -233,7 +233,7 @@ export function useOgretmenAnaSayfa({
 
   const okunmamis = useMemo(
     () =>
-      can.mesaj ? messages.filter((m) => !m.read && dataService.isMessageForMe(m)).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')) : [],
+      can.mesaj ? dataService.okunmamisMesajlar(messages).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')) : [],
     [messages, can.mesaj],
   );
 

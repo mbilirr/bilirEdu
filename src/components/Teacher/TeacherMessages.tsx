@@ -84,7 +84,7 @@ export const TeacherMessages: React.FC<TeacherMessagesProps> = ({ messages }) =>
   const setFilter = <K extends keyof MsgFilters>(k: K, v: MsgFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
 
   // Aşama 113: sayaç üst menüyle aynı (yalnız bana gelen ve genel okunmamış mesajlar)
-  const unreadCount = useMemo(() => messages.filter((m) => !m.read && dataService.isMessageForMe(m)).length, [messages]);
+  const unreadCount = useMemo(() => dataService.okunmamisMesajlar(messages).length, [messages]); // Aşama 578: tek kaynak
   // Kime / Sınıf seçenekleri yalnız listede gerçekten bulunanlardan oluşur
   const { teacherOpts, classOpts } = useMemo(() => {
     if (!wide) return { teacherOpts: [] as Array<[string, string]>, classOpts: [] as string[] };

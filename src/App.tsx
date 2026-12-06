@@ -555,7 +555,7 @@ export default function App() {
   // Aşama 349b: sayaçlar yalnız sayı değişince ekranı yeniden çizer (seçici abonelik)
   const etutNoteUnseen = useGorulmemisEtutNotu();
   // Aşama 113: yalnız bana gelen ve genel okunmamış mesajlar (idarenin gördüğü başka öğretmene gelen sorular sayılmaz)
-  const okunmamisMesaj = useVeriSecici(['mesaj'], () => dataService.getMessages().filter((m) => !m.read && dataService.isMessageForMe(m)).length);
+  const okunmamisMesaj = useVeriSecici(['mesaj'], () => dataService.okunmamisMesajlar().length); // Aşama 578: tek kaynak
   const unreadMessagesCount = okunmamisMesaj + (authSession?.role === 'teacher' ? etutNoteUnseen : 0);
   const belgeSayisi = useVeriSecici(['belge'], () => dataService.getTeacherDocuments().length);
   // Aşama 244: yeni tasarımlı (kabuklu) ana sayfa: menü solda, üst menünün bölüm satırı gizli
