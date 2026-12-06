@@ -1,17 +1,17 @@
 // Soru Takibi › öğrencinin haftalık panosu (Aşama 354b: ayrı parça, yalnız gerekince yüklenir)
-import { Calendar, Users, Download, TrendingUp, TrendingDown, ChevronDown, RotateCcw, BarChart3, CalendarDays, CheckCircle2, AlertCircle, Award, Target, BookOpen } from 'lucide-react';
+import { Calendar, Users, Download, ChevronDown, RotateCcw, CheckCircle2, Award, BookOpen } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Bar, Area, Line, XAxis, YAxis, Tooltip, CartesianGrid, Cell, LabelList } from 'recharts';
 import { weekGoalLegendText } from '../../../utils/targetDays'; // Aşama 527
 import { dataService } from '../../../services/dataService';
-import { targetPeriodText, ownerText } from '../TargetListParts';
 import { TargetSummaryTable } from '../../Student/TargetSummaryTable';
 import { PlanWallGrid } from '../../Student/StudentTargetCards';
 import { shortTurkishDate, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS } from '../../Student/soruModulu/ortak';
 import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
 import { useSoruTakibiBaglam } from './useSoruTakibi';
+import { HaftaKartlari } from './HaftaKartlari'; // Aşama 528
 
 export function HaftalikPano() {
-  const { setSelectedStudentId, activeStudent, activeClass, classStudents, activeAnalysisMode, chartVisualType, setChartVisualType, weekOffset, setWeekOffset, setIsWeekModalOpen, isNarrow, activeLogs, isPraisedForDate, handleOpenPraiseModal, currentWeekStartDate, activeTargets, activeWeeklyTarget, planWall, hidePlanRow, myActiveTarget, dayGoal, gun, todayIsoStr, openEditTarget, handleOpenStudentTargetModal, weeklyAnalytics, weeklyTargetTotal, weeklyTargetSolved, weeklyTargetCompletionRate, renderLookerTooltip } = useSoruTakibiBaglam();
+  const { setSelectedStudentId, activeStudent, activeClass, classStudents, activeAnalysisMode, chartVisualType, setChartVisualType, weekOffset, setWeekOffset, setIsWeekModalOpen, isNarrow, activeLogs, isPraisedForDate, handleOpenPraiseModal, currentWeekStartDate, activeTargets, planWall, hidePlanRow, dayGoal, gun, todayIsoStr, openEditTarget, weeklyAnalytics, renderLookerTooltip } = useSoruTakibiBaglam();
   // Aşama 527: grafik verisi — her günün kendi hedefi (hedef verilmeyen günde boş, çizgi çizilmez)
   const chartDays = (weeklyAnalytics?.days || []).map((d) => {
     const g = dayGoal(d.dateStr);
@@ -104,217 +104,8 @@ export function HaftalikPano() {
                 </div>
               </div>
 
-              {/* ========================================================================= */}
-              {/* LOOKER STUDIO EXECUTIVE KPI SCORECARDS (TEMİZ BEYAZ & GECE MAVİSİ & TURUNCU) */}
-              {/* ========================================================================= */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* 1. Toplam Çözülen Soru & İlerleme */}
-                <div className="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-muted text-xs font-semibold">
-                    <span>Haftalık Toplam Soru</span>
-                    <span className="p-1.5 rounded-lg bg-surface-2 text-fg">
-                      <BarChart3 className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-2">
-                    <span className="text-3xl font-bold text-fg tracking-tight">
-                      {weeklyAnalytics.totalQuestions}
-                    </span>
-                    <span className="text-xs font-semibold text-muted">Soru</span>
-                  </div>
-
-                  {/* Deltası */}
-                  <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold">
-                    {weeklyAnalytics.weeklyDifference >= 0 ? (
-                      <span className="text-success-fg bg-success-soft px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <TrendingUp className="w-3.5 h-3.5" />
-                        +{weeklyAnalytics.weeklyDifference} soru {weeklyAnalytics.previousWeekTotal > 0 ? `(+%${weeklyAnalytics.weeklyGrowthRate})` : '(önceki hafta kayıt yok)'}
-                      </span>
-                    ) : (
-                      <span className="text-danger-fg bg-danger-soft px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <TrendingDown className="w-3.5 h-3.5" />
-                        {weeklyAnalytics.weeklyDifference} soru (%{weeklyAnalytics.weeklyGrowthRate})
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2 text-xs text-muted">
-                    Önceki Hafta: <strong className="text-fg-2">{weeklyAnalytics.previousWeekTotal} soru</strong>
-                  </div>
-                </div>
-
-                {/* 2. Soru hedefi (Aşama 10: hedefin kendi tarihleri ve dersi sayılır) */}
-                <div className="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow" id="active-target-card">
-                  <div className="flex items-center justify-between text-muted text-xs font-semibold">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span>Soru Hedefi</span>
-                      {activeWeeklyTarget && (
-                        <span className="text-3xs font-bold px-1.5 py-px rounded bg-success-soft text-success-fg truncate">
-                          {activeWeeklyTarget.subject || 'Tüm dersler'}
-                        </span>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenStudentTargetModal(activeStudent)}
-                      className="p-1 rounded-lg bg-brand-soft text-brand-fg transition-colors cursor-pointer"
-                      title={myActiveTarget ? 'Hedefimi düzenle' : 'Hedef ver'}
-                      aria-label={myActiveTarget ? 'Hedefimi düzenle' : 'Hedef ver'}
-                    >
-                      <Target className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-2">
-                    <span className="text-3xl font-bold text-brand-fg tracking-tight">%{weeklyTargetCompletionRate}</span>
-                    <span className="text-xs font-semibold text-muted">
-                      {weeklyTargetSolved} / {weeklyTargetTotal} Soru
-                    </span>
-                  </div>
-                  <div className="w-full bg-surface-2 rounded-full h-2 mt-3 overflow-hidden">
-                    <div className="bg-brand h-2 rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, weeklyTargetCompletionRate)}%` }} />
-                  </div>
-                  <div className="mt-2 text-xs text-muted space-y-0.5">
-                    {activeWeeklyTarget ? (
-                      <>
-                        <div>
-                          {targetPeriodText(activeWeeklyTarget)} · Veren: <strong className="text-fg-2">{ownerText(activeWeeklyTarget)}</strong>
-                        </div>
-                        <div>
-                          {weeklyTargetSolved >= weeklyTargetTotal ? (
-                            <span className="text-success-fg font-bold">✓ Tamamlandı</span>
-                          ) : (
-                            <span className="text-brand-fg font-semibold">{weeklyTargetTotal - weeklyTargetSolved} soru kaldı</span>
-                          )}
-                        </div>
-                        {activeTargets.length > 1 && (
-                          <div id="other-targets-note">
-                            +{activeTargets.length - 1} hedef daha:{' '}
-                            {activeTargets
-                              .slice(1)
-                              .map((t) => `${ownerText(t)} (${t.subject || 'Tüm dersler'}, ${t.targetQuestions})`)
-                              .join(', ')}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div className="flex justify-between items-center">
-                        <span>Bu hafta hedef yok (varsayılan: günde 50 soru)</span>
-                        <button type="button" onClick={() => handleOpenStudentTargetModal(activeStudent)} className="ui-link text-2xs">
-                          Hedef ver
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Çalışma Disiplini & Soru Çözülmeyen Günler */}
-                <div className="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between text-muted text-xs font-semibold">
-                    <span>Çalışma Disiplini</span>
-                    <span className="p-1.5 rounded-lg bg-surface-2 text-fg">
-                      <CalendarDays className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-2">
-                    <span className="text-3xl font-bold text-fg tracking-tight">
-                      {weeklyAnalytics.solvedDaysCount}
-                      <span className="text-base text-subtle font-semibold"> / 7 Gün</span>
-                    </span>
-                  </div>
-
-                  {/* Soru Çözülmeyen Günler Rozeti */}
-                  <div className="mt-3">
-                    {weeklyAnalytics.unsolvedDaysCount > 0 ? (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-brand-soft text-brand-fg border border-brand/30 flex items-center gap-1">
-                          <AlertCircle className="w-3 h-3 text-brand-fg" />
-                          {weeklyAnalytics.unsolvedDaysCount} Gün Çözülmedi
-                        </span>
-                        <span className="text-2xs text-muted font-medium">
-                          ({weeklyAnalytics.unsolvedDays.join(', ')})
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success-fg border border-success/30 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-success-fg" />
-                        7 Gün Kesintisiz Çalışma
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2 text-xs text-muted">
-                    Haftalık Devamlılık Oranı: <strong className="text-fg-2">%{Math.round((weeklyAnalytics.solvedDaysCount / 7) * 100)}</strong>
-                  </div>
-                </div>
-
-                {/* 4. Öğrenci Başarı Durumu & Doğruluk Oranı
-                    Aşama 67: öğrencinin haftalık planı varsa duvarın yeri ve boyu korunur, içinde "Haftalık soru dağılımı" gösterilir
-                    (ders ders haftalık soru, çözülen ve dolan çubuk). Plan yoksa eski başarı / doğruluk bilgisi görünür. */}
-                <div className="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow min-w-0">
-                  {planWall.walls.length > 0 ? (
-                    (() => {
-                      const wTotal = planWall.weekly.reduce((a, x) => a + x.target, 0);
-                      const wSolved = planWall.weekly.reduce((a, x) => a + x.solved, 0);
-                      const wPct = wTotal ? Math.min(100, Math.round((wSolved / wTotal) * 100)) : 0;
-                      return (
-                        <div id="teacher-plan-week-summary" data-testid="plan-week-summary">
-                          <div className="flex items-center justify-between text-muted text-xs font-semibold">
-                            <span>Haftalık soru dağılımı</span>
-                            <span className="p-1.5 rounded-lg bg-brand-soft text-brand-fg">
-                              <Award className="w-4 h-4" />
-                            </span>
-                          </div>
-                          <div className="flex items-baseline gap-2 mt-2">
-                            <span className="text-3xl font-bold text-fg tracking-tight tabular-nums">{wSolved}</span>
-                            <span className="text-xs font-semibold text-muted">/ {wTotal} soru · %{wPct}</span>
-                          </div>
-                          <div className="w-full bg-surface-2 rounded-full h-2 mt-3 overflow-hidden">
-                            <div className={`h-2 rounded-full transition-[width] duration-500 ${wPct >= 100 ? 'bg-success' : 'bg-brand'}`} style={{ width: `${wPct}%` }} />
-                          </div>
-                          <ul className="mt-2 space-y-0.5 max-h-24 overflow-y-auto pr-1 text-xs">
-                            {planWall.weekly.map((w) => {
-                              const ok = w.solved >= w.target;
-                              return (
-                                <li key={w.subject} className="flex items-center justify-between gap-2">
-                                  <span className={`truncate font-semibold ${ok ? 'text-success-fg' : 'text-fg-2'}`}>{w.subject}</span>
-                                  <span className={`shrink-0 tabular-nums ${ok ? 'text-success-fg font-bold' : 'text-muted'}`}>
-                                    {w.solved}/<strong className={ok ? '' : 'text-fg'}>{w.target}</strong>
-                                    {ok ? ' ✓' : ''}
-                                  </span>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between text-muted text-xs font-semibold">
-                        <span>Başarı & Doğruluk Oranı</span>
-                        <span className="p-1.5 rounded-lg bg-brand-soft text-brand-fg">
-                          <Award className="w-4 h-4" />
-                        </span>
-                      </div>
-                      <div className="flex items-baseline gap-2 mt-2">
-                        <span className="text-3xl font-bold text-fg tracking-tight">
-                          %{weeklyAnalytics.accuracyPercentage}
-                        </span>
-                        <span className="text-xs font-semibold text-muted">Net Başarı</span>
-                      </div>
-
-                      <div className="mt-3 flex items-center gap-1.5">
-                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-fg text-surface">
-                          {weeklyAnalytics.statusAssessment.badgeText}
-                        </span>
-                      </div>
-                      <div className="mt-2 text-xs text-muted flex gap-2">
-                        <span className="text-success-fg font-semibold">D: {weeklyAnalytics.totalCorrect}</span>
-                        <span className="text-danger-fg font-semibold">Y: {weeklyAnalytics.totalWrong}</span>
-                        <span className="text-muted">B: {weeklyAnalytics.totalEmpty}</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
+              {/* Aşama 528: dört duvar ayrı bileşende; her biri farklı bilgi verir */}
+              <HaftaKartlari />
 
               {/* Aşama 30: bu haftaya denk gelen BÜTÜN hedefler (öğrenci + sınıf) tek tabloda.
                   Eskiden her hedef ayrı kart + ayrı gün gün tablo olarak gösteriliyordu. */}
