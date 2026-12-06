@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, BookOpen, Check, Copy, Edit3, FileSpreadsheet, FileText, Library, Plus, RefreshCw, Send, Trash2, Undo2, Users, Lock } from 'lucide-react';
+import { AlertCircle, BookOpen, Check, Copy, Edit3, FileSpreadsheet, FileText, Library, RefreshCw, Send, Trash2, Undo2, Users, Lock } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { dataService } from '../../services/dataService';
 import {
@@ -11,14 +11,12 @@ import {
   kocaBagliOgrenciler,
   planWeekText,
   applyPlan,
-  dateOfDay,
   deletePlanItems,
   listBooksFor,
   loadPlansFor,
   planGroupKey,
   planItemOwnership,
   setPlanItemsSent,
-  shortDayLabel,
   updatePlanItems,
   weekRangeLabel,
   weekStartOf,
@@ -42,7 +40,8 @@ import { transferPlansForStudents } from '../../lib/planToTarget';
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
 import { geriAlGoster } from '../../lib/geriAl'; // Aşama 306
 import { MultiCheckSelect } from './MultiCheckSelect';
-import { subjectTone, PLAN_DAYS_GRID_CLS, PLAN_DAY_CARD_CLS, PLAN_DAY_BODY_CLS } from './StudyPlanManager';
+import { subjectTone } from './StudyPlanManager';
+import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
 import { OGR_KAPALI_ETIKET, ogrBolumHicKapaliYok, ogrBolumOgrenciAcik, useOgrBolumSurum } from '../../lib/ogrenciBolum';
@@ -740,6 +739,82 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
     setCopyOpen(true);
   }, [withItems.length]);
   const todayStr = ymd(new Date());
+  // Aşama 531: görev kartı (düzenleyicinin Görevler sekmesi)
+  const gorevKarti = (g: Group) => {
+    const editable = canSubject(g.subject);
+    const sentItems = g.items.filter((i) => i.sentAt); // Aşama 164: görev satırındaki gerçek durum
+    const done = g.items.filter((i) => i.doneAt).length;
+    return (
+      <article key={g.key} data-plan-group={g.key} data-subject={g.subject} data-count={g.items.length} className="rounded-xl border border-line bg-surface p-2.5 space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold min-w-0 truncate', subjectTone(g.subject))} title={g.subject}>{g.subject}</span>
+          {editable && (
+            <span className="flex items-center gap-0.5 shrink-0">
+              <button type="button" aria-label="Görevi düzenle" title="Düzenle" data-edit className="ui-btn-mini" onClick={() => openEdit(g)}>
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" aria-label="Görevi sil" title="Sil" data-delete className="ui-btn-mini ui-btn-mini-danger" onClick={() => setDeleteGroup(g)}>
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </span>
+          )}
+        </div>
+        {g.book && (
+          <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
+            <BookOpen className="w-3.5 h-3.5 shrink-0 mt-px text-muted" />
+            <span className="min-w-0 break-words">{g.book}</span>
+          </p>
+        )}
+        {g.note && <p className="text-xs text-fg-2 whitespace-pre-wrap break-words">{g.note}</p>}
+        {g.questionCount > 0 && (
+          <p className="inline-flex items-center gap-1 rounded-full bg-brand-soft text-brand-fg px-2 py-0.5 text-xs font-bold" data-plan-qcount>
+            {g.questionCount} soru
+          </p>
+        )}
+        <button
+          type="button"
+          data-target-label
+          onClick={() => setDetailGroup(g)}
+          className="w-full flex items-center justify-between gap-2 text-left rounded-lg bg-surface-2/70 hover:bg-surface-2 px-2 py-1 cursor-pointer"
+          title="Öğrencileri gör"
+        >
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-fg-2 min-w-0">
+            <Users className="w-3 h-3 shrink-0" />
+            <span className="truncate">{targetLabel(g.items.map((i) => i.studentId))}</span>
+          </span>
+          {sentItems.length > 0 && (
+            <span className={cx('shrink-0 text-2xs font-bold', done === g.items.length ? 'text-success-fg' : 'text-muted')} data-done-count>
+              Yaptı {done}/{g.items.length}
+            </span>
+          )}
+        </button>
+        {g.createdByName && <p className="text-2xs text-subtle">{g.createdByName}</p>}
+      </article>
+    );
+  };
+  // Aşama 531: Soru Hedefi ızgarası — hücre = o gün o dersin görevinin soru sayısı (tek kaynak: görev).
+  // Görev yoksa seçili sınıfların (plana açık) bütün öğrencilerine yalnız soru sayılı görev eklenir.
+  const soruYaz = async (subject: string, day: number, n: number, mevcut: { key: string } | null) => {
+    if (mevcut) {
+      const g = groupsByDay.flat().find((x) => x.key === mevcut.key);
+      if (!g) return;
+      const ids = g.items.map((i) => i.id);
+      if (n <= 0 && !g.book && !g.note) await deletePlanItems(ids);
+      else await updatePlanItems(ids, { day: g.day, subject: g.subject, book: g.book, note: g.note, questionCount: n });
+      await reload(true);
+      autoSync(g.items.map((i) => i.studentId));
+      return;
+    }
+    if (n <= 0) return;
+    const targets = viewStudents.filter((s) => classIds.includes(s.classId) && !planKapali.has(s.id)).map((s) => s.id);
+    if (!targets.length) throw new Error('Plana açık öğrenci yok.');
+    const positions: Record<string, number> = {};
+    for (const sid of targets) positions[sid] = items.filter((i) => i.studentId === sid && i.day === day).reduce((m, i) => Math.max(m, i.position + 1), 0);
+    await addPlanItemsBulk(targets, weekStart, { day, subject, book: '', note: '', questionCount: n }, positions, teacherName, nameOfStudent);
+    await reload(true);
+    autoSync(targets);
+  };
+
 
   // ---- kitaplar (görünen öğrencilerin ortak kitap listesi)
   const [booksOpen, setBooksOpen] = useState(false);
@@ -960,92 +1035,20 @@ export const StudyPlanClassView: React.FC<Props> = ({ students, classes, weekSta
           <EmptyState icon={Users} title="Öğrenci seçilmedi" description="Öğrenci listesinden en az bir öğrenciyi işaretleyin." />
         </div>
       ) : (
-        <div className={cx(PLAN_DAYS_GRID_CLS, loading && 'opacity-60 transition-opacity')} id="plan-days" aria-busy={loading}>
-          {groupsByDay.map((list, d) => {
-            const date = dateOfDay(weekStart, d);
-            const isToday = date === todayStr;
-            return (
-              <section key={d} data-day={d} className={cx(PLAN_DAY_CARD_CLS, isToday && 'ring-2 ring-brand/50 border-brand/50')} aria-label={`${planDayName(weekStart, d)} görevleri`}>
-                <header className={cx('flex items-center justify-between gap-2 px-3 py-2 border-b border-line rounded-t-2xl', isToday ? 'bg-brand-soft' : 'bg-surface-2/60')}>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-fg leading-tight">
-                      {planDayName(weekStart, d)}
-                      {isToday && <span className="ml-1.5 text-2xs font-bold text-brand-fg uppercase">bugün</span>}
-                    </p>
-                    <p className="text-xs text-muted">{shortDayLabel(date)}</p>
-                  </div>
-                  {!planHepsiKapali && (
-                  <button
-                    type="button"
-                    id={`plan-add-${d}`}
-                    aria-label={`${planDayName(weekStart, d)} gününe görev ekle`}
-                    title="Görev ekle"
-                    className="ui-btn ui-btn-primary ui-btn-icon ui-btn-sm"
-                    onClick={() => openAdd(d)}
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                  )}
-                </header>
-                <div className={PLAN_DAY_BODY_CLS}>
-                  {list.length === 0 && <p className="text-xs text-subtle px-1 py-2">Görev yok</p>}
-                  {list.map((g) => {
-                    const editable = canSubject(g.subject);
-                    const sentItems = g.items.filter((i) => i.sentAt); // Aşama 164: görev satırındaki gerçek durum
-                    const done = g.items.filter((i) => i.doneAt).length;
-                    return (
-                      <article key={g.key} data-plan-group={g.key} data-subject={g.subject} data-count={g.items.length} className="rounded-xl border border-line bg-surface p-2.5 space-y-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold', subjectTone(g.subject))}>{g.subject}</span>
-                          {editable && (
-                            <span className="flex items-center gap-0.5 shrink-0">
-                              <button type="button" aria-label="Görevi düzenle" title="Düzenle" data-edit className="ui-btn-mini" onClick={() => openEdit(g)}>
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button type="button" aria-label="Görevi sil" title="Sil" data-delete className="ui-btn-mini ui-btn-mini-danger" onClick={() => setDeleteGroup(g)}>
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </span>
-                          )}
-                        </div>
-                        {g.book && (
-                          <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
-                            <BookOpen className="w-3.5 h-3.5 shrink-0 mt-px text-muted" />
-                            <span className="min-w-0 break-words">{g.book}</span>
-                          </p>
-                        )}
-                        {g.note && <p className="text-xs text-fg-2 whitespace-pre-wrap break-words">{g.note}</p>}
-                        {g.questionCount > 0 && (
-                          <p className="inline-flex items-center gap-1 rounded-full bg-brand-soft text-brand-fg px-2 py-0.5 text-xs font-bold" data-plan-qcount>
-                            {g.questionCount} soru
-                          </p>
-                        )}
-                        <button
-                          type="button"
-                          data-target-label
-                          onClick={() => setDetailGroup(g)}
-                          className="w-full flex items-center justify-between gap-2 text-left rounded-lg bg-surface-2/70 hover:bg-surface-2 px-2 py-1 cursor-pointer"
-                          title="Öğrencileri gör"
-                        >
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-fg-2 min-w-0">
-                            <Users className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{targetLabel(g.items.map((i) => i.studentId))}</span>
-                          </span>
-                          {sentItems.length > 0 && (
-                            <span className={cx('shrink-0 text-2xs font-bold', done === g.items.length ? 'text-success-fg' : 'text-muted')} data-done-count>
-                              Yaptı {done}/{g.items.length}
-                            </span>
-                          )}
-                        </button>
-                        {g.createdByName && <p className="text-2xs text-subtle">{g.createdByName}</p>}
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+        <PlanHaftaDuzenleyici
+          weekStart={weekStart}
+          todayStr={todayStr}
+          loading={loading}
+          gorevler={groupsByDay.flat().map((g) => ({ key: g.key, day: g.day, subject: g.subject, book: g.book, note: g.note, questionCount: g.questionCount, editable: canSubject(g.subject) }))}
+          kart={(key) => {
+            const g = groupsByDay.flat().find((x) => x.key === key);
+            return g ? gorevKarti(g) : null;
+          }}
+          onEkle={planHepsiKapali ? null : openAdd}
+          dersler={subjectOptions}
+          dersYetkili={canSubject}
+          onSoru={soruYaz}
+        />
       )}
 
       <StudyPlanTaskModal
