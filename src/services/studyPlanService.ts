@@ -766,6 +766,34 @@ export async function updatePlanItems(ids: string[], draft: PlanItemDraft): Prom
   if (ids.length && n === 0) throw new Error('Bu görevi değiştirme yetkiniz yok (yalnızca kendi branşınızdaki görevleri değiştirebilirsiniz).');
   return n;
 }
+/**
+ * Aşama 591: Planlarım'dan toplu silme — öğrenci planlarında YALNIZ benim eklediğim görevler (sınıf planından gelenler
+ * hariç). Plan başlığı silinmez (başlık silinince başka öğretmenlerin görevleri de giderdi); başlığın "gönderildi" bilgisi
+ * kalan görevlerden veritabanında kendiliğinden güncellenir. Dönen: silinen satır ve Soru Kaydet'i yeniden eşitlenecek
+ * (gönderilmiş görevi silinen) öğrenci + hafta çiftleri.
+ */
+export async function benimOgrenciPlanlariniSil(planIds: string[]): Promise<{ silinen: number; gonderilmis: { studentId: string; weekStart: string }[] }> {
+  const me = await myIdentity();
+  if (!me.uid) throw new Error('Oturum bulunamadı.');
+  let silinen = 0;
+  const g = new Map<string, { studentId: string; weekStart: string }>();
+  for (const part of chunks(Array.from(new Set(planIds.filter(Boolean))), 100)) {
+    const res = await supabase
+      .from('study_plan_items')
+      .delete()
+      .in('plan_id', part)
+      .eq('created_by', me.uid)
+      .is('kaynak_gorev', null)
+      .select('student_id,week_start,sent_at');
+    if (res.error) fail(res.error, 'Planlar silinemedi.');
+    for (const r of (res.data || []) as any[]) {
+      silinen++;
+      if (r.sent_at) g.set(`${r.student_id}|${r.week_start}`, { studentId: String(r.student_id), weekStart: String(r.week_start) });
+    }
+  }
+  return { silinen, gonderilmis: [...g.values()] };
+}
+
 export async function deletePlanItems(ids: string[]): Promise<number> {
   let n = 0;
   for (const part of chunks(ids, 100)) {

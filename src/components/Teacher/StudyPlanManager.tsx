@@ -11,6 +11,7 @@ import {
   deletePlanItem,
   findOverlappingPlans,
   findPlanConflicts,
+  benimOgrenciPlanlariniSil,
   listBooks,
   ogrenciPlanHaftasi,
   loadPlan,
@@ -44,7 +45,7 @@ import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import type { PlanGroupKind } from '../../services/studyPlanService';
 import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kayıt
-import { planiAcIste } from '../../services/dersPlaniService';
+import { planiAcIste, planSil } from '../../services/dersPlaniService';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
@@ -677,11 +678,49 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     openWeek(r.weekStart);
     setMode('class');
   };
+  // Aşama 591: Planlarım'dan seçilen planları sil. Sınıf planı tek kayıt (öğrencilerden veritabanı kaldırır);
+  // öğrenci planında yalnız benim görevlerim. Gönderilmiş görev silindiyse Soru Kaydet aktarımı yeniden eşitlenir.
+  const planlarimdanSil = async (secilen: PlanOzeti[]) => {
+    const sinif = secilen.filter((r) => r.tur === 'sinif');
+    const ogr = secilen.filter((r) => r.tur === 'ogrenci');
+    let hataSay = 0;
+    let silinenPlan = 0;
+    for (const r of sinif) {
+      try {
+        await planSil(r.id);
+        silinenPlan++;
+      } catch {
+        hataSay++;
+      }
+    }
+    try {
+      if (ogr.length) {
+        const sonuc = await benimOgrenciPlanlariniSil(ogr.map((r) => r.id));
+        if (sonuc.silinen) silinenPlan += ogr.length;
+        else hataSay += ogr.length; // hiçbir görev silinmedi: yetki yok ya da zaten silinmiş
+        const haftaya = new Map<string, Student[]>();
+        for (const g of sonuc.gonderilmis) {
+          const st = students.find((x) => x.id === g.studentId);
+          if (st) haftaya.set(g.weekStart, [...(haftaya.get(g.weekStart) || []), st]);
+        }
+        for (const [ws, list] of haftaya) await transferPlansForStudents(list, ws, canSubject, undefined, true);
+      }
+      if (sinif.some((r) => r.gonderildiAt)) void dataService.syncQuestionTargetsFromSupabase(true).catch(() => undefined);
+    } catch (e: any) {
+      say({ tone: 'danger', text: e?.message || 'Planlar silinemedi.' });
+      return;
+    }
+    say(
+      hataSay
+        ? { tone: 'warning', text: `${silinenPlan} plan silindi; ${hataSay} plan silinemedi (yetkiniz yok ya da zaten silinmiş).` }
+        : { tone: 'success', text: `${silinenPlan} plan silindi.` }
+    );
+  };
   if (mode === 'liste') {
     return (
       <div id="study-plan" className="space-y-4">
         <div className="ui-card ui-card-pad">{modeSwitch}</div>
-        <HaftalikPlanlarim onAc={planlarimdanAc} ogrenciVar={(id) => students.some((s) => s.id === id)} />
+        <HaftalikPlanlarim onAc={planlarimdanAc} ogrenciVar={(id) => students.some((s) => s.id === id)} students={students} onSil={planlarimdanSil} />
       </div>
     );
   }

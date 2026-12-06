@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, User as UserIcon } from 'lucide-react';
+import { CalendarRange, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, Trash2, User as UserIcon } from 'lucide-react';
+import type { Student } from '../../types';
+import { StudentSearchSelect } from '../Common/StudentSearchSelect'; // Aşama 591
+import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal'; // Aşama 591
+import { PICKER_CTRL_CLS } from './FormParts';
 import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import { addDaysYmd, planDayName, weekRangeLabel, ymd } from '../../services/studyPlanService';
 import { planlarim, type PlanOzeti } from '../../services/dersPlaniService'; // Aşama 538
@@ -15,6 +19,8 @@ import { YuklemeHatasi } from '../ui/Durum';
 //    Satıra tıklamak planı açar (ayrı "Aç" düğmesi kalktı); öğrenci planında Yeniden Kullan → "Başkalarına / başka haftaya uygula".
 //  * Aşama 590b: TASLAK sınıf planı tek satır ("8/D Haftalık Planı"); GÖNDERİLMİŞ sınıf planının altında öğrenci öğrenci
 //    satırlar (tur = 'sinif_ogrenci'; tıklayınca o öğrencinin o haftası açılır). Sayılar ve sekmeler yalnız planları sayar.
+//  * Aşama 591: öğrenci süzgeci (seçilen öğrencinin planları: kendi planı, içinde olduğu gönderilmiş sınıf planı, sınıfının
+//    taslak sınıf planı) ve seçerek silme ("Sil" → satır başında tik, en üstte "Tümünü seç"; onay penceresinden sonra silinir).
 // ============================================================================
 
 type Sekme = 'suren' | 'gecmis' | 'taslak';
@@ -48,13 +54,29 @@ export const HaftalikPlanlarim: React.FC<{
   onAc: (plan: PlanOzeti, kopyala: boolean) => void;
   /** Aşama 590: öğrenci planının öğrencisi öğretmenin listesinde mi (değilse satır açılmaz) */
   ogrenciVar: (studentId: string) => boolean;
-}> = ({ onAc, ogrenciVar }) => {
+  /** Aşama 591: öğrenci süzgeci için öğretmenin öğrencileri */
+  students: Student[];
+  /** Aşama 591: seçilen planları siler (hata olursa fırlatır); bittiğinde liste yeniden okunur */
+  onSil: (planlar: PlanOzeti[]) => Promise<void>;
+}> = ({ onAc, ogrenciVar, students, onSil }) => {
   const bugun = ymd(new Date());
   const [sekme, setSekme] = useState<Sekme>('suren');
   const [from, setFrom] = useState(() => addDaysYmd(bugun, -ARALIK));
   const [rows, setRows] = useState<PlanOzeti[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [sonucHafta, setSonucHafta] = useState<string | null>(null); // Aşama 546
+  // Aşama 591: öğrenci süzgeci + seçerek silme
+  const [ogrId, setOgrId] = useState('');
+  const [silModu, setSilModu] = useState(false);
+  const [secili, setSecili] = useState<Set<string>>(() => new Set());
+  const [silOnay, setSilOnay] = useState(false);
+  const [siliniyor, setSiliniyor] = useState(false);
+  const anahtar = (r: PlanOzeti) => `${r.tur}|${r.id}`;
+  const siraliOgrenciler = useMemo(
+    () => [...students].sort((a, b) => (a.className || '').localeCompare(b.className || '', 'tr', { numeric: true }) || a.name.localeCompare(b.name, 'tr')),
+    [students]
+  );
+  const ogr = useMemo(() => students.find((x) => x.id === ogrId) || null, [students, ogrId]);
 
   const yukle = useCallback(async () => {
     setHata(null);
@@ -69,13 +91,25 @@ export const HaftalikPlanlarim: React.FC<{
   }, [yukle]);
 
   // Aşama 590b: gönderilmiş sınıf planının öğrenci satırları plana bağlanır; listeyi ve sayıları yalnız planlar oluşturur
-  const planlar = useMemo(() => (rows || []).filter((r) => r.tur !== 'sinif_ogrenci'), [rows]);
   const ogrencileri = useMemo(() => {
     const m = new Map<string, PlanOzeti[]>();
-    for (const r of rows || []) if (r.tur === 'sinif_ogrenci') m.set(r.id, [...(m.get(r.id) || []), r]);
+    for (const r of rows || []) if (r.tur === 'sinif_ogrenci' && (!ogr || r.studentId === ogr.id)) m.set(r.id, [...(m.get(r.id) || []), r]);
     for (const l of m.values()) l.sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
     return m;
-  }, [rows]);
+  }, [rows, ogr]);
+  // Aşama 591: öğrenci seçiliyse yalnız onun planları (taslak sınıf planında öğrenci satırı olmadığı için sınıfına bakılır)
+  const planlar = useMemo(
+    () =>
+      (rows || []).filter((r) => {
+        if (r.tur === 'sinif_ogrenci') return false;
+        if (!ogr) return true;
+        if (r.tur === 'ogrenci') return r.studentId === ogr.id;
+        if (r.gonderildiAt) return ogrencileri.has(r.id);
+        return !!ogr.className && r.siniflar.split(', ').includes(ogr.className);
+      }),
+    [rows, ogr, ogrencileri]
+  );
+  useEffect(() => setSecili(new Set()), [sekme, ogrId, rows]);
   const liste = useMemo(() => {
     const all = planlar;
     if (sekme === 'taslak') return all.filter((r) => !r.gonderildiAt);
@@ -98,6 +132,40 @@ export const HaftalikPlanlarim: React.FC<{
       taslak: all.filter((r) => !r.gonderildiAt).length,
     };
   }, [planlar, bugun]);
+
+  const secilenler = useMemo(() => liste.filter((r) => secili.has(anahtar(r))), [liste, secili]);
+  const hepsiSecili = liste.length > 0 && secilenler.length === liste.length;
+  const degistir = (r: PlanOzeti) =>
+    setSecili((m) => {
+      const y = new Set(m);
+      if (y.has(anahtar(r))) y.delete(anahtar(r));
+      else y.add(anahtar(r));
+      return y;
+    });
+  const sil = async () => {
+    setSilOnay(false);
+    if (!secilenler.length) return;
+    setSiliniyor(true);
+    try {
+      await onSil(secilenler);
+      setSilModu(false);
+    } finally {
+      setSiliniyor(false);
+      await yukle();
+    }
+  };
+  const silAciklama = useMemo(() => {
+    const g = secilenler.filter((r) => !!r.gonderildiAt).length;
+    const sinif = secilenler.filter((r) => r.tur === 'sinif').length;
+    return [
+      `${secilenler.length} plan silinecek${g ? ` (${g} tanesi öğrencilere gönderilmiş)` : ''}.`,
+      g ? 'Gönderilmiş planların görevleri öğrencilerden de kalkar, "yaptım" işaretleri silinir.' : '',
+      sinif ? 'Sınıf planı bütün öğrencilerinden kalkar.' : '',
+      'Öğrenci planlarında yalnız sizin eklediğiniz görevler silinir. Bu işlem geri alınamaz.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }, [secilenler]);
 
   const excel = async () => {
     const XLSX = await import('xlsx');
@@ -134,11 +202,69 @@ export const HaftalikPlanlarim: React.FC<{
             { value: 'taslak', label: 'Taslaklar', id: 'planlarim-taslak', badge: <Rozet n={sayi.taslak} /> },
           ]}
         />
-        <button type="button" id="planlarim-excel" className={dugmeCls} disabled={!liste.length} onClick={() => void excel()} title="Bu sekmedeki planları Excel'e aktar">
-          <FileSpreadsheet />
-          Excel
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Aşama 591: öğrenci süzgeci */}
+          <div className="w-full sm:w-60">
+          <StudentSearchSelect
+            id="planlarim-ogrenci"
+            students={siraliOgrenciler}
+            value={ogrId}
+            onChange={setOgrId}
+            placeholder="Tüm öğrenciler"
+            clearLabel="Tüm öğrenciler"
+            showClass
+            className={PICKER_CTRL_CLS}
+            ariaLabel="Öğrenciye göre süz"
+          />
+          </div>
+          <button
+            type="button"
+            id="planlarim-sil"
+            className={silModu ? dugmeCls.replace('ui-btn-secondary', 'ui-btn-primary') : dugmeCls}
+            disabled={!silModu && !liste.length}
+            aria-pressed={silModu}
+            onClick={() => setSilModu((v) => !v)}
+            title="Silinecek planları seçmek için"
+            aria-label={silModu ? 'Silme seçimini kapat' : 'Sil: silinecek planları seç'}
+          >
+            <Trash2 />
+            {silModu ? 'Seçimi Kapat' : 'Sil'}
+          </button>
+          <button type="button" id="planlarim-excel" className={dugmeCls} disabled={!liste.length} onClick={() => void excel()} title="Bu sekmedeki planları Excel'e aktar">
+            <FileSpreadsheet />
+            Excel
+          </button>
+        </div>
       </div>
+
+      {/* Aşama 591: seçim çubuğu — en üstteki tik bu sekmedeki (süzgeçteki) bütün planları seçer */}
+      {silModu && liste.length > 0 && (
+        <div id="planlarim-secim" className="ui-card flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <label className="flex items-center gap-2.5 cursor-pointer text-sm text-fg select-none">
+            <input
+              type="checkbox"
+              id="planlarim-hepsi"
+              checked={hepsiSecili}
+              ref={(el) => {
+                if (el) el.indeterminate = secilenler.length > 0 && !hepsiSecili;
+              }}
+              onChange={() => setSecili(hepsiSecili ? new Set() : new Set(liste.map(anahtar)))}
+              className="w-4 h-4 accent-[var(--color-brand)]"
+            />
+            Tümünü seç <span className="text-xs text-muted tabular-nums">({secilenler.length}/{liste.length})</span>
+          </label>
+          <button
+            type="button"
+            id="planlarim-secilenleri-sil"
+            className="ui-btn ui-btn-danger ui-btn-sm w-32 justify-center active:scale-[0.97]"
+            disabled={!secilenler.length || siliniyor}
+            onClick={() => setSilOnay(true)}
+          >
+            <Trash2 />
+            {siliniyor ? 'Siliniyor…' : `Sil (${secilenler.length})`}
+          </button>
+        </div>
+      )}
 
       {hata && <YuklemeHatasi mesaj={hata} onTekrar={() => void yukle()} className="px-4 py-3" />}
       {!hata && rows === null && <div className="ui-card ui-card-pad text-sm text-muted">Yükleniyor…</div>}
@@ -169,6 +295,10 @@ export const HaftalikPlanlarim: React.FC<{
               const ogr = r.tur === 'ogrenci' || alt;
               const acilir = !ogr || ogrenciVar(r.studentId);
               const TurIkon = ogr ? UserIcon : School;
+              // Aşama 591: seçim modunda plan satırı seçilir (öğrenci alt satırı seçilmez), değilse plan açılır
+              const secilebilir = silModu && !alt;
+              const sec = secili.has(anahtar(r));
+              const tikla = silModu ? (secilebilir ? () => degistir(r) : undefined) : acilir ? () => onAc(r, false) : undefined;
               const altYazi =
                 r.tur === 'ogrenci'
                   ? `Öğrenci planı${r.siniflar ? ` · ${r.siniflar}` : ''} · ${r.gorev} görev`
@@ -180,24 +310,29 @@ export const HaftalikPlanlarim: React.FC<{
                   key={`${r.tur}-${r.id}-${r.studentId}`}
                   data-plan={r.id}
                   data-tur={r.tur}
-                  onClick={acilir ? () => onAc(r, false) : undefined}
+                  onClick={tikla}
                   className={cx(
-                    'group grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 transition-colors duration-150',
+                    'group grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,1fr)_10rem] items-center gap-x-4 gap-y-2 px-4 transition-colors duration-150',
                     alt ? 'py-2 bg-surface-2/30' : 'py-3',
-                    acilir ? 'cursor-pointer hover:bg-surface-2/60 active:bg-surface-2' : 'opacity-70'
+                    tikla ? 'cursor-pointer hover:bg-surface-2/60 active:bg-surface-2' : silModu ? '' : 'opacity-70',
+                    sec && 'bg-brand-soft/60'
                   )}
                 >
                   <button
                     type="button"
                     data-ac
-                    disabled={!acilir}
+                    disabled={!tikla}
+                    aria-pressed={secilebilir ? sec : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onAc(r, false);
+                      tikla?.();
                     }}
-                    title={acilir ? (ogr ? 'Öğrencinin bu haftasını aç' : 'Planı aç') : 'Bu öğrenci listenizde değil'}
+                    title={secilebilir ? 'Silmek için seç' : acilir ? (ogr ? 'Öğrencinin bu haftasını aç' : 'Planı aç') : 'Bu öğrenci listenizde değil'}
                     className={cx('min-w-0 flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-default', alt && 'pl-8')}
                   >
+                    {secilebilir && (
+                      <input type="checkbox" checked={sec} readOnly tabIndex={-1} aria-hidden className="w-4 h-4 shrink-0 pointer-events-none accent-[var(--color-brand)]" />
+                    )}
                     <span className={cx('shrink-0 grid place-items-center rounded-lg bg-surface-2 text-muted', alt ? 'w-6 h-6' : 'w-8 h-8')} aria-hidden>
                       <TurIkon className={alt ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
                     </span>
@@ -217,7 +352,7 @@ export const HaftalikPlanlarim: React.FC<{
                     <Cubuk ad="Çözülen" deger={yuzde(r.soruYapilan, r.soru)} />
                   </div>
                   <div className="flex items-center gap-2 justify-end">
-                    {acilir && !alt && (
+                    {acilir && !alt && !silModu && (
                       <button
                         type="button"
                         data-yeniden
@@ -246,6 +381,15 @@ export const HaftalikPlanlarim: React.FC<{
         </section>
       ))}
 
+      <ConfirmDeleteModal
+        isOpen={silOnay}
+        onClose={() => setSilOnay(false)}
+        onConfirm={() => void sil()}
+        title="Seçilen planlar silinsin mi?"
+        description={silAciklama}
+        confirmButtonText={`Evet, ${secilenler.length} planı sil`}
+        isDanger
+      />
       {sonucHafta && <PlanSonucPenceresi weekStart={sonucHafta} aciklama="Bu haftaki gönderimlerim" onClose={() => setSonucHafta(null)} />}
 
       {sekme !== 'suren' && rows !== null && (
