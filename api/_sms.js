@@ -21,6 +21,8 @@
 import crypto from 'node:crypto';
 
 const DEFAULT_APP_URL = 'https://www.biliredu.com';
+// Aşama 545: sağlayıcıya aynı anda en çok kaç istek (her istek 50–100 numara). SMS_PARALEL (1–5) ile değişir; 1 = eski sıralı davranış.
+const smsParalel = () => Math.max(1, Math.min(5, Math.floor(Number(process.env.SMS_PARALEL)) || 3));
 
 export function smsEnv() {
   const provider = String(process.env.SMS_PROVIDER || '').trim().toLowerCase();
@@ -355,12 +357,19 @@ export async function dispatchSms(rest, jobs) {
       return out;
     }
     // 4) aynı metin tek istekte (en çok 100 numara)
+    // Aşama 545 (HIZ): istekler sırayla değil, aynı anda en çok SMS_PARALEL istek olarak gider (300 veli = 6 istek;
+    // eskiden 6 × sağlayıcı bekleme süresi). Kayıt ve tekrar engeli değişmedi: numaralar yukarıda tek seferde kaydedildi.
     const groups = new Map();
     for (const r of todo) groups.set(r.text, [...(groups.get(r.text) || []), r]);
+    const parcalar = [];
     for (const [text, list] of groups) {
       const size = e.provider === 'goldmesaj' ? GOLD_BATCH : 100;
-      for (let i = 0; i < list.length; i += size) {
-        const part = list.slice(i, i + size);
+      for (let i = 0; i < list.length; i += size) parcalar.push({ text, part: list.slice(i, i + size) });
+    }
+    let siradaki = 0;
+    const isci = async () => {
+      while (siradaki < parcalar.length) {
+        const { text, part } = parcalar[siradaki++];
         const r = await providerSend(
           part.map((x) => x.p),
           text,
@@ -383,7 +392,8 @@ export async function dispatchSms(rest, jobs) {
           console.error('[sms] kayıt güncellenemedi', err && err.message);
         }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(smsParalel(), parcalar.length) }, isci));
   } catch (err) {
     // sms_log tablosu yoksa (SQL çalıştırılmadıysa) SMS gönderilmez; e-posta etkilenmez
     console.error('[sms]', err && err.message);

@@ -9,7 +9,9 @@ import { TUR_NAME, buildStudentKarne, type BuiltKarne, type KarneContext, type K
 import { buildKarnePdfParts, karnePdfBlob, safeFileName } from './karnePdf';
 
 export type TopluProgress = (done: number, total: number, name: string) => void;
-export type TopluOpts = { signal?: AbortSignal; onProgress?: TopluProgress; loadExtra: (s: Student) => Promise<KarneExtra> };
+// Aşama 545 (HIZ): eszamanli > 1 ise fn (ör. e-posta / SMS çağrısı) beklenmeden sıradaki karne hazırlanır; aynı anda en çok
+// eszamanli kadar fn sürer. Varsayılan 1 (sıra önemli işler, ör. tek PDF / zip indirme, eskisi gibi).
+export type TopluOpts = { signal?: AbortSignal; onProgress?: TopluProgress; loadExtra: (s: Student) => Promise<KarneExtra>; eszamanli?: number };
 /** Aşama 502: atlanan = seçilen denemelerin hiçbirine girmeyenler; hatali = karnesi hazırlanamayanlar (adlarıyla) */
 export type TopluOutcome = { done: number; skipped: number; aborted: boolean; atlanan: string[]; hatali: string[] };
 
@@ -37,8 +39,29 @@ export async function forEachStudentKarne(
   const atlanan: string[] = [];
   const hatali: string[] = [];
   const sonuc = (aborted: boolean): TopluOutcome => ({ done, skipped: atlanan.length + hatali.length, aborted, atlanan, hatali });
+  const eszamanli = Math.max(1, Math.floor(opts.eszamanli || 1));
+  const suren = new Set<Promise<void>>();
+  const calistir = async (s: Student, k: BuiltKarne) => {
+    if (eszamanli === 1) {
+      await fn(s, k);
+      done++;
+      return;
+    }
+    // fn kendi hatasını yakalar (çağıranlar try/catch'li); burada da yutulur ki bir öğrenci diğerlerini durdurmasın
+    const is: Promise<void> = fn(s, k)
+      .catch(() => {})
+      .then(() => {
+        done++;
+        suren.delete(is);
+      });
+    suren.add(is);
+    if (suren.size >= eszamanli) await Promise.race(suren);
+  };
   for (let i = 0; i < list.length; i++) {
-    if (opts.signal?.aborted) return sonuc(true);
+    if (opts.signal?.aborted) {
+      await Promise.all(suren);
+      return sonuc(true);
+    }
     const s = list[i];
     opts.onProgress?.(i, list.length, s.name);
     // Aşama 502: bir öğrencinin karnesi hazırlanamazsa toplu işlem durmaz; o öğrenci adıyla bildirilir
@@ -51,12 +74,11 @@ export async function forEachStudentKarne(
       await yieldToUi();
       continue;
     }
-    if (k) {
-      await fn(s, k);
-      done++;
-    } else atlanan.push(s.name);
+    if (k) await calistir(s, k);
+    else atlanan.push(s.name);
     await yieldToUi();
   }
+  await Promise.all(suren);
   opts.onProgress?.(list.length, list.length, '');
   return sonuc(!!opts.signal?.aborted);
 }

@@ -58,6 +58,8 @@ type PdfOrientation = 'portrait' | 'landscape';
 // Aşama 59: Karneler › Sınıf ve Öğrenci seçim kutuları (ikisi aynı boyda; yazı text-sm, yükseklik 2.5rem)
 const PICKER_BOX = 'w-full sm:w-72';
 const PICKER_CTRL = 'ui-input cursor-pointer'; // Aşama 211: h-10 / text-sm yerine ortak 32 px, 12 px
+// Aşama 545 (HIZ): toplu karne e-posta / SMS'inde aynı anda en çok 3 öğrencinin gönderimi sürer (sırayla bekleme yok)
+const TOPLU_ESZAMANLI = 3;
 
 /** Aşama 55: branş öğretmeni ısı haritasını kendi dersiyle açar (yönetici bütün derslerle) */
 function branchSubjectKey(): string {
@@ -157,15 +159,6 @@ const takenByStudent = (results: DenemeResult[]) => {
 // Aşama 101: ekranda seçili karne türü kullanılır; tek PDF / zip indirme; SMS ile 30 gün geçerli karne linki.
 type QueueState = 'bekliyor' | 'gonderildi' | 'atlandi' | 'hata';
 /** Aşama 502: bildirimde ad listesi (çoksa ilk 5 + "ve N öğrenci daha") */
-/** Aşama 502c: toplu e-posta / SMS sonunda karnesi çıkmayan öğrenciler (indirmedeki bildirimle aynı yazı) */
-const karnesizYazi = (r: { atlanan: string[]; hatali: string[] }, tek: boolean) =>
-  [
-    r.atlanan.length ? `${tek ? 'Bu denemeye girmediği' : 'Seçilen denemelerin hiçbirine girmediği'} için karnesi yok, gönderilmedi: ${adListesi(r.atlanan)}.` : '',
-    r.hatali.length ? `Karnesi hazırlanamadı: ${adListesi(r.hatali)}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-const bildirimeEkle = (n: Notice, ek: string): Notice => (ek ? { tone: n.tone === 'success' ? 'warning' : n.tone, text: `${n.text} ${ek}` } : n);
 const adListesi = (adlar: string[]) => (adlar.length > 5 ? `${adlar.slice(0, 5).join(', ')} ve ${adlar.length - 5} öğrenci daha` : adlar.join(', '));
 const TOPLU_BTN = 'ui-btn ui-btn-secondary ui-btn-sm h-8 w-36 justify-center';
 // Aşama 134: toplu işlemlerde "İndir" ve "Gönder" ayrı küçük kutular
@@ -299,9 +292,12 @@ const TopluKarneGonder: React.FC<{
       const r = kind === 'pdf' ? await downloadClassPdf(ctxOf(data), label, classStudents, data, opts) : await downloadClassZip(ctxOf(data), label, classStudents, data, opts);
       if (r.aborted) return;
       // Aşama 502: karnesi çıkmayan öğrenci sessizce kaybolmaz; adıyla yazılır
-      const ek = karnesizYazi(r, isTek);
-      if (!r.done) setNotice({ tone: 'warning', text: ek || 'Seçilen denemelerde sonucu olan öğrenci yok.' });
-      else setNotice({ tone: r.hatali.length ? 'warning' : 'success', text: [`${r.done} öğrencinin karnesi indirildi.`, ek].filter(Boolean).join(' ') });
+      const ek = [
+        r.atlanan.length ? `${isTek ? 'Bu denemeye girmediği' : 'Seçilen denemelerin hiçbirine girmediği'} için karnesi yok: ${adListesi(r.atlanan)}.` : '',
+        r.hatali.length ? `Karnesi hazırlanamadı: ${adListesi(r.hatali)}.` : '',
+      ].filter(Boolean);
+      if (!r.done) setNotice({ tone: 'warning', text: ek.length ? ek.join(' ') : 'Seçilen denemelerde sonucu olan öğrenci yok.' });
+      else setNotice({ tone: r.hatali.length ? 'warning' : 'success', text: [`${r.done} öğrencinin karnesi indirildi.`, ...ek].join(' ') });
     });
 
   // Aşama 119: alıcı seçilir (veli / öğrenci); e-postada deneme adı öğrencinin girdiği denemelerden
@@ -317,7 +313,7 @@ const TopluKarneGonder: React.FC<{
       const taken = takenByStudent(data.results);
       const tg = targetsFor(audience, data);
       sum.noVeliMatch = tg.skipped;
-      const cikti = await forEachStudentKarne(ctxOf(data), tg.list, data, { ...opts, signal: stop.signal }, async (s, k) => {
+      await forEachStudentKarne(ctxOf(data), tg.list, data, { ...opts, signal: stop.signal, eszamanli: TOPLU_ESZAMANLI }, async (s, k) => {
         try {
           const pdf = await karnePdfBase64(k.blocks, k.footer, k.orientation);
           const examName = karneExamName(examById, examIds, taken.get(s.id) || new Set(), isTek ? k.examId || tekExamId : undefined); // Aşama 502b: karnenin gerçek denemesi
@@ -346,7 +342,7 @@ const TopluKarneGonder: React.FC<{
       });
       if (warn) return setNotice({ tone: 'warning', text: warn });
       if (opts.signal?.aborted) return;
-      setNotice(bildirimeEkle(mailNotice(sum, errors), karnesizYazi(cikti, isTek))); // Aşama 502c
+      setNotice(mailNotice(sum, errors));
     });
   };
 
@@ -362,7 +358,7 @@ const TopluKarneGonder: React.FC<{
       let links = 0;
       const tg = targetsFor(audience, data);
       sum.noVeliMatch = tg.skipped;
-      const cikti = await forEachStudentKarne(ctxOf(data), tg.list, data, { ...opts, signal: stop.signal }, async (s, k) => {
+      await forEachStudentKarne(ctxOf(data), tg.list, data, { ...opts, signal: stop.signal, eszamanli: TOPLU_ESZAMANLI }, async (s, k) => {
         try {
           const pdf = await karnePdfBase64(k.blocks, k.footer, k.orientation);
           const r = await callMail('karne-sms', { studentId: s.id, pdf, tur, examIds: isTek && k.examId ? [k.examId] : linkExamIds, audience }); // Aşama 502b
@@ -385,7 +381,7 @@ const TopluKarneGonder: React.FC<{
       });
       if (fatal) return setNotice({ tone: 'danger', text: fatal });
       if (opts.signal?.aborted) return;
-      setNotice(bildirimeEkle(smsNotice(sum, links, errors), karnesizYazi(cikti, isTek))); // Aşama 502c
+      setNotice(smsNotice(sum, links, errors));
     });
   };
 
