@@ -123,6 +123,7 @@ export function HaftaKartlari() {
   const hedefDugme = (
     <button
       type="button"
+      data-serbest="kart başlığı simgesi (yanındaki 28 px simgelerle aynı boy)"
       onClick={() => handleOpenStudentTargetModal(activeStudent)}
       className="w-7 h-7 rounded-lg bg-brand-soft text-brand-fg flex items-center justify-center hover:bg-brand hover:text-white transition-colors"
       title={myActiveTarget ? 'Hedefimi Düzenle' : 'Hedef Ver'}
