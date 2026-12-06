@@ -91,6 +91,13 @@ export const KoclukSayfasi: React.FC = () => {
   const duzenleyebilir = (g: KoclukGrup) => g.benim || hepsiniOkur;
 
   const ac = useCallback((id: string) => setSeciliId(id), [setSeciliId]);
+  // Aşama 541: silinen grup listeden kalkar; grup sayfasındaysak listeye dönülür
+  const silindi = (id: string) => {
+    setPencere({ acik: false, grup: null });
+    if (seciliId === id) setSeciliId(null);
+    setListe((l) => (l ? l.filter((g) => g.id !== id) : l));
+    void oku();
+  };
   const kaydedildi = (id: string, yeni: boolean) => {
     setPencere({ acik: false, grup: null });
     void oku();
@@ -127,7 +134,7 @@ export const KoclukSayfasi: React.FC = () => {
           <GrupSayfasi grup={secili} duzenleyebilir={duzenleyebilir(secili)} onGeri={() => setSeciliId(null)} onDuzenle={() => setPencere({ acik: true, grup: secili })} onDegisti={() => void oku()} onOgrenciTamSayfa={(o) => setOgrSec({ g: secili.id, o })} />
         </Suspense>
         <Suspense fallback={null}>
-          <GrupPenceresi acik={pencere.acik} grup={pencere.grup} kocSecebilir={hepsiniOkur} onKapat={() => setPencere({ acik: false, grup: null })} onKaydedildi={kaydedildi} />
+          <GrupPenceresi acik={pencere.acik} grup={pencere.grup} kocSecebilir={hepsiniOkur} onKapat={() => setPencere({ acik: false, grup: null })} onKaydedildi={kaydedildi} onSilindi={silindi} />
         </Suspense>
       </>
     );
@@ -194,7 +201,7 @@ export const KoclukSayfasi: React.FC = () => {
       )}
 
       <Suspense fallback={null}>
-        <GrupPenceresi acik={pencere.acik} grup={pencere.grup} kocSecebilir={hepsiniOkur} onKapat={() => setPencere({ acik: false, grup: null })} onKaydedildi={kaydedildi} />
+        <GrupPenceresi acik={pencere.acik} grup={pencere.grup} kocSecebilir={hepsiniOkur} onKapat={() => setPencere({ acik: false, grup: null })} onKaydedildi={kaydedildi} onSilindi={silindi} />
       </Suspense>
     </div>
   );

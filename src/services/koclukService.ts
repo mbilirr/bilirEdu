@@ -334,3 +334,14 @@ export async function koclukOgrenciKazanim(grup: string, ogrenci: string, son = 
   const d = (data || {}) as { acik?: boolean; sinavlar?: any[]; sonuclar?: any[] };
   return { acik: d.acik !== false, sinavlar: Array.isArray(d.sinavlar) ? d.sinavlar : [], sonuclar: Array.isArray(d.sonuclar) ? d.sonuclar : [] };
 }
+
+// ---------------------------------------------------------------------------- Aşama 541 (sql/541)
+/** Arşivdeki grubu kalıcı siler (koç ya da bütün grupları okuyan). Öğrencinin deneme, plan ve soru kayıtlarına dokunmaz. */
+export async function koclukGrupSil(grup: string): Promise<number> {
+  const { data, error } = await supabase.rpc('kocluk_grup_sil', { p_grup: grup });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error("Silme için veritabanı güncel değil. Supabase SQL Editor'de sql/541_kocluk_grup_sil.sql dosyasını çalıştırın.");
+    throw hata(error, 'Grup silinemedi.');
+  }
+  return Number((data as any)?.uye) || 0;
+}

@@ -1,20 +1,21 @@
 // Aşama 490: Koçluk grupları › grup kur / adı değiştir / arşivle (küçük pencere). Koç seçimi yalnız bütün grupları okuyanlara görünür.
 // Aşama 515: kapak deseni seçimi (6 hazır desen ya da Otomatik).
+// Aşama 541: arşivdeki grupta kalıcı "Sil" (onaylı; öğrencinin deneme/plan/soru kayıtları kalır).
 // Aşama 522: "Plan ve hedefi yalnız koç verir" grup ayarı (varsayılan açık; SQL 522 yoksa görünmez).
 import React, { useEffect, useMemo, useState } from 'react';
-import { Archive, ArchiveRestore, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Trash2, Users } from 'lucide-react';
 import { Modal } from '../../ui/kit';
 import { SelectBox } from '../FormParts';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
-import { koclukGrupKaydet, koclukPlanKurali } from '../../../services/koclukService';
+import { koclukGrupKaydet, koclukGrupSil, koclukPlanKurali } from '../../../services/koclukService';
 import { cx } from '../../ui/kit';
 import { GRUP_AD_EN_COK, type KoclukGrup } from '../../../lib/kocluk';
 import { KapakSecici } from './GrupKapagi';
-import { classBtnCls, classLabelCls, classCtrlCls } from '../ogrenciler/ortak';
+import { classLabelCls, classCtrlCls } from '../ogrenciler/ortak';
 
-export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; kocSecebilir: boolean; onKapat: () => void; onKaydedildi: (id: string, yeni: boolean) => void }> = ({ acik, grup, kocSecebilir, onKapat, onKaydedildi }) => {
+export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; kocSecebilir: boolean; onKapat: () => void; onKaydedildi: (id: string, yeni: boolean) => void; onSilindi?: (id: string) => void }> = ({ acik, grup, kocSecebilir, onKapat, onKaydedildi, onSilindi }) => {
   const [ad, setAd] = useState('');
   const [koc, setKoc] = useState('');
   const [kapak, setKapak] = useState<number | null>(null); // Aşama 515
@@ -82,6 +83,31 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
     }
   };
 
+  // Aşama 541: arşivde dört düğme yan yana sığsın diye hepsi eşit ve biraz dar (simetrik)
+  const dortDugme = !!grup?.arsiv_at && !!onSilindi;
+  const altBtn = (v: string, ek?: string) => cx('ui-btn ui-btn-sm h-8 min-w-0 px-2 py-0 justify-center', dortDugme ? 'w-20' : 'w-24', v, ek);
+  // Aşama 541: yalnız arşivdeki grup; geri alınamaz
+  const sil = async () => {
+    if (!grup || !grup.arsiv_at) return;
+    const tamam = await appConfirm({
+      title: 'Grup kalıcı olarak silinsin mi?',
+      message: `"${grup.ad}" ve üyelik listesi, görüşme kayıtları, öğretmen görüşleri ve öğrencilerin koça yazdıkları silinir. Bu işlem geri alınamaz. Öğrencilerin denemeleri, soru kayıtları, haftalık planları ve hedefleri silinmez.`,
+      confirmText: 'Kalıcı sil',
+      danger: true,
+    });
+    if (!tamam) return;
+    setBekle(true);
+    try {
+      await koclukGrupSil(grup.id);
+      basariBildir('Grup silindi');
+      onSilindi?.(grup.id);
+    } catch (err: any) {
+      hataBildir('Grup silinemedi', err?.message);
+    } finally {
+      setBekle(false);
+    }
+  };
+
   return (
     <Modal
       open={acik}
@@ -95,15 +121,20 @@ export const GrupPenceresi: React.FC<{ acik: boolean; grup: KoclukGrup | null; k
       footer={
         <>
           {grup && (
-            <button type="button" id="kocluk-arsivle-btn" onClick={() => void arsivle()} disabled={bekle} className={classBtnCls('ui-btn-ghost', 'mr-auto')}>
+            <button type="button" id="kocluk-arsivle-btn" onClick={() => void arsivle()} disabled={bekle} className={altBtn('ui-btn-ghost', grup.arsiv_at && onSilindi ? '' : 'mr-auto')}>
               {grup.arsiv_at ? <ArchiveRestore className="w-3.5 h-3.5" aria-hidden /> : <Archive className="w-3.5 h-3.5" aria-hidden />}
               {grup.arsiv_at ? 'Aç' : 'Arşivle'}
             </button>
           )}
-          <button type="button" onClick={onKapat} disabled={bekle} className={classBtnCls('ui-btn-secondary')}>
+          {grup?.arsiv_at && onSilindi && (
+            <button type="button" id="kocluk-sil-btn" onClick={() => void sil()} disabled={bekle} className={altBtn('ui-btn-danger-soft', 'mr-auto')} title="Arşivdeki grubu kalıcı olarak sil">
+              <Trash2 className="w-3.5 h-3.5" aria-hidden /> Sil
+            </button>
+          )}
+          <button type="button" onClick={onKapat} disabled={bekle} className={altBtn('ui-btn-secondary')}>
             İptal
           </button>
-          <button type="submit" form="kocluk-grup-form" disabled={bekle || !ad.trim()} className={classBtnCls('ui-btn-primary')}>
+          <button type="submit" form="kocluk-grup-form" disabled={bekle || !ad.trim()} className={altBtn('ui-btn-primary')}>
             {bekle ? 'Kaydediliyor' : grup ? 'Kaydet' : 'Kur'}
           </button>
         </>
