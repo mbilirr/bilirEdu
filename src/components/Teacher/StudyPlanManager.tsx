@@ -41,7 +41,8 @@ import { StudyPlanTaskModal, SaveDaysError } from './StudyPlanTaskModal';
 import { StudyPlanSendModal } from './StudyPlanSendModal';
 import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import type { PlanGroupKind } from '../../services/studyPlanService';
-import { StudyPlanClassView, planlarimdanAc } from './StudyPlanClassView';
+import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kayıt
+import { planiAcIste } from '../../services/dersPlaniService';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
@@ -436,9 +437,10 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       // Önce kendi yetkisindeki görevleri siler; yönetici planın tamamını siler.
       // Aşama 45: planda başka öğretmenlerin (görünmeyen) görevleri varsa plan bütünüyle silinemez;
       // o zaman yalnızca bu öğretmenin görevleri silinir.
-      const mine = plan.items.filter((x) => canSubject(x.subject));
+      // Aşama 538: sınıf planından gelen görevler burada silinmez (sınıf planından yönetilir)
+      const mine = plan.items.filter((x) => canSubject(x.subject) && !x.kaynakGorev);
       let whole = false;
-      if (isAdmin || plan.items.every((i) => canSubject(i.subject))) {
+      if (plan.items.every((i) => !i.kaynakGorev) && (isAdmin || plan.items.every((i) => canSubject(i.subject)))) {
         try {
           await deletePlan(student.id, weekStart);
           whole = true;
@@ -515,7 +517,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
 
   // Aşama 531: görev kartı (düzenleyicinin Görevler sekmesi)
   const gorevKarti = (it: PlanItem) => {
-    const editable = canSubject(it.subject);
+    const editable = canSubject(it.subject) && !it.kaynakGorev; // Aşama 538: sınıf planındaki görev sınıf planından değişir
     return (
       <article key={it.id} data-plan-item={it.id} data-subject={it.subject} className="rounded-xl border border-line bg-surface p-2.5 space-y-1.5">
         <div className="flex items-start justify-between gap-2">
@@ -550,7 +552,11 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               {it.questionCount} soru
             </p>
           )}
-        {it.createdByName && <p className="text-2xs text-subtle">{it.createdByName}</p>}
+        {(it.createdByName || it.kaynakGorev) && (
+          <p className="text-2xs text-subtle" data-sinif-plani={it.kaynakGorev ? '1' : undefined}>
+            {[it.kaynakGorev ? 'Sınıf Planı' : '', it.createdByName].filter(Boolean).join(' · ')}
+          </p>
+        )}
       </article>
     );
   };
@@ -608,7 +614,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       />
       {mode !== 'liste' && (
         <span className="text-xs text-muted hidden sm:inline">
-          {mode === 'class' ? 'Bir ya da birden çok sınıfa, istediğiniz öğrencilere birlikte plan verin.' : 'Tek öğrencinin planı.'}
+          {mode === 'class' ? 'Plan bir kez yazılır, sınıflara atanır.' : 'Tek öğrencinin planı.'}
         </span>
       )}
     </div>
@@ -620,8 +626,8 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       <div id="study-plan" className="space-y-4">
         <div className="ui-card ui-card-pad">{modeSwitch}</div>
         <HaftalikPlanlarim
-          onAc={(ws, classId, kopyala) => {
-            planlarimdanAc(classId, kopyala);
+          onAc={(ws, planId, kopyala) => {
+            planiAcIste(planId, kopyala); // Aşama 538
             openWeek(ws);
             setMode('class');
           }}
@@ -630,7 +636,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     );
   }
   if (mode === 'class') {
-    return <StudyPlanClassView students={students} classes={classes} weekStart={weekStart} onWeekChange={openWeek} weekNav={renderWeekNav} modeSwitch={modeSwitch} />;
+    return <SinifPlani students={students} classes={classes} weekStart={weekStart} onWeekChange={openWeek} weekNav={renderWeekNav} modeSwitch={modeSwitch} />;
   }
 
   return (
@@ -801,7 +807,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         weekStart={weekStart}
         todayStr={todayStr}
         loading={loading}
-        gorevler={shownItems.map((it) => ({ key: it.id, day: it.day, subject: it.subject, book: it.book, note: it.note, questionCount: it.questionCount, editable: canSubject(it.subject) }))}
+        gorevler={shownItems.map((it) => ({ key: it.id, day: it.day, subject: it.subject, book: it.book, note: it.note, questionCount: it.questionCount, editable: canSubject(it.subject) && !it.kaynakGorev }))}
         kart={(key) => {
           const it = shownItems.find((x) => x.id === key);
           return it ? gorevKarti(it) : null;

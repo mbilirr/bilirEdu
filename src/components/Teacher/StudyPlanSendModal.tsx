@@ -62,6 +62,8 @@ export interface StudyPlanSendModalProps {
   classSizes?: Record<string, number>;
   /** Aşama 52/164: görevlerimi daha önce gönderdiğim öğrenciler ("gönderildi" etiketi) */
   sentIds?: string[];
+  /** Aşama 538: sınıf planı (tek kayıt) gönderimi; verilirse öğrenci satırları tek tek gönderilmez */
+  gonder?: () => Promise<void>;
   onClose: (changed: boolean) => void;
 }
 
@@ -77,6 +79,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
   pickClasses,
   classSizes,
   sentIds,
+  gonder,
   onClose,
 }) => {
   // ---- Aşama 164: kime gönderilsin?
@@ -127,11 +130,13 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
     try {
       // 1) Benim görevlerim tek çağrıda gönderilir (öğrenci uygulamasında görünür)
       setProgress('Görevleriniz gönderiliyor…');
-      await setPlanItemsSent(
-        list0.map((s) => s.id),
-        weekStart,
-        true
-      );
+      if (gonder) await gonder();
+      else
+        await setPlanItemsSent(
+          list0.map((s) => s.id),
+          weekStart,
+          true
+        );
       setChanged(true);
       // Aşama 43: öğrencinin soru haftası bu planın başladığı günden başlasın
       void dataService.syncPlanWeekStarts();

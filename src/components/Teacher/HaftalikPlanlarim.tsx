@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarRange, FileSpreadsheet, FolderOpen, Repeat } from 'lucide-react';
-import { addDaysYmd, listMyPlans, planDayName, weekRangeLabel, ymd, type MyPlanRow } from '../../services/studyPlanService';
+import { addDaysYmd, planDayName, weekRangeLabel, ymd } from '../../services/studyPlanService';
+import { planlarim, type PlanOzeti } from '../../services/dersPlaniService'; // Aşama 538
 import { cx, EmptyState, Segmented } from '../ui/kit';
 import { YuklemeHatasi } from '../ui/Durum';
 
 // ============================================================================
-// Aşama 520: Haftalık Planlarım — öğretmenin verdiği planlar hafta × sınıf (geçmiş ve eski planlar dahil).
-//  * Sayılar tek RPC'den gelir (plan_planlarim); görev satırları istemciye inmez.
-//  * Süren = bugünü kapsayan ve gelecek haftalar; Geçmiş = biten haftalar; Taslaklar = gönderilmemiş görevi olanlar.
-//  * Aç → sınıf planında o hafta o sınıfla açılır; Yeniden Kullan → aynı yerde "Başka haftaya kopyala" açılır.
+// Aşama 520 → 538: Haftalık Planlarım — öğretmenin sınıf planları (tek kayıt, SQL 536), geçmiş dahil.
+//  * Sayılar tek RPC'den gelir (ders_planlarim); görev satırları istemciye inmez.
+//  * Süren = bugünü kapsayan ve gelecek haftalar; Geçmiş = biten haftalar; Taslaklar = gönderilmemiş planlar.
+//  * Aç → sınıf planı o plan seçili açılır; Yeniden Kullan → aynı yerde "Başka haftaya kopyala" açılır.
 // ============================================================================
 
 type Sekme = 'suren' | 'gecmis' | 'taslak';
@@ -32,18 +33,18 @@ const dugmeCls =
   'ui-btn ui-btn-secondary ui-btn-sm w-32 justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97]';
 
 export const HaftalikPlanlarim: React.FC<{
-  onAc: (weekStart: string, classId: string, kopyala: boolean) => void;
+  onAc: (weekStart: string, planId: string, kopyala: boolean) => void;
 }> = ({ onAc }) => {
   const bugun = ymd(new Date());
   const [sekme, setSekme] = useState<Sekme>('suren');
   const [from, setFrom] = useState(() => addDaysYmd(bugun, -ARALIK));
-  const [rows, setRows] = useState<MyPlanRow[] | null>(null);
+  const [rows, setRows] = useState<PlanOzeti[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
 
   const yukle = useCallback(async () => {
     setHata(null);
     try {
-      setRows(await listMyPlans(from, null));
+      setRows(await planlarim(from, null));
     } catch (e: any) {
       setHata(e?.message || 'Planlar okunamadı.');
     }
@@ -54,12 +55,12 @@ export const HaftalikPlanlarim: React.FC<{
 
   const liste = useMemo(() => {
     const all = rows || [];
-    if (sekme === 'taslak') return all.filter((r) => r.taslak > 0);
-    const gonderilen = all.filter((r) => r.taslak < r.gorev);
+    if (sekme === 'taslak') return all.filter((r) => !r.gonderildiAt);
+    const gonderilen = all.filter((r) => !!r.gonderildiAt);
     return sekme === 'suren' ? gonderilen.filter((r) => addDaysYmd(r.weekStart, 6) >= bugun) : gonderilen.filter((r) => addDaysYmd(r.weekStart, 6) < bugun);
   }, [rows, sekme, bugun]);
   const haftalar = useMemo(() => {
-    const m = new Map<string, MyPlanRow[]>();
+    const m = new Map<string, PlanOzeti[]>();
     for (const r of liste) m.set(r.weekStart, [...(m.get(r.weekStart) || []), r]);
     const out = [...m.entries()];
     // Süren: en yakın hafta üstte; Geçmiş / Taslak: en yeni üstte
@@ -67,11 +68,11 @@ export const HaftalikPlanlarim: React.FC<{
   }, [liste, sekme]);
   const sayi = useMemo(() => {
     const all = rows || [];
-    const g = all.filter((r) => r.taslak < r.gorev);
+    const g = all.filter((r) => !!r.gonderildiAt);
     return {
       suren: g.filter((r) => addDaysYmd(r.weekStart, 6) >= bugun).length,
       gecmis: g.filter((r) => addDaysYmd(r.weekStart, 6) < bugun).length,
-      taslak: all.filter((r) => r.taslak > 0).length,
+      taslak: all.filter((r) => !r.gonderildiAt).length,
     };
   }, [rows, bugun]);
 
@@ -80,15 +81,15 @@ export const HaftalikPlanlarim: React.FC<{
     const data = liste.map((r) => ({
       Hafta: weekRangeLabel(r.weekStart),
       Başlangıç: planDayName(r.weekStart, 0),
-      Sınıf: r.className,
+      Plan: r.ad || r.siniflar,
+      Sınıflar: r.siniflar,
       Öğrenci: r.ogrenci,
       Görev: r.gorev,
-      Yapılan: r.yapilan,
-      'Yapılan %': yuzde(r.yapilan, r.gorev) ?? '',
+      'Yapılan %': yuzde(r.yapilan, r.satir) ?? '',
       Soru: r.soru,
       'Çözülen Soru': r.soruYapilan,
       'Çözülen %': yuzde(r.soruYapilan, r.soru) ?? '',
-      Taslak: r.taslak,
+      Durum: r.gonderildiAt ? 'Gönderildi' : 'Taslak',
     }));
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -127,23 +128,24 @@ export const HaftalikPlanlarim: React.FC<{
           </header>
           <ul className="divide-y divide-line">
             {list.map((r) => (
-              <li key={r.classId || '-'} data-sinif={r.classId} className="grid grid-cols-[minmax(0,7rem)_1fr] sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3">
+              <li key={r.id} data-plan={r.id} className="grid grid-cols-[minmax(0,7rem)_1fr] sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-fg truncate" title={r.className}>
-                    {r.className}
+                  <p className="text-sm font-semibold text-fg truncate" title={r.ad || r.siniflar}>
+                    {r.ad || r.siniflar || 'Adsız Plan'}
                   </p>
-                  <p className="text-2xs text-muted tabular-nums">
-                    {r.ogrenci} öğr · {r.gorev} görev{r.taslak ? ` · ${r.taslak} taslak` : ''}
+                  <p className="text-2xs text-muted tabular-nums truncate" title={r.siniflar}>
+                    {r.ad && r.siniflar ? `${r.siniflar} · ` : ''}
+                    {r.ogrenci} öğr · {r.gorev} görev
                   </p>
                 </div>
-                <Cubuk ad="Yapılan" deger={yuzde(r.yapilan, r.gorev)} />
+                <Cubuk ad="Yapılan" deger={yuzde(r.yapilan, r.satir)} />
                 <Cubuk ad="Çözülen" deger={yuzde(r.soruYapilan, r.soru)} />
                 <div className={cx('flex gap-2 col-span-2 sm:col-span-1 justify-end')}>
-                  <button type="button" data-ac className={dugmeCls} disabled={!r.classId} onClick={() => onAc(ws, r.classId, false)}>
+                  <button type="button" data-ac className={dugmeCls} onClick={() => onAc(ws, r.id, false)}>
                     <FolderOpen />
                     Aç
                   </button>
-                  <button type="button" data-yeniden className={dugmeCls} disabled={!r.classId} onClick={() => onAc(ws, r.classId, true)} title="Başka haftaya kopyala">
+                  <button type="button" data-yeniden className={dugmeCls} onClick={() => onAc(ws, r.id, true)} title="Başka haftaya kopyala">
                     <Repeat />
                     Yeniden Kullan
                   </button>
