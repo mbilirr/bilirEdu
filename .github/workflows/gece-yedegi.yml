@@ -1,0 +1,99 @@
+# Aşama 587: GECE DIŞ YEDEĞİ (Supabase dışında ikinci kopya)
+# Her gece 03:30 (Türkiye): veritabanının tamamı (public + giriş hesapları [auth] + dosya kayıtları [storage]) pg_dump ile
+# alınır, ŞİFRELENİR (AES-256, YEDEK_SIFRE) ve bu deponun Actions › çalışma sayfasına "artifact" olarak 30 gün konur.
+# Pazar geceleri ayrıca bütün depo dosyaları (ödev ekleri, belgeler, karneler) şifreli olarak 14 gün konur.
+# Gerekli GitHub Secrets (Settings › Secrets and variables › Actions): SUPABASE_DB_URL (Session pooler bağlantı adresi),
+#   YEDEK_SIFRE (en az 20 karakter; kaybolursa yedek açılamaz), SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+# Anahtarlar hiçbir dosyaya ve kayda yazılmaz. Depo GİZLİ (Private) olmalı. Geri yükleme: KURULUM-587.txt.
+name: Gece yedegi
+
+on:
+  schedule:
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+    inputs:
+      dosyalar:
+        description: 'Depo dosyalarını da al'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gece-yedegi
+  cancel-in-progress: false
+
+jobs:
+  yedek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      YEDEK_SIFRE: ${{ secrets.YEDEK_SIFRE }}
+    steps:
+      - name: Ayarlar
+        id: ayar
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$YEDEK_SIFRE" ]; then echo "::error::SUPABASE_DB_URL ve YEDEK_SIFRE GitHub Secrets'ta tanımlı değil."; exit 1; fi
+          if [ "${#YEDEK_SIFRE}" -lt 20 ]; then echo "::error::YEDEK_SIFRE en az 20 karakter olmalı."; exit 1; fi
+          echo "tarih=$(TZ=Europe/Istanbul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          if [ "$(TZ=Europe/Istanbul date +%u)" = "7" ] || [ "${{ inputs.dosyalar }}" = "true" ]; then echo "dosya=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: pg_dump 17 kur
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Veritabanı yedeği (şifreli)
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p cikti
+          /usr/lib/postgresql/17/bin/pg_dump "$DB" -Fc -n public -n auth -n storage --no-owner -f vt.dump
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in vt.dump -out "cikti/veritabani-${{ steps.ayar.outputs.tarih }}.dump.enc" -pass env:YEDEK_SIFRE
+          rm -f vt.dump
+          ls -la cikti
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veritabani-${{ steps.ayar.outputs.tarih }}
+          path: cikti/veritabani-*.dump.enc
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/checkout@v5
+        if: steps.ayar.outputs.dosya == '1'
+        with:
+          path: kod
+
+      - uses: actions/setup-node@v5
+        if: steps.ayar.outputs.dosya == '1'
+        with:
+          node-version: 22
+
+      - name: Depo dosyaları (haftalık, şifreli)
+        if: steps.ayar.outputs.dosya == '1'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          node kod/scripts/gece-yedegi-dosyalar.mjs yedek-dosyalar
+          mkdir -p cikti2
+          tar -czf - yedek-dosyalar | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -out "cikti2/dosyalar-${{ steps.ayar.outputs.tarih }}.tar.gz.enc" -pass env:YEDEK_SIFRE
+          rm -rf yedek-dosyalar
+          ls -la cikti2
+
+      - uses: actions/upload-artifact@v4
+        if: steps.ayar.outputs.dosya == '1'
+        with:
+          name: dosyalar-${{ steps.ayar.outputs.tarih }}
+          path: cikti2/dosyalar-*.tar.gz.enc
+          retention-days: 14
+          if-no-files-found: error
