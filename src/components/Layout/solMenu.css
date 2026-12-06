@@ -113,7 +113,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sol-menu .ikon, .sol-menu .ad { transition: none; }
+  .sol-menu .ikon, .sol-menu .ad, .smg-ipucu { transition: none; }
 }
 
 /* ============================================================================
@@ -154,6 +154,19 @@ html[data-theme="dark"] .smg { --smg-perde: rgb(0 0 0 / .35); }
 .smg-liste { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; }
 .smg-liste::-webkit-scrollbar { display: none; }
 .smg-liste-in { position: relative; padding-bottom: 0.75rem; }
+/* Aşama 572: kaydırma ipucu — görünmeyen satır olan kenarda yaprak rengine yumuşak geçiş (yalnız opaklık değişir) */
+.smg-ipucu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2.5rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(.22, 1, .36, 1);
+}
+.smg-ipucu.ust { top: 0; background: linear-gradient(to bottom, var(--smg-bg), transparent); }
+.smg-ipucu.alt { bottom: 0; border-radius: 0 0 1rem 0; background: linear-gradient(to top, var(--smg-bg) 15%, transparent); }
+.smg-ipucu[data-on] { opacity: 1; }
 .smg-satir { will-change: transform; }
 
 .smg .smg-ust {

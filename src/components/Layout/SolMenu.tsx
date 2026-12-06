@@ -264,6 +264,18 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
   const kapaniyor = useRef(false);
   const onceYer = useRef<Map<string, number> | null>(null);
   const eskiGrup = useRef<{ el: HTMLElement; ust: number } | null>(null);
+  // Aşama 572: uzun listede kaydırma ipucu. Liste her zaman kaydırılabilir (alt boşluk, 448b), bu yüzden ölçü
+  // scrollHeight'tan değil, ilk ve son satırın görünür alana göre yerinden alınır.
+  const [ipucu, setIpucu] = useState({ ust: false, alt: false });
+  const ipucuGuncelle = useCallback(() => {
+    const l = liste.current;
+    const satirlar = l?.querySelectorAll<HTMLElement>('.smg-liste-in > [data-satir]');
+    if (!l || !satirlar?.length) return;
+    const ilk = satirlar[0], son = satirlar[satirlar.length - 1];
+    const ust = ilk.offsetTop < l.scrollTop - 4;
+    const alt = son.offsetTop + son.offsetHeight > l.scrollTop + l.clientHeight + 4;
+    setIpucu((o) => (o.ust === ust && o.alt === alt ? o : { ust, alt }));
+  }, []);
 
   // açılış: yaprak soldan kayar, adlar belirir; açılan grubun ilk satırı odaklanır
   useLayoutEffect(() => {
@@ -284,6 +296,7 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
       const r = g.getBoundingClientRect(), k = liste.current.getBoundingClientRect();
       if (r.bottom > k.bottom) liste.current.scrollBy({ top: r.bottom - k.bottom + 12, behavior: azalt() ? 'auto' : 'smooth' });
     }
+    ipucuGuncelle(); // Aşama 572
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -306,7 +319,10 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
       if (Math.abs(d) > 0.5) anim(s, [{ transform: `translateY(${d}px)` }, { transform: 'translateY(0)' }], { duration: 440, easing: EGRI });
     });
     grupGir(el.querySelector('.smg-alt'));
-  }, [grup]);
+    ipucuGuncelle();
+    const t = window.setTimeout(ipucuGuncelle, 460); // satır kayması bitince yeniden
+    return () => window.clearTimeout(t);
+  }, [grup, ipucuGuncelle]);
 
   const grupDegis = (id: string | null) => {
     const el = kok.current;
@@ -421,7 +437,7 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
     >
       <div className="smg-perde" style={{ top: olcu.ust }} onPointerDown={() => kapat(false)} aria-hidden="true" />
       <div className="smg-yaprak" aria-hidden="true" />
-      <div className="smg-liste" ref={liste} role="navigation" aria-label="Bölümler ve alt sayfalar">
+      <div className="smg-liste" ref={liste} role="navigation" aria-label="Bölümler ve alt sayfalar" onScroll={ipucuGuncelle}>
         {/* alt boşluk: katman kısa kaldığında da liste taşan kısım kadar kaydırılabilsin (448b) */}
         <div className="smg-liste-in" style={{ paddingTop: olcu.satir[0]?.ust || 0, paddingBottom: olcu.boy }}>
           {ogeler.map((m, i) => {
@@ -490,6 +506,9 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
           })}
         </div>
       </div>
+      {/* Aşama 572: listenin üstünde / altında görünmeyen satır varsa kenarda yumuşak geçiş */}
+      <div className="smg-ipucu ust" data-on={ipucu.ust || undefined} aria-hidden="true" />
+      <div className="smg-ipucu alt" data-on={ipucu.alt || undefined} aria-hidden="true" />
     </div>
   );
 };

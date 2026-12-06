@@ -475,7 +475,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   // Aşama 260: sol simge menü öğeleri (yalnız öğrenciye açık bölümler)
   const solMenu: AkMenuOge[] = [
-    { id: 'home', title: 'Ana sayfa', icon: Home, onClick: () => setActiveTab('home') },
+    { id: 'home', title: 'Ana sayfa', icon: Home, current: activeTab === 'home', onClick: () => { setActiveTab('home'); window.scrollTo({ top: 0 }); } }, // Aşama 572: telefon alt menüsü de bu öğeleri kullanır
     ...SOL_MENU.filter((m) => tabOpen(m.tab)).map((m, n) => ({
       id: m.tab,
       title: m.title,
@@ -1318,7 +1318,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       />
 
       {/* Telefon alt menüsü */}
-      <StudentBottomNav activeTab={activeTab} onSelect={(t) => setActiveTab(t)} isOpen={tabOpen} altGrup={ogrAltGrup} />
+      {/* Aşama 572: telefon alt menüsü sol menüyle aynı öğeler; beşten fazlası Diğer'de */}
+      <StudentBottomNav ogeler={solMenu} />
       {altAcik && (() => {
         const g = ogrAltGrup(altAcik.tab);
         return g ? <AltSayfaMenusu baslik={altAcik.ad} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;

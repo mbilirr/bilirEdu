@@ -518,13 +518,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-current={active ? 'page' : undefined}
                     aria-haspopup={altGrubu(item.id) ? 'dialog' : undefined}
                     aria-expanded={altGrubu(item.id) ? altAcik?.tab === item.id : undefined}
+                    title={item.kisa && item.kisa !== item.title ? item.title : undefined}
                     className={cx(
                       'relative flex items-center gap-1.5 lg:gap-2 px-2 lg:px-3 py-2 text-sm lg:text-sm font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer',
                       active ? 'border-brand text-fg' : 'border-transparent text-muted hover:text-fg hover:border-line-strong'
                     )}
                   >
                     <Icon className={cx('w-4 h-4', active ? 'text-brand-fg' : '')} />
-                    {item.title}
+                    {/* Aşama 572: tablet sırasında sol menüdeki kısa ad (tek satıra sığar; tam ad title'da) */}
+                    {item.kisa || item.title}
                     {altGrubu(item.id) && <ChevronDown className={cx('w-3.5 h-3.5 text-subtle transition-transform duration-300', altAcik?.tab === item.id && 'rotate-180')} />}
                     {!!item.badge && item.badge > 0 && (
                       <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-2xs font-bold flex items-center justify-center">
