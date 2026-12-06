@@ -12,6 +12,7 @@ import {
   findOverlappingPlans,
   findPlanConflicts,
   listBooks,
+  ogrenciPlanHaftasi,
   loadPlan,
   planItemOwnership,
   setPlanItemsSent,
@@ -49,6 +50,7 @@ import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
 import { User as UserIcon, School, Lock, History } from 'lucide-react';
 import { HaftalikPlanlarim } from './HaftalikPlanlarim'; // Aşama 520
+import type { PlanOzeti } from '../../services/dersPlaniService';
 import { ogrBolumOgrenciAcik, useOgrBolumSurum } from '../../lib/ogrenciBolum';
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
 import { geriAlGoster } from '../../lib/geriAl'; // Aşama 306
@@ -187,6 +189,13 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   const listed = useMemo(() => sortedStudents.filter((s) => classFilter === 'all' || s.classId === classFilter), [sortedStudents, classFilter]);
   // Aşama 52: sayfa ilk açıldığında öğrenci seçili gelmez ("Öğrenci seçiniz"); öğretmen kendisi seçer.
   // Seçim bu sekmede hatırlanır (başka bölüme gidip geri gelince aynı öğrenci açılır).
+  // Aşama 590: öğrenci seçilince (seçili haftada planı yoksa) bugünü kapsayan ya da en yakın gelecek planı açılır.
+  // Yalnız seçim anında bir kez; öğretmen haftayı elle değiştirince karışmaz. Planlarım'dan açılışta kullanılmaz.
+  const konumlaRef = useRef('');
+  const ogrenciSec = (id: string) => {
+    konumlaRef.current = id;
+    setStudentId(id);
+  };
   const [studentId, setStudentId] = useState<string>(() => {
     const saved = readSaved();
     return saved && students.some((s) => s.id === saved) ? saved : '';
@@ -202,6 +211,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     if (!odakOgrenci || !students.some((s) => s.id === odakOgrenci.id)) return;
     setMode('student');
     setClassFilter('all');
+    konumlaRef.current = odakOgrenci.id; // Aşama 590
     setStudentId(odakOgrenci.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [odakOgrenci?.at]);
@@ -250,6 +260,18 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       try {
         const [p, b] = await Promise.all([loadPlan(studentId, weekStart), listBooks(studentId).catch(() => null)]);
         if (my !== seq.current) return;
+        // Aşama 590: seçimden sonraki ilk okuma ve bu haftada görev yok → planın haftasına geç (başlangıç günü planınki olur)
+        if (konumlaRef.current === studentId) {
+          konumlaRef.current = '';
+          if (!p.items.length) {
+            const ws = await ogrenciPlanHaftasi(studentId, ymd(new Date()));
+            if (my !== seq.current) return;
+            if (ws && ws !== weekStart) {
+              openWeek(ws); // yeni hafta yeniden okunur
+              return;
+            }
+          }
+        }
         setPlan(p);
         if (b) setBooks(b);
         setLoadError(null);
@@ -508,6 +530,16 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
 
   // ---- başkalarına uygula
   const [applyOpen, setApplyOpen] = useState(false);
+  // Aşama 590: Planlarım › Yeniden Kullan (öğrenci planı): plan yüklenince uygulama penceresi açılır
+  const uygulaBekleRef = useRef('');
+  useEffect(() => {
+    const k = uygulaBekleRef.current;
+    if (!k || loading || !shownItems.length) return;
+    const it = shownItems[0];
+    if (`${it.studentId}|${it.weekStart}` !== k) return;
+    uygulaBekleRef.current = '';
+    setApplyOpen(true);
+  }, [loading, shownItems]);
   const [booksOpen, setBooksOpen] = useState(false);
 
   const shiftWeek = (delta: number) => setWeekStart((w) => addDaysYmd(w, delta * 7));
@@ -611,7 +643,10 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       <Segmented
         size="sm"
         value={mode}
-        onChange={setMode}
+        onChange={(v) => {
+          if (v === 'student' && studentId) konumlaRef.current = studentId; // Aşama 590
+          setMode(v);
+        }}
         items={[
           { value: 'student', label: 'Öğrenci', icon: UserIcon, id: 'plan-mode-student' },
           { value: 'class', label: 'Sınıf', icon: School, id: 'plan-mode-class' },
@@ -627,17 +662,26 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   );
 
   // Aşama 520: Haftalık Planlarım → Aç / Yeniden Kullan sınıf planını o hafta o sınıfla açar
+  // Aşama 590: öğrenci planı da açılır (öğrenci + hafta seçili); Yeniden Kullan → "Başkalarına / başka haftaya uygula"
+  const planlarimdanAc = (r: PlanOzeti, kopyala: boolean) => {
+    if (r.tur === 'ogrenci') {
+      konumlaRef.current = '';
+      setClassFilter('all');
+      setStudentId(r.studentId);
+      uygulaBekleRef.current = kopyala ? `${r.studentId}|${r.weekStart}` : '';
+      openWeek(r.weekStart);
+      setMode('student');
+      return;
+    }
+    planiAcIste(r.id, kopyala); // Aşama 538
+    openWeek(r.weekStart);
+    setMode('class');
+  };
   if (mode === 'liste') {
     return (
       <div id="study-plan" className="space-y-4">
         <div className="ui-card ui-card-pad">{modeSwitch}</div>
-        <HaftalikPlanlarim
-          onAc={(ws, planId, kopyala) => {
-            planiAcIste(planId, kopyala); // Aşama 538
-            openWeek(ws);
-            setMode('class');
-          }}
-        />
+        <HaftalikPlanlarim onAc={planlarimdanAc} ogrenciVar={(id) => students.some((s) => s.id === id)} />
       </div>
     );
   }
@@ -669,7 +713,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               id="plan-student"
               students={listed}
               value={studentId}
-              onChange={setStudentId}
+              onChange={ogrenciSec}
               placeholder="Öğrenci seçiniz"
               className={PICKER_CTRL_CLS}
               showClass={classFilter === 'all'}

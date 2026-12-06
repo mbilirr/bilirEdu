@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { enYakinPlanHaftasi } from '../lib/planHaftasi'; // Aşama 590
 import { newId } from '../lib/ids';
 import { callMail, callMailOnce, type MailResult } from '../lib/mailApi';
 import { dataService } from './dataService';
@@ -463,6 +464,21 @@ export async function unsendPlan(studentId: string, weekStart: string): Promise<
 }
 
 // Seçili haftayla çakışan (farklı başlangıç günlü) kayıtlı planları bulur; öğretmen bunlara tek tıkla geçebilir
+// Aşama 590: seçilince planı aç (kural lib/planHaftasi.ts)
+/** Öğrencinin bugün ve önümüzdeki iki haftadaki görevli planlarının başlangıçları (bütün öğretmenler; ekran da öyle gösterir) */
+export async function ogrenciPlanHaftasi(studentId: string, gun: string): Promise<string | null> {
+  if (!studentId) return null;
+  const res = await supabase
+    .from('study_plan_items')
+    .select('week_start')
+    .eq('student_id', studentId)
+    .gte('week_start', addDaysYmd(gun, -6))
+    .lte('week_start', addDaysYmd(gun, 13))
+    .limit(500);
+  if (res.error) return null; // yardımcı; okunamazsa seçili hafta kalır
+  return enYakinPlanHaftasi((res.data || []).map((r: any) => String(r.week_start)), gun);
+}
+
 export async function findOverlappingPlans(studentIds: string[], weekStart: string): Promise<PlanHeader[]> {
   const ids = Array.from(new Set(studentIds));
   if (!ids.length) return [];

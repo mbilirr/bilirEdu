@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { normalizeSubject } from '../lib/subjects';
-import { cleanQuestionCount, type PlanItemDraft } from './studyPlanService';
+import { addDaysYmd, cleanQuestionCount, type PlanItemDraft } from './studyPlanService';
+import { enYakinPlanHaftasi } from '../lib/planHaftasi'; // Aşama 590
 
 // ============================================================================
 // Aşama 538: SINIF PLANI = TEK KAYIT (SQL 536)
@@ -120,6 +121,20 @@ export async function haftaninPlanlari(weekStart: string, ekPlanId?: string | nu
     if (ek && ek.weekStart === weekStart) list.push(ek);
   }
   return list;
+}
+/** Aşama 590: Sınıf moduna geçince açılacak hafta (kendi planlarım; kural studyPlanService.enYakinPlanHaftasi) */
+export async function sinifPlanHaftasi(gun: string): Promise<string | null> {
+  const uid = await benimId();
+  if (!uid) return null;
+  const res = await supabase
+    .from('ders_planlari')
+    .select('week_start')
+    .eq('sahip', uid)
+    .gte('week_start', addDaysYmd(gun, -6))
+    .lte('week_start', addDaysYmd(gun, 13))
+    .limit(200);
+  if (res.error) return null;
+  return enYakinPlanHaftasi((res.data || []).map((r: any) => String(r.week_start)), gun);
 }
 export async function planOku(id: string): Promise<DersPlani | null> {
   const res = await supabase.from('ders_planlari').select(SECIM).eq('id', id).maybeSingle();
@@ -278,6 +293,10 @@ export async function planKopyala(plan: DersPlani, hedefHafta: string): Promise<
 // ----------------------------------------------------------------------------- Haftalık Planlarım (SQL 538)
 export interface PlanOzeti {
   id: string;
+  /** Aşama 590: sınıf planı (ders_planlari) ya da öğrenci planı (öğrenci modunda verilen görevler) */
+  tur: 'sinif' | 'ogrenci';
+  /** Aşama 590: öğrenci planında öğrenci; sınıf planında boş */
+  studentId: string;
   ad: string;
   weekStart: string;
   gonderildiAt: string | null;
@@ -300,6 +319,8 @@ export async function planlarim(from: string | null, to: string | null): Promise
   }
   return ((res.data || []) as any[]).map((r) => ({
     id: String(r.id),
+    tur: r.tur === 'ogrenci' ? 'ogrenci' : 'sinif', // Aşama 590: 590 SQL'i yoksa yalnız sınıf planları gelir
+    studentId: r.student_id ? String(r.student_id) : '',
     ad: String(r.ad || ''),
     weekStart: String(r.week_start),
     gonderildiAt: r.gonderildi_at || null,

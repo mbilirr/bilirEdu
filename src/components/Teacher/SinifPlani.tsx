@@ -29,6 +29,7 @@ import {
   planSatirlari,
   planSil,
   planiAcAl,
+  sinifPlanHaftasi,
   type DersPlani,
   type DersPlaniGorev,
   type DersPlaniSatir,
@@ -116,6 +117,8 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
   const seq = useRef(0);
   const seciliRef = useRef(seciliId);
   seciliRef.current = seciliId;
+  // Aşama 590: Sınıf moduna geçince (ilk okuma) bu haftada planım yoksa bugünü kapsayan ya da en yakın gelecek planın haftası açılır
+  const konumlaRef = useRef(true);
 
   const plan = planlar.find((p) => p.id === seciliId) || null;
 
@@ -127,6 +130,17 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
         const ac = planiAcAl();
         const list = await haftaninPlanlari(weekStart, ac?.planId);
         if (my !== seq.current) return;
+        if (konumlaRef.current) {
+          konumlaRef.current = false;
+          if (!ac && !list.length) {
+            const ws = await sinifPlanHaftasi(ymd(new Date()));
+            if (my !== seq.current) return;
+            if (ws && ws !== weekStart) {
+              onWeekChange(ws); // yeni hafta yeniden okunur
+              return;
+            }
+          }
+        }
         setPlanlar(list);
         const cur = seciliRef.current;
         const id = ac?.planId && list.some((p) => p.id === ac.planId) ? ac.planId : list.some((p) => p.id === cur) ? cur : list[0]?.id || '';

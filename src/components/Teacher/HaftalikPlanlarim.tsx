@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, FileSpreadsheet, FolderOpen, MailCheck, Repeat } from 'lucide-react';
+import { CalendarRange, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, User as UserIcon } from 'lucide-react';
 import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import { addDaysYmd, planDayName, weekRangeLabel, ymd } from '../../services/studyPlanService';
 import { planlarim, type PlanOzeti } from '../../services/dersPlaniService'; // Aşama 538
@@ -11,6 +11,8 @@ import { YuklemeHatasi } from '../ui/Durum';
 //  * Sayılar tek RPC'den gelir (ders_planlarim); görev satırları istemciye inmez.
 //  * Süren = bugünü kapsayan ve gelecek haftalar; Geçmiş = biten haftalar; Taslaklar = gönderilmemiş planlar.
 //  * Aç → sınıf planı o plan seçili açılır; Yeniden Kullan → aynı yerde "Başka haftaya kopyala" açılır.
+//  * Aşama 590: öğrenci modunda verilen planlar da listelenir (tur = 'ogrenci'; öğrenci + hafta başına bir satır).
+//    Satıra tıklamak planı açar (ayrı "Aç" düğmesi kalktı); öğrenci planında Yeniden Kullan → "Başkalarına / başka haftaya uygula".
 // ============================================================================
 
 type Sekme = 'suren' | 'gecmis' | 'taslak';
@@ -30,12 +32,18 @@ const Cubuk: React.FC<{ deger: number | null; ad: string }> = ({ deger, ad }) =>
   </div>
 );
 
+// Aşama 590: sekme sayısı adın yanında ayrı küçük rozet ("Taslaklar1" gibi yapışık görünmesin); 0 ise gösterilmez
+const Rozet: React.FC<{ n: number }> = ({ n }) =>
+  n > 0 ? <span className="ml-1 min-w-[1.25rem] rounded-full bg-surface-2 px-1.5 text-2xs leading-5 tabular-nums text-fg-2">{n}</span> : null;
+
 const dugmeCls =
   'ui-btn ui-btn-secondary ui-btn-sm w-32 justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97]';
 
 export const HaftalikPlanlarim: React.FC<{
-  onAc: (weekStart: string, planId: string, kopyala: boolean) => void;
-}> = ({ onAc }) => {
+  onAc: (plan: PlanOzeti, kopyala: boolean) => void;
+  /** Aşama 590: öğrenci planının öğrencisi öğretmenin listesinde mi (değilse satır açılmaz) */
+  ogrenciVar: (studentId: string) => boolean;
+}> = ({ onAc, ogrenciVar }) => {
   const bugun = ymd(new Date());
   const [sekme, setSekme] = useState<Sekme>('suren');
   const [from, setFrom] = useState(() => addDaysYmd(bugun, -ARALIK));
@@ -83,6 +91,7 @@ export const HaftalikPlanlarim: React.FC<{
     const data = liste.map((r) => ({
       Hafta: weekRangeLabel(r.weekStart),
       Başlangıç: planDayName(r.weekStart, 0),
+      Tür: r.tur === 'ogrenci' ? 'Öğrenci' : 'Sınıf', // Aşama 590
       Plan: r.ad || r.siniflar,
       Sınıflar: r.siniflar,
       Öğrenci: r.ogrenci,
@@ -107,9 +116,9 @@ export const HaftalikPlanlarim: React.FC<{
           value={sekme}
           onChange={setSekme}
           items={[
-            { value: 'suren', label: 'Süren', id: 'planlarim-suren', badge: sayi.suren || undefined },
-            { value: 'gecmis', label: 'Geçmiş', id: 'planlarim-gecmis', badge: sayi.gecmis || undefined },
-            { value: 'taslak', label: 'Taslaklar', id: 'planlarim-taslak', badge: sayi.taslak || undefined },
+            { value: 'suren', label: 'Süren', id: 'planlarim-suren', badge: <Rozet n={sayi.suren} /> },
+            { value: 'gecmis', label: 'Geçmiş', id: 'planlarim-gecmis', badge: <Rozet n={sayi.gecmis} /> },
+            { value: 'taslak', label: 'Taslaklar', id: 'planlarim-taslak', badge: <Rozet n={sayi.taslak} /> },
           ]}
         />
         <button type="button" id="planlarim-excel" className={dugmeCls} disabled={!liste.length} onClick={() => void excel()} title="Bu sekmedeki planları Excel'e aktar">
@@ -138,31 +147,78 @@ export const HaftalikPlanlarim: React.FC<{
             )}
           </header>
           <ul className="divide-y divide-line">
-            {list.map((r) => (
-              <li key={r.id} data-plan={r.id} className="grid grid-cols-[minmax(0,7rem)_1fr] sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-fg truncate" title={r.ad || r.siniflar}>
-                    {r.ad || r.siniflar || 'Adsız Plan'}
-                  </p>
-                  <p className="text-2xs text-muted tabular-nums truncate" title={r.siniflar}>
-                    {r.ad && r.siniflar ? `${r.siniflar} · ` : ''}
-                    {r.ogrenci} öğr · {r.gorev} görev
-                  </p>
-                </div>
-                <Cubuk ad="Yapılan" deger={yuzde(r.yapilan, r.satir)} />
-                <Cubuk ad="Çözülen" deger={yuzde(r.soruYapilan, r.soru)} />
-                <div className={cx('flex gap-2 col-span-2 sm:col-span-1 justify-end')}>
-                  <button type="button" data-ac className={dugmeCls} onClick={() => onAc(ws, r.id, false)}>
-                    <FolderOpen />
-                    Aç
+            {list.map((r) => {
+              // Aşama 590: satırın tamamı planı açar; klavyede plan adı düğmesi (Enter / Boşluk)
+              const ogr = r.tur === 'ogrenci';
+              const acilir = !ogr || ogrenciVar(r.studentId);
+              const TurIkon = ogr ? UserIcon : School;
+              return (
+                <li
+                  key={`${r.tur}-${r.id}`}
+                  data-plan={r.id}
+                  data-tur={r.tur}
+                  onClick={acilir ? () => onAc(r, false) : undefined}
+                  className={cx(
+                    'group grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors duration-150',
+                    acilir ? 'cursor-pointer hover:bg-surface-2/60 active:bg-surface-2' : 'opacity-70'
+                  )}
+                >
+                  <button
+                    type="button"
+                    data-ac
+                    disabled={!acilir}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAc(r, false);
+                    }}
+                    title={acilir ? 'Planı aç' : 'Bu öğrenci listenizde değil'}
+                    className="min-w-0 flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-default"
+                  >
+                    <span className="w-8 h-8 shrink-0 grid place-items-center rounded-lg bg-surface-2 text-muted" aria-hidden>
+                      <TurIkon className="w-4 h-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-fg truncate" title={r.ad || r.siniflar}>
+                        {r.ad || r.siniflar || (ogr ? 'Öğrenci' : 'Adsız Plan')}
+                      </span>
+                      <span className="block text-2xs text-muted tabular-nums truncate" title={r.siniflar}>
+                        {ogr ? 'Öğrenci planı' : 'Sınıf planı'}
+                        {r.ad && r.siniflar ? ` · ${r.siniflar}` : ''}
+                        {ogr ? ` · ${r.gorev} görev` : ` · ${r.ogrenci} öğr · ${r.gorev} görev`}
+                      </span>
+                    </span>
                   </button>
-                  <button type="button" data-yeniden className={dugmeCls} onClick={() => onAc(ws, r.id, true)} title="Başka haftaya kopyala">
-                    <Repeat />
-                    Yeniden Kullan
-                  </button>
-                </div>
-              </li>
-            ))}
+                  <div className="hidden sm:block">
+                    <Cubuk ad="Yapılan" deger={yuzde(r.yapilan, r.satir)} />
+                  </div>
+                  <div className="hidden sm:block">
+                    <Cubuk ad="Çözülen" deger={yuzde(r.soruYapilan, r.soru)} />
+                  </div>
+                  <div className="flex items-center gap-2 justify-end">
+                    {acilir && (
+                      <button
+                        type="button"
+                        data-yeniden
+                        className={dugmeCls}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAc(r, true);
+                        }}
+                        title={ogr ? 'Başka öğrencilere ya da başka haftaya uygula' : 'Başka haftaya kopyala'}
+                      >
+                        <Repeat />
+                        Yeniden Kullan
+                      </button>
+                    )}
+                    <ChevronRight className="hidden sm:block w-4 h-4 text-subtle transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+                  </div>
+                  <div className="col-span-2 grid grid-cols-2 gap-4 sm:hidden">
+                    <Cubuk ad="Yapılan" deger={yuzde(r.yapilan, r.satir)} />
+                    <Cubuk ad="Çözülen" deger={yuzde(r.soruYapilan, r.soru)} />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}
