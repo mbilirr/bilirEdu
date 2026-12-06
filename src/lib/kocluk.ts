@@ -937,3 +937,38 @@ export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'>, bugu
 export const ODEV_DURUM_ADI: Record<OdevDurumu, string> = { yapti: 'Yaptı', eksik: 'Eksik', yapmadi: 'Yapmadı', bekliyor: 'Bekliyor', teslim: 'Teslim etti', izinli: 'İzinli' };
 
 export const YOKLAMA_ADI: Record<string, string> = { present: 'Geldi', absent: 'Gelmedi', late: 'Geç geldi', excused: 'İzinli' };
+
+// ---------------------------------------------------------------------------
+// Aşama 534: Koçluk sayfası › "Öğrenciler" seçimi. Açık gruplardaki bütün öğrenciler tek listede;
+// birden çok grupta olan öğrenci bir kez yazılır (gruplar adıyla), dosya ilk grubunun yetkisiyle açılır.
+export interface KoclukSecimOgrenci {
+  id: string;
+  ad: string;
+  no: string | null;
+  sinif: string | null;
+  duzey: number | null;
+  gruplar: Array<{ id: string; ad: string }>;
+  /** dosyayı açan grubun üye kaydı (soru hedefi için sınıf bilgisi) */
+  uye: KoclukUye;
+}
+
+export function secimListesi(gruplar: Array<{ id: string; ad: string; uyeler: KoclukUye[] }>): KoclukSecimOgrenci[] {
+  const m = new Map<string, KoclukSecimOgrenci>();
+  for (const g of gruplar) {
+    for (const u of g.uyeler) {
+      const var_ = m.get(u.id);
+      if (var_) {
+        if (!var_.gruplar.some((x) => x.id === g.id)) var_.gruplar.push({ id: g.id, ad: g.ad });
+        continue;
+      }
+      m.set(u.id, { id: u.id, ad: u.ad, no: u.no, sinif: u.sinif, duzey: u.duzey, gruplar: [{ id: g.id, ad: g.ad }], uye: u });
+    }
+  }
+  return [...m.values()].sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+}
+
+export function secimSuz(liste: KoclukSecimOgrenci[], q: string): KoclukSecimOgrenci[] {
+  const k = norm(q).trim();
+  if (!k) return liste;
+  return liste.filter((o) => norm(o.ad).includes(k) || norm(o.no).includes(k) || norm(o.sinif).includes(k) || o.gruplar.some((g) => norm(g.ad).includes(k)));
+}

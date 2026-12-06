@@ -16,8 +16,9 @@ import { usePlanCanli } from '../../../lib/planCanli';
 import { DenemeSekmesi, DevamSekmesi, DosyaKutulari, OdevEtutSekmesi, PlanSekmesi, SoruSekmesi, type DosyaSekme } from './OgrenciDosyasi';
 import type { ClassGroup, Student } from '../../../types';
 import { lazyNamed } from '../../../lib/lazyLoad';
-import { Check, Target, User } from 'lucide-react';
-import { Modal, Segmented, cx } from '../../ui/kit';
+import { Check, Maximize2, Target, User } from 'lucide-react';
+import { KoclukGeri } from './KoclukGeri';
+import { Modal, PageHeader, Segmented, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { koclukHedefKaydet, koclukOgrenciAyrinti, koclukOgrenciDosya, koclukUyariKapat } from '../../../services/koclukService';
@@ -32,7 +33,7 @@ const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 cl
 const DOSYA_TABLOLARI = ['deneme_results', 'deneme_exams', 'ders_yoklama_oturum', 'kocluk'] as const; // Aşama 526 (modül düzeyinde sabit)
 const CANLI_YEDEK_MS = 60_000; // görünürken dakikada bir (ödev / etüt / soru sinyali başka kurumdan gelmeyebilir)
 
-export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, onKapat, onDegisti }) => {
+export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; tamSayfa?: { geri: string; grupAd?: string } | null; onTamSayfa?: (() => void) | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, tamSayfa = null, onTamSayfa = null, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState('');
@@ -194,16 +195,7 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
   if (ekVar) sekmeler.push({ value: 'kocluk', label: 'Koçluk' });
   const gorunen: DosyaSekme = sekmeler.some((x) => x.value === sekme) ? sekme : 'ozet';
 
-  return (
-    <Modal
-      open={acik}
-      onClose={() => !bekle && onKapat()}
-      size="xl"
-      icon={User}
-      tone="brand"
-      title={a?.ad || 'Öğrenci'}
-      description={
-        a ? (
+  const aciklama = a ? (
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span>{[a.sinif, a.duzey ? `${a.duzey}. sınıf` : ''].filter(Boolean).join(' · ')}</span>
             {dosya?.ortak && <span className="ui-chip ui-chip-info">İki kurumda ortak</span>}
@@ -215,15 +207,9 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
               Canlı
             </span>
           </span>
-        ) : undefined
-      }
-      footer={
-        <button type="button" onClick={onKapat} disabled={bekle} className={classBtnCls('ui-btn-secondary')}>
-          Kapat
-        </button>
-      }
-    >
-      {hata ? (
+        ) : undefined;
+
+  const govde = hata ? (
         <YuklemeHatasi mesaj={hata} onTekrar={oku} />
       ) : !a ? (
         <Yukleniyor satir={4} />
@@ -436,7 +422,42 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
           )}
           </div>
         </div>
-      )}
+      );
+
+  // Aşama 534: tam sayfa (Koçluk › Öğrenciler seçimi ya da pencereden "Tam sayfa")
+  if (tamSayfa) {
+    return (
+      <div className="space-y-4">
+        <KoclukGeri onClick={onKapat} id="kocluk-ogrenci-geri">{tamSayfa.geri}</KoclukGeri>
+        <PageHeader icon={User} tone="brand" ust={tamSayfa.grupAd ? `Koçluk · ${tamSayfa.grupAd}` : 'Koçluk'} title={a?.ad || 'Öğrenci'} description={aciklama} />
+        <div className="ui-card p-4 sm:p-5">{govde}</div>
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      open={acik}
+      onClose={() => !bekle && onKapat()}
+      size="xl"
+      icon={User}
+      tone="brand"
+      title={a?.ad || 'Öğrenci'}
+      description={aciklama}
+      footer={
+        <>
+          {onTamSayfa && (
+            <button type="button" id="kocluk-ogrenci-tam" onClick={onTamSayfa} disabled={bekle} className={classBtnCls('ui-btn-secondary')} title="Öğrenci dosyasını tam sayfada aç">
+              <Maximize2 className="w-3.5 h-3.5" aria-hidden /> Tam sayfa
+            </button>
+          )}
+          <button type="button" onClick={onKapat} disabled={bekle} className={classBtnCls('ui-btn-secondary')}>
+            Kapat
+          </button>
+        </>
+      }
+    >
+      {govde}
     </Modal>
   );
 };

@@ -2,7 +2,8 @@
 // koç, sınıfı başka olan grup öğrencisine de plan yazar ve gönderir (sql/499: plan_can_work koçu kabul eder).
 // Plan öğrencinin kendi "Haftalık plan" sayfasına düşer; başka öğretmenin maddeleri gizlilik kurallarıyla aynen gösterilir.
 import React, { useMemo } from 'react';
-import { ArrowLeft, CalendarDays } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
+import { KoclukGeri } from './KoclukGeri';
 import { PageHeader } from '../../ui/kit';
 import { lazyNamed } from '../../../lib/lazyLoad';
 import { uyeOgrencisi, uyeSiniflari, type KoclukUye } from '../../../lib/kocluk';
@@ -14,14 +15,10 @@ export const KocPlanGorunumu: React.FC<{ grupAd: string; uyeler: KoclukUye[]; on
   const siniflar = useMemo(() => uyeSiniflari(uyeler), [uyeler]);
   return (
     <div className="space-y-4">
+      <KoclukGeri onClick={onGeri} id="kocluk-plan-geri">{grupAd}</KoclukGeri>
       <PageHeader
         icon={CalendarDays}
         tone="brand"
-        ust={
-          <button type="button" onClick={onGeri} className="ui-link ui-link-muted inline-flex items-center gap-1" id="kocluk-plan-geri">
-            <ArrowLeft className="w-3 h-3" aria-hidden /> {grupAd}
-          </button>
-        }
         title="Haftalık plan"
         description="Grup öğrencilerine plan yazın; gönderilen plan öğrencinin Haftalık plan sayfasına düşer."
       />

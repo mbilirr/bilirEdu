@@ -11,7 +11,7 @@
 // Aşama 512: son deneme yakın tarihliyse koça "Deneme sonrası" kartı (düşen / girmeyen / yükselen → hazır metinli not).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, FileSpreadsheet, Send, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, FileSpreadsheet, Send, FileText, Minus, Pencil, TriangleAlert, TrendingUp, UserPlus, Users } from 'lucide-react';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { dataService } from '../../../services/dataService';
 import { trBugun } from '../../../lib/trSaat';
@@ -33,6 +33,8 @@ import { UyeEklePenceresi } from './UyeEklePenceresi';
 import { UyeListesiPenceresi } from './UyeListesiPenceresi';
 import { OgrenciTablosu } from './OgrenciTablosu';
 import { DenemeSonrasiKarti } from './DenemeSonrasiKarti';
+
+import { KoclukGeri } from './KoclukGeri';
 
 const yukle = {
   egri: () => import('./GelisimEgrisi'),
@@ -61,7 +63,7 @@ const Kucuk: React.FC<{ children: React.ReactNode }> = ({ children }) => <span c
 const duzeyDegeri = (d: number | null | undefined) => Number(d ?? 0);
 const duzeyEtiketi = (d: number) => (d ? `${d}. sınıf` : 'Düzey yok');
 
-export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; onGeri: () => void; onDuzenle: () => void; onDegisti: () => void }> = ({ grup, duzenleyebilir, onGeri, onDuzenle, onDegisti }) => {
+export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; onGeri: () => void; onDuzenle: () => void; onDegisti: () => void; onOgrenciTamSayfa?: (ogrenciId: string) => void }> = ({ grup, duzenleyebilir, onGeri, onDuzenle, onDegisti, onOgrenciTamSayfa }) => {
   const [ozet, setOzet] = useState<KoclukOzet | null>(null);
   const [ek, setEk] = useState<KoclukGrupEki | null>(null); // Aşama 504
   const [hata, setHata] = useState<string | null>(null);
@@ -231,14 +233,10 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
 
   return (
     <div className="space-y-4">
+      <KoclukGeri onClick={onGeri} id="kocluk-geri">Koçluk grupları</KoclukGeri>
       <PageHeader
         icon={Users}
         tone="brand"
-        ust={
-          <button type="button" onClick={onGeri} className="ui-link ui-link-muted inline-flex items-center gap-1" id="kocluk-geri">
-            <ArrowLeft className="w-3 h-3" aria-hidden /> Koçluk grupları
-          </button>
-        }
         title={grup.ad}
         description={[duzeylerYazisi(duzeyler.map((d) => d.duzey)), `${toplam} öğrenci`, grup.koc_ad ? `Koç: ${kisaAd(grup.koc_ad)}` : '', grup.arsiv_at ? 'Arşivde' : ''].filter(Boolean).join(' · ')}
         actions={
@@ -429,7 +427,7 @@ export const GrupSayfasi: React.FC<{ grup: KoclukGrup; duzenleyebilir: boolean; 
       )}
 
       <Suspense fallback={null}>
-        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} uyariKapatir={yazar} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
+        <OgrenciPenceresi acik={!!acik} grupId={grup.id} ogrenciId={acik?.id || null} yazar={yazar && !!ozet?.deneme_acik} koc={kocBilgi} ekVar={!!ek} surum={surum} uyariKapatir={yazar} onTamSayfa={onOgrenciTamSayfa && acik ? () => { const id = acik.id; setAcikOgrenci(null); onOgrenciTamSayfa(id); } : null} onKapat={() => setAcikOgrenci(null)} onDegisti={() => void oku()} />
       </Suspense>
       {notAcik && ozet && (
         <Suspense fallback={null}>
