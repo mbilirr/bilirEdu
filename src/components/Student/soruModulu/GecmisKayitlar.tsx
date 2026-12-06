@@ -2,7 +2,7 @@
 import { soruKaydiSilindi } from '../../../lib/geriAl';
 import { Trash2 } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
-import { formatTurkishDate } from '../../../utils/questionAnalytics';
+import { formatTurkishDate, girdiSonucu, kayitSonucu } from '../../../utils/questionAnalytics';
 import { appConfirm } from '../../../lib/appDialog';
 import { QUESTION_ENTRY_MAX_PAST_DAYS } from './ortak';
 import { useSoruModuluBaglam } from './useSoruModulu';
@@ -38,9 +38,15 @@ export function GecmisKayitlar() {
                         <span className="font-extrabold text-fg text-sm" data-testid="qh-total">
                           {log.totalQuestions} Soru
                         </span>
-                        <span className="text-xs text-muted" data-testid="qh-dyb">
-                          D {log.totalCorrect || 0} · Y {log.totalWrong || 0} · B {log.totalEmpty || 0}
-                        </span>
+                        {/* Aşama 540: doğru/yanlış girilmediyse D/Y/B yazılmaz (sonuçsuz soru "boş" değildir) */}
+                        {(() => {
+                          const r = kayitSonucu(log);
+                          return r.sonuclu > 0 ? (
+                            <span className="text-xs text-muted" data-testid="qh-dyb">
+                              D {r.dogru} · Y {r.yanlis} · B {r.bos}
+                            </span>
+                          ) : null;
+                        })()}
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -82,16 +88,16 @@ export function GecmisKayitlar() {
                     </div>
                     <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs" data-testid="qh-entries">
                       {log.entries.map((e, i) => {
-                        const c = Number(e.correctCount) || 0;
-                        const w = Number(e.wrongCount) || 0;
-                        const emp = e.emptyCount !== undefined ? Number(e.emptyCount) || 0 : Math.max(0, e.questionCount - c - w);
+                        const r = girdiSonucu(e); // Aşama 540
                         return (
                           <li key={`${e.subject}-${i}`} className="min-w-0">
                             <span className="font-semibold text-fg">{e.subject}:</span>{' '}
                             <span className="font-bold text-fg">{e.questionCount}</span>{' '}
-                            <span className="text-muted">
-                              (D {c} · Y {w} · B {emp})
-                            </span>
+                            {r.sonuclu > 0 && (
+                              <span className="text-muted">
+                                (D {r.dogru} · Y {r.yanlis} · B {r.bos})
+                              </span>
+                            )}
                             {e.topic && <span className="text-muted"> — {e.topic}</span>}
                           </li>
                         );

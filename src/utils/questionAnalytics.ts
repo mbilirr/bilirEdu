@@ -19,8 +19,8 @@ function reportPdfError(e: unknown) {
     window.dispatchEvent(new CustomEvent('app-file-error', { detail: 'PDF raporu oluşturulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.' }));
   } catch {}
 }
-import { computeTargetDays, targetDayStatusText, targetDayLabel, isPlanMirrorTarget } from './targetDays';
-import type { TargetDayRow, TargetDayStatus } from './targetDays';
+import { computeTargetDays, targetDayLabel, gunHedefi } from './targetDays';
+import type { TargetDayStatus, TargetDaysResult } from './targetDays';
 import {
   MIDDLE_SCHOOL_SUBJECTS,
   HIGH_SCHOOL_SUBJECTS,
@@ -82,6 +82,39 @@ export const TURKISH_MONTHS = [
   'Aralık',
 ];
 
+// Aşama 540: doğru/yanlış TEK YERDEN. Doğru ya da yanlış girilmemiş ders satırı "sonucu girilmemiş" sayılır;
+// boş = yalnız sonucu girilen satırlarda soru − doğru − yanlış (eskiden sonuçsuz sorular "boş" görünüyordu: 503 soruda 479 boş).
+export interface SoruSonucu {
+  soru: number;
+  sonuclu: number; // doğru/yanlışı girilen soru
+  dogru: number;
+  yanlis: number;
+  bos: number;
+  sonucsuz: number; // doğru/yanlışı girilmeyen soru
+}
+export const bosSonuc = (): SoruSonucu => ({ soru: 0, sonuclu: 0, dogru: 0, yanlis: 0, bos: 0, sonucsuz: 0 });
+export function girdiSonucu(e: { questionCount?: number; correctCount?: number; wrongCount?: number }): SoruSonucu {
+  const q = Math.max(0, Number(e.questionCount) || 0);
+  const c = Math.max(0, Number(e.correctCount) || 0);
+  const w = Math.max(0, Number(e.wrongCount) || 0);
+  if (c + w <= 0) return { soru: q, sonuclu: 0, dogru: 0, yanlis: 0, bos: 0, sonucsuz: q };
+  return { soru: q, sonuclu: q, dogru: c, yanlis: w, bos: Math.max(0, q - c - w), sonucsuz: 0 };
+}
+export function sonucTopla(hedef: SoruSonucu, x: SoruSonucu): SoruSonucu {
+  hedef.soru += x.soru;
+  hedef.sonuclu += x.sonuclu;
+  hedef.dogru += x.dogru;
+  hedef.yanlis += x.yanlis;
+  hedef.bos += x.bos;
+  hedef.sonucsuz += x.sonucsuz;
+  return hedef;
+}
+export function kayitSonucu(log: Pick<StudentQuestionLog, 'entries'>): SoruSonucu {
+  const t = bosSonuc();
+  for (const e of Array.isArray(log.entries) ? log.entries : []) sonucTopla(t, girdiSonucu(e));
+  return t;
+}
+
 export interface DayQuestionSummary {
   dateStr: string; // YYYY-MM-DD
   dayName: string; // 'Pazartesi', etc.
@@ -90,6 +123,7 @@ export interface DayQuestionSummary {
   totalCorrect: number;
   totalWrong: number;
   totalEmpty: number;
+  totalScored: number; // Aşama 540: doğru/yanlışı girilen soru
   hasSolved: boolean;
   subjectsText: string;
   subjects: { subject: string; count: number; correct?: number; wrong?: number }[];
@@ -107,6 +141,7 @@ export interface WeeklyAnalytics {
   totalCorrect: number;
   totalWrong: number;
   totalEmpty: number;
+  totalScored: number; // Aşama 540
   accuracyPercentage: number;
   dailyAverage: number;
   solvedDaysCount: number;
@@ -132,6 +167,8 @@ export interface WeekInMonthSummary {
   totalQuestions: number;
   totalCorrect: number;
   totalWrong: number;
+  totalEmpty: number; // Aşama 540
+  totalScored: number;
   activeDaysCount: number;
   topSubject: string;
 }
@@ -148,6 +185,7 @@ export interface MonthlyAnalytics {
   totalCorrect: number;
   totalWrong: number;
   totalEmpty: number;
+  totalScored: number; // Aşama 540
   weeklyAverage: number;
   activeDaysCount: number;
   subjectBreakdown: { subject: string; count: number; percentage: number }[];
@@ -249,6 +287,7 @@ export function computeWeeklyAnalytics(
   let totalCorrect = 0;
   let totalWrong = 0;
   let totalEmpty = 0;
+  let totalScored = 0;
   const subjectMap = new Map<string, number>();
 
   for (let i = 0; i < 7; i++) {
@@ -264,13 +303,16 @@ export function computeWeeklyAnalytics(
     let dayCorrect = 0;
     let dayWrong = 0;
     let dayEmpty = 0;
+    let dayScored = 0;
     const daySubjects: { subject: string; count: number; correct?: number; wrong?: number }[] = [];
 
     dayLogs.forEach((l) => {
       dayTotal += l.totalQuestions || 0;
-      dayCorrect += l.totalCorrect || 0;
-      dayWrong += l.totalWrong || 0;
-      dayEmpty += l.totalEmpty || 0;
+      const r = kayitSonucu(l); // Aşama 540
+      dayCorrect += r.dogru;
+      dayWrong += r.yanlis;
+      dayEmpty += r.bos;
+      dayScored += r.sonuclu;
 
       l.entries.forEach((e) => {
         if (e.questionCount > 0) {
@@ -290,6 +332,7 @@ export function computeWeeklyAnalytics(
     totalCorrect += dayCorrect;
     totalWrong += dayWrong;
     totalEmpty += dayEmpty;
+    totalScored += dayScored;
 
     const hasSolved = dayTotal > 0;
     if (!hasSolved) {
@@ -308,6 +351,7 @@ export function computeWeeklyAnalytics(
       totalCorrect: dayCorrect,
       totalWrong: dayWrong,
       totalEmpty: dayEmpty,
+      totalScored: dayScored,
       hasSolved,
       subjectsText,
       subjects: daySubjects,
@@ -399,6 +443,7 @@ export function computeWeeklyAnalytics(
     totalCorrect,
     totalWrong,
     totalEmpty,
+    totalScored,
     accuracyPercentage,
     dailyAverage,
     solvedDaysCount,
@@ -467,6 +512,7 @@ export function computeMonthlyAnalytics(
   let totalCorrect = 0;
   let totalWrong = 0;
   let totalEmpty = 0;
+  let totalScored = 0;
   const activeDatesSet = new Set<string>();
   const subjectMap = new Map<string, number>();
 
@@ -478,14 +524,18 @@ export function computeMonthlyAnalytics(
     let wTotal = 0;
     let wCorrect = 0;
     let wWrong = 0;
+    let wEmpty = 0;
+    let wScored = 0;
     const wActiveDays = new Set<string>();
     const wSubjectMap = new Map<string, number>();
 
     rangeLogs.forEach((l) => {
       wTotal += l.totalQuestions || 0;
-      wCorrect += l.totalCorrect || 0;
-      wWrong += l.totalWrong || 0;
-      totalEmpty += l.totalEmpty || 0;
+      const r = kayitSonucu(l); // Aşama 540
+      wCorrect += r.dogru;
+      wWrong += r.yanlis;
+      wEmpty += r.bos;
+      wScored += r.sonuclu;
       if (l.totalQuestions > 0) {
         wActiveDays.add(l.date);
         activeDatesSet.add(l.date);
@@ -504,6 +554,8 @@ export function computeMonthlyAnalytics(
     totalQuestions += wTotal;
     totalCorrect += wCorrect;
     totalWrong += wWrong;
+    totalEmpty += wEmpty;
+    totalScored += wScored;
 
     let topSubject = '—';
     let topSubjectCount = 0;
@@ -522,6 +574,8 @@ export function computeMonthlyAnalytics(
       totalQuestions: wTotal,
       totalCorrect: wCorrect,
       totalWrong: wWrong,
+      totalEmpty: wEmpty,
+      totalScored: wScored,
       activeDaysCount: wActiveDays.size,
       topSubject,
     });
@@ -604,6 +658,7 @@ export function computeMonthlyAnalytics(
     totalCorrect,
     totalWrong,
     totalEmpty,
+    totalScored,
     weeklyAverage,
     activeDaysCount: activeDatesSet.size,
     subjectBreakdown,
@@ -659,16 +714,18 @@ export function sanitizeForPdf(str: string | undefined | null): string {
 // ============================================================================
 
 type RGB = [number, number, number];
-const PDF_INK: RGB = [17, 24, 39];
-const PDF_TEXT: RGB = [55, 65, 81];
-const PDF_MUTED: RGB = [107, 114, 128];
-const PDF_LINE: RGB = [209, 213, 219];
-const PDF_SOFT: RGB = [243, 244, 246];
-const PDF_ACCENT: RGB = [67, 56, 202];
-const PDF_ACCENT_SOFT: RGB = [238, 242, 255];
-const PDF_OK: RGB = [21, 128, 61];
-const PDF_WARN: RGB = [180, 83, 9];
-const PDF_BAD: RGB = [185, 28, 28];
+// Aşama 540: rapor renkleri sitenin Odak renkleri (lacivert yazı, indigo vurgu)
+const PDF_INK: RGB = [15, 23, 42];
+const PDF_TEXT: RGB = [51, 65, 85];
+const PDF_MUTED: RGB = [91, 102, 121];
+const PDF_LINE: RGB = [226, 231, 240];
+const PDF_SOFT: RGB = [243, 245, 249];
+const PDF_ACCENT: RGB = [79, 70, 229];
+const PDF_ACCENT_SOFT: RGB = [238, 240, 255];
+const PDF_OK: RGB = [15, 122, 84];
+const PDF_WARN: RGB = [178, 81, 9];
+const PDF_BAD: RGB = [190, 18, 60];
+const PDF_NAVY: RGB = [15, 23, 42];
 
 // Gömülü yazı tipinde bulunan karakterler dışındakiler (emoji, ✓, ★ vb.) PDF'te kutu olarak çıkmasın diye atılır
 const PDF_UNSUPPORTED_CHARS =
@@ -731,15 +788,6 @@ function ensureSpace(k: PdfKit, h: number) {
     k.doc.addPage();
     k.y = k.top;
   }
-}
-
-function sectionTitle(k: PdfKit, text: string, minFollow = 22) {
-  ensureSpace(k, 9 + minFollow);
-  pdfFont(k, 'bold', 10.5, PDF_INK);
-  k.doc.text(k.t(text), k.M, k.y + 4);
-  k.doc.setFillColor(...PDF_ACCENT);
-  k.doc.rect(k.M, k.y + 5.6, 12, 0.7, 'F');
-  k.y += 9;
 }
 
 function paragraph(
@@ -818,13 +866,11 @@ const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).tri
 interface PdfSubjectStat {
   subject: string;
   count: number;
-  correct: number;
-  wrong: number;
-  empty: number;
+  sonuc: SoruSonucu; // Aşama 540: doğru/yanlış tek yerden (girdiSonucu)
   topics: string[];
 }
 
-// Dönemdeki ders bazlı doğru/yanlış/boş, çalışılan konular ve öğrenci notları
+// Dönemdeki ders bazlı sonuçlar, çalışılan konular ve öğrenci notları
 function collectPeriodDetails(
   logs: StudentQuestionLog[] | undefined,
   studentId: string,
@@ -845,23 +891,21 @@ function collectPeriodDetails(
       const key = e.subject || 'Diğer';
       let s = map.get(key);
       if (!s) {
-        s = { subject: key, count: 0, correct: 0, wrong: 0, empty: 0, topics: [] };
+        s = { subject: key, count: 0, sonuc: bosSonuc(), topics: [] };
         map.set(key, s);
         topicKeys.set(key, new Set());
       }
-      const c = Number(e.correctCount) || 0;
-      const w = Number(e.wrongCount) || 0;
       s.count += q;
-      s.correct += c;
-      s.wrong += w;
-      s.empty += e.emptyCount !== undefined && e.emptyCount !== null ? Number(e.emptyCount) || 0 : c || w ? Math.max(0, q - c - w) : 0;
+      sonucTopla(s.sonuc, girdiSonucu(e));
       const topic = String(e.topic || '').replace(/\s+/g, ' ').trim();
       if (topic) {
-        const tk = topic.toLocaleLowerCase('tr');
-        const seen = topicKeys.get(key)!;
-        if (!seen.has(tk)) {
-          seen.add(tk);
-          s.topics.push(topic);
+        for (const part of topic.split(/\s*,\s*/)) {
+          const tk = part.toLocaleLowerCase('tr');
+          const seen = topicKeys.get(key)!;
+          if (part && !seen.has(tk)) {
+            seen.add(tk);
+            s.topics.push(part);
+          }
         }
       }
     }
@@ -873,123 +917,228 @@ function collectPeriodDetails(
 
 function topicsText(topics: string[]): string {
   if (!topics.length) return '–';
-  const shown = topics.slice(0, 5).map((x) => truncate(x, 32));
-  return shown.join(', ') + (topics.length > 5 ? ` (+${topics.length - 5} konu)` : '');
+  const shown = topics.slice(0, 4).map((x) => truncate(x, 28));
+  return shown.join(', ') + (topics.length > 4 ? ` +${topics.length - 4}` : '');
 }
 
-function drawReportHeader(k: PdfKit, title: string, generatedAt: string) {
+// "22 D · 2 Y" — doğru/yanlış girilmemişse "–"
+const dyText = (r: Pick<SoruSonucu, 'sonuclu' | 'dogru' | 'yanlis' | 'bos'>) =>
+  r.sonuclu > 0 ? `${r.dogru} D · ${r.yanlis} Y${r.bos > 0 ? ` · ${r.bos} B` : ''}` : '–';
+
+// ---------------------------------------------------------------------------
+// Aşama 540: rapor iskeleti (lacivert kapak şeridi, eşit kartlar, sonuç çubuğu, sade tablolar)
+// ---------------------------------------------------------------------------
+
+function drawCover(k: PdfKit, o: { kind: string; name: string; meta: string; period: string; generatedAt: string }) {
   const { doc } = k;
+  const h = 33;
+  doc.setFillColor(...PDF_NAVY);
+  doc.rect(0, 0, k.pageW, h, 'F');
   doc.setFillColor(...PDF_ACCENT);
-  doc.rect(0, 0, k.pageW, 2.5, 'F');
-  pdfFont(k, 'bold', 16, PDF_INK);
-  doc.text(k.t(title), k.M, 14.5);
-  pdfFont(k, 'normal', 8, PDF_MUTED);
-  doc.text(k.t(`Oluşturulma: ${generatedAt}`), k.pageW - k.M, 14.5, { align: 'right' });
-  doc.setDrawColor(...PDF_LINE);
-  doc.setLineWidth(0.3);
-  doc.line(k.M, 18.5, k.pageW - k.M, 18.5);
-  k.y = 21.5;
+  doc.rect(0, h, k.pageW, 0.9, 'F');
+  pdfFont(k, 'bold', 7.2, [165, 180, 252]);
+  doc.setCharSpace(0.6);
+  doc.text(k.t(o.kind.toLocaleUpperCase('tr-TR')), k.M, 10.5);
+  doc.setCharSpace(0);
+  pdfFont(k, 'bold', 18, [255, 255, 255]);
+  doc.text((doc.splitTextToSize(k.t(o.name), k.W - 72) as string[])[0] || '', k.M, 20);
+  pdfFont(k, 'normal', 9, [203, 213, 225]);
+  doc.text(k.t(o.meta), k.M, 26.5);
+  pdfFont(k, 'bold', 11, [255, 255, 255]);
+  doc.text(k.t(o.period), k.pageW - k.M, 20, { align: 'right' });
+  pdfFont(k, 'normal', 7.2, [148, 163, 184]);
+  doc.text(k.t(`Oluşturulma ${o.generatedAt}`), k.pageW - k.M, 26.5, { align: 'right' });
+  k.y = h + 7;
 }
 
-function drawInfoRow(k: PdfKit, items: [string, string][], widths: number[]) {
-  let x = k.M;
-  items.forEach(([label, value], i) => {
-    pdfFont(k, 'normal', 7.2, PDF_MUTED);
-    k.doc.text(k.t(label), x, k.y + 3);
-    pdfFont(k, 'bold', 9.5, PDF_INK);
-    const v = (k.doc.splitTextToSize(k.t(value || '–'), widths[i] - 3) as string[])[0] || '–';
-    k.doc.text(v, x, k.y + 8);
-    x += widths[i];
-  });
-  k.y += 13;
+interface KpiCard {
+  label: string;
+  value: string;
+  sub: string;
+  tone?: RGB;
 }
-
-function drawKpiTiles(k: PdfKit, tiles: { label: string; value: string }[]) {
-  const gap = 2.5;
-  const n = tiles.length;
+function drawKpiCards(k: PdfKit, cards: KpiCard[]) {
+  const gap = 3;
+  const n = cards.length;
   const w = (k.W - gap * (n - 1)) / n;
-  const h = 14.5;
-  tiles.forEach((tile, i) => {
+  const h = 21;
+  cards.forEach((c, i) => {
     const x = k.M + i * (w + gap);
-    k.doc.setFillColor(...PDF_SOFT);
-    k.doc.roundedRect(x, k.y, w, h, 1.5, 1.5, 'F');
-    pdfFont(k, 'bold', 13, PDF_INK);
-    k.doc.text(k.t(tile.value), x + 3, k.y + 7);
+    k.doc.setFillColor(255, 255, 255);
+    k.doc.setDrawColor(...PDF_LINE);
+    k.doc.setLineWidth(0.3);
+    k.doc.roundedRect(x, k.y, w, h, 2.2, 2.2, 'FD');
     pdfFont(k, 'normal', 7.2, PDF_MUTED);
-    k.doc.text(k.t(tile.label), x + 3, k.y + 11.8);
+    k.doc.text(k.t(c.label), x + 4, k.y + 5.6);
+    pdfFont(k, 'bold', 17, c.tone || PDF_INK);
+    k.doc.text(k.t(c.value), x + 4, k.y + 13.4);
+    pdfFont(k, 'normal', 7, PDF_MUTED);
+    k.doc.text((k.doc.splitTextToSize(k.t(c.sub), w - 7) as string[])[0] || '', x + 4, k.y + 18);
   });
-  k.y += h + 3.5;
-}
-
-function drawNoticeBox(k: PdfKit, title: string, text: string) {
-  pdfFont(k, 'normal', 8.5, PDF_TEXT);
-  const lines: string[] = k.doc.splitTextToSize(k.t(text), k.W - 10);
-  const h = 11 + lines.length * 4.2;
-  ensureSpace(k, h);
-  k.doc.setFillColor(...PDF_ACCENT_SOFT);
-  k.doc.roundedRect(k.M, k.y, k.W, h, 2, 2, 'F');
-  k.doc.setFillColor(...PDF_ACCENT);
-  k.doc.rect(k.M, k.y, 1.2, h, 'F');
-  pdfFont(k, 'bold', 11, PDF_INK);
-  k.doc.text(k.t(title), k.M + 5, k.y + 7);
-  pdfFont(k, 'normal', 8.5, PDF_TEXT);
-  k.doc.text(lines, k.M + 5, k.y + 12.5);
   k.y += h + 5;
 }
 
-function drawChartImage(k: PdfKit, img: string, ratio: number) {
-  if (!img) return;
-  const h = k.W * ratio;
-  ensureSpace(k, h + 2);
-  try {
-    k.doc.addImage(img, 'PNG', k.M, k.y, k.W, h, undefined, 'FAST');
-    k.y += h + 4;
-  } catch (e) {
-    console.warn('[PDF] Grafik eklenemedi:', e);
+// Doğru / Yanlış / Boş / Sonucu girilmeyen — tek çubuk + açıklama
+function drawResultBar(k: PdfKit, r: SoruSonucu) {
+  if (r.soru <= 0) return;
+  ensureSpace(k, 20);
+  pdfFont(k, 'bold', 8.5, PDF_INK);
+  k.doc.text(k.t('Soru Sonuçları'), k.M, k.y + 3);
+  const acc = accuracyOf(r.dogru, r.yanlis);
+  pdfFont(k, 'normal', 7.5, PDF_MUTED);
+  k.doc.text(
+    k.t(r.sonuclu > 0 ? `${r.soru} sorunun ${r.sonuclu} tanesinde doğru / yanlış girildi · doğruluk ${acc}` : 'Doğru / yanlış girilmedi'),
+    k.pageW - k.M,
+    k.y + 3,
+    { align: 'right' }
+  );
+  k.y += 5.5;
+  const parts: { n: number; color: RGB; label: string }[] = [
+    { n: r.dogru, color: PDF_OK, label: 'Doğru' },
+    { n: r.yanlis, color: PDF_BAD, label: 'Yanlış' },
+    { n: r.bos, color: [148, 163, 184], label: 'Boş' },
+    { n: r.sonucsuz, color: [226, 231, 240], label: 'Sonucu Girilmeyen' },
+  ];
+  const H = 3.6;
+  k.doc.setFillColor(...PDF_SOFT);
+  k.doc.roundedRect(k.M, k.y, k.W, H, 1.2, 1.2, 'F');
+  let x = k.M;
+  for (const p of parts) {
+    if (p.n <= 0) continue;
+    const w = (p.n / r.soru) * k.W;
+    k.doc.setFillColor(...p.color);
+    k.doc.rect(x, k.y, Math.max(w, 0.6), H, 'F');
+    x += w;
   }
+  k.y += H + 4;
+  let lx = k.M;
+  for (const p of parts) {
+    k.doc.setFillColor(...p.color);
+    k.doc.roundedRect(lx, k.y - 2.3, 2.6, 2.6, 0.6, 0.6, 'F');
+    pdfFont(k, 'normal', 7.5, PDF_TEXT);
+    k.doc.text(k.t(p.label), lx + 4, k.y);
+    const lw = k.doc.getTextWidth(k.t(p.label)) + 1.4;
+    pdfFont(k, 'bold', 7.5, PDF_INK);
+    k.doc.text(String(p.n), lx + 4 + lw, k.y);
+    lx += 4 + lw + k.doc.getTextWidth(String(p.n)) + 8;
+  }
+  k.y += 6;
+}
+
+function sectionHead(k: PdfKit, text: string, right = '', minFollow = 22) {
+  ensureSpace(k, 10 + minFollow);
+  k.y += 1;
+  pdfFont(k, 'bold', 11, PDF_INK);
+  k.doc.text(k.t(text), k.M, k.y + 4);
+  if (right) {
+    pdfFont(k, 'normal', 7.5, PDF_MUTED);
+    k.doc.text(k.t(right), k.pageW - k.M, k.y + 4, { align: 'right' });
+  }
+  k.doc.setDrawColor(...PDF_LINE);
+  k.doc.setLineWidth(0.3);
+  k.doc.line(k.M, k.y + 6.5, k.pageW - k.M, k.y + 6.5);
+  k.doc.setFillColor(...PDF_ACCENT);
+  k.doc.rect(k.M, k.y + 6, 10, 1, 'F');
+  k.y += 10;
+}
+
+function bulletList(k: PdfKit, items: string[]) {
+  const size = 8.6;
+  const lineH = size * 0.3528 * 1.45;
+  for (const it of items) {
+    pdfFont(k, 'normal', size, PDF_TEXT);
+    const lines: string[] = k.doc.splitTextToSize(k.t(it), k.W - 6);
+    ensureSpace(k, lines.length * lineH + 1);
+    k.doc.setFillColor(...PDF_ACCENT);
+    k.doc.circle(k.M + 1.2, k.y + lineH * 0.55, 0.7, 'F');
+    lines.forEach((ln, i) => k.doc.text(ln, k.M + 5, k.y + lineH * 0.75 + i * lineH));
+    k.y += lines.length * lineH + 1.2;
+  }
+  k.y += 2;
+}
+
+// Sade tablo: yalnız yatay çizgiler, açık başlık, son satır isteğe bağlı toplam
+function cleanTable(k: PdfKit, opts: UserOptions & { totalRow?: boolean }, gapAfter = 5) {
+  const { totalRow, ...rest } = opts;
+  const userParse = rest.didParseCell;
+  pdfTable(
+    k,
+    {
+      theme: 'plain',
+      ...rest,
+      styles: { fontSize: 7.8, cellPadding: { top: 1.9, bottom: 1.9, left: 1.6, right: 1.6 }, lineColor: PDF_LINE, lineWidth: 0, ...(rest.styles || {}) },
+      headStyles: { fillColor: PDF_SOFT, textColor: PDF_MUTED, fontStyle: 'bold', fontSize: 7.2, ...(rest.headStyles || {}) },
+      didParseCell: (data) => {
+        if (data.section === 'body') {
+          data.cell.styles.lineWidth = { bottom: 0.2, top: 0, left: 0, right: 0 };
+          data.cell.styles.lineColor = PDF_LINE;
+          if (totalRow && data.row.index === (data.table.body.length - 1)) {
+            data.cell.styles.fontStyle = 'bold';
+            data.cell.styles.textColor = PDF_INK;
+            data.cell.styles.fillColor = PDF_ACCENT_SOFT;
+          }
+        }
+        userParse?.(data);
+      },
+    },
+    gapAfter
+  );
 }
 
 function drawSubjectTable(k: PdfKit, subjects: PdfSubjectStat[], total: number) {
-  sectionTitle(k, 'Ders Dağılımı', Math.min(subjects.length, 8) * 5.6 + 7);
-  pdfTable(k, {
-    head: [['Ders', 'Soru', 'D', 'Y', 'B', 'Doğruluk', 'Pay', 'Çalışılan konular'].map(k.t)],
+  sectionHead(k, 'Ders Dağılımı', `${subjects.length} ders`, Math.min(subjects.length, 8) * 6 + 7);
+  const maxShare = Math.max(1, ...subjects.map((s) => s.count));
+  cleanTable(k, {
+    head: [['Ders', 'Soru', 'Pay', 'Doğru / Yanlış', 'Doğruluk', 'Çalışılan Konular'].map(k.t)],
     body: subjects.map((s) =>
       [
         s.subject,
         String(s.count),
-        String(s.correct),
-        String(s.wrong),
-        String(s.empty),
-        accuracyOf(s.correct, s.wrong),
         total > 0 ? `%${Math.round((s.count / total) * 100)}` : '–',
+        dyText(s.sonuc),
+        s.sonuc.sonuclu > 0 ? accuracyOf(s.sonuc.dogru, s.sonuc.yanlis) : '–',
         topicsText(s.topics),
       ].map(k.t)
     ),
     columnStyles: {
-      0: { cellWidth: 36, fontStyle: 'bold', textColor: PDF_INK },
-      1: { cellWidth: 13, halign: 'center' },
-      2: { cellWidth: 11, halign: 'center' },
-      3: { cellWidth: 11, halign: 'center' },
-      4: { cellWidth: 11, halign: 'center' },
-      5: { cellWidth: 16, halign: 'center' },
-      6: { cellWidth: 12, halign: 'center' },
-      7: { cellWidth: 'auto' },
+      0: { cellWidth: 34, fontStyle: 'bold', textColor: PDF_INK },
+      1: { cellWidth: 13, halign: 'right', fontStyle: 'bold', textColor: PDF_INK },
+      2: { cellWidth: 34 },
+      3: { cellWidth: 26, halign: 'center' },
+      4: { cellWidth: 16, halign: 'center' },
+      5: { cellWidth: 'auto', textColor: PDF_MUTED },
+    },
+    didDrawCell: (data) => {
+      if (data.section !== 'body' || data.column.index !== 2) return;
+      const s = subjects[data.row.index];
+      if (!s) return;
+      const bx = data.cell.x + 11;
+      const bw = data.cell.width - 13;
+      const by = data.cell.y + data.cell.height / 2 - 1;
+      k.doc.setFillColor(...PDF_SOFT);
+      k.doc.roundedRect(bx, by, bw, 2, 0.8, 0.8, 'F');
+      k.doc.setFillColor(...PDF_ACCENT);
+      k.doc.roundedRect(bx, by, Math.max(0.8, (s.count / maxShare) * bw), 2, 0.8, 0.8, 'F');
     },
   });
 }
 
 function drawStudentNotes(k: PdfKit, notes: { date: string; text: string }[], max: number) {
   if (!notes.length) return;
-  sectionTitle(k, 'Öğrenci Notları', 10);
+  sectionHead(k, 'Öğrenci Notları', `${notes.length} not`, 10);
   const shown = notes.slice(0, max);
-  pdfTable(k, {
-    body: shown.map((n) => {
-      const lbl = targetDayLabel(n.date);
-      return [`${lbl.weekday} ${lbl.label}`, truncate(n.text, 300)].map(k.t);
-    }),
-    columnStyles: { 0: { cellWidth: 24, fontStyle: 'bold', textColor: PDF_INK }, 1: { cellWidth: 'auto' } },
-  }, notes.length > max ? 1.5 : 5);
-  if (notes.length > max) paragraph(k, `(${notes.length - max} not daha var; uygulamadan görüntülenebilir.)`, { size: 7.2, color: PDF_MUTED, gap: 3 });
+  cleanTable(
+    k,
+    {
+      body: shown.map((n) => {
+        const lbl = targetDayLabel(n.date);
+        return [`${lbl.weekday} ${lbl.label}`, truncate(n.text, 300)].map(k.t);
+      }),
+      columnStyles: { 0: { cellWidth: 24, fontStyle: 'bold', textColor: PDF_INK }, 1: { cellWidth: 'auto' } },
+    },
+    notes.length > max ? 1.5 : 5
+  );
+  if (notes.length > max) paragraph(k, `${notes.length - max} not daha var; uygulamadan görüntülenebilir.`, { size: 7.2, color: PDF_MUTED, gap: 3 });
 }
 
 const STATUS_COLOR: Record<TargetDayStatus, RGB> = {
@@ -998,6 +1147,13 @@ const STATUS_COLOR: Record<TargetDayStatus, RGB> = {
   none: PDF_BAD,
   today: PDF_MUTED,
   future: PDF_MUTED,
+};
+const STATUS_FILL: Record<TargetDayStatus, RGB> = {
+  met: [223, 245, 236],
+  partial: [253, 241, 220],
+  none: [253, 232, 238],
+  today: [243, 245, 249],
+  future: [243, 245, 249],
 };
 
 function subjectTargetsText(st: WeeklyQuestionTarget['subjectTargets']): string {
@@ -1011,152 +1167,137 @@ function subjectTargetsText(st: WeeklyQuestionTarget['subjectTargets']): string 
     .join(', ');
 }
 
-function drawTargetsSection(
-  k: PdfKit,
-  targets: WeeklyQuestionTarget[],
-  studentId: string,
-  logs: StudentQuestionLog[],
-  emptyText: string
-) {
-  sectionTitle(k, 'Soru Hedefleri', targets.length ? 40 : 8);
+// Bir hedef: başlık + dört bilgi + gün kutuları (renk = durum)
+function drawTargetsSection(k: PdfKit, targets: WeeklyQuestionTarget[], studentId: string, logs: StudentQuestionLog[], emptyText: string) {
+  sectionHead(k, 'Soru Hedefleri', targets.length ? `${targets.length} hedef` : '', targets.length ? 42 : 8);
   if (!targets.length) {
-    paragraph(k, emptyText, { size: 8.5, color: PDF_TEXT, gap: 4 });
+    paragraph(k, emptyText, { size: 8.5, color: PDF_MUTED, gap: 4 });
     return;
   }
-  targets.forEach((tg, idx) => {
+  targets.forEach((tg) => {
     const res = computeTargetDays(tg, studentId, logs);
-    const subjectLabel = tg.subject || 'Tüm dersler';
+    const subjectLabel = tg.subject || 'Tüm Dersler';
     const teacher = tg.assignedByTeacherName || tg.assignedBy || 'Belirtilmemiş';
     const isClass = tg.targetType === 'class';
-    const kind = isClass ? `Sınıf hedefi${tg.className ? ` (${tg.className})` : ''}` : 'Öğrenciye özel hedef';
-    const result = res.elapsedDays
-      ? `${res.metDays}/${res.elapsedDays} günde hedef tuttu${res.rows.some((r) => r.status === 'today') ? ' (bugün devam ediyor)' : ''}`
-      : 'Henüz geçen gün yok';
-
-    ensureSpace(k, 40);
-    pdfFont(k, 'bold', 9.2, PDF_INK);
-    k.doc.text(k.t(`${idx + 1}. ${subjectLabel} hedefi`), k.M, k.y + 3.5);
-    const titleW = k.doc.getTextWidth(k.t(`${idx + 1}. ${subjectLabel} hedefi`));
-    pdfFont(k, 'normal', 7.8, PDF_MUTED);
-    k.doc.text(k.t(`· ${kind}`), k.M + titleW + 2, k.y + 3.5);
-    pdfFont(k, 'bold', 8.5, res.elapsedDays && res.metDays === res.elapsedDays ? PDF_OK : PDF_INK);
-    k.doc.text(k.t(result), k.pageW - k.M, k.y + 3.5, { align: 'right' });
-    k.y += 5.5;
-
-    const span3 = (content: string) => ({ content: k.t(content), colSpan: 3 });
-    const body: any[] = [
-      ['Veren öğretmen', teacher, 'Ders', subjectLabel].map(k.t),
-      ['Tarih aralığı', `${formatTurkishRange(res.start, res.end)} (${res.rows.length} gün)`, 'Günlük hedef', res.flexible ? `Gün gün farklı (ort. ${res.daily} soru)` : `${res.daily} soru`].map(k.t),
-      ['Toplam hedef', `${res.total} soru`, 'Çözülen', `${res.solved} soru (%${res.percent})`].map(k.t),
-    ];
-    const st = subjectTargetsText(tg.subjectTargets);
-    if (st) body.push([k.t('Ders hedefleri'), span3(st)]);
-    const note = String(tg.notes || '').replace(/\s+/g, ' ').trim();
-    if (note) body.push([k.t('Öğretmen notu'), span3(truncate(note, 400))]);
-    pdfTable(
-      k,
-      {
-        body,
-        styles: { fontSize: 7.8, cellPadding: 1.3 },
-        columnStyles: {
-          0: { cellWidth: 27, fillColor: PDF_SOFT, fontStyle: 'bold', textColor: PDF_INK },
-          1: { cellWidth: 64 },
-          2: { cellWidth: 27, fillColor: PDF_SOFT, fontStyle: 'bold', textColor: PDF_INK },
-          3: { cellWidth: 64 },
-        },
-      },
-      2
-    );
-
-    // Gün gün tablo: 4 satırdan uzunsa iki sütun grubu yan yana (yer kazanmak için)
+    const kind = isClass ? `Sınıf Hedefi${tg.className ? ` · ${tg.className}` : ''}` : 'Öğrenciye Özel';
+    const result = res.elapsedDays ? `${res.metDays} / ${res.elapsedDays} gün tuttu` : 'Henüz geçen gün yok';
     const rows = res.rows;
-    if (rows.length) {
-      const cells = (r: TargetDayRow) => [`${r.weekday} ${r.label}`, String(r.solved), String(r.target), targetDayStatusText(r, res.daily)];
-      const split = rows.length > 4;
-      const half = Math.ceil(rows.length / 2);
-      const left = split ? rows.slice(0, half) : rows;
-      const right = split ? rows.slice(half) : [];
-      const H = ['Gün', 'Çözülen', 'Hedef', 'Durum'];
-      const body2 = left.map((r, i) =>
-        [...cells(r), ...(split ? (right[i] ? cells(right[i]) : ['', '', '', '']) : [])].map(k.t)
-      );
-      const colsOne = {
-        0: { cellWidth: 22 },
-        1: { cellWidth: 14, halign: 'center' as const },
-        2: { cellWidth: 12, halign: 'center' as const },
-        3: { cellWidth: 43 },
-      };
-      pdfTable(
-        k,
-        {
-          head: [(split ? [...H, ...H] : H).map(k.t)],
-          body: body2,
-          tableWidth: split ? k.W : 91,
-          styles: { fontSize: 7.3, cellPadding: 1.1 },
-          headStyles: { fillColor: PDF_SOFT, fontSize: 7.3 },
-          columnStyles: split
-            ? { ...colsOne, 4: colsOne[0], 5: colsOne[1], 6: colsOne[2], 7: colsOne[3] }
-            : colsOne,
-          didParseCell: (data) => {
-            if (data.section !== 'body') return;
-            const ci = data.column.index;
-            if (split && ci === 4) data.cell.styles.lineWidth = { left: 0.5, top: 0.15, right: 0.15, bottom: 0.15 };
-            if (ci % 4 !== 3) return;
-            const r = ci < 4 ? left[data.row.index] : right[data.row.index];
-            if (!r) return;
-            data.cell.styles.textColor = STATUS_COLOR[r.status];
-            if (r.status === 'met') data.cell.styles.fontStyle = 'bold';
-          },
-        },
-        5
-      );
+    const perLine = 7;
+    const lines = Math.max(1, Math.ceil(rows.length / perLine));
+    const st = subjectTargetsText(tg.subjectTargets);
+    const note = String(tg.notes || '').replace(/\s+/g, ' ').trim();
+    const extra = (st ? 5 : 0) + (note ? 5 : 0);
+    const boxH = 24 + lines * 12.5 + extra;
+    ensureSpace(k, boxH + 3);
+    const x0 = k.M;
+    const y0 = k.y;
+    k.doc.setDrawColor(...PDF_LINE);
+    k.doc.setLineWidth(0.3);
+    k.doc.setFillColor(255, 255, 255);
+    k.doc.roundedRect(x0, y0, k.W, boxH, 2.2, 2.2, 'FD');
+
+    pdfFont(k, 'bold', 9.5, PDF_INK);
+    k.doc.text(k.t(subjectLabel), x0 + 4, y0 + 6.5);
+    const tw = k.doc.getTextWidth(k.t(subjectLabel));
+    pdfFont(k, 'normal', 7.5, PDF_MUTED);
+    k.doc.text(k.t(kind), x0 + 4 + tw + 3, y0 + 6.5);
+    pdfFont(k, 'bold', 8.5, res.elapsedDays && res.metDays === res.elapsedDays ? PDF_OK : PDF_INK);
+    k.doc.text(k.t(result), x0 + k.W - 4, y0 + 6.5, { align: 'right' });
+
+    const facts: [string, string][] = [
+      ['Veren', teacher],
+      ['Tarih', `${formatTurkishRange(res.start, res.end)} · ${rows.length} gün`],
+      ['Günlük Hedef', res.flexible ? `Güne göre · ort. ${res.daily}` : `${res.daily} soru`],
+      ['Çözülen', `${res.solved} / ${res.total} soru · %${res.percent}`],
+    ];
+    const fw = (k.W - 8) / facts.length;
+    facts.forEach(([l, v], i) => {
+      const fx = x0 + 4 + i * fw;
+      pdfFont(k, 'normal', 6.8, PDF_MUTED);
+      k.doc.text(k.t(l), fx, y0 + 12.5);
+      pdfFont(k, 'bold', 8, PDF_INK);
+      k.doc.text((k.doc.splitTextToSize(k.t(v), fw - 3) as string[])[0] || '', fx, y0 + 16.8);
+    });
+
+    let yy = y0 + 20;
+    const cw = (k.W - 8 - (perLine - 1) * 1.6) / perLine;
+    rows.forEach((r, i) => {
+      const col = i % perLine;
+      const line = Math.floor(i / perLine);
+      const cx = x0 + 4 + col * (cw + 1.6);
+      const cy = yy + line * 12.5;
+      k.doc.setFillColor(...STATUS_FILL[r.status]);
+      k.doc.roundedRect(cx, cy, cw, 10.8, 1.4, 1.4, 'F');
+      pdfFont(k, 'normal', 6.6, PDF_MUTED);
+      k.doc.text(k.t(`${r.weekday} ${r.label}`), cx + 2, cy + 3.6);
+      pdfFont(k, 'bold', 8.2, STATUS_COLOR[r.status]);
+      k.doc.text(k.t(r.status === 'future' ? '–' : `${r.solved} / ${r.target}`), cx + 2, cy + 8.4);
+    });
+    yy += lines * 12.5;
+    if (st) {
+      pdfFont(k, 'normal', 7.3, PDF_TEXT);
+      k.doc.text((k.doc.splitTextToSize(k.t(`Ders hedefleri: ${st}`), k.W - 8) as string[])[0] || '', x0 + 4, yy + 2.5);
+      yy += 5;
     }
+    if (note) {
+      pdfFont(k, 'normal', 7.3, PDF_TEXT);
+      k.doc.text((k.doc.splitTextToSize(k.t(`Öğretmen notu: ${note}`), k.W - 8) as string[])[0] || '', x0 + 4, yy + 2.5);
+    }
+    k.y = y0 + boxH + 4;
   });
 }
 
 function drawSignatures(k: PdfKit) {
-  ensureSpace(k, 22);
-  k.y += 2;
+  ensureSpace(k, 24);
+  k.y += 4;
   const gap = 14;
   const colW = (k.W - gap) / 2;
-  ['Öğretmen İmza', 'Veli İmza'].forEach((title, i) => {
+  ['Öğretmen', 'Veli'].forEach((title, i) => {
     const x = k.M + i * (colW + gap);
-    pdfFont(k, 'bold', 9, PDF_INK);
+    pdfFont(k, 'bold', 8.5, PDF_INK);
     k.doc.text(k.t(title), x, k.y + 4);
-    k.doc.setDrawColor(...PDF_MUTED);
+    k.doc.setDrawColor(...PDF_LINE);
     k.doc.setLineWidth(0.3);
-    k.doc.line(x, k.y + 14, x + colW, k.y + 14);
-    pdfFont(k, 'normal', 7, PDF_MUTED);
-    k.doc.text(k.t('Ad Soyad / İmza / Tarih'), x, k.y + 17.5);
+    k.doc.line(x, k.y + 15, x + colW, k.y + 15);
+    pdfFont(k, 'normal', 6.8, PDF_MUTED);
+    k.doc.text(k.t('Ad Soyad · İmza · Tarih'), x, k.y + 18.5);
   });
-  k.y += 20;
+  k.y += 21;
 }
 
-// Tüm sayfalara üst bilgi (2. sayfadan itibaren) ve alt bilgi (Sayfa N / M, rapor tarihi)
+// Bütün sayfalara üst bilgi (2. sayfadan itibaren) ve alt bilgi
 function drawPageFrames(k: PdfKit, runningHeader: string, footerLeft: string, reportDate: string) {
   const { doc } = k;
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
+    if (i > 1) {
+      doc.setFillColor(...PDF_ACCENT);
+      doc.rect(0, 0, k.pageW, 1.2, 'F');
+      pdfFont(k, 'normal', 7.2, PDF_MUTED);
+      doc.text((doc.splitTextToSize(k.t(runningHeader), k.W) as string[])[0] || '', k.M, 9);
+      doc.setDrawColor(...PDF_LINE);
+      doc.setLineWidth(0.2);
+      doc.line(k.M, 11.5, k.pageW - k.M, 11.5);
+    }
     doc.setDrawColor(...PDF_LINE);
     doc.setLineWidth(0.2);
-    if (i > 1) {
-      pdfFont(k, 'normal', 7.5, PDF_MUTED);
-      doc.text((doc.splitTextToSize(k.t(runningHeader), k.W) as string[])[0] || '', k.M, 10);
-      doc.line(k.M, 12, k.pageW - k.M, 12);
-    }
     doc.line(k.M, k.pageH - 11, k.pageW - k.M, k.pageH - 11);
-    pdfFont(k, 'normal', 7.2, PDF_MUTED);
+    pdfFont(k, 'normal', 7, PDF_MUTED);
     doc.text((doc.splitTextToSize(k.t(footerLeft), k.W - 62) as string[])[0] || '', k.M, k.pageH - 7);
-    doc.text(k.t(`Rapor tarihi: ${reportDate} · Sayfa ${i} / ${n}`), k.pageW - k.M, k.pageH - 7, { align: 'right' });
+    doc.text(k.t(`${reportDate} · Sayfa ${i} / ${n}`), k.pageW - k.M, k.pageH - 7, { align: 'right' });
   }
 }
 
+// ---------------------------------------------------------------------------
+// Grafik (tuval → PNG)
+// ---------------------------------------------------------------------------
 const CHART_W = 1600;
-const CHART_H = 560;
+const CHART_H = 520;
 const CHART_RATIO = CHART_H / CHART_W;
-const CHART_ACCENT = '#4338ca';
-const CHART_TARGET = '#b45309';
+const CHART_ACCENT = '#4f46e5';
+const CHART_ACCENT_SOFT = '#c7d2fe';
+const CHART_TARGET = '#b25109';
 const chartFont = (weight: string, px: number) => `${weight} ${px}px Arial, "Liberation Sans", "Helvetica Neue", "Segoe UI", sans-serif`;
 
 function niceAxis(maxVal: number) {
@@ -1170,7 +1311,8 @@ interface ChartBar {
   value: number;
   label: string;
   sub: string;
-  sub2?: string;
+  /** Hedef altında kalan geçmiş gün: açık renk sütun */
+  soft?: boolean;
 }
 
 function drawBarChart(bars: ChartBar[], opts: { legend: string; target?: (number | null)[]; targetLegend?: string }): string {
@@ -1182,10 +1324,10 @@ function drawBarChart(bars: ChartBar[], opts: { legend: string; target?: (number
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, CHART_W, CHART_H);
 
-  const left = 90;
-  const right = CHART_W - 20;
-  const top = 78;
-  const bottom = CHART_H - (bars.some((b) => b.sub2) ? 112 : 84);
+  const left = 78;
+  const right = CHART_W - 12;
+  const top = 70;
+  const bottom = CHART_H - 84;
   const plotH = bottom - top;
   const targets = opts.target || [];
   const hasTarget = targets.some((v) => v !== null && v !== undefined && v > 0);
@@ -1193,109 +1335,135 @@ function drawBarChart(bars: ChartBar[], opts: { legend: string; target?: (number
   const { step, maxY } = niceAxis(maxVal);
   const yOf = (v: number) => bottom - (v / maxY) * plotH;
 
-  // Lejant
+  // Lejant (sağ üst)
   ctx.textBaseline = 'middle';
+  ctx.font = chartFont('500', 23);
+  const items: { draw: (x: number) => void; text: string }[] = [
+    {
+      text: opts.legend,
+      draw: (x) => {
+        ctx.fillStyle = CHART_ACCENT;
+        ctx.beginPath();
+        ctx.roundRect(x, 24, 22, 22, 5);
+        ctx.fill();
+      },
+    },
+  ];
+  if (hasTarget)
+    items.push({
+      text: opts.targetLegend || 'Günlük hedef',
+      draw: (x) => {
+        ctx.strokeStyle = CHART_TARGET;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x, 35);
+        ctx.lineTo(x + 26, 35);
+        ctx.stroke();
+      },
+    });
+  let lx = right;
   ctx.textAlign = 'left';
-  ctx.font = chartFont('600', 24);
-  ctx.fillStyle = CHART_ACCENT;
-  ctx.fillRect(left, 24, 26, 26);
-  ctx.fillStyle = '#374151';
-  ctx.fillText(opts.legend, left + 38, 38);
-  if (hasTarget) {
-    const lx = left + 60 + ctx.measureText(opts.legend).width;
-    ctx.strokeStyle = CHART_TARGET;
-    ctx.lineWidth = 4;
-    ctx.setLineDash([12, 8]);
-    ctx.beginPath();
-    ctx.moveTo(lx, 38);
-    ctx.lineTo(lx + 50, 38);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = '#374151';
-    ctx.fillText(opts.targetLegend || 'Günlük hedef', lx + 62, 38);
+  for (let i = items.length - 1; i >= 0; i--) {
+    const w = ctx.measureText(items[i].text).width;
+    lx -= w + 36;
+    items[i].draw(lx);
+    ctx.fillStyle = '#334155';
+    ctx.fillText(items[i].text, lx + 34, 35);
+    lx -= 34;
   }
 
-  // Izgara ve eksen
+  // Izgara
   ctx.textAlign = 'right';
-  ctx.font = chartFont('400', 22);
+  ctx.font = chartFont('400', 21);
   for (let v = 0; v <= maxY + 0.001; v += step) {
     const y = yOf(v);
-    ctx.strokeStyle = v === 0 ? '#9ca3af' : '#e5e7eb';
-    ctx.lineWidth = v === 0 ? 2 : 1.5;
+    ctx.strokeStyle = v === 0 ? '#cdd5e2' : '#eef1f6';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(left, y);
     ctx.lineTo(right, y);
     ctx.stroke();
-    ctx.fillStyle = '#6b7280';
+    ctx.fillStyle = '#667184';
     ctx.fillText(String(Math.round(v * 10) / 10), left - 14, y);
   }
 
   const slot = (right - left) / Math.max(1, bars.length);
-  const barW = Math.min(slot * 0.58, 170);
+  const barW = Math.min(slot * 0.5, 120);
   bars.forEach((b, i) => {
     const cx = left + slot * i + slot / 2;
     const x = cx - barW / 2;
     if (b.value > 0) {
       const y = yOf(b.value);
-      const h = Math.max(bottom - y, 3);
-      ctx.fillStyle = CHART_ACCENT;
+      const h = Math.max(bottom - y, 4);
+      ctx.fillStyle = b.soft ? CHART_ACCENT_SOFT : CHART_ACCENT;
       ctx.beginPath();
-      ctx.roundRect(x, bottom - h, barW, h, [8, 8, 0, 0]);
+      ctx.roundRect(x, bottom - h, barW, h, [10, 10, 0, 0]);
       ctx.fill();
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.font = chartFont('700', 25);
-    ctx.fillStyle = b.value > 0 ? '#111827' : '#9ca3af';
-    ctx.fillText(String(b.value), cx, yOf(b.value) - 10);
     ctx.font = chartFont('700', 24);
-    ctx.fillStyle = '#111827';
+    ctx.fillStyle = b.value > 0 ? '#0f172a' : '#94a0b4';
+    ctx.fillText(String(b.value), cx, yOf(b.value) - 12);
+    ctx.font = chartFont('700', 22);
+    ctx.fillStyle = '#0f172a';
     ctx.fillText(b.label, cx, bottom + 34);
-    ctx.font = chartFont('400', 22);
-    ctx.fillStyle = '#6b7280';
+    ctx.font = chartFont('400', 20);
+    ctx.fillStyle = '#667184';
     ctx.fillText(b.sub, cx, bottom + 62);
-    if (b.sub2) ctx.fillText(b.sub2, cx, bottom + 90);
   });
 
-  // Günlük hedef çizgisi (genel hedefin kapsadığı günler)
+  // Günün hedefi: sütun üstünde kısa çizgi
   if (hasTarget) {
     ctx.strokeStyle = CHART_TARGET;
-    ctx.lineWidth = 4;
-    ctx.setLineDash([14, 10]);
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
     targets.forEach((v, i) => {
       if (!v || v <= 0) return;
       const y = yOf(v);
+      const cx = left + slot * i + slot / 2;
       ctx.beginPath();
-      ctx.moveTo(left + slot * i + 4, y);
-      ctx.lineTo(left + slot * (i + 1) - 4, y);
+      ctx.moveTo(cx - barW / 2 - 14, y);
+      ctx.lineTo(cx + barW / 2 + 14, y);
       ctx.stroke();
     });
-    ctx.setLineDash([]);
   }
   return canvas.toDataURL('image/png');
 }
 
+function drawChartImage(k: PdfKit, img: string, ratio: number) {
+  if (!img) return;
+  const h = k.W * ratio;
+  ensureSpace(k, h + 2);
+  try {
+    k.doc.addImage(img, 'PNG', k.M, k.y, k.W, h, undefined, 'FAST');
+    k.y += h + 3;
+  } catch (e) {
+    console.warn('[PDF] Grafik eklenemedi:', e);
+  }
+}
+
 /**
- * Haftalık grafik (PDF için). Oran 1600x560; PDF'te en-boy oranı korunarak yerleştirilir.
- * dailyTargets: her gün için genel hedefin günlük sayısı (yoksa null) — kesikli çizgi olarak çizilir.
+ * Haftalık grafik (PDF için). dailyTargets: her günün hedefi (gunHedefi; yoksa null).
  */
 export function generateWeeklyChartCanvas(analytics: WeeklyAnalytics, dailyTargets?: (number | null)[]): string {
-  const bars: ChartBar[] = analytics.days.map((d) => {
-    const lbl = targetDayLabel(d.dateStr);
-    const answered = d.totalCorrect + d.totalWrong;
+  const today = formatDateISO(new Date());
+  const bars: ChartBar[] = analytics.days.map((d, i) => {
+    const goal = dailyTargets?.[i] || 0;
     return {
       value: d.totalQuestions,
-      label: d.dayName,
-      sub: lbl.label,
-      sub2: answered > 0 ? `%${Math.round((d.totalCorrect / answered) * 100)} doğru` : '',
+      label: d.dayShortName,
+      sub: targetDayLabel(d.dateStr).label,
+      soft: goal > 0 && d.dateStr < today && d.totalQuestions < goal,
     };
   });
   const vals = (dailyTargets || []).filter((v): v is number => !!v && v > 0);
   const same = vals.length > 0 && vals.every((v) => v === vals[0]);
   return drawBarChart(bars, {
-    legend: 'Çözülen soru',
+    legend: 'Çözülen Soru',
     target: dailyTargets,
-    targetLegend: same ? `Günlük hedef (${vals[0]} soru)` : 'Günlük hedef',
+    targetLegend: same ? `Günlük Hedef ${vals[0]}` : 'Günün Hedefi',
   });
 }
 
@@ -1306,15 +1474,13 @@ export function generateMonthlyChartCanvas(analytics: MonthlyAnalytics): string 
   const bars: ChartBar[] = analytics.weeks.map((w) => {
     const a = parseYmdLocal(w.startDateStr);
     const b = parseYmdLocal(w.endDateStr);
-    const range = a && b ? `${a.d}–${b.d} ${TURKISH_MONTHS[b.m]}` : '';
     return {
       value: w.totalQuestions,
       label: `${w.weekIndex}. Hafta`,
-      sub: range,
-      sub2: `${w.activeDaysCount} gün aktif`,
+      sub: a && b ? `${a.d}–${b.d} ${TURKISH_MONTHS[b.m]}` : '',
     };
   });
-  return drawBarChart(bars, { legend: 'Haftalık çözülen soru' });
+  return drawBarChart(bars, { legend: 'Çözülen Soru' });
 }
 
 export interface PdfTargetOptions {
@@ -1331,6 +1497,37 @@ function safeTargets(options: PdfTargetOptions | undefined, start: string, end: 
     return [];
   }
 }
+
+// Günün hedef durumu (ekranlardaki gunHedefi ile aynı kural)
+interface GunDurum {
+  goal: number;
+  text: string;
+  color: RGB;
+  bold?: boolean;
+  met: boolean;
+  counted: boolean; // geçmiş gün ve hedefi var
+}
+function gunDurumu(ymd: string, solved: number, today: string, rows: Array<{ t: WeeklyQuestionTarget; res: TargetDaysResult }>): GunDurum {
+  const g = gunHedefi(ymd, rows);
+  if (ymd > today) return { goal: g.goal, text: g.goal > 0 ? 'Henüz gelmedi' : '–', color: PDF_MUTED, met: false, counted: false };
+  if (g.goal <= 0) return { goal: 0, text: solved > 0 ? 'Hedef yok' : 'Kayıt yok', color: solved > 0 ? PDF_MUTED : PDF_BAD, met: false, counted: false };
+  if (g.tamam) return { goal: g.goal, text: 'Hedef tamam', color: PDF_OK, bold: true, met: true, counted: true };
+  if (ymd === today) return { goal: g.goal, text: `Bugün · ${g.goal - g.sayilan} kaldı`, color: PDF_MUTED, met: false, counted: false };
+  if (solved <= 0) return { goal: g.goal, text: 'Soru girilmedi', color: PDF_BAD, met: false, counted: true };
+  return { goal: g.goal, text: `${g.goal - g.sayilan} soru eksik`, color: PDF_WARN, met: false, counted: true };
+}
+
+const ozetSonuc = (a: { totalCorrect: number; totalWrong: number; totalEmpty: number; totalScored: number; totalQuestions: number }): SoruSonucu => ({
+  soru: a.totalQuestions,
+  sonuclu: a.totalScored,
+  dogru: a.totalCorrect,
+  yanlis: a.totalWrong,
+  bos: a.totalEmpty,
+  sonucsuz: Math.max(0, a.totalQuestions - a.totalScored),
+});
+
+const studentMeta = (className: string, student?: Student | null) =>
+  [className && className !== '–' ? className : '', student?.studentNumber ? `No ${student.studentNumber}` : ''].filter(Boolean).join(' · ') || '–';
 
 /**
  * Haftalık soru çözüm raporu (PDF). Normal bir hafta 1-2 sayfadır.
@@ -1351,159 +1548,140 @@ function buildWeeklyPDF(analytics: WeeklyAnalytics, student?: Student | null, op
   const targets = safeTargets(options, analytics.startDateStr, analytics.endDateStr);
   const details = collectPeriodDetails(options?.logs, studentId, analytics.startDateStr, analytics.endDateStr);
   const hasData = analytics.totalQuestions > 0;
+  const tRows = targets.map((t) => ({ t, res: computeTargetDays(t, studentId, logs, today) }));
+  const durum = analytics.days.map((d) => gunDurumu(d.dateStr, d.totalQuestions, today, tRows));
+  const hedefGun = durum.filter((x) => x.counted);
+  const tutulan = hedefGun.filter((x) => x.met).length;
+  const hasGoal = durum.some((x) => x.goal > 0);
+  const sonuc = ozetSonuc(analytics);
 
-  // Genel (ders seçilmemiş) hedef: günlük tablodaki "Durum" ve grafikteki hedef çizgisi bunun günlük sayısını kullanır
-  // Aşama 64: plandaki sayılarla doldurulmuş genel hedef (plan aynası) genel hedef sayılmaz; plan ders ders hedeftir
-  const general = targets.find((t) => !t.subject && !isPlanMirrorTarget(t, targets)) || null;
-  const generalRes = general ? computeTargetDays(general, studentId, logs, today) : null;
-  const generalRow = (ymd: string) => generalRes?.rows.find((r) => r.ymd === ymd) || null;
-
-  drawReportHeader(k, 'Haftalık Soru Çözüm Raporu', dateTime);
-  drawInfoRow(
-    k,
-    [
-      ['Öğrenci', analytics.studentName],
-      ['Sınıf', className],
-      ['Öğrenci No', student?.studentNumber || '–'],
-      ['Hafta', period],
-    ],
-    [52, 40, 26, 64]
-  );
+  drawCover(k, { kind: 'Haftalık Soru Çözüm Raporu', name: analytics.studentName, meta: studentMeta(className, student), period, generatedAt: dateTime });
 
   const prevText =
     analytics.previousWeekTotal > 0
-      ? `Önceki hafta ${analytics.previousWeekTotal} soru (değişim ${analytics.weeklyDifference >= 0 ? '+' : ''}${analytics.weeklyDifference} soru)`
-      : 'Önceki haftada kayıt yok';
+      ? `Önceki haftaya göre ${analytics.weeklyDifference >= 0 ? '+' : ''}${analytics.weeklyDifference} soru (önceki hafta ${analytics.previousWeekTotal}).`
+      : 'Önceki haftada soru kaydı yok; karşılaştırma yapılamadı.';
 
   if (!hasData) {
-    drawNoticeBox(
-      k,
-      'Bu hafta soru kaydı yok',
-      `${period} tarihleri arasında öğrenci soru çözümü girmedi. ${prevText}.`
-    );
-  } else {
-    drawKpiTiles(k, [
-      { label: 'Toplam soru', value: String(analytics.totalQuestions) },
-      { label: 'Doğru', value: String(analytics.totalCorrect) },
-      { label: 'Yanlış', value: String(analytics.totalWrong) },
-      { label: 'Boş', value: String(analytics.totalEmpty) },
-      { label: 'Doğruluk', value: accuracyOf(analytics.totalCorrect, analytics.totalWrong) },
-      { label: 'Çalışılan gün', value: `${analytics.solvedDaysCount} / 7` },
+    drawKpiCards(k, [
+      { label: 'Çözülen Soru', value: '0', sub: 'Bu hafta kayıt yok' },
+      { label: 'Çalışılan Gün', value: `0 / 7`, sub: 'Soru girilmedi' },
+      { label: 'Hedefe Uyum', value: hasGoal ? `0 / ${hedefGun.length}` : '–', sub: hasGoal ? 'gün hedef tuttu' : 'Hedef verilmedi' },
+      { label: 'Doğruluk', value: '–', sub: 'Doğru / yanlış yok' },
     ]);
-    paragraph(
-      k,
-      `Günlük ortalama ${fmtNum(analytics.dailyAverage)} soru · ${prevText}` +
-        (general && generalRes ? ` · Genel günlük hedef ${generalRes.daily} soru` : ''),
-      { size: 8, color: PDF_MUTED, gap: 3 }
-    );
+    sectionHead(k, 'Özet', '', 8);
+    bulletList(k, [`${period} tarihleri arasında soru çözümü girilmedi.`, prevText]);
+  } else {
+    const missing = analytics.days.filter((d) => !d.hasSolved && d.dateStr <= today).map((d) => d.dayShortName);
+    drawKpiCards(k, [
+      { label: 'Çözülen Soru', value: String(analytics.totalQuestions), sub: `Günde ortalama ${fmtNum(analytics.dailyAverage)}` },
+      {
+        label: 'Çalışılan Gün',
+        value: `${analytics.solvedDaysCount} / 7`,
+        sub: missing.length ? `Girilmeyen: ${missing.join(', ')}` : 'Her gün soru çözüldü',
+      },
+      {
+        label: 'Hedefe Uyum',
+        value: hedefGun.length ? `${tutulan} / ${hedefGun.length}` : '–',
+        sub: hedefGun.length ? 'gün hedef tuttu' : hasGoal ? 'Henüz geçen gün yok' : 'Hedef verilmedi',
+        tone: hedefGun.length && tutulan === hedefGun.length ? PDF_OK : undefined,
+      },
+      {
+        label: 'Doğruluk',
+        value: sonuc.sonuclu > 0 ? accuracyOf(sonuc.dogru, sonuc.yanlis) : '–',
+        sub: sonuc.sonuclu > 0 ? `${sonuc.sonuclu} soruda D/Y girildi` : 'Doğru / yanlış girilmedi',
+      },
+    ]);
+    drawResultBar(k, sonuc);
 
     // Grafik
-    const dailyTargets = analytics.days.map((d) => generalRow(d.dateStr)?.target ?? null);
-    drawChartImage(k, generateWeeklyChartCanvas(analytics, dailyTargets), CHART_RATIO);
+    sectionHead(k, 'Günlük Soru Sayısı', '', 50);
+    drawChartImage(k, generateWeeklyChartCanvas(analytics, durum.map((x) => (x.goal > 0 ? x.goal : null))), CHART_RATIO);
 
-    // Değerlendirme
-    sectionTitle(k, 'Değerlendirme', 10);
-    const bestDay = [...analytics.days].sort((a, b) => b.totalQuestions - a.totalQuestions)[0];
-    const topSubject = analytics.subjectBreakdown[0];
-    const parts = [analytics.statusAssessment.reportSummary];
-    if (bestDay && bestDay.totalQuestions > 0) parts.push(`En çok soru ${bestDay.dayName} günü çözüldü (${bestDay.totalQuestions} soru).`);
-    if (topSubject)
-      parts.push(
+    // Özet
+    sectionHead(k, 'Özet', '', 14);
+    const solvedDays = analytics.days.filter((d) => d.totalQuestions > 0);
+    const best = [...solvedDays].sort((a, b) => b.totalQuestions - a.totalQuestions)[0];
+    const least = [...solvedDays].sort((a, b) => a.totalQuestions - b.totalQuestions)[0];
+    const top = analytics.subjectBreakdown[0];
+    const bullets: string[] = [
+      `${analytics.solvedDaysCount} gün çalışılarak toplam ${analytics.totalQuestions} soru çözüldü (günde ortalama ${fmtNum(analytics.dailyAverage)}).`,
+    ];
+    if (best && least && best !== least) bullets.push(`En çok soru ${best.dayName} (${best.totalQuestions}), en az ${least.dayName} (${least.totalQuestions}) günü çözüldü.`);
+    if (top)
+      bullets.push(
         analytics.subjectBreakdown.length === 1
-          ? `Çalışılan tek ders: ${topSubject.subject}.`
-          : `En çok çalışılan ders: ${topSubject.subject} (toplamın %${topSubject.percentage} kadarı).`
+          ? `Yalnız ${top.subject} çalışıldı.`
+          : `En çok ${top.subject} çalışıldı (soruların %${top.percentage}'i); toplam ${analytics.subjectBreakdown.length} ders.`
       );
-    parts.push(
-      analytics.unsolvedDays.length > 0
-        ? `Soru girilmeyen günler: ${analytics.unsolvedDays.join(', ')}.`
-        : 'Haftanın her günü soru çözüldü.'
+    if (hedefGun.length) bullets.push(`Hedef verilen ve geçen ${hedefGun.length} günün ${tutulan} gününde hedef tutuldu.`);
+    bullets.push(
+      sonuc.sonuclu > 0
+        ? `Doğru / yanlış ${sonuc.soru} sorunun ${sonuc.sonuclu} tanesinde girildi: ${sonuc.dogru} doğru, ${sonuc.yanlis} yanlış${sonuc.bos ? `, ${sonuc.bos} boş` : ''} (doğruluk ${accuracyOf(sonuc.dogru, sonuc.yanlis)}).` +
+            (sonuc.sonucsuz > 0 ? ` Kalan ${sonuc.sonucsuz} soruda yalnız soru sayısı girildi.` : '')
+        : 'Bu hafta doğru / yanlış girilmedi; yalnız soru sayıları kaydedildi.'
     );
-    paragraph(k, parts.join(' '), { size: 8.5, gap: 3 });
+    bullets.push(prevText);
+    bulletList(k, bullets);
 
     // Günlük döküm
-    sectionTitle(k, 'Günlük Döküm', 30);
-    const statusOf = (d: DayQuestionSummary): { text: string; color: RGB; bold?: boolean } => {
-      const row = generalRow(d.dateStr);
-      if (row && generalRes) {
-        return { text: targetDayStatusText(row, generalRes.daily), color: STATUS_COLOR[row.status], bold: row.status === 'met' };
-      }
-      if (d.hasSolved) return { text: 'Soru çözüldü', color: PDF_TEXT };
-      if (d.dateStr > today) return { text: 'Henüz gelmedi', color: PDF_MUTED };
-      if (d.dateStr === today) return { text: 'Bugün · henüz girilmedi', color: PDF_MUTED };
-      return { text: 'Kayıt yok', color: PDF_BAD };
-    };
-    const statuses = analytics.days.map(statusOf);
-    pdfTable(
-      k,
-      {
-        head: [['Gün', 'Soru', 'D', 'Y', 'B', 'Doğruluk', 'Dersler', general ? (generalRes!.flexible ? 'Durum (günün hedefi)' : `Durum (hedef ${generalRes!.daily})`) : 'Durum'].map(k.t)],
-        body: analytics.days.map((d, i) =>
-          [
-            `${d.dayShortName} ${targetDayLabel(d.dateStr).label}`,
-            String(d.totalQuestions),
-            String(d.totalCorrect),
-            String(d.totalWrong),
-            String(d.totalEmpty),
-            accuracyOf(d.totalCorrect, d.totalWrong),
-            d.subjects.length ? d.subjects.map((s) => `${s.subject} ${s.count}`).join(', ') : '–',
-            statuses[i].text,
-          ].map(k.t)
-        ),
-        columnStyles: {
-          0: { cellWidth: 22, fontStyle: 'bold', textColor: PDF_INK },
-          1: { cellWidth: 12, halign: 'center', fontStyle: 'bold', textColor: PDF_INK },
-          2: { cellWidth: 10, halign: 'center' },
-          3: { cellWidth: 10, halign: 'center' },
-          4: { cellWidth: 10, halign: 'center' },
-          5: { cellWidth: 16, halign: 'center' },
-          6: { cellWidth: 'auto' },
-          7: { cellWidth: 34 },
-        },
-        didParseCell: (data) => {
-          if (data.section === 'body' && data.column.index === 7) {
-            const s = statuses[data.row.index];
-            data.cell.styles.textColor = s.color;
-            if (s.bold) data.cell.styles.fontStyle = 'bold';
-          }
-        },
+    sectionHead(k, 'Günlük Döküm', '', 30);
+    const totalGoal = durum.reduce((a, x) => a + (x.goal > 0 ? x.goal : 0), 0);
+    const body = analytics.days.map((d, i) =>
+      [
+        `${d.dayShortName} ${targetDayLabel(d.dateStr).label}`,
+        String(d.totalQuestions),
+        durum[i].goal > 0 ? String(durum[i].goal) : '–',
+        durum[i].text,
+        dyText({ sonuclu: d.totalScored, dogru: d.totalCorrect, yanlis: d.totalWrong, bos: d.totalEmpty }),
+        d.subjects.length ? d.subjects.map((s) => `${s.subject} ${s.count}`).join(', ') : '–',
+      ].map(k.t)
+    );
+    body.push(
+      [
+        'Toplam',
+        String(analytics.totalQuestions),
+        totalGoal > 0 ? String(totalGoal) : '–',
+        hedefGun.length ? `${tutulan} / ${hedefGun.length} gün` : '',
+        dyText(sonuc),
+        `${analytics.subjectBreakdown.length} ders`,
+      ].map(k.t)
+    );
+    cleanTable(k, {
+      totalRow: true,
+      head: [['Gün', 'Soru', 'Hedef', 'Durum', 'Doğru / Yanlış', 'Dersler'].map(k.t)],
+      body,
+      columnStyles: {
+        0: { cellWidth: 22, fontStyle: 'bold', textColor: PDF_INK },
+        1: { cellWidth: 13, halign: 'right', fontStyle: 'bold', textColor: PDF_INK },
+        2: { cellWidth: 13, halign: 'right' },
+        3: { cellWidth: 30 },
+        4: { cellWidth: 26, halign: 'center' },
+        5: { cellWidth: 'auto', textColor: PDF_MUTED },
       },
-      1.5
-    );
-    paragraph(
-      k,
-      'D: doğru, Y: yanlış, B: boş. Doğruluk = doğru / (doğru + yanlış).' +
-        (general ? ' Durum, öğretmenin genel (tüm dersler) hedefinin günlük sayısına göredir.' : ' Bu hafta genel bir günlük hedef olmadığı için gün bazında hedef değerlendirmesi yapılmadı.'),
-      { size: 7.2, color: PDF_MUTED, gap: 4 }
-    );
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 3 && data.row.index < durum.length) {
+          const s = durum[data.row.index];
+          data.cell.styles.textColor = s.color;
+          if (s.bold) data.cell.styles.fontStyle = 'bold';
+        }
+      },
+    });
 
-    // Ders dağılımı
     const subjects: PdfSubjectStat[] =
       details?.subjects ??
       analytics.subjectBreakdown.map((s) => {
-        let correct = 0;
-        let wrong = 0;
-        analytics.days.forEach((d) =>
-          d.subjects.forEach((x) => {
-            if (x.subject === s.subject) {
-              correct += x.correct || 0;
-              wrong += x.wrong || 0;
-            }
-          })
-        );
-        return { subject: s.subject, count: s.count, correct, wrong, empty: Math.max(0, s.count - correct - wrong), topics: [] };
+        const r = bosSonuc();
+        analytics.days.forEach((d) => d.subjects.forEach((x) => x.subject === s.subject && sonucTopla(r, girdiSonucu({ questionCount: x.count, correctCount: x.correct, wrongCount: x.wrong }))));
+        return { subject: s.subject, count: s.count, sonuc: r, topics: [] };
       });
     if (subjects.length) drawSubjectTable(k, subjects, analytics.totalQuestions);
   }
 
   if (details) drawStudentNotes(k, details.notes, 10);
-  drawTargetsSection(k, targets, studentId, logs, 'Bu dönem için öğretmen hedefi yok.');
+  drawTargetsSection(k, targets, studentId, logs, 'Bu hafta için öğretmen hedefi yok.');
   drawSignatures(k);
-  drawPageFrames(
-    k,
-    `Haftalık Soru Çözüm Raporu · ${analytics.studentName} (${className}) · ${period}`,
-    `${analytics.studentName} · ${period}`,
-    reportDate
-  );
+  drawPageFrames(k, `Haftalık Soru Çözüm Raporu · ${analytics.studentName} · ${period}`, `${analytics.studentName} · ${period}`, reportDate);
 
   k.doc.save(`${analytics.studentName.replace(/\s+/g, '_')}_Haftalik_Soru_Raporu.pdf`);
 }
@@ -1519,6 +1697,7 @@ export function downloadMonthlyPDF(analytics: MonthlyAnalytics, student?: Studen
 function buildMonthlyPDF(analytics: MonthlyAnalytics, student?: Student | null, options?: PdfTargetOptions): void {
   const k = createPdfKit();
   const { date: reportDate, dateTime } = nowTr();
+  const today = formatDateISO(new Date());
   const logs = options?.logs || [];
   const studentId = analytics.studentId;
   const className = analytics.className || student?.className || '–';
@@ -1531,107 +1710,119 @@ function buildMonthlyPDF(analytics: MonthlyAnalytics, student?: Student | null, 
   const hasData = analytics.totalQuestions > 0;
   const prevMonthDate = new Date(analytics.year, analytics.month - 1, 1);
   const prevMonthLabel = `${TURKISH_MONTHS[prevMonthDate.getMonth()]} ${prevMonthDate.getFullYear()}`;
+  const sonuc = ozetSonuc(analytics);
 
-  drawReportHeader(k, 'Aylık Soru Çözüm Raporu', dateTime);
-  drawInfoRow(
-    k,
-    [
-      ['Öğrenci', analytics.studentName],
-      ['Sınıf', className],
-      ['Öğrenci No', student?.studentNumber || '–'],
-      ['Ay', `${analytics.monthLabel} (${formatTurkishRange(monthStart, monthEnd)})`],
-    ],
-    [52, 40, 26, 64]
-  );
+  // Ayın günleri için hedef durumu (gunHedefi)
+  const tRows = targets.map((t) => ({ t, res: computeTargetDays(t, studentId, logs, today) }));
+  const perDay = new Map<string, number>();
+  for (const l of logs) if (l.studentId === studentId && l.date >= monthStart && l.date <= monthEnd) perDay.set(l.date, (perDay.get(l.date) || 0) + (Number(l.totalQuestions) || 0));
+  const gunler: GunDurum[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ymd = `${analytics.year}-${mm}-${String(d).padStart(2, '0')}`;
+    gunler.push(gunDurumu(ymd, perDay.get(ymd) || 0, today, tRows));
+  }
+  const hedefGun = gunler.filter((x) => x.counted);
+  const tutulan = hedefGun.filter((x) => x.met).length;
+
+  drawCover(k, {
+    kind: 'Aylık Soru Çözüm Raporu',
+    name: analytics.studentName,
+    meta: studentMeta(className, student),
+    period: `${analytics.monthLabel}`,
+    generatedAt: dateTime,
+  });
 
   const prevText =
     analytics.previousMonthTotal > 0
-      ? `Önceki ay (${prevMonthLabel}) ${analytics.previousMonthTotal} soru (değişim ${analytics.monthlyDifference >= 0 ? '+' : ''}${analytics.monthlyDifference} soru)`
-      : `Önceki ayda (${prevMonthLabel}) kayıt yok`;
+      ? `Önceki aya (${prevMonthLabel}) göre ${analytics.monthlyDifference >= 0 ? '+' : ''}${analytics.monthlyDifference} soru (önceki ay ${analytics.previousMonthTotal}).`
+      : `Önceki ayda (${prevMonthLabel}) soru kaydı yok; karşılaştırma yapılamadı.`;
 
   if (!hasData) {
-    drawNoticeBox(k, 'Bu ay soru kaydı yok', `${analytics.monthLabel} ayında öğrenci soru çözümü girmedi. ${prevText}.`);
-  } else {
-    drawKpiTiles(k, [
-      { label: 'Toplam soru', value: String(analytics.totalQuestions) },
-      { label: 'Doğru', value: String(analytics.totalCorrect) },
-      { label: 'Yanlış', value: String(analytics.totalWrong) },
-      { label: 'Boş', value: String(analytics.totalEmpty) },
-      { label: 'Doğruluk', value: accuracyOf(analytics.totalCorrect, analytics.totalWrong) },
-      { label: 'Çalışılan gün', value: `${analytics.activeDaysCount} / ${daysInMonth}` },
+    drawKpiCards(k, [
+      { label: 'Çözülen Soru', value: '0', sub: 'Bu ay kayıt yok' },
+      { label: 'Çalışılan Gün', value: `0 / ${daysInMonth}`, sub: 'Soru girilmedi' },
+      { label: 'Hedefe Uyum', value: hedefGun.length ? `0 / ${hedefGun.length}` : '–', sub: hedefGun.length ? 'gün hedef tuttu' : 'Hedef verilmedi' },
+      { label: 'Doğruluk', value: '–', sub: 'Doğru / yanlış yok' },
     ]);
-    paragraph(k, `Haftalık ortalama ${analytics.weeklyAverage} soru · ${prevText}`, { size: 8, color: PDF_MUTED, gap: 3 });
+    sectionHead(k, 'Özet', '', 8);
+    bulletList(k, [`${analytics.monthLabel} ayında soru çözümü girilmedi.`, prevText]);
+  } else {
+    drawKpiCards(k, [
+      { label: 'Çözülen Soru', value: String(analytics.totalQuestions), sub: `Haftada ortalama ${fmtNum(analytics.weeklyAverage)}` },
+      { label: 'Çalışılan Gün', value: `${analytics.activeDaysCount} / ${daysInMonth}`, sub: 'gün soru çözüldü' },
+      {
+        label: 'Hedefe Uyum',
+        value: hedefGun.length ? `${tutulan} / ${hedefGun.length}` : '–',
+        sub: hedefGun.length ? 'gün hedef tuttu' : 'Hedef verilmedi',
+        tone: hedefGun.length && tutulan === hedefGun.length ? PDF_OK : undefined,
+      },
+      {
+        label: 'Doğruluk',
+        value: sonuc.sonuclu > 0 ? accuracyOf(sonuc.dogru, sonuc.yanlis) : '–',
+        sub: sonuc.sonuclu > 0 ? `${sonuc.sonuclu} soruda D/Y girildi` : 'Doğru / yanlış girilmedi',
+      },
+    ]);
+    drawResultBar(k, sonuc);
 
+    sectionHead(k, 'Haftalara Göre Soru Sayısı', '', 50);
     drawChartImage(k, generateMonthlyChartCanvas(analytics), CHART_RATIO);
 
-    sectionTitle(k, 'Değerlendirme', 10);
+    sectionHead(k, 'Özet', '', 14);
     const topWeek = [...analytics.weeks].sort((a, b) => b.totalQuestions - a.totalQuestions)[0];
-    const topSubject = analytics.subjectBreakdown[0];
-    const parts = [analytics.statusAssessment.reportSummary];
-    if (topWeek && topWeek.totalQuestions > 0) parts.push(`En çok soru ${topWeek.weekIndex}. haftada çözüldü (${topWeek.totalQuestions} soru).`);
-    if (topSubject)
-      parts.push(
+    const top = analytics.subjectBreakdown[0];
+    const bullets: string[] = [`Ayın ${daysInMonth} gününün ${analytics.activeDaysCount} gününde toplam ${analytics.totalQuestions} soru çözüldü.`];
+    if (topWeek && topWeek.totalQuestions > 0) bullets.push(`En çok soru ${topWeek.weekIndex}. haftada çözüldü (${topWeek.totalQuestions}).`);
+    if (top)
+      bullets.push(
         analytics.subjectBreakdown.length === 1
-          ? `Çalışılan tek ders: ${topSubject.subject}.`
-          : `En çok çalışılan ders: ${topSubject.subject} (toplamın %${topSubject.percentage} kadarı).`
+          ? `Yalnız ${top.subject} çalışıldı.`
+          : `En çok ${top.subject} çalışıldı (soruların %${top.percentage}'i); toplam ${analytics.subjectBreakdown.length} ders.`
       );
-    parts.push(`Ayın ${daysInMonth} gününün ${analytics.activeDaysCount} gününde soru çözüldü.`);
-    paragraph(k, parts.join(' '), { size: 8.5, gap: 3 });
-
-    // Haftalık döküm (haftaların boş sayısı kayıtlardan hesaplanır)
-    sectionTitle(k, 'Haftalık Döküm', 26);
-    const weekEmpty = (w: WeekInMonthSummary) =>
-      logs
-        .filter((l) => l.studentId === studentId && l.date >= w.startDateStr && l.date <= w.endDateStr)
-        .reduce((a, l) => a + (Number(l.totalEmpty) || 0), 0);
-    pdfTable(
-      k,
-      {
-        head: [['Hafta', 'Tarih', 'Soru', 'D', 'Y', 'B', 'Doğruluk', 'Aktif gün', 'En çok çalışılan ders'].map(k.t)],
-        body: analytics.weeks.map((w) =>
-          [
-            `${w.weekIndex}. Hafta`,
-            formatTurkishRange(w.startDateStr, w.endDateStr),
-            String(w.totalQuestions),
-            String(w.totalCorrect),
-            String(w.totalWrong),
-            options?.logs ? String(weekEmpty(w)) : '–',
-            accuracyOf(w.totalCorrect, w.totalWrong),
-            String(w.activeDaysCount),
-            w.totalQuestions > 0 ? w.topSubject || '–' : '–',
-          ].map(k.t)
-        ),
-        columnStyles: {
-          0: { cellWidth: 18, fontStyle: 'bold', textColor: PDF_INK },
-          1: { cellWidth: 34 },
-          2: { cellWidth: 13, halign: 'center', fontStyle: 'bold', textColor: PDF_INK },
-          3: { cellWidth: 11, halign: 'center' },
-          4: { cellWidth: 11, halign: 'center' },
-          5: { cellWidth: 11, halign: 'center' },
-          6: { cellWidth: 16, halign: 'center' },
-          7: { cellWidth: 16, halign: 'center' },
-          8: { cellWidth: 'auto' },
-        },
-      },
-      1.5
+    if (hedefGun.length) bullets.push(`Hedef verilen ve geçen ${hedefGun.length} günün ${tutulan} gününde hedef tutuldu.`);
+    bullets.push(
+      sonuc.sonuclu > 0
+        ? `Doğru / yanlış ${sonuc.soru} sorunun ${sonuc.sonuclu} tanesinde girildi: ${sonuc.dogru} doğru, ${sonuc.yanlis} yanlış${sonuc.bos ? `, ${sonuc.bos} boş` : ''} (doğruluk ${accuracyOf(sonuc.dogru, sonuc.yanlis)}).` +
+            (sonuc.sonucsuz > 0 ? ` Kalan ${sonuc.sonucsuz} soruda yalnız soru sayısı girildi.` : '')
+        : 'Bu ay doğru / yanlış girilmedi; yalnız soru sayıları kaydedildi.'
     );
-    paragraph(k, 'D: doğru, Y: yanlış, B: boş. Doğruluk = doğru / (doğru + yanlış).', { size: 7.2, color: PDF_MUTED, gap: 4 });
+    bullets.push(prevText);
+    bulletList(k, bullets);
+
+    sectionHead(k, 'Haftalık Döküm', '', 26);
+    const body = analytics.weeks.map((w) =>
+      [
+        `${w.weekIndex}. Hafta`,
+        formatTurkishRange(w.startDateStr, w.endDateStr),
+        String(w.totalQuestions),
+        `${w.activeDaysCount} gün`,
+        dyText({ sonuclu: w.totalScored, dogru: w.totalCorrect, yanlis: w.totalWrong, bos: w.totalEmpty }),
+        w.totalQuestions > 0 ? w.topSubject || '–' : '–',
+      ].map(k.t)
+    );
+    body.push(['Toplam', analytics.monthLabel, String(analytics.totalQuestions), `${analytics.activeDaysCount} gün`, dyText(sonuc), `${analytics.subjectBreakdown.length} ders`].map(k.t));
+    cleanTable(k, {
+      totalRow: true,
+      head: [['Hafta', 'Tarih', 'Soru', 'Çalışılan', 'Doğru / Yanlış', 'En Çok Çalışılan Ders'].map(k.t)],
+      body,
+      columnStyles: {
+        0: { cellWidth: 20, fontStyle: 'bold', textColor: PDF_INK },
+        1: { cellWidth: 38 },
+        2: { cellWidth: 14, halign: 'right', fontStyle: 'bold', textColor: PDF_INK },
+        3: { cellWidth: 20, halign: 'center' },
+        4: { cellWidth: 28, halign: 'center' },
+        5: { cellWidth: 'auto', textColor: PDF_MUTED },
+      },
+    });
 
     const subjects: PdfSubjectStat[] =
-      details?.subjects ??
-      analytics.subjectBreakdown.map((s) => ({ subject: s.subject, count: s.count, correct: 0, wrong: 0, empty: 0, topics: [] }));
+      details?.subjects ?? analytics.subjectBreakdown.map((s) => ({ subject: s.subject, count: s.count, sonuc: bosSonuc(), topics: [] }));
     if (subjects.length) drawSubjectTable(k, subjects, analytics.totalQuestions);
   }
 
   if (details) drawStudentNotes(k, details.notes, 15);
-  drawTargetsSection(k, targets, studentId, logs, 'Bu dönem için öğretmen hedefi yok.');
+  drawTargetsSection(k, targets, studentId, logs, 'Bu ay için öğretmen hedefi yok.');
   drawSignatures(k);
-  drawPageFrames(
-    k,
-    `Aylık Soru Çözüm Raporu · ${analytics.studentName} (${className}) · ${analytics.monthLabel}`,
-    `${analytics.studentName} · ${analytics.monthLabel}`,
-    reportDate
-  );
+  drawPageFrames(k, `Aylık Soru Çözüm Raporu · ${analytics.studentName} · ${analytics.monthLabel}`, `${analytics.studentName} · ${analytics.monthLabel}`, reportDate);
 
   k.doc.save(`${analytics.studentName.replace(/\s+/g, '_')}_Aylik_Soru_Raporu.pdf`);
 }
