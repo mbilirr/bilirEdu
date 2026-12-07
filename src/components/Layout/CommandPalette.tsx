@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, User, School, BookOpen, CalendarDays, CornerDownLeft, X } from 'lucide-react';
+import { Search, User, School, BookOpen, CalendarDays, CornerDownLeft, X, ClipboardList, UserPlus, Megaphone } from 'lucide-react';
 import type { Student, ClassGroup, TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useDataVersion } from '../../lib/useDataVersion';
@@ -129,7 +129,27 @@ export const CommandPalette: React.FC<{
         tone: n.tone,
         run: () => go(n.id),
       }));
-    if (!q) return pages;
+    // Aşama 615: HIZLI İŞLEMLER — yazınca (ör. "ödev ver", "etüt", "duyuru") işin penceresi doğrudan açılır. Yetki ana
+    // sayfadaki düğmelerle aynı kurallardan (görünmeyen iş listede de yok). Boş aramada sayfalar ve işlemler birlikte.
+    const islemTanim: Array<{ id: string; tab: TeacherTabType; baslik: string; alt: string; kelime: string; icon: ResultItem['icon']; tone: Tone; acik: () => boolean }> = [
+      { id: 'homework-create', tab: 'homework', baslik: 'Ödev ver', alt: 'Yeni ödev penceresini aç', kelime: 'ödev ver yeni ödev oluştur ekle', icon: BookOpen, tone: 'success', acik: () => dataService.canUseTab('homework') && dataService.canGiveHomework() },
+      { id: 'etut-create', tab: 'etuts', baslik: 'Etüt ekle', alt: 'Yeni etüt planla', kelime: 'etüt ekle yeni etüt planla birebir', icon: CalendarDays, tone: 'info', acik: () => dataService.canUseTab('etuts') && dataService.canPlanEtut() },
+      { id: 'plan', tab: 'homework', baslik: 'Haftalık plan yap', alt: 'Öğrenciye ya da sınıfa haftalık çalışma planı', kelime: 'plan haftalık plan çalışma planı görev', icon: ClipboardList, tone: 'brand', acik: () => dataService.canUseTab('homework') && dataService.canEditPlans() },
+      { id: 'student-create', tab: 'students', baslik: 'Öğrenci ekle', alt: 'Yeni öğrenci hesabı', kelime: 'öğrenci ekle yeni öğrenci kayıt', icon: UserPlus, tone: 'brand', acik: () => dataService.canUseTab('students') && dataService.canManageStudents() },
+      { id: 'veli-duyurusu', tab: 'messages', baslik: 'Veli duyurusu yaz', alt: 'Velilere toplu duyuru', kelime: 'veli duyuru duyurusu mesaj gönder', icon: Megaphone, tone: 'warning', acik: () => dataService.canUseTab('messages') && dataService.canSendParentAnnouncements() },
+    ];
+    const islemler = islemTanim
+      .filter((t) => t.acik() && (!q || matches(q, t.baslik, t.alt, t.kelime)))
+      .map<ResultItem>((t) => ({
+        key: 'is-' + t.id,
+        group: 'Hızlı işlemler',
+        title: t.baslik,
+        subtitle: t.alt,
+        icon: t.icon,
+        tone: t.tone,
+        run: () => go(t.tab, { type: 'action', id: t.id, label: '' }),
+      }));
+    if (!q) return [...islemler, ...pages];
 
     const studentRes = students
       .filter((s) => matches(q, s.name, s.studentNumber, s.className, s.username))
@@ -185,7 +205,7 @@ export const CommandPalette: React.FC<{
         run: () => go('etuts', { type: 'etut', id: e.id, label: e.subject }),
       }));
 
-    return [...pages, ...studentRes, ...classRes, ...hwRes, ...etutRes];
+    return [...islemler, ...pages, ...studentRes, ...classRes, ...hwRes, ...etutRes];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, isAdmin, students, classes, homeworks, etuts]);
 
