@@ -45,7 +45,7 @@ import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import type { PlanGroupKind } from '../../services/studyPlanService';
 import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kayıt
-import { planiAcIste, planSil } from '../../services/dersPlaniService';
+import { planGonder, planiAcIste, planSil } from '../../services/dersPlaniService';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
@@ -695,7 +695,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     }
     try {
       if (ogr.length) {
-        const sonuc = await benimOgrenciPlanlariniSil(ogr.map((r) => r.id));
+        const sonuc = await benimOgrenciPlanlariniSil(ogr.map((r) => ({ planId: r.id, studentId: r.studentId, weekStart: r.weekStart })));
         if (sonuc.silinen) silinenPlan += ogr.length;
         else hataSay += ogr.length; // hiçbir görev silinmedi: yetki yok ya da zaten silinmiş
         const haftaya = new Map<string, Student[]>();
@@ -716,11 +716,49 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         : { tone: 'success', text: `${silinenPlan} plan silindi.` }
     );
   };
+  // Aşama 592: Planlarım › Taslaklar'dan seçilenleri ödev olarak gönder. Sınıf planı: planGonder (öğrencilere veritabanı
+  // yansıtır, hedefler tazelenir). Öğrenci planı: yalnız benim görevlerim (setPlanItemsSent, hafta başına tek çağrı) +
+  // Soru Kaydet aktarımı (Gönder penceresiyle aynı yol). E-posta / WhatsApp gitmez.
+  const planlarimdanGonder = async (secilen: PlanOzeti[]) => {
+    const sinif = secilen.filter((r) => r.tur === 'sinif' && !r.gonderildiAt);
+    const ogr = secilen.filter((r) => r.tur === 'ogrenci' && !r.gonderildiAt);
+    let tamam = 0;
+    let hataSay = 0;
+    for (const r of sinif) {
+      try {
+        await planGonder(r.id, true);
+        tamam++;
+      } catch {
+        hataSay++;
+      }
+    }
+    if (sinif.length) void dataService.syncQuestionTargetsFromSupabase(true).catch(() => undefined);
+    const haftaya = new Map<string, string[]>();
+    for (const r of ogr) haftaya.set(r.weekStart, [...(haftaya.get(r.weekStart) || []), r.studentId]);
+    for (const [ws, ids] of haftaya) {
+      try {
+        const degisen = await setPlanItemsSent(ids, ws, true);
+        const gonderilen = ids.filter((id) => (degisen[id] || 0) > 0);
+        tamam += gonderilen.length;
+        hataSay += ids.length - gonderilen.length;
+        const list = students.filter((s) => gonderilen.includes(s.id));
+        if (list.length) await transferPlansForStudents(list, ws, canSubject);
+      } catch {
+        hataSay += ids.length;
+      }
+    }
+    if (ogr.length) void dataService.syncPlanWeekStarts();
+    say(
+      hataSay
+        ? { tone: 'warning', text: `${tamam} plan gönderildi; ${hataSay} plan gönderilemedi (yetkiniz yok, plan bölümü kapalı ya da zaten gönderilmiş).` }
+        : { tone: 'success', text: `${tamam} plan öğrencilere gönderildi.` }
+    );
+  };
   if (mode === 'liste') {
     return (
       <div id="study-plan" className="space-y-4">
         <div className="ui-card ui-card-pad">{modeSwitch}</div>
-        <HaftalikPlanlarim onAc={planlarimdanAc} ogrenciVar={(id) => students.some((s) => s.id === id)} students={students} onSil={planlarimdanSil} />
+        <HaftalikPlanlarim onAc={planlarimdanAc} ogrenciVar={(id) => students.some((s) => s.id === id)} students={students} onSil={planlarimdanSil} onGonder={planlarimdanGonder} />
       </div>
     );
   }
@@ -1037,7 +1075,7 @@ const ApplyPlanModal: React.FC<{
   const [customDate, setCustomDate] = useState(sourceWeek);
   const [classIds, setClassIds] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [send, setSend] = useState(false);
+  const [send, setSend] = useState(true); // Aşama 592: baştan işaretli (işaretsiz uygulanan planlar fark edilmeden taslak kalıyordu)
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
@@ -1188,7 +1226,7 @@ const ApplyPlanModal: React.FC<{
               <input type="checkbox" id="apply-send" checked={send} onChange={(e) => setSend(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[var(--color-brand)]" />
               <span className="text-sm">
                 <span className="font-semibold text-fg">Planlar hemen öğrencilere ödev olarak gönderilsin</span>
-                <span className="block text-xs text-muted">İşaretlemezseniz her öğrencinin planı taslak olarak kalır; sonra tek tek gönderebilirsiniz.</span>
+                <span className="block text-xs text-muted">İşareti kaldırırsanız her öğrencinin planı taslak kalır; sonra Planlarım › Taslaklar › Seç ile toplu gönderebilirsiniz.</span>
               </span>
             </label>
             <p className="text-xs text-muted">

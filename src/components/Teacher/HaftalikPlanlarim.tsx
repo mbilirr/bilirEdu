@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, Trash2, User as UserIcon } from 'lucide-react';
+import { CalendarRange, CheckSquare, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, Send, Trash2, User as UserIcon } from 'lucide-react';
+import { appConfirm } from '../../lib/appDialog'; // Aşama 592
 import type { Student } from '../../types';
 import { StudentSearchSelect } from '../Common/StudentSearchSelect'; // Aşama 591
 import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal'; // Aşama 591
@@ -21,6 +22,8 @@ import { YuklemeHatasi } from '../ui/Durum';
 //    satırlar (tur = 'sinif_ogrenci'; tıklayınca o öğrencinin o haftası açılır). Sayılar ve sekmeler yalnız planları sayar.
 //  * Aşama 591: öğrenci süzgeci (seçilen öğrencinin planları: kendi planı, içinde olduğu gönderilmiş sınıf planı, sınıfının
 //    taslak sınıf planı) ve seçerek silme ("Sil" → satır başında tik, en üstte "Tümünü seç"; onay penceresinden sonra silinir).
+//  * Aşama 592: düğme "Seç" oldu; seçim çubuğunda Taslaklar sekmesinde "Gönder (N)": seçilen taslaklar öğrencilere ödev
+//    olarak tek seferde gönderilir (sınıf planı planGonder, öğrenci planı yalnız benim görevlerim + Soru Kaydet aktarımı).
 // ============================================================================
 
 type Sekme = 'suren' | 'gecmis' | 'taslak';
@@ -58,7 +61,9 @@ export const HaftalikPlanlarim: React.FC<{
   students: Student[];
   /** Aşama 591: seçilen planları siler (hata olursa fırlatır); bittiğinde liste yeniden okunur */
   onSil: (planlar: PlanOzeti[]) => Promise<void>;
-}> = ({ onAc, ogrenciVar, students, onSil }) => {
+  /** Aşama 592: seçilen taslakları öğrencilere gönderir (hata olursa fırlatır) */
+  onGonder: (planlar: PlanOzeti[]) => Promise<void>;
+}> = ({ onAc, ogrenciVar, students, onSil, onGonder }) => {
   const bugun = ymd(new Date());
   const [sekme, setSekme] = useState<Sekme>('suren');
   const [from, setFrom] = useState(() => addDaysYmd(bugun, -ARALIK));
@@ -154,6 +159,33 @@ export const HaftalikPlanlarim: React.FC<{
       await yukle();
     }
   };
+  // Aşama 592: seçilen taslakları gönder (öğrenciler hemen görür; Sınıf / Öğrenci ekranından geri çekilebilir)
+  const [gonderiliyor, setGonderiliyor] = useState(false);
+  const taslakSecilen = useMemo(() => secilenler.filter((r) => !r.gonderildiAt), [secilenler]);
+  const gonder = async () => {
+    if (!taslakSecilen.length || gonderiliyor) return;
+    const ogr = taslakSecilen.filter((r) => r.tur === 'ogrenci').length;
+    const sinif = taslakSecilen.length - ogr;
+    const ok = await appConfirm({
+      title: 'Planlar gönderilsin mi?',
+      message: [
+        `${taslakSecilen.length} plan ödev olarak gönderilecek${ogr && sinif ? ` (${sinif} sınıf planı, ${ogr} öğrenci planı)` : ''}.`,
+        'Öğrenciler görevleri hemen görür; görevler Soru Kaydet hedeflerine de aktarılır.',
+        'E-posta / WhatsApp gönderilmez. Gerekirse Sınıf ya da Öğrenci ekranından geri çekebilirsiniz.',
+      ].join(' '),
+      confirmText: `${taslakSecilen.length} planı gönder`,
+      danger: false, // silme değil: kırmızı pencere olmasın
+    });
+    if (!ok) return;
+    setGonderiliyor(true);
+    try {
+      await onGonder(taslakSecilen);
+      setSilModu(false);
+    } finally {
+      setGonderiliyor(false);
+      await yukle();
+    }
+  };
   const silAciklama = useMemo(() => {
     const g = secilenler.filter((r) => !!r.gonderildiAt).length;
     const sinif = secilenler.filter((r) => r.tur === 'sinif').length;
@@ -224,11 +256,11 @@ export const HaftalikPlanlarim: React.FC<{
             disabled={!silModu && !liste.length}
             aria-pressed={silModu}
             onClick={() => setSilModu((v) => !v)}
-            title="Silinecek planları seçmek için"
-            aria-label={silModu ? 'Silme seçimini kapat' : 'Sil: silinecek planları seç'}
+            title="Göndermek ya da silmek için planları seç"
+            aria-label={silModu ? 'Seçimi kapat' : 'Seç: göndermek ya da silmek için planları seç'}
           >
-            <Trash2 />
-            {silModu ? 'Seçimi Kapat' : 'Sil'}
+            <CheckSquare />
+            {silModu ? 'Seçimi Kapat' : 'Seç'}
           </button>
           <button type="button" id="planlarim-excel" className={dugmeCls} disabled={!liste.length} onClick={() => void excel()} title="Bu sekmedeki planları Excel'e aktar">
             <FileSpreadsheet />
@@ -253,16 +285,30 @@ export const HaftalikPlanlarim: React.FC<{
             />
             Tümünü seç <span className="text-xs text-muted tabular-nums">({secilenler.length}/{liste.length})</span>
           </label>
+          <div className="flex flex-wrap items-center gap-2">
+          {sekme === 'taslak' && (
+            <button
+              type="button"
+              id="planlarim-secilenleri-gonder"
+              className="ui-btn ui-btn-primary ui-btn-sm w-32 justify-center active:scale-[0.97]"
+              disabled={!taslakSecilen.length || gonderiliyor || siliniyor}
+              onClick={() => void gonder()}
+            >
+              <Send />
+              {gonderiliyor ? 'Gönderiliyor…' : `Gönder (${taslakSecilen.length})`}
+            </button>
+          )}
           <button
             type="button"
             id="planlarim-secilenleri-sil"
             className="ui-btn ui-btn-danger ui-btn-sm w-32 justify-center active:scale-[0.97]"
-            disabled={!secilenler.length || siliniyor}
+            disabled={!secilenler.length || siliniyor || gonderiliyor}
             onClick={() => setSilOnay(true)}
           >
             <Trash2 />
             {siliniyor ? 'Siliniyor…' : `Sil (${secilenler.length})`}
           </button>
+          </div>
         </div>
       )}
 
@@ -327,7 +373,7 @@ export const HaftalikPlanlarim: React.FC<{
                       e.stopPropagation();
                       tikla?.();
                     }}
-                    title={secilebilir ? 'Silmek için seç' : acilir ? (ogr ? 'Öğrencinin bu haftasını aç' : 'Planı aç') : 'Bu öğrenci listenizde değil'}
+                    title={secilebilir ? 'Seç' : acilir ? (ogr ? 'Öğrencinin bu haftasını aç' : 'Planı aç') : 'Bu öğrenci listenizde değil'}
                     className={cx('min-w-0 flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-default', alt && 'pl-8')}
                   >
                     {secilebilir && (
