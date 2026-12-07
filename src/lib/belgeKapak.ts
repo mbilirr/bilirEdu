@@ -4,7 +4,7 @@
 //  • Depoda belgenin yanında durur (belge/<kullanıcı>/kapak/<belge>.webp); belgeyi gören kapağı da görür.
 //  • Rafta yalnız ekrandaki kartların kapakları tek istekte imzalı bağlantıyla gelir; tarayıcı önbelleğe alır.
 // ============================================================================
-import { loadPdfJs } from './deneme/kitapcik';
+// Aşama 597 (hız raporu H8): kitapçık modülü yalnız kapak üretilirken iner (eskiden veri katmanı üzerinden ana dosyaya giriyordu)
 
 export const KAPAK_EN = 320;
 
@@ -36,6 +36,7 @@ export async function sayfadanKapak(page: any, sayfaSayisi: number): Promise<Kap
 /** Seçilen PDF dosyasının kapağı; okunamazsa null (yükleme yine olur, kapak düz görünür) */
 export async function pdfKapakUret(dosya: File): Promise<Kapak | null> {
   try {
+    const { loadPdfJs } = await import('./deneme/kitapcik');
     const lib = await loadPdfJs();
     const doc = await lib.getDocument({ data: new Uint8Array(await dosya.arrayBuffer()), isEvalSupported: false }).promise;
     try {

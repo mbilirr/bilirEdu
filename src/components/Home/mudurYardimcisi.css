@@ -35,8 +35,10 @@
 
 /* başlık */
 .my-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(1 * var(--ak-rem)); flex-wrap: wrap; }
-.my-live { width: calc(0.5 * var(--ak-rem)); height: calc(0.5 * var(--ak-rem)); border-radius: 50%; background: var(--brand); animation: my-ping 1.8s var(--out) infinite; }
-@keyframes my-ping { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 60%, transparent); } to { box-shadow: 0 0 0 calc(0.5 * var(--ak-rem)) transparent; } }
+.my-live { position: relative; width: calc(0.5 * var(--ak-rem)); height: calc(0.5 * var(--ak-rem)); border-radius: 50%; background: var(--brand); }
+/* Aşama 597 (hız raporu H7): halka transform + opacity ile (box-shadow animasyonu her karede yeniden boyuyordu) */
+.my-live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--brand); opacity: .6; animation: my-ping 1.8s var(--out) infinite; will-change: transform, opacity; pointer-events: none; }
+@keyframes my-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(3); opacity: 0; } }
 .my-hero .od-lede b.bad { color: var(--danger-fg); }
 .my-eye { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); }
 .my-hero .acts { display: flex; gap: calc(0.5 * var(--ak-rem)); align-items: center; flex-wrap: wrap; } /* Aşama 459: kapsam seçimi + Kurum raporu */
@@ -165,4 +167,4 @@
   .my-mapscroll { padding: calc(1 * var(--ak-rem)); }
   .my-stat .v { font-size: calc(1.5 * var(--ak-rem)); }
 }
-@media (prefers-reduced-motion: reduce) { .ak-myrd *, .my-ctip { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ak-myrd *, .my-ctip, .my-live::after { animation: none !important; } .my-live::after { opacity: 0; } }

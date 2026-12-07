@@ -8,6 +8,9 @@ import { teacherNavFor } from './navItems';
 import { IconBox, OverlayLayer, cx, type Tone } from '../ui/kit'; // Aşama 191: OverlayLayer
 import { setQuickFocus, type QuickFocusType } from '../../lib/quickFocus';
 import { kisayollariAc } from './Kisayollar';
+// Aşama 597: olay ve açma işlevi küçük kabukta (aramaPaleti.tsx); bu pencere ilk açılışta tembel iner
+import { OPEN_SEARCH_EVENT } from './aramaPaleti';
+export { OPEN_SEARCH_EVENT, openCommandPalette } from './aramaPaleti';
 
 // Türkçe harfleri sadeleştirerek arama: "ogrenci" yazınca "Öğrenci" bulunur
 export const normalizeTr = (s: string) =>
@@ -48,16 +51,15 @@ interface ResultItem {
   run: () => void;
 }
 
-export const OPEN_SEARCH_EVENT = 'app-open-search';
-export const openCommandPalette = () => window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
 
 export const CommandPalette: React.FC<{
   isAdmin: boolean;
   students: Student[];
   classes: ClassGroup[];
   onNavigate: (tab: TeacherTabType) => void;
-}> = ({ isAdmin, students, classes, onNavigate }) => {
-  const [open, setOpen] = useState(false);
+  ilkAcik?: boolean; // Aşama 597: kabuk ilk kısayolda yükler; pencere açık başlar
+}> = ({ isAdmin, students, classes, onNavigate, ilkAcik = false }) => {
+  const [open, setOpen] = useState(ilkAcik);
   // Aşama 349b: ödev ve etütler kendi aboneliğiyle (ana kabuk bu değişikliklerde her sayfayı yeniden çizmez);
   // pencere kapalıyken liste okunmaz
   const surum = useDataVersion(['etut', 'odev']);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, Suspense, startTransition } from 'react';
 import { GraduationCap, ArrowLeft, Eye, ShieldCheck } from 'lucide-react';
 import { Navbar } from './components/Navbar';
-import { CommandPalette } from './components/Layout/CommandPalette';
+import { AramaPaleti } from './components/Layout/aramaPaleti'; // Aşama 597: pencere tembel
 import { Kisayollar } from './components/Layout/Kisayollar'; // Aşama 316
 import { TeacherBottomNav } from './components/Layout/BottomNav';
 import { anaSayfaTuru } from './components/Home/anaSayfaSecimi'; // Aşama 244
@@ -17,7 +17,7 @@ import { NetworkSyncStatusBanner } from './components/Common/NetworkSyncStatusBa
 import { GeriAlCubugu } from './components/Common/GeriAlCubugu'; // Aşama 306
 import { BildirimKatmani } from './components/Common/BildirimKatmani'; // Aşama 348
 import { OturumUyarisi } from './components/Common/OturumUyarisi'; // Aşama 344
-import { useGorulmemisEtutNotu } from './components/Teacher/EtutNotesInbox';
+import { useGorulmemisEtutNotu } from './components/Teacher/etutNotlari'; // Aşama 597: yalnız sayaç (ekran tembel)
 import { useVeriSecici } from './lib/useDataVersion'; // Aşama 349b
 import { sayfaKonulari } from './lib/sayfaKonulari'; // Aşama 349b
 import { dataService, type VeriKonusu } from './services/dataService';
@@ -617,7 +617,17 @@ export default function App() {
     if (sessionRole === 'student') return prefetchModules(STUDENT_LOADERS);
     if (sessionRole !== 'teacher') return;
     const order: Array<keyof typeof PAGE_LOADERS> = ['students', 'homework', 'etuts', 'messages', 'grades', 'question_tracking', 'deneme', 'archive'];
-    return prefetchModules(order.filter((t) => dataService.canUseTab(t as TeacherTabType)).map((t) => PAGE_LOADERS[t]));
+    // Aşama 597 (hız raporu H9): Deneme (≈220 KB) yalnız denemeyle işi olan rollerde önceden iner; öteki öğretmen
+    // Deneme'yi açınca indirir. Rol bilgisi sıra o parçaya gelince (kurum bilgisi gelmişken) sorulur.
+    const denemeIsi = () =>
+      dataService.isHeadAdmin() ||
+      dataService.isKurumAdmin() ||
+      ['olcme_degerlendirme', 'mudur', 'mudur_yardimcisi', 'rehberlik'].some((r) => dataService.hasRole(r));
+    return prefetchModules(
+      order
+        .filter((t) => dataService.canUseTab(t as TeacherTabType))
+        .map((t) => (t === 'deneme' ? () => (denemeIsi() ? PAGE_LOADERS.deneme() : Promise.resolve()) : PAGE_LOADERS[t]))
+    );
   }, [sessionRole]);
   // Aşama 461: girişte (ve hesap değişince) bu cihazın bildirimi oturumdaki hesaba bağlanır; tarayıcı aboneliği kaybolduysa
   // izin varsa sessizce onarılır. Ana sayfa kartları aynı sonucu bekler (tek istek). Açılışı yavaşlatmasın diye 3 sn sonra.
@@ -1160,7 +1170,7 @@ export default function App() {
 
       {/* Öğretmen: hızlı arama (Ctrl+K) ve telefon alt menüsü */}
       {activeTeacher && (
-        <CommandPalette
+        <AramaPaleti
           isAdmin={isAdminTeacher}
           students={students}
           classes={classes}

@@ -12,7 +12,7 @@ import { HesapSecPencere, BagliHesaplarPencere } from './Auth/HesapSecimi'; // A
 import { bagliHesaplar, bagliKullanilir, gozuBagYonetimi, readBagli, readGecis, sahipKarti } from '../lib/kurumGecis'; // Aşama 256 / 263 / 267
 import { ogretmenMenuOgeleri } from './Layout/SolMenu'; // Aşama 448 · 457: tablet üst sırası sol menüyle aynı gruplar
 import { AltSayfaMenusu } from './Layout/BottomNav'; // Aşama 448
-import { openCommandPalette } from './Layout/CommandPalette';
+import { openCommandPalette } from './Layout/aramaPaleti'; // Aşama 597
 import { kisayollariAc } from './Layout/Kisayollar'; // Aşama 316
 import { ThemeToggle, cx } from './ui/kit';
 import { KurumSecici, KurumGecisSeridi } from './Layout/KurumSecici';

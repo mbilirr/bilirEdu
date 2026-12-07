@@ -1,12 +1,13 @@
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { BookOpenCheck, StickyNote, Search, CalendarDays, User, CheckCheck } from 'lucide-react';
-import type { Etut, EtutStudentAttendance } from '../../types';
 import { dataService } from '../../services/dataService';
-import { useDataVersion, useVeriSecici } from '../../lib/useDataVersion';
-import { useSeenIds } from '../../lib/useSeenIds';
 import { etutTeacherNames } from '../../lib/etutStatus';
 import { cx } from '../ui/kit';
-import { SelectBox, inputCls, localDateStr, addDays } from './FormParts';
+import { SelectBox, inputCls } from './FormParts';
+// Aşama 597: veri ve sayaç kısmı ayrı dosyada (ana dosyaya yalnız o girer)
+import { ETUT_NOTE_DAYS, weekStartStr, type EtutNoteItem, type useEtutNotes } from './etutNotlari';
+export { ETUT_NOTE_DAYS, collectEtutNotes, useEtutNotes, useGorulmemisEtutNotu } from './etutNotlari';
+export type { EtutNoteItem } from './etutNotlari';
 import { usePagedList, ShowMoreBar, useMediaQuery } from '../../lib/listPaging';
 import { matchTurkishSearch, turkishCompare } from '../../utils/turkishSearch';
 
@@ -18,59 +19,7 @@ import { matchTurkishSearch, turkishCompare } from '../../utils/turkishSearch';
 // Görülen notlar bu tarayıcıda hatırlanır; yeni (görülmemiş) notlar kalın ve renkli görünür.
 // ============================================================================
 
-/** Kaç gün öncesine kadarki notlar listelensin */
-export const ETUT_NOTE_DAYS = 30;
-
-export interface EtutNoteItem {
-  id: string;
-  etut: Etut;
-  studentId: string;
-  studentName: string;
-  className: string;
-  status: EtutStudentAttendance['status'];
-  topic: string; // etüt konusundan farklı anlatılan konu ('' = yok)
-  note: string; // öğrenci hakkında not ('' = yok)
-  at: string; // ISO ya da YYYY-MM-DD
-}
-
 const STATUS_TEXT: Record<string, string> = { present: 'Geldi', absent: 'Gelmedi', late: 'Geç kaldı', excused: 'İzinli' };
-
-const clean = (s?: string) => (s || '').replace(/\s+/g, ' ').trim();
-
-/** Etütlerin yoklama kayıtlarından not / farklı konu içeren satırları çıkarır (en yeni üstte) */
-export function collectEtutNotes(etuts: Etut[], studentInfo: Map<string, { name: string; className: string }>): EtutNoteItem[] {
-  const cutoff = new Date(Date.now() - ETUT_NOTE_DAYS * 86400000);
-  const cutoffYmd = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
-  const out: EtutNoteItem[] = [];
-  for (const e of etuts) {
-    if ((e.date || '').slice(0, 10) < cutoffYmd) continue;
-    const att = e.studentAttendance || {};
-    for (const [sid, rec] of Object.entries(att)) {
-      if (!rec) continue;
-      const note = clean(rec.note);
-      const rawTopic = clean(rec.topic);
-      // Etüdün kendi konusuyla aynıysa "farklı konu" sayılmaz
-      const topic = rawTopic && rawTopic.toLocaleLowerCase('tr-TR') !== clean(e.topic).toLocaleLowerCase('tr-TR') ? rawTopic : '';
-      if (!note && !topic) continue;
-      const info = studentInfo.get(sid);
-      if (!info) continue; // öğretmenin göremediği öğrenci
-      const at = rec.updatedAt || rec.markedAt || e.date || '';
-      out.push({
-        // Not / konu değişirse yeni bilgi sayılır (yeniden "yeni" görünür)
-        id: `${e.id}:${sid}:${note}|${topic}`,
-        etut: e,
-        studentId: sid,
-        studentName: info.name || rec.studentName || 'Öğrenci',
-        className: info.className,
-        status: rec.status,
-        topic,
-        note,
-        at,
-      });
-    }
-  }
-  return out.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
-}
 
 const whenText = (iso: string) => {
   if (!iso) return '';
@@ -78,48 +27,6 @@ const whenText = (iso: string) => {
   if (isNaN(d.getTime())) return iso;
   return d.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
-
-/** Bu haftanın pazartesisi (YYYY-MM-DD) */
-const weekStartStr = () => {
-  const now = new Date();
-  return localDateStr(addDays(now, -((now.getDay() + 6) % 7)));
-};
-
-const etutNotlariniTopla = (): EtutNoteItem[] => {
-  const info = new Map(dataService.getStudents().map((s) => [s.id, { name: s.name, className: s.className || '' }] as const));
-  return collectEtutNotes(dataService.getVisibleEtuts(), info);
-};
-// Aşama 113: sayaç, listenin açılıştaki dönemiyle aynı aralığı sayar (tüm kurumu gören: bu hafta, diğerleri: son 30 gün)
-const gorulmemisSay = (items: EtutNoteItem[], seen: Set<string>): number => {
-  const since = dataService.seesAllEtuts() ? weekStartStr() : '';
-  return items.filter((x) => !seen.has(x.id) && (!since || (x.etut.date || '').slice(0, 10) >= since)).length;
-};
-const gorulduAnahtari = () => `tchr_etutnote_seen_${dataService.getCurrentTeacher()?.id || 'x'}`;
-
-/** Mesajlar sekmesi: etüt notları listesi ve görülmemiş sayısı */
-export function useEtutNotes() {
-  const version = useDataVersion(['etut']);
-  const [seen, markSeen] = useSeenIds(gorulduAnahtari());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const items = useMemo(etutNotlariniTopla, [version]);
-  const unseen = gorulmemisSay(items, seen);
-  return { items, seen, markSeen, unseen };
-}
-
-/**
- * Aşama 349b: üst menüdeki Mesajlar sayacı için yalnız sayı. Ana kabuk (App) bunu kullanır: etüt değiştiğinde
- * sayı aynı kaldıkça bütün ekran yeniden çizilmez.
- */
-export function useGorulmemisEtutNotu(): number {
-  const [seen] = useSeenIds(gorulduAnahtari());
-  const onbellek = useRef<{ v: number; items: EtutNoteItem[] } | null>(null);
-  return useVeriSecici(['etut'], () => {
-    if (!dataService.canSeeEtutNotesTab()) return 0; // Aşama 578: sekmeyi göremeyene sayılmaz (menü sayacı sayfayla aynı)
-    const v = dataService.veriSurumu;
-    if (!onbellek.current || onbellek.current.v !== v) onbellek.current = { v, items: etutNotlariniTopla() };
-    return gorulmemisSay(onbellek.current.items, seen);
-  });
-}
 
 export const EtutNotesInbox: React.FC<{ notes: ReturnType<typeof useEtutNotes> }> = ({ notes }) => {
   const { items, seen, markSeen } = notes;

@@ -6,7 +6,7 @@ import type { TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
 import { BOTTOM_NAV_PRIMARY } from './navItems';
 import { IconBox, OverlayLayer, cx } from '../ui/kit'; // Aşama 191: OverlayLayer
-import { openCommandPalette } from './CommandPalette';
+import { openCommandPalette } from './aramaPaleti'; // Aşama 597
 
 // ============================================================================
 // Aşama 448: ALT SAYFA SEÇİMİ (900 px ve altı). Sayfanın üstündeki sekme düğmeleri kaldırıldığı için alt sayfalara

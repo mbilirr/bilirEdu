@@ -541,6 +541,22 @@ export async function bagliHesaplar(yonetim = false): Promise<BagliHesap[]> {
   const g = readGecis();
   if (g?.bagli) return g.bagliListe || [g.bagli];
   if (!bagliKullanilir() && !(yonetim && gozuBagYonetimi())) return [];
+  // Aşama 597 (hız raporu H6): açılışta App (hesap seçimi) ve üst çubuk aynı listeyi art arda iki kez okuyordu.
+  // Aynı oturumda 5 sn içindeki okumalar tek isteği paylaşır; bağ eklenince / kaldırılınca önbellek silinir.
+  const anahtar = `${dataService.getAuthSession()?.user?.id || ''}|${yonetim ? 1 : 0}|${gozuBagYonetimi() ? 1 : 0}`;
+  const o = bagliOnbellek;
+  if (o && o.anahtar === anahtar && Date.now() - o.zaman < 5000) return o.p;
+  const p = bagliHesaplarOku();
+  bagliOnbellek = { anahtar, zaman: Date.now(), p };
+  p.catch(() => {
+    if (bagliOnbellek?.p === p) bagliOnbellek = null;
+  });
+  return p;
+}
+
+let bagliOnbellek: { anahtar: string; zaman: number; p: Promise<BagliHesap[]> } | null = null;
+
+async function bagliHesaplarOku(): Promise<BagliHesap[]> {
   // Aşama 269: hedef_head sütunu (sistem sahibine ters bağ); 269 SQL'i kurulmadıysa sütunsuz okunur
   let { data, error } = (await supabase.from('bagli_hesaplar').select('hedef_auth_id,hedef_ad,kurum_ad,olusturma,hedef_head').order('olusturma')) as {
     data: any[] | null;
@@ -560,25 +576,30 @@ export async function bagliHesaplar(yonetim = false): Promise<BagliHesap[]> {
 
 /** Kullanıcı adı (ya da e-posta) ve o hesabın şifresiyle hesap bağlar (giriş yapılan ana hesapta) */
 export async function hesapBagla(kullanici: string, sifre: string): Promise<BagliHesap> {
+  bagliOnbellek = null; // Aşama 597
   const gozu = gozuBagYonetimi(); // Aşama 267: gözüyle bakışta da şifreyle; sunucu ayrıca bakış kaydını doğrular
   if (!gozu && (!bagliKullanilir() || readGecis())) throw new Error('Hesap bağlama giriş yaptığınız ana hesapta yapılır.');
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error('Oturum bulunamadı; lütfen yeniden giriş yapın.');
   const robot = await robotJetonu(); // Aşama 309: sunucu şifreyi bu jetonla sınar
   const out = await kurumApi(data.session.access_token, { action: gozu ? 'gozuBagla' : 'bagla', kullanici, sifre, robot });
+  bagliOnbellek = null; // Aşama 597: arada okunan eski liste kalmasın
   return out.hesap as BagliHesap;
 }
 
 /** Bağı kaldırır (hesap silinmez, yalnız bağ) */
 export async function hesapBagKaldir(authUserId: string): Promise<void> {
+  bagliOnbellek = null; // Aşama 597
   if (gozuBagYonetimi()) {
     // Aşama 267: gözüyle bakışta sunucu üzerinden (iki yön birlikte, bakış kaydına yazılır)
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new Error('Oturum bulunamadı; lütfen yeniden giriş yapın.');
     await kurumApi(data.session.access_token, { action: 'gozuBagKaldir', authUserId });
+    bagliOnbellek = null; // Aşama 597
     return;
   }
   const { error } = await supabase.from('bagli_hesaplar').delete().eq('hedef_auth_id', authUserId);
+  bagliOnbellek = null; // Aşama 597
   if (error) throw new Error(error.message);
   hesapTercihYaz(null);
 }

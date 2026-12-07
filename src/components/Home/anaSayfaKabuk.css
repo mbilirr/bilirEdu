@@ -190,8 +190,11 @@
 
 /* Durum noktası ve kısa bildirim */
 .ak-dot { width: calc(0.5 * var(--ak-rem)); height: calc(0.5 * var(--ak-rem)); border-radius: 50%; background: currentColor; flex-shrink: 0; display: inline-block; }
-.ak-dot.live { animation: ak-pulse 1.8s var(--out) infinite; }
-@keyframes ak-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); } 100% { box-shadow: 0 0 0 calc(0.5 * var(--ak-rem)) transparent; } }
+/* Aşama 597 (hız raporu H7): halka box-shadow yerine ayrı katmanda transform + opacity ile büyür (telefonda her karede
+   yeniden boyama yok; görünüm aynı: nokta çevresinde 0,5 rem'e açılıp sönen halka) */
+.ak-dot.live { position: relative; }
+.ak-dot.live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; opacity: .55; animation: ak-pulse 1.8s var(--out) infinite; will-change: transform, opacity; pointer-events: none; }
+@keyframes ak-pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(3); opacity: 0; } }
 .ak-toast { position: fixed; left: 50%; bottom: calc(1.75 * var(--ak-rem)); z-index: var(--z-bildirim); transform: translate(-50%, 0); max-width: calc(100vw - calc(2 * var(--ak-rem))); min-height: calc(2.625 * var(--ak-rem)); padding: calc(0.625 * var(--ak-rem)) calc(1.25 * var(--ak-rem)); border-radius: 999px; display: flex; align-items: center; background: var(--ink); color: #fff; font-size: calc(0.8125 * var(--ak-rem)); box-shadow: var(--pop); animation: ak-toast .5s var(--spring) both; }
 .ak-toast.bad { background: var(--red); }
 @keyframes ak-toast { from { opacity: 0; transform: translate(-50%, calc(1.5 * var(--ak-rem))); } to { opacity: 1; transform: translate(-50%, 0); } }
@@ -286,6 +289,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ak *, .ak-sheet, .ak-scrim { animation: none !important; transition: none !important; }
+  .ak-dot.live::after { animation: none !important; opacity: 0; } /* Aşama 597 */
 }
 
 @media (max-width: 767px) { .ak-toast { bottom: 5.5rem; } }

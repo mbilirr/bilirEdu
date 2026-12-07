@@ -116,6 +116,7 @@ export function useSeenIds(storageKey: string, limit = 400) {
   // Anahtar değişince (ör. başka öğretmen) ve başka bir ekran işaretleyince yeniden oku
   useEffect(() => {
     setSeen(read(storageKey));
+    if (!storageKey) return; // Aşama 597: anahtarsız (ör. öğrencide öğretmen sayacı) sunucuya sorulmaz
     const onChange = (e: Event) => {
       if ((e as CustomEvent<string>).detail === storageKey) setSeen(read(storageKey));
     };
@@ -132,6 +133,7 @@ export function useSeenIds(storageKey: string, limit = 400) {
 
   const markSeen = useCallback(
     (ids: string[]) => {
+      if (!storageKey) return; // Aşama 597
       const prev = read(storageKey);
       const fresh = ids.filter((id) => !!id && !prev.has(id));
       if (!fresh.length) return;

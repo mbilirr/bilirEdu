@@ -2323,6 +2323,10 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         this.syncStudentNotifications(),
       ]);
       this.lastFullSyncAt = Date.now();
+      // Aşama 597 (hız raporu H6): açılıştaki tam eşitleme kurum durumunu, yetkileri ve bölüm ayarını zaten okudu;
+      // hafif yoklama 10 sn sonra aynı iki isteği yeniden atıyordu. Bir sonraki yoklama 1 dk sonra. Yalnız ilk (ya da elle)
+      // eşitlemede: arka plan eşitlemesi yoklamayı ötelemez (öğrencide yoklama listesi orada 10 dakikada bir okunur).
+      if (!isBackground || this.lightPollAt === 0) this.lightPollAt = Date.now();
       // Aşama 84: arka plan eşitlemesinde hiçbir veri değişmediyse ekran yeniden çizdirilmez
       if (!isBackground || this.dataVersion !== versionBefore) this.notify();
       else this.lastSyncTimestamp = Date.now();
