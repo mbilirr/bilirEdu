@@ -23,3 +23,32 @@ export function enYakinPlanHaftasi(haftalar: string[], gun: string): string | nu
   }
   return kapsayan || gelecek;
 }
+
+// ============================================================================
+// Aşama 593: öğrenci planında hafta ileri / geri — plan hangi günde başlarsa başlasın o haftanın planı açılır.
+// Hedef = şu anki başlangıç ± 7 gün. Hedefe en yakın (en çok 6 gün uzak) plan başlangıcı seçilir; yalnız gidilen
+// yöndekiler (ileri: şu ankinden sonra, geri: önce) — aynı plana takılıp kalınmaz. Eşitlikte gidilen yöndeki seçilir.
+// Plan yoksa null (ekran düz hedef haftaya geçer).
+// ============================================================================
+const gunNo = (ws: string) => {
+  const [y, m, d] = ws.split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+};
+export function yondekiPlanHaftasi(haftalar: string[], simdiki: string, yon: 1 | -1): string | null {
+  if (!YMD.test(simdiki)) return null;
+  const hedef = gunNo(simdiki) + 7 * yon;
+  let en: string | null = null;
+  let enFark = Infinity;
+  for (const ws of haftalar) {
+    if (!YMD.test(ws)) continue;
+    const g = gunNo(ws);
+    if (yon > 0 ? g <= gunNo(simdiki) : g >= gunNo(simdiki)) continue;
+    const fark = Math.abs(g - hedef);
+    if (fark > 6) continue;
+    if (fark < enFark || (fark === enFark && en !== null && (yon > 0 ? g > gunNo(en) : g < gunNo(en)))) {
+      en = ws;
+      enFark = fark;
+    }
+  }
+  return en;
+}

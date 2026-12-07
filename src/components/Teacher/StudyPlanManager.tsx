@@ -14,6 +14,7 @@ import {
   benimOgrenciPlanlariniSil,
   listBooks,
   ogrenciPlanHaftasi,
+  ogrenciYondekiPlanHaftasi,
   loadPlan,
   planItemOwnership,
   setPlanItemsSent,
@@ -543,7 +544,24 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   }, [loading, shownItems]);
   const [booksOpen, setBooksOpen] = useState(false);
 
-  const shiftWeek = (delta: number) => setWeekStart((w) => addDaysYmd(w, delta * 7));
+  // Aşama 593: öğrenci planında ileri / geri: o haftanın planı (başlangıç günü farklı olsa da) açılır, başlangıç günü
+  // planınkine geçer; plan yoksa düz bir hafta. Hızlı art arda basışta en son basışın sonucu geçerli olur.
+  const kaydirSira = useRef(0);
+  const kaydirHedef = useRef<string | null>(null);
+  const shiftWeek = (delta: number) => {
+    if (mode !== 'student' || !studentId) return setWeekStart((w) => addDaysYmd(w, delta * 7));
+    const yon: 1 | -1 = delta > 0 ? 1 : -1;
+    const simdiki = kaydirHedef.current || weekStart;
+    const duz = addDaysYmd(simdiki, 7 * yon);
+    kaydirHedef.current = duz;
+    const my = ++kaydirSira.current;
+    void ogrenciYondekiPlanHaftasi(studentId, simdiki, yon).then((ws) => {
+      if (my !== kaydirSira.current) return;
+      kaydirHedef.current = null;
+      if (ws) openWeek(ws);
+      else setWeekStart(duz);
+    });
+  };
   const thisWeek = weekStartOf(new Date(), startDay);
 
   if (!students.length) {

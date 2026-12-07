@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { enYakinPlanHaftasi } from '../lib/planHaftasi'; // Aşama 590
+import { enYakinPlanHaftasi, yondekiPlanHaftasi } from '../lib/planHaftasi'; // Aşama 590, 593
 import { newId } from '../lib/ids';
 import { callMail, callMailOnce, type MailResult } from '../lib/mailApi';
 import { dataService } from './dataService';
@@ -465,6 +465,20 @@ export async function unsendPlan(studentId: string, weekStart: string): Promise<
 
 // Seçili haftayla çakışan (farklı başlangıç günlü) kayıtlı planları bulur; öğretmen bunlara tek tıkla geçebilir
 // Aşama 590: seçilince planı aç (kural lib/planHaftasi.ts)
+/** Aşama 593: hafta ileri / geri — gidilen yönde, hedef haftaya en yakın (6 gün içinde) başlayan planın başlangıcı (yoksa null) */
+export async function ogrenciYondekiPlanHaftasi(studentId: string, simdiki: string, yon: 1 | -1): Promise<string | null> {
+  if (!studentId) return null;
+  const hedef = addDaysYmd(simdiki, 7 * yon);
+  const res = await supabase
+    .from('study_plan_items')
+    .select('week_start')
+    .eq('student_id', studentId)
+    .gte('week_start', addDaysYmd(hedef, -6))
+    .lte('week_start', addDaysYmd(hedef, 6))
+    .limit(500);
+  if (res.error) return null; // yardımcı; okunamazsa düz hedef haftaya geçilir
+  return yondekiPlanHaftasi((res.data || []).map((r: any) => String(r.week_start)), simdiki, yon);
+}
 /** Öğrencinin bugün ve önümüzdeki iki haftadaki görevli planlarının başlangıçları (bütün öğretmenler; ekran da öyle gösterir) */
 export async function ogrenciPlanHaftasi(studentId: string, gun: string): Promise<string | null> {
   if (!studentId) return null;
@@ -772,23 +786,32 @@ export async function updatePlanItems(ids: string[], draft: PlanItemDraft): Prom
  * kalan görevlerden veritabanında kendiliğinden güncellenir. Dönen: silinen satır ve Soru Kaydet'i yeniden eşitlenecek
  * (gönderilmiş görevi silinen) öğrenci + hafta çiftleri.
  */
-export async function benimOgrenciPlanlariniSil(planIds: string[]): Promise<{ silinen: number; gonderilmis: { studentId: string; weekStart: string }[] }> {
+export async function benimOgrenciPlanlariniSil(
+  planlar: { planId: string; studentId: string; weekStart: string }[]
+): Promise<{ silinen: number; gonderilmis: { studentId: string; weekStart: string }[] }> {
   const me = await myIdentity();
   if (!me.uid) throw new Error('Oturum bulunamadı.');
   let silinen = 0;
   const g = new Map<string, { studentId: string; weekStart: string }>();
-  for (const part of chunks(Array.from(new Set(planIds.filter(Boolean))), 100)) {
-    const res = await supabase
-      .from('study_plan_items')
-      .delete()
-      .in('plan_id', part)
-      .eq('created_by', me.uid)
-      .is('kaynak_gorev', null)
-      .select('student_id,week_start,sent_at');
-    if (res.error) fail(res.error, 'Planlar silinemedi.');
-    for (const r of (res.data || []) as any[]) {
-      silinen++;
-      if (r.sent_at) g.set(`${r.student_id}|${r.week_start}`, { studentId: String(r.student_id), weekStart: String(r.week_start) });
+  // Satır tam eşleşir: aynı hafta + aynı plan + aynı öğrenci (plan kimliği başka haftada da geçse oradaki görev silinmez)
+  const q = (v: string) => `"${String(v).replace(/["\\]/g, '')}"`;
+  const haftaya = new Map<string, { planId: string; studentId: string }[]>();
+  for (const p of planlar) if (p.planId && p.studentId && p.weekStart) haftaya.set(p.weekStart, [...(haftaya.get(p.weekStart) || []), p]);
+  for (const [ws, list] of haftaya) {
+    for (const part of chunks(list, 40)) {
+      const res = await supabase
+        .from('study_plan_items')
+        .delete()
+        .eq('week_start', ws)
+        .eq('created_by', me.uid)
+        .is('kaynak_gorev', null)
+        .or(part.map((p) => `and(plan_id.eq.${q(p.planId)},student_id.eq.${q(p.studentId)})`).join(','))
+        .select('student_id,week_start,sent_at');
+      if (res.error) fail(res.error, 'Planlar silinemedi.');
+      for (const r of (res.data || []) as any[]) {
+        silinen++;
+        if (r.sent_at) g.set(`${r.student_id}|${r.week_start}`, { studentId: String(r.student_id), weekStart: String(r.week_start) });
+      }
     }
   }
   return { silinen, gonderilmis: [...g.values()] };
