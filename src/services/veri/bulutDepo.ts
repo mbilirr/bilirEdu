@@ -472,7 +472,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     table: 'messages' | 'grades' | 'attendance' | 'etuts' | 'etut_yoklama' | 'question_targets' | RawTable, // Aşama 517
     isBackground: boolean,
     localIds: () => Iterable<string>,
-    opts: { order?: string; ascending?: boolean; columns?: string },
+    opts: { order?: string; ascending?: boolean; columns?: string; pencere?: (q: any) => any }, // Aşama 595: pencere
     full: () => Promise<{ data: any[] | null; error: any }>
   ): Promise<{ mode: 'full'; data: any[] } | { mode: 'delta'; data: any[]; removed: Set<string> | null } | { mode: 'error'; error: any }> {
     // Aşama 510: okuma sürerken portal değişirse sonuç (ve artımlı okuma işareti) hiçbir görünüme yazılmaz; yarım kalan
@@ -503,7 +503,10 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     if (Number.isNaN(markMs)) return runFull();
     // 1 dakika geriden başlanır: o sırada kaydı süren işlemler kaçmaz (aynı satırın tekrar gelmesi zararsızdır)
     const since = new Date(markMs - 60000).toISOString();
-    const d = await fetchAllRows(table, (q: any) => q.gte('updated_at', since), opts);
+    // Aşama 595: pencere (ör. bu eğitim yılı) değişenlere ve kimlik listesine de uygulanır; yoksa pencere dışındaki
+    // eski kayıtlar "eksik" sayılıp yeniden inerdi
+    const pencere = opts.pencere || ((q: any) => q);
+    const d = await fetchAllRows(table, (q: any) => pencere(q).gte('updated_at', since), opts);
     if (bayat()) return PORTAL_DEGISTI; // Aşama 510
     if (d.error || !Array.isArray(d.data)) return runFull();
     let rows: any[] = d.data;
@@ -513,7 +516,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     // Aşama 193: öğrenci / öğretmen / sınıf / iletişim satırları da yetki değişince görünür ya da görünmez olur
     // (satırın kendisi değişmeden); bunlarda da kimlik listesi her yenilemede sorulur (yalnız "id" sütunu)
     if (table === 'etuts' || BulutDepoKatmani.IDS_EVERY_SYNC.has(table) || Date.now() - st.idsAt >= BulutDepoKatmani.DELTA_RECONCILE_MS) {
-      const ids = await fetchAllRows(table, undefined, { columns: 'id' });
+      const ids = await fetchAllRows(table, opts.pencere, { columns: 'id' });
       if (bayat()) return PORTAL_DEGISTI; // Aşama 510
       if (!ids.error && Array.isArray(ids.data)) {
         const server = new Set<string>(ids.data.map((r: any) => String(r.id)));
@@ -549,7 +552,8 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
   // ===========================================================================
   protected rawRows = new Map<string, Map<string, any>>();
   // Aşama 517: soru hedefleri de (başka öğretmenin sildiği hedef bir sonraki okumada düşsün; yalnız 'id' sütunu)
-  protected static readonly IDS_EVERY_SYNC = new Set<string>(['students', 'student_contacts', 'teachers', 'classes', 'question_targets']);
+  // Aşama 595: ödevler de (silinen ödev bir sonraki okumada hemen düşsün; yalnız 'id' sütunu, birkaç KB)
+  protected static readonly IDS_EVERY_SYNC = new Set<string>(['students', 'student_contacts', 'teachers', 'classes', 'question_targets', 'homeworks']);
 
   protected async fetchRowsSmart(table: RawTable, isBackground: boolean, columns: string): Promise<{ data: any[] | null; error: any }> {
     const delta = this.getAuthSession()?.role !== 'student' && (await this.deltaTables()).has(table);

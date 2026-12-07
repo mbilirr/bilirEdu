@@ -115,7 +115,7 @@ export type EtutPushOpts = {
 export const ETUT_COMMENT_KEYS: EtutCommentKey[] = ['teacherFeedback', 'notes', 'attendanceTakenBy'];
 
 // Aşama 193: ham satırları bellekte tutulup artımlı okunan tablolar (fetchRowsSmart)
-export type RawTable = 'students' | 'student_contacts' | 'teachers' | 'classes' | 'deleted_records';
+export type RawTable = 'students' | 'student_contacts' | 'teachers' | 'classes' | 'deleted_records' | 'homeworks'; // Aşama 595: homeworks
 
 /** Aşama 261: haftalık planda bütün dersleri gören roller (sql/261 plan_subject_ok ile aynı) */
 export const PLAN_GENIS_ROLLER = ['rehberlik', 'olcme_degerlendirme', 'mudur', 'mudur_yardimcisi'];

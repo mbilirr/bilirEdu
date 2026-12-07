@@ -276,3 +276,21 @@ export function yoklamaFarki(
   const silinen = onceki.filter((r) => !yeniIdler.has(r.studentId)).map((r) => r.studentId);
   return { degisen, silinen };
 }
+
+/**
+ * Aşama 595: artımlı soru kaydı penceresi. Sunucudaki pencerenin kimlik listesi (kimlikler), değişen satırlar ve
+ * yerel kayıtlardan, pencerenin sunucudaki TAM hâli kurulur: değişen satırın yeni hâli, değişmeyenin yerel kopyası;
+ * yerelde olmayan ve değişmeyen (yeni görünür olmuş) kayıtlar "eksik" olarak döner (tam satırı ayrıca okunur).
+ * Sunucuda kimliği olmayan yerel kayıt pencereye girmez (silinmiş).
+ */
+export function artimliPencere<T>(kimlikler: string[], degisen: Map<string, T>, yerel: Map<string, T>): { satirlar: T[]; eksik: string[] } {
+  const satirlar: T[] = [];
+  const eksik: string[] = [];
+  for (const id of kimlikler) {
+    const d = degisen.get(id);
+    if (d !== undefined) satirlar.push(d);
+    else if (yerel.has(id)) satirlar.push(yerel.get(id) as T);
+    else eksik.push(id);
+  }
+  return { satirlar, eksik };
+}

@@ -16,6 +16,15 @@ export function ymdLocal(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Aşama 595 (hız raporu H1): mesaj, not ve yoklamanın öğretmen ekranına okunduğu pencerenin başı = içinde bulunulan
+ * eğitim yılının başı (1 Ağustos). Eski yılların kayıtları her açılışta inmez; veri yıldan yıla katlanarak büyümez.
+ */
+export function egitimYiliBasi(n: Date = new Date()): string {
+  const y = n.getMonth() >= 7 ? n.getFullYear() : n.getFullYear() - 1;
+  return `${y}-08-01`;
+}
+
 export function defaultQuestionWindowStart(): string {
   const n = new Date();
   return ymdLocal(new Date(n.getFullYear(), n.getMonth() - 1, 1));

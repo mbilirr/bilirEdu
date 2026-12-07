@@ -41,11 +41,12 @@ import {
   byDateDesc,
   questionLogSig,
   mergeAttendance,
+  artimliPencere, // Aşama 595
 } from '../listeBirlestirme';
 import { isEtutYoklamaMissing } from '../hataMetinleri';
 import { isMissingGenderColumn } from '../hataMetinleri';
 import { fetchAllRows, hasCloudSession } from '../bulutIslemleri';
-import { normGender, ymdLocal, defaultQuestionWindowStart } from '../kayitKurallari';
+import { normGender, ymdLocal, defaultQuestionWindowStart, egitimYiliBasi } from '../kayitKurallari';
 import { agHatasiMi } from '../../lib/baglanti';
 import { BulutDepoKatmani } from './bulutDepo';
 import { cleanStudentEmail, type RealtimeTableCfg, type VeriKonusu } from './ortak';
@@ -1479,7 +1480,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     if (!(await hasCloudSession())) return this.homeworks;
     try {
       const nesil = this.portalNesli; // Aşama 510
-      const { data: remoteHws, error: errHws } = await fetchAllRows('homeworks');
+      // Aşama 595: sql/595 kuruluysa yalnız değişen ödevler + kimlik listesi iner; sonuç yine tam listedir
+      const { data: remoteHws, error: errHws } = await this.fetchRowsSmart('homeworks', isBackground, '*');
       if (nesil !== this.portalNesli) return this.homeworks; // Aşama 510: eski portalın okuması
       if (errHws) {
         if (!isBackground) console.warn('[HomeworkSync] Error fetching homeworks from Supabase:', errHws);
@@ -1611,8 +1613,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         'attendance',
         isBackground,
         () => this.attendance.map((a) => a.id),
-        { order: 'date', ascending: false },
-        () => this.fetchStudentSafe('student_my_attendance', () => fetchAllRows('attendance', undefined, { order: 'date', ascending: false }))
+        { order: 'date', ascending: false, pencere: this.yilPenceresi('date') },
+        () => this.fetchStudentSafe('student_my_attendance', () => fetchAllRows('attendance', this.yilPenceresi('date'), { order: 'date', ascending: false }))
       );
 
       if (nesil !== this.portalNesli) return this.attendance; // Aşama 510: eski portalın okuması
@@ -1660,8 +1662,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         'grades',
         isBackground,
         () => this.grades.map((g) => g.id),
-        { order: 'date', ascending: false },
-        () => fetchAllRows('grades', undefined, { order: 'date', ascending: false })
+        { order: 'date', ascending: false, pencere: this.yilPenceresi('date') },
+        () => fetchAllRows('grades', this.yilPenceresi('date'), { order: 'date', ascending: false })
       );
 
       if (nesil !== this.portalNesli) return this.grades; // Aşama 510: eski portalın okuması
@@ -1709,8 +1711,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         'messages',
         isBackground,
         () => this.messages.map((m) => m.id),
-        { order: 'created_at', ascending: false },
-        () => fetchAllRows('messages', undefined, { order: 'created_at', ascending: false })
+        { order: 'created_at', ascending: false, pencere: this.yilPenceresi('created_at') },
+        () => fetchAllRows('messages', this.yilPenceresi('created_at'), { order: 'created_at', ascending: false })
       );
 
       if (nesil !== this.portalNesli) return this.messages; // Aşama 510: eski portalın okuması
@@ -1828,6 +1830,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         from = loaded && this.questionLogsFrom !== null && this.questionLogsFrom < def ? this.questionLogsFrom : def;
       }
       const nesil = this.portalNesli; // Aşama 510
+      // Aşama 595: arka plan yenilemesinde (sql/595 kuruluysa) yalnız değişen satırlar + pencerenin kimlik listesi iner
+      if (recentOnly && (await this.soruKayitlariArtimli(from, nesil))) return this.questionLogs;
       const { data, error } = await fetchAllRows('question_logs', from ? (q: any) => q.gte('date', from) : undefined);
       if (nesil !== this.portalNesli) return this.questionLogs; // Aşama 510: eski portalın okuması
       if (error) {
@@ -1843,6 +1847,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
           this.questionLogsFrom = from;
           this.questionLogsLoadedAt = Date.now();
         }
+        this.soruIsaretiIlerlet(data); // Aşama 595
         if (changed) {
           this.persistQuestionLogsLocal();
           this.notify('soru');
@@ -1853,6 +1858,58 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       if (!isBackground) console.warn('[QuestionLogsSync] Exception:', e);
       return this.questionLogs;
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Aşama 595: SORU KAYITLARI ARTIMLI (hız raporu H2). Arka plan yenilemesi eskiden son 7 günün bütün satırlarını
+  // indiriyordu (2000 öğrencide her dönüşte ~1,6 MB). Artık: (1) yüklü penceredeki DEĞİŞEN satırlar (updated_at),
+  // (2) son 7 günün yalnız KİMLİKLERİ (silinen / yeni görünen kayıt için). Pencere eskisi gibi mergeQuestionLogs ile
+  // değiştirilir; sonuç eski tam okumayla aynıdır. sql/595 kurulu değilse (artımlı listede yoksa) eski yol çalışır.
+  // ---------------------------------------------------------------------------------------------------------------
+  /** Aşama 595: öğretmen ekranında mesaj / not / yoklama bu eğitim yılından okunur. Öğrenci kendi kayıtlarının hepsini görür. */
+  protected yilPenceresi(sutun: 'date' | 'created_at'): ((q: any) => any) | undefined {
+    if (this.getAuthSession()?.role === 'student') return undefined;
+    const bas = egitimYiliBasi();
+    return (q: any) => q.gte(sutun, bas);
+  }
+
+  protected soruIsaretiIlerlet(rows: any[] | null | undefined): void {
+    let mark = this.deltaState.get('question_logs')?.mark || '';
+    for (const r of rows || []) if (r && typeof r.updated_at === 'string' && r.updated_at > mark) mark = r.updated_at;
+    if (mark) this.deltaState.set('question_logs', { mark, idsAt: Date.now() });
+  }
+
+  protected async soruKayitlariArtimli(from: string, nesil: number): Promise<boolean> {
+    const st = this.deltaState.get('question_logs');
+    const pencere = this.questionLogsFrom;
+    if (!st?.mark || !from || !pencere || !(await this.deltaTables()).has('question_logs')) return false;
+    const since = new Date(Date.parse(st.mark) - 60000).toISOString(); // 1 dk geriden: o anda süren kayıt kaçmaz
+    const [deg, kim] = await Promise.all([
+      fetchAllRows('question_logs', (q: any) => q.gte('date', pencere).gte('updated_at', since)),
+      fetchAllRows('question_logs', (q: any) => q.gte('date', from), { columns: 'id' }),
+    ]);
+    if (nesil !== this.portalNesli) return true; // Aşama 510: eski portalın okuması atılır
+    if (deg.error || kim.error || !Array.isArray(deg.data) || !Array.isArray(kim.data)) return false; // eski yol denenir
+    const degisen = new Map<string, StudentQuestionLog>(deg.data.map((r: any) => [String(r.id), questionLogFromRow(r)]));
+    const yerel = new Map(this.questionLogs.map((l) => [l.id, l] as const));
+    // eksik: yeni görünür olmuş (yetki değişti) ve değişmemiş kayıt; tam satırı aşağıda okunur
+    const { satirlar: pencereSatirlari, eksik } = artimliPencere(kim.data.map((r: any) => String(r.id)), degisen, yerel);
+    for (let i = 0; i < eksik.length; i += 150) {
+      const p = await fetchAllRows('question_logs', (q: any) => q.in('id', eksik.slice(i, i + 150)));
+      if (nesil !== this.portalNesli) return true;
+      if (p.error || !Array.isArray(p.data)) return false;
+      for (const r of p.data) pencereSatirlari.push(questionLogFromRow(r));
+    }
+    // pencere (son 7 gün) eskisi gibi tamamen sunucudakiyle değişir; daha eski ama değişen satırlar da işlenir
+    let changed = this.mergeQuestionLogs(pencereSatirlari, from);
+    const eskiDegisen = deg.data.filter((r: any) => (r.date || '') < from).map((r: any) => questionLogFromRow(r));
+    if (eskiDegisen.length && this.mergeQuestionLogs(eskiDegisen, null)) changed = true;
+    this.soruIsaretiIlerlet(deg.data);
+    if (changed) {
+      this.persistQuestionLogsLocal();
+      this.notify('soru');
+    }
+    return true;
   }
 
   // Daha eski bir hafta/ay görüntülenecekse o tarihten itibaren olan kayıtlar da okunur
