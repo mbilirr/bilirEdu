@@ -220,7 +220,9 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
       const count = perDay.get(ymd) || 0;
       const gh = gunHedefi(ymd, targets); // Aşama 527: tek kaynak (Soru Takibi ile aynı)
       const d = parseYmd(ymd)!;
-      return { ymd, count, goal: gh.goal, tamam: gh.tamam, gun: GUN3[d.getDay()] };
+      // Aşama 612: geçen haftanın aynı günü (çubuğun arkasında kesik çizgili gölge; kişisel karşılaştırma, sıralama yok)
+      const gecen = perDay.get(ymdOf(addDays(d, -7))) || 0;
+      return { ymd, count, goal: gh.goal, tamam: gh.tamam, gun: GUN3[d.getDay()], gecen };
     });
     const tutulan = gunler.filter((g) => g.tamam).length;
     let seri = 0;
@@ -1016,14 +1018,14 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
 
   // ---- Bu hafta çubukları (taslaktaki ölçü: çubuk alanı ~96 px; kesik çizgi günlük hedef)
   const ALAN = 96;
-  const enCok = hafta ? Math.max(1, hafta.hedef, ...hafta.gunler.map((g) => g.count)) : 1;
+  const enCok = hafta ? Math.max(1, hafta.hedef, ...hafta.gunler.map((g) => Math.max(g.count, g.gecen))) : 1; // Aşama 612: geçen haftanın gölgesi de alana sığar
   const yuk = (n: number) => Math.max(4, Math.round((n / enCok) * ALAN));
   const haftaKart = hafta && (
     <section className="kl-card" aria-label="Bu hafta">
       <div className="kl-card-h">
         <div>
           <h3>Bu Hafta</h3>
-          <p>Günlük soru sayın{hafta.hedef ? ' · kesik çizgi günlük hedef' : ''}</p>
+          <p>Günlük soru sayın{hafta.hedef ? ' · kesik çizgi günlük hedef' : ''}{hafta.gunler.some((g) => g.gecen > 0) ? ' · gölge geçen hafta' : ''}</p>
         </div>
         <button type="button" className="od-link" onClick={() => go('questions')}>
           Soru takibim <ArrowRight />
@@ -1039,9 +1041,12 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
           const gelecek = g.ymd > bugun;
           const cls = g.ymd === bugun && !g.tamam ? 'today' : g.tamam ? 'ok' : g.count > 0 ? 'az' : '';
           return (
-            <div className="b" key={g.ymd} title={`${g.count} soru${g.goal ? ` · hedef ${g.goal}` : ''}`}>
+            <div className="b" key={g.ymd} title={`${g.count} soru${g.goal ? ` · hedef ${g.goal}` : ''}${g.gecen ? ` · geçen hafta ${g.gecen}` : ''}`}>
               <em className={'tnum' + (gelecek || !g.count ? ' z' : '')}>{gelecek || !g.count ? '—' : fmt(g.count)}</em>
-              <i className={cls} style={{ height: `calc(${(gelecek || !g.count ? 4 : yuk(g.count)) / 16} * var(--ak-rem))` }} />
+              <span className="cub">
+                {g.gecen > 0 && <u className="gecen" aria-hidden="true" style={{ height: `calc(${yuk(g.gecen) / 16} * var(--ak-rem))` }} />}
+                <i className={cls} style={{ height: `calc(${(gelecek || !g.count ? 4 : yuk(g.count)) / 16} * var(--ak-rem))` }} />
+              </span>
               <small className={g.ymd === bugun ? 't' : undefined}>{g.gun}</small>
             </div>
           );

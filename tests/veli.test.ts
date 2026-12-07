@@ -146,3 +146,12 @@ test('yüzde eki: okunuşa göre', () => {
   assert.equal(ek(0), "'ı");
   assert.equal(ek(72), "'si");
 });
+
+// Aşama 612: haftanın tek cümlelik özeti
+test('veli hafta cümlesi', () => {
+  assert.equal(v.haftaCumlesi({ devam: { ders: 3, gelmedi: 1 }, odev: { toplam: 3, sorunlu: 1 }, soru: { cozulen: 65, hedef: 280, yuzde: 23 } }), "Bu hafta 3 ders yoklamasında 1 devamsızlık, 1 ödev gecikti, 65 soru çözdü (hedefin %23'ü).");
+  assert.equal(v.haftaCumlesi({ devam: { ders: 4, gelmedi: 0 } }), 'Bu hafta 4 dersin hepsine katıldı.');
+  assert.equal(v.haftaCumlesi({}), '');
+  const html = v.veliSayfasi(VERI, SIMDI);
+  assert.ok(html.includes('class="ozet"'));
+});

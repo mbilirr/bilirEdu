@@ -209,7 +209,7 @@ export function ozetHesapla(v, now = Date.now()) {
         .filter((o) => !o.verildi || o.verildi <= bugun) // ileri tarihli (zamanlanmış) ödev henüz verilmedi
         .map((o) => ({ baslik: temiz(o.baslik) || 'Ödev', ders: temiz(o.ders), son: o.son || '', ...odevDurum(o, bugun) }))
         .sort((a, b) => ODEV_SIRA[a.cls] - ODEV_SIRA[b.cls] || a.son.localeCompare(b.son));
-      out.odev = { toplam: list.length, satirlar: list.slice(0, 3), fazla: Math.max(0, list.length - 3) };
+      out.odev = { toplam: list.length, satirlar: list.slice(0, 3), fazla: Math.max(0, list.length - 3), sorunlu: list.filter((x) => x.cls === 'bad').length }; // Aşama 612: sorunlu = gecikti / teslim etmedi
     }
     if (kartlar.has('soru')) {
       const gunluk = new Map();
@@ -278,6 +278,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webk
 .ust b{font-size:13px;display:block}.ust small{color:var(--muted);font-size:11px}
 .kim{padding:4px 16px 12px}.kim h1{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.05;margin:0;letter-spacing:-.01em}
 .kim p{margin:6px 0 0;color:var(--muted);font-size:12px}
+.kim .ozet{margin:10px 0 0;color:var(--fg);font-size:14px;line-height:1.45;font-weight:500}
 .radyo{position:absolute;opacity:0;pointer-events:none}
 .hafta{display:flex;gap:4px;margin:0 16px 12px;padding:3px;background:var(--surface-2);border-radius:999px}
 .hafta label{flex:1;height:30px;border-radius:999px;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s}
@@ -357,6 +358,17 @@ export function yuzdeEki(n) {
   if (x % 10) return EK_BIRLER[x % 10];
   return EK_ONLAR[(x % 100) / 10];
 }
+// Aşama 612: haftanın tek cümlelik özeti (veli 5 saniyede anlasın). Yalnız açık kartlardan; veri yoksa boş döner.
+export function haftaCumlesi(w) {
+  if (!w) return '';
+  const p = [];
+  if (w.devam && w.devam.ders) p.push(w.devam.gelmedi ? `${w.devam.ders} ders yoklamasında ${w.devam.gelmedi} devamsızlık` : `${w.devam.ders} dersin hepsine katıldı`);
+  if (w.odev && w.odev.toplam) p.push(w.odev.sorunlu ? `${w.odev.sorunlu} ödev gecikti` : 'ödevlerde gecikme yok');
+  if (w.soru && (w.soru.cozulen || w.soru.hedef)) p.push(w.soru.hedef ? `${sayi(w.soru.cozulen, 0)} soru çözdü (hedefin %${w.soru.yuzde}${yuzdeEki(w.soru.yuzde)})` : `${sayi(w.soru.cozulen, 0)} soru çözdü`);
+  if (!p.length) return '';
+  const c = `Bu hafta ${p.join(', ')}.`;
+  return c.charAt(0).toLocaleUpperCase('tr-TR') + c.slice(1);
+}
 function soruKart(s, hf) {
   if (!s.cozulen && !s.hedef) return `<p class="bos">${hf} soru kaydı yok.</p>`;
   const ust = s.hedef ? `<div class="buyuk">${sayi(s.cozulen, 0)}<small>/ ${sayi(s.hedef, 0)} soru</small></div><div class="cubuk" role="img" aria-label="Hedefin yüzde ${s.yuzde}${yuzdeEki(s.yuzde)}"><i style="width:${s.yuzde}%"></i></div>` : `<div class="buyuk">${sayi(s.cozulen, 0)}<small>soru</small></div>`;
@@ -397,7 +409,7 @@ export function veliSayfasi(v, now = Date.now()) {
   const haftalik = o.kartlar.some((k) => k !== 'deneme');
   const govde = `<input class="radyo" type="radio" name="h" id="h0" checked aria-label="Bu hafta"><input class="radyo" type="radio" name="h" id="h1" aria-label="Geçen hafta">
 <div class="sayfa"><header class="ust"><div class="logo" aria-hidden="true">${esc(basHarf(kurum))}</div><div><b>${esc(kurum)}</b><small>Veli bilgilendirme</small></div></header>
-<div class="kim"><h1>${esc(ad)}</h1><p>${sinif ? `${esc(sinif)} · ` : ''}Son güncelleme bugün ${saat}</p></div>
+<div class="kim"><h1>${esc(ad)}</h1><p>${sinif ? `${esc(sinif)} · ` : ''}Son güncelleme bugün ${saat}</p>${haftaCumlesi(o.bu) ? `<p class="ozet">${esc(haftaCumlesi(o.bu))}</p>` : ''}</div>
 ${haftalik ? `<nav class="hafta" aria-label="Hafta"><label for="h0">Bu hafta · ${esc(o.bu.yazi)}</label><label for="h1">Geçen hafta</label></nav><div class="w0">${haftaKartlari(o.bu, false)}</div><div class="w1">${haftaKartlari(o.gecen, true)}</div>` : ''}
 ${denemeKart(o.deneme)}
 ${!o.kartlar.length ? `<section class="kart"><p class="bos">Okulunuz bu sayfada gösterilecek bilgi seçmedi.</p></section>` : ''}
