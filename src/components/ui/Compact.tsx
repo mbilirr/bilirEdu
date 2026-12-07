@@ -78,6 +78,7 @@ export const InfoTip: React.FC<{ text: React.ReactNode; label?: string; classNam
       <button
         ref={btnRef}
         type="button"
+        data-dokun /* Aşama 606: dokunmatikte görünmez geniş dokunma alanı (index.css) */
         aria-label={label}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}

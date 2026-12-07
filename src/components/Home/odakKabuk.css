@@ -186,7 +186,7 @@
 .od-pips i { width: calc(0.5 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); border-radius: calc(0.1875 * var(--ak-rem)); background: var(--surface-3); }
 .od-pips i.on { background: var(--danger); }
 .od-meter { width: calc(4.5 * var(--ak-rem)); height: calc(0.375 * var(--ak-rem)); border-radius: calc(0.1875 * var(--ak-rem)); background: var(--surface-3); overflow: hidden; flex-shrink: 0; }
-.od-meter i { display: block; height: 100%; border-radius: calc(0.1875 * var(--ak-rem)); background: var(--warning); transition: width .6s var(--out); }
+.od-meter i { display: block; height: 100%; border-radius: calc(0.1875 * var(--ak-rem)); background: var(--warning); } /* Aşama 606: genişlik animasyonu kaldırıldı (yalnız transform/opacity) */
 .od-meter i.bad { background: var(--danger); }
 .od-pct { font-size: calc(0.75 * var(--ak-rem)); font-weight: 700; width: calc(2.5 * var(--ak-rem)); text-align: right; flex-shrink: 0; color: var(--warning-fg); }
 .od-pct.bad { color: var(--danger-fg); }

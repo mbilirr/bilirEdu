@@ -326,7 +326,7 @@
 .kl-ders { display: grid; grid-template-columns: calc(6 * var(--ak-rem)) minmax(0, 1fr) calc(3.5 * var(--ak-rem)); align-items: center; gap: calc(0.625 * var(--ak-rem)); font-size: calc(0.71875 * var(--ak-rem)); }
 .kl-ders .ad { color: var(--fg-2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kl-ders .cb { height: calc(0.375 * var(--ak-rem)); border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.kl-ders .cb i { display: block; height: 100%; border-radius: 999px; background: var(--fg); transition: width .3s ease; }
+.kl-ders .cb i { display: block; height: 100%; border-radius: 999px; background: var(--fg); } /* Aşama 606: genişlik animasyonu kaldırıldı (yalnız transform/opacity) */
 .kl-ders .cb i.ok { background: var(--color-success); }
 .kl-ders .sy { text-align: right; color: var(--muted); }
 .kl-ders-dz { font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); }

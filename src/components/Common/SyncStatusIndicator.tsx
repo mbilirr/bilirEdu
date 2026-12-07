@@ -100,6 +100,7 @@ export const SyncStatusIndicator: React.FC<{
         type="button"
         onClick={handleManualRefresh}
         disabled={isSyncing}
+        data-dokun /* Aşama 606: dokunmatikte geniş dokunma alanı */
         aria-label="Verileri şimdi yenile"
         title={`Verileri şimdi yenile (son eşitleme ${time})`}
         className="w-6 h-6 rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-surface-2 transition-colors cursor-pointer disabled:cursor-not-allowed"

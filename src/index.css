@@ -1479,3 +1479,21 @@ html[data-scrolling] .animate-beacon::after {
 :root[data-theme="dark"] :is(.bg-brand, .bg-success, .bg-warning, .bg-danger, .bg-info) > .text-white {
   color: var(--color-canvas);
 }
+
+/* Aşama 606: DOKUNMA ALANI. Küçük simge düğmeleri (ui-btn-mini 21 px, bilgi ve yenile düğmeleri, ana sayfa bağlantıları)
+   dokunmatik ekranda görünmez bir halka ile büyür (en az ≈ 40 px); görünüm ve yerleşim değişmez. */
+@media (pointer: coarse) {
+  .ui-btn-mini:not(.absolute):not(.fixed):not(.sticky),
+  .od-link,
+  [data-dokun]:not(.absolute):not(.fixed) {
+    position: relative;
+  }
+  .ui-btn-mini::after,
+  .od-link::after,
+  [data-dokun]::after {
+    content: '';
+    position: absolute;
+    inset: -0.625rem;
+  }
+}
+

@@ -150,14 +150,15 @@ export const ZumrelerPenceresi: React.FC<{
         {hata && <p className="rounded-xl bg-danger-soft text-danger-fg text-xs font-semibold px-3 py-2.5">{hata}</p>}
 
         <div className="rounded-xl border border-line overflow-hidden">
-          <div className="flex items-center gap-2 px-3 h-11 border-b border-line bg-surface-2">
+          {/* Aşama 606: arama kutusu odaklanınca görünür halka (girişte outline yok); yer tutucu okunur renk */}
+          <div className="flex items-center gap-2 px-3 h-11 border-b border-line bg-surface-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand/50">
             <Search className="w-4 h-4 text-subtle shrink-0" aria-hidden />
             <input
               id="akt-zumre-ara"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Öğretmen ya da branş ara"
-              className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-subtle outline-none"
+              className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-muted outline-none"
             />
             <span className="text-xs font-semibold text-muted tabular-nums shrink-0">
               {secili.length} üye{baskanSay ? ` · ${baskanSay} başkan` : ''}

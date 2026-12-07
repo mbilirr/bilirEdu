@@ -68,7 +68,7 @@
   .sol-menu .ikon svg { width: 1.25rem; height: 1.25rem; }
   .sol-menu .ad {
     max-width: 100%;
-    font-size: 0.6875rem;
+    font-size: max(11px, 0.6875rem); /* Aşama 606: Kural 13.4 ad 11 px (0,6875 rem telefonda 9,6 px idi) */
     line-height: 1.1;
     font-weight: 600;
     letter-spacing: 0.005em;

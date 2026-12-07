@@ -62,7 +62,7 @@
 .my-sum span { font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); display: flex; justify-content: space-between; }
 .my-sum span b { color: var(--fg); font-weight: 700; }
 .my-prog { height: calc(0.375 * var(--ak-rem)); border-radius: calc(0.1875 * var(--ak-rem)); background: var(--surface-2); overflow: hidden; display: flex; }
-.my-prog i { display: block; height: 100%; transition: width .6s var(--out); }
+.my-prog i { display: block; height: 100%; } /* Aşama 606: genişlik animasyonu kaldırıldı (yalnız transform/opacity) */
 .my-mapbody { display: grid; grid-template-columns: minmax(0, 1fr) calc(18.75 * var(--ak-rem)); border-top: 1px solid var(--line); }
 .my-mapscroll { overflow-x: auto; padding: calc(1 * var(--ak-rem)) calc(1.5 * var(--ak-rem)) calc(1.5 * var(--ak-rem)); }
 .my-map { display: grid; gap: calc(0.375 * var(--ak-rem)); min-width: calc(43.75 * var(--ak-rem)); position: relative; }

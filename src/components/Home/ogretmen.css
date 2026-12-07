@@ -150,7 +150,7 @@
 /* Aşama 602: gece ilerleme izi görünür (yüzey-3 koyu kartta kayboluyordu) */
 :root[data-theme="dark"] .og-bar2 { background: var(--line-strong); }
 .og-bar2 { height: calc(0.5 * var(--ak-rem)); border-radius: calc(0.25 * var(--ak-rem)); background: var(--surface-3); overflow: hidden; display: flex; }
-.og-bar2 i { display: block; height: 100%; transition: width .8s var(--out); }
+.og-bar2 i { display: block; height: 100%; } /* Aşama 606: genişlik animasyonu kaldırıldı (yalnız transform/opacity) */
 .og-bar2 .a { background: var(--success); } .og-bar2 .b { background: color-mix(in srgb, var(--success) 35%, var(--surface-3)); }
 .og-hw .n { font-size: calc(0.75 * var(--ak-rem)); font-weight: 700; text-align: right; }
 .og-legend { display: flex; gap: calc(1 * var(--ak-rem)); flex-wrap: wrap; margin-top: calc(0.75 * var(--ak-rem)); font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); }
