@@ -229,8 +229,9 @@ export interface ToplantiDurum {
   siniflar: Array<{ id: string; ad: string; ogrenci: number; randevulu: number; gelen: number }>;
   ogretmenler: Array<{ ad: string; gorusme: number; bitti_at: string | null }>;
 }
-/** Masa sekmesi: toplantı günü ve ertesi gün (Türkiye saati) */
-export const masaGunu = (t: Toplanti, bugun: string) => t.durum === 'acik' && bugun >= t.tarih && bugun <= gunSonra(t.tarih, 1);
+/** Masa sekmesi: toplantı günü ve sonraki 7 gün (Türkiye saati) · Aşama 621: ertesi gün → 7 gün (sql/621 ile aynı) */
+export const MASA_GUN = 7;
+export const masaGunu = (t: Toplanti, bugun: string) => t.durum === 'acik' && bugun >= t.tarih && bugun <= gunSonra(t.tarih, MASA_GUN);
 function gunSonra(ymd: string, n: number) {
   const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);

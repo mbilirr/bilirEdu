@@ -7,10 +7,12 @@
 // Aşama 414: İDARE TAKİBİ — "Aylık arama | Veli toplantıları". Aylık aramada ay seçimi (son 12 ay) ve PDF + Excel;
 //  toplantılarda seçilen toplantının sınıf sınıf randevu / gelen durumu, masasını kapatan öğretmenler ve rapor (PDF + Excel).
 //  Yetki yine sunucuda (veli_okul_tablosu / veli_toplanti_durum yalnız idareye).
+// Aşama 621: aylık aramada halka grafik (görüşüldü / ulaşılamadı / aranmadı) + sınıf kartları; karta dokununca o sınıfın
+//  veli notları pencere yerine kartların altında açılır (Hepsi / Notlu / Aranmadı). Sayılar yine veli_okul_tablosu'ndan.
 // ============================================================================
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, FileDown, School } from 'lucide-react';
-import { EmptyState, Modal, Panel, Segmented } from '../../ui/kit';
+import { EmptyState, Panel, Segmented, cx } from '../../ui/kit';
 import { SelectBox } from '../FormParts';
 import { dataService } from '../../../services/dataService';
 import { toplantiGunu, type Toplanti } from '../../../lib/veliRandevu';
@@ -18,7 +20,7 @@ import { RaporPenceresi, ToplantiDurumPaneli } from './ToplantiRaporu';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { hataBildir } from '../../../lib/bildirim';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
-import { GORUSME_KONULARI, ayAdi, kisaAd, oran, type OkulSinifi, type SinifKaydiOgrenci, type SatirDurumu } from '../../../lib/veliArama';
+import { AY_GERI, GORUSME_KONULARI, ayAdi, ayKaydir, kisaAd, oran, type OkulSinifi, type SinifKaydiOgrenci, type SatirDurumu } from '../../../lib/veliArama';
 import { veliKonuOzet, veliOkulTablosu, veliSinifKayitlari } from '../../../services/veliIletisimService';
 import { KayitSatiri } from './AramaKaydiPenceresi';
 
@@ -30,16 +32,70 @@ const DURUM: Record<SatirDurumu, [string, string]> = {
   aranmadi: ['Aranmadı', 'ui-chip ui-chip-neutral'],
 };
 
-/** 'YYYY-MM-01' ± n ay */
-const ayKaydir = (ay: string, n: number) => {
-  const [y, m] = ay.slice(0, 7).split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + n, 1));
-  return d.toISOString().slice(0, 10);
+
+// Aşama 621: halka grafik (görüşüldü / ulaşılamadı / aranmadı). Dilimler arası 2 px boşluk; renk tek başına anlam
+//  taşımaz (yanında adı ve sayısı yazılı açıklama), üzerine gelince dilimin adı ve sayısı görünür.
+const HALKA_R = 52;
+const HALKA_C = 2 * Math.PI * HALKA_R;
+const AramaHalkasi: React.FC<{ gorusuldu: number; gorusulemedi: number; aranmadi: number }> = ({ gorusuldu, gorusulemedi, aranmadi }) => {
+  const toplam = gorusuldu + gorusulemedi + aranmadi;
+  const dilimler = [
+    { ad: 'Görüşüldü', n: gorusuldu, renk: 'var(--color-success)' },
+    { ad: 'Ulaşılamadı', n: gorusulemedi, renk: 'var(--color-warning)' },
+    { ad: 'Aranmadı', n: aranmadi, renk: 'var(--color-line-strong, var(--color-line))' },
+  ];
+  const bosluk = dilimler.filter((d) => d.n > 0).length > 1 ? 2 : 0;
+  let bas = 0;
+  return (
+    <div className="flex items-center gap-5">
+      <svg viewBox="0 0 132 132" className="w-32 h-32 shrink-0 -rotate-90" role="img" aria-label={`${toplam} velinin ${gorusuldu} tanesiyle görüşüldü, ${gorusulemedi} tanesine ulaşılamadı, ${aranmadi} tanesi aranmadı`}>
+        <circle cx="66" cy="66" r={HALKA_R} fill="none" stroke="var(--color-surface-2)" strokeWidth="14" />
+        {toplam > 0 &&
+          dilimler.map((d) => {
+            const uzun = (d.n / toplam) * HALKA_C;
+            const el =
+              d.n > 0 ? (
+                <circle
+                  key={d.ad}
+                  cx="66"
+                  cy="66"
+                  r={HALKA_R}
+                  fill="none"
+                  stroke={d.renk}
+                  strokeWidth="14"
+                  strokeDasharray={`${Math.max(uzun - bosluk, 0.01)} ${HALKA_C}`}
+                  strokeDashoffset={-bas}
+                  className="transition-opacity hover:opacity-80"
+                >
+                  <title>{`${d.ad}: ${d.n} (%${oran(d.n, toplam)})`}</title>
+                </circle>
+              ) : null;
+            bas += uzun;
+            return el;
+          })}
+      </svg>
+      <div className="min-w-0">
+        <div className="text-2xl font-bold tracking-tight text-fg tabular-nums">%{oran(gorusuldu, toplam)}</div>
+        <div className="text-xs text-muted mb-2">veliyle görüşüldü</div>
+        <ul className="space-y-1 text-xs">
+          {dilimler.map((d) => (
+            <li key={d.ad} className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: d.renk }} aria-hidden />
+              <span className="text-fg-2">{d.ad}</span>
+              <b className="text-fg tabular-nums ml-auto pl-3">{d.n}</b>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 };
 
-const SinifPenceresi: React.FC<{ sinif: OkulSinifi; ay: string; surum: number; onClose: () => void }> = ({ sinif, ay, surum, onClose }) => {
+type NotSuzgec = 'hepsi' | 'notlu' | 'aranmadi';
+const SinifNotlari: React.FC<{ sinif: OkulSinifi; ay: string; surum: number }> = ({ sinif, ay, surum }) => {
   const [liste, setListe] = useState<SinifKaydiOgrenci[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
+  const [suzgec, setSuzgec] = useState<NotSuzgec>('hepsi');
   useEffect(() => {
     let iptal = false;
     veliSinifKayitlari(sinif.class_id, ay)
@@ -49,35 +105,79 @@ const SinifPenceresi: React.FC<{ sinif: OkulSinifi; ay: string; surum: number; o
       iptal = true;
     };
   }, [sinif.class_id, ay, surum]);
+  const notlu = (o: SinifKaydiOgrenci) => o.kayitlar.some((k) => k.notu);
+  const sayi = useMemo(() => ({ hepsi: liste?.length || 0, notlu: (liste || []).filter(notlu).length, aranmadi: (liste || []).filter((o) => o.durum === 'aranmadi').length }), [liste]);
+  // Aşama 621: sınıfın aylık görüşme notları PDF (ekrandaki veriden; yazan öğretmen sütunuyla)
+  const notPdf = async () => {
+    if (!liste) return;
+    try {
+      const r = await import('../../../lib/veliRapor');
+      await r.aramaNotlariPdf(
+        `${sinif.ad} veli araması notları · ${ayAdi(ay)}`,
+        `${sinif.ogretmen_ad ? `Sınıf öğretmeni ${sinif.ogretmen_ad} · ` : ''}${liste.length} öğrenci · ${sayi.notlu} notlu · ${sayi.aranmadi} aranmadı`,
+        liste.map((o) => ({ no: o.no, ad: o.ad, durum: o.durum, kayitlar: o.kayitlar })),
+        dataService.getMyKurum().kurumName || '',
+        `veli-arama-notlari-${sinif.ad.replace(/[^\p{L}\p{N}-]+/gu, '')}-${ay.slice(0, 7)}.pdf`,
+        true
+      );
+    } catch (e) {
+      hataBildir('PDF hazırlanamadı', e instanceof Error ? e.message : undefined);
+    }
+  };
+  const gorunen = (liste || []).filter((o) => (suzgec === 'notlu' ? notlu(o) : suzgec === 'aranmadi' ? o.durum === 'aranmadi' : true));
   return (
-    <Modal open onClose={onClose} size="md" icon={School} title={`${sinif.ad} veli görüşmeleri · ${ayAdi(ay)}`} description={sinif.ogretmen_ad ? `Sınıf öğretmeni ${sinif.ogretmen_ad}` : 'Sınıf öğretmeni yok'} id="veli-sinif-kayit">
-      <div className="px-5 py-4">
-        {hata ? (
-          <p className="text-xs text-danger-fg">{hata}</p>
-        ) : !liste ? (
-          <Yukleniyor metin="Kayıtlar yükleniyor…" />
-        ) : (
-          <ul className="divide-y divide-line">
-            {liste.map((o) => (
-              <li key={o.id} className="py-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <b className="text-sm text-fg">{o.ad}</b>
-                  <span className="text-2xs text-muted tabular-nums">No {o.no}</span>
-                  <span className={`${DURUM[o.durum][1]} ml-auto`}>{DURUM[o.durum][0]}</span>
-                </div>
-                {o.kayitlar.length > 0 && (
-                  <ul className="mt-1">
-                    {o.kayitlar.map((k) => (
-                      <KayitSatiri key={k.id} k={k} ogretmenGoster />
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+    <section className="ui-card overflow-hidden" aria-label={`${sinif.ad} veli notları`}>
+      <div className="px-4 py-3 border-b border-line flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-fg">
+            {sinif.ad} · {ayAdi(ay)} notları
+          </h3>
+          <p className="text-xs text-muted">{sinif.ogretmen_ad ? `Sınıf öğretmeni ${sinif.ogretmen_ad}` : 'Sınıf öğretmeni yok'}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <Segmented
+          size="sm"
+          value={suzgec}
+          onChange={setSuzgec}
+          items={[
+            { value: 'hepsi', label: `Hepsi ${sayi.hepsi}` },
+            { value: 'notlu', label: `Notlu ${sayi.notlu}` },
+            { value: 'aranmadi', label: `Aranmadı ${sayi.aranmadi}` },
+          ]}
+        />
+        <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" disabled={!liste} onClick={() => void notPdf()}>
+          <FileDown className="w-3.5 h-3.5" aria-hidden />
+          PDF
+        </button>
+        </div>
       </div>
-    </Modal>
+      {hata ? (
+        <p className="px-4 py-3 text-xs text-danger-fg">{hata}</p>
+      ) : !liste ? (
+        <Yukleniyor metin="Kayıtlar yükleniyor…" />
+      ) : !gorunen.length ? (
+        <EmptyState icon={School} title={suzgec === 'notlu' ? 'Bu ay not yazılmamış' : 'Aranmayan veli kalmadı'} />
+      ) : (
+        <ul className="divide-y divide-line">
+          {gorunen.map((o) => (
+            <li key={o.id} className="px-4 py-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-2xs text-muted tabular-nums w-8">{o.no}</span>
+                <b className="text-sm text-fg">{o.ad}</b>
+                <span className={`${DURUM[o.durum][1]} ml-auto`}>{DURUM[o.durum][0]}</span>
+              </div>
+              {o.kayitlar.length > 0 && (
+                <ul className="mt-1 sm:pl-10">
+                  {o.kayitlar.map((k) => (
+                    <KayitSatiri key={k.id} k={k} ogretmenGoster />
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 };
 
@@ -154,6 +254,12 @@ const AramaTakibi: React.FC = () => {
   const [hata, setHata] = useState<string | null>(null);
   const [acik, setAcik] = useState<OkulSinifi | null>(null);
   const [ay, setAy] = useState<string | null>(null); // null: bu ay
+  const notRef = useRef<HTMLDivElement>(null);
+  // Aşama 621: kart seçilince notlar kartların altında açılır ve görünür alana kayar
+  const sinifSec = (s: OkulSinifi | null) => {
+    setAcik(s);
+    if (s) requestAnimationFrame(() => notRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const [konu, setKonu] = useState<Record<string, number>>({}); // Aşama 475: ayın konu sayıları
   const oku = useCallback(() => {
     veliOkulTablosu(ay || undefined)
@@ -208,11 +314,13 @@ const AramaTakibi: React.FC = () => {
   if (hata && !veri) return <YuklemeHatasi mesaj={hata} onTekrar={oku} />;
   if (!veri) return <Yukleniyor metin="Okul geneli yükleniyor…" />;
   const buAy = `${veri.bugun.slice(0, 7)}-01`;
-  const enEski = ayKaydir(buAy, -11);
+  const enEski = ayKaydir(buAy, -AY_GERI);
   const ayDegis = (n: number) => {
     const y = ayKaydir(veri.ay, n);
     setAy(y >= buAy ? null : y);
   };
+  // seçili sınıf yeni ayda da açık kalır (aynı sınıf); listede yoksa kapanır
+  const acikSinif = acik ? veri.siniflar.find((x) => x.class_id === acik.class_id) || null : null;
   if (!veri.siniflar.length) {
     return (
       <div className="ui-card">
@@ -220,7 +328,6 @@ const AramaTakibi: React.FC = () => {
       </div>
     );
   }
-  const y = (n: number) => `${oran(n, top.toplam)}%`;
 
   return (
     <div className="space-y-4">
@@ -249,27 +356,13 @@ const AramaTakibi: React.FC = () => {
         }
       >
         <div className="space-y-3">
-          <div className="flex flex-wrap items-end gap-x-7 gap-y-3">
-            <div>
-              <div className="text-2xl font-bold tracking-tight text-fg tabular-nums">%{oran(top.gorusuldu, top.toplam)}</div>
-              <div className="text-xs text-muted">Veliyle görüşüldü</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold tracking-tight text-warning-fg tabular-nums">{top.gorusulemedi}</div>
-              <div className="text-xs text-muted">Görüşülemedi</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold tracking-tight text-fg tabular-nums">{top.aranmadi}</div>
-              <div className="text-xs text-muted">Aranmadı</div>
-            </div>
+          {/* Aşama 621: halka grafik + yönlendirilen not sayısı */}
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+            <AramaHalkasi gorusuldu={top.gorusuldu} gorusulemedi={top.gorusulemedi} aranmadi={top.aranmadi} />
             <div>
               <div className="text-2xl font-bold tracking-tight text-fg tabular-nums">{top.yonlendirilen}</div>
               <div className="text-xs text-muted">Yönlendirilen not</div>
             </div>
-          </div>
-          <div className="flex h-2 rounded-full bg-surface-2 overflow-hidden" role="img" aria-label={`Okulda velilerin yüzde ${oran(top.gorusuldu, top.toplam)} kadarıyla görüşüldü`}>
-            <span className="bg-success" style={{ width: y(top.gorusuldu) }} />
-            <span className="bg-warning" style={{ width: y(top.gorusulemedi) }} />
           </div>
           {/* Aşama 475: bu ay hangi konular konuşuldu (öğretmenlerin seçtiği etiketlerden) */}
           {Object.keys(konu).length > 0 && (
@@ -285,49 +378,47 @@ const AramaTakibi: React.FC = () => {
         </div>
       </Panel>
 
-      <div className="ui-card overflow-hidden">
-        <div className="hidden md:grid grid-cols-[5rem_minmax(0,1fr)_14rem_6rem_6rem_6rem_7rem] gap-3 px-4 h-9 items-center bg-surface-2 text-3xs font-semibold uppercase tracking-wider text-muted">
-          <span>Sınıf</span>
-          <span>Sınıf öğretmeni</span>
-          <span>Görüşülen</span>
-          <span>Görüşülemedi</span>
-          <span>Aranmadı</span>
-          <span>Yönl.</span>
-          <span className="sr-only">İşlem</span>
-        </div>
-        <ul>
-          {veri.siniflar.map((s) => {
-            const o = oran(s.gorusuldu, s.toplam);
-            return (
-              <li key={s.class_id} className="border-t border-line first:border-t-0">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[5rem_minmax(0,1fr)_14rem_6rem_6rem_6rem_7rem] gap-x-3 gap-y-1.5 px-4 py-3 md:py-2.5 items-center">
+      {/* Aşama 621: sınıf kartları (eşit boy; en az görüşülen sınıf da kendi yerinde, sıra sınıf sırası) */}
+      <ul className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3" aria-label="Sınıflar">
+        {veri.siniflar.map((s) => {
+          const o = oran(s.gorusuldu, s.toplam);
+          const secili = acikSinif?.class_id === s.class_id;
+          return (
+            <li key={s.class_id}>
+              <button
+                type="button"
+                aria-pressed={secili}
+                onClick={() => sinifSec(secili ? null : s)}
+                className={cx(
+                  'ui-card w-full h-full text-left px-3.5 py-3 flex flex-col gap-2 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                  secili && 'border-brand ring-1 ring-brand'
+                )}
+                data-serbest="sınıf kartı: kart tümüyle seçim düğmesi"
+              >
+                <span className="flex items-center gap-2">
                   <b className="text-sm text-fg">{s.ad}</b>
-                  <span className="hidden md:block text-xs text-fg-2 truncate" title={s.ogretmen_ad}>
-                    {s.ogretmen_ad ? kisaAd(s.ogretmen_ad) : '—'}
-                  </span>
-                  <div className="col-span-2 md:col-span-1 row-start-2 md:row-start-auto flex items-center gap-2">
-                    <span className="flex-1 flex h-1.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden>
-                      <span className={o >= 50 ? 'bg-success' : 'bg-warning'} style={{ width: `${o}%` }} />
-                    </span>
-                    <span className="text-xs text-fg-2 tabular-nums w-16 text-right">
-                      {s.gorusuldu}/{s.toplam}
-                    </span>
-                  </div>
-                  <span className="hidden md:block text-xs tabular-nums text-warning-fg">{s.gorusulemedi || '—'}</span>
-                  <span className="hidden md:block text-xs tabular-nums text-fg-2">{s.aranmadi || '—'}</span>
-                  <span className="hidden md:block text-xs tabular-nums text-fg-2">{s.yonlendirilen || '—'}</span>
-                  <div className="row-start-1 col-start-2 md:row-start-auto md:col-start-auto flex md:justify-end">
-                    <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={() => setAcik(s)}>
-                      Aç
-                    </button>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  <span className={cx('ui-chip ml-auto tabular-nums', o >= 50 ? 'ui-chip-success' : o >= 25 ? 'ui-chip-warning' : 'ui-chip-danger')}>%{o}</span>
+                </span>
+                <span className="text-xs text-muted truncate" title={s.ogretmen_ad}>
+                  {s.ogretmen_ad ? kisaAd(s.ogretmen_ad) : 'Sınıf öğretmeni yok'}
+                </span>
+                <span className="flex h-1.5 rounded-full bg-surface-2 overflow-hidden gap-0.5" aria-hidden>
+                  <span className="bg-success rounded-full" style={{ width: `${o}%` }} />
+                  <span className="bg-warning rounded-full" style={{ width: `${oran(s.gorusulemedi, s.toplam)}%` }} />
+                </span>
+                <span className="text-2xs text-muted tabular-nums mt-auto">
+                  {s.gorusuldu}/{s.toplam}
+                  {s.gorusulemedi ? ` · ${s.gorusulemedi} ulaşılamadı` : ''}
+                  {s.yonlendirilen ? ` · ${s.yonlendirilen} yönl.` : ''}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div ref={notRef} className="scroll-mt-4">
+        {acikSinif && <SinifNotlari sinif={acikSinif} ay={veri.ay} surum={surum} />}
       </div>
-      {acik && <SinifPenceresi sinif={acik} ay={veri.ay} surum={surum} onClose={() => setAcik(null)} />}
     </div>
   );
 };

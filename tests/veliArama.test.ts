@@ -18,6 +18,10 @@ import {
   veliRenkSinif,
   type AramaKaydi,
   type AramaOgrenci,
+  ayKaydir,
+  donemAraligi,
+  donemBul,
+  sonrakiAranacak,
 } from '../src/lib/veliArama';
 
 // Aşama 408: aylık veli araması — satır durumu, özet, sıralama, numara ve tarih yardımcıları
@@ -313,4 +317,26 @@ test('477 hatırlatma SMS öğle arası notuyla tek SMS', async () => {
   }
   assert.ok(enUzun <= 160, `en uzun ${enUzun}`);
   assert.equal(m.molaNotuTr(12, 13), "Öğretmenlerimiz saat 13:00'te öğle arasına çıkacaktır; toplantıya tam saatinde gelmenizi rica ederiz.");
+});
+
+// Aşama 621: Kaydet ve sıradaki · ay gezinmesi · dönem
+test('sıradaki: bu öğrenciden sonraki ilk aranacak; görüşülenler atlanır; sonda başa döner', () => {
+  const l = [ogr('a', '1', []), ogr('b', '2', [kayit({ durum: 'gorusuldu' })]), ogr('c', '3', []), ogr('d', '4', [])];
+  assert.equal(sonrakiAranacak(l, 'a', BUGUN)?.id, 'c');
+  assert.equal(sonrakiAranacak(l, 'd', BUGUN)?.id, 'a');
+  assert.equal(sonrakiAranacak([ogr('a', '1', []), ogr('b', '2', [kayit({})])], 'a', BUGUN), null);
+  assert.equal(sonrakiAranacak(l, 'yok', BUGUN)?.id, 'a');
+});
+test('ay kaydırma yıl sınırını geçer', () => {
+  assert.equal(ayKaydir('2026-01-01', -1), '2025-12-01');
+  assert.equal(ayKaydir('2026-12-01', 1), '2027-01-01');
+  assert.equal(ayKaydir('2026-12-01', -11), '2026-01-01');
+});
+test('dönem: Eylül–Ocak 1. dönem, Şubat–Ağustos 2. dönem', () => {
+  assert.deepEqual(donemBul('2026-11-14'), { yil: 2026, donem: 1 });
+  assert.deepEqual(donemBul('2027-01-20'), { yil: 2026, donem: 1 });
+  assert.deepEqual(donemBul('2027-04-10'), { yil: 2026, donem: 2 });
+  assert.deepEqual(donemBul('2027-08-31'), { yil: 2026, donem: 2 });
+  assert.deepEqual(donemAraligi(2026, 1), { bas: '2026-09-01', bit: '2027-01-31' });
+  assert.deepEqual(donemAraligi(2026, 2), { bas: '2027-02-01', bit: '2027-08-31' });
 });

@@ -8,7 +8,7 @@
 import type { VeliOzet } from './veliArama';
 import { masaGunu, type Toplanti } from './veliRandevu';
 
-export type VeliSekme = 'sinifim' | 'okul' | 'gelen' | 'toplanti' | 'masa';
+export type VeliSekme = 'sinifim' | 'okul' | 'gelen' | 'toplanti' | 'masa' | 'notlar';
 export const VELI_SEKME_ANAHTARI = 'veli.sekme';
 export const VELI_SEKME_AD: Record<VeliSekme, string> = {
   sinifim: 'Sınıfım',
@@ -16,9 +16,11 @@ export const VELI_SEKME_AD: Record<VeliSekme, string> = {
   gelen: 'Bana yönlendirilenler', // Aşama 571
   toplanti: 'Veli toplantısı', // Aşama 571
   masa: 'Öğretmen masası',
+  notlar: 'Toplantı notları', // Aşama 621
 };
 
-/** Görünen alt sayfalar (eski iki sıra sekmenin kuralı aynen: 409 görünümler, 410 toplantı, 412 masa günü) */
+/** Görünen alt sayfalar (eski iki sıra sekmenin kuralı aynen: 409 görünümler, 410 toplantı, 412 masa günü)
+ *  Aşama 621: "Toplantı notları" (dönem dönem): idare, sınıf öğretmeni ve toplantısı olan öğretmen. */
 export function veliSekmeleri(ozet: VeliOzet | null, toplantilar: Toplanti[], bugun: string): VeliSekme[] {
   const gorunum = ozet ? ([ozet.ogretmen && 'sinifim', ozet.idare && 'okul', ozet.hedefler?.length && 'gelen'].filter(Boolean) as VeliSekme[]) : [];
   const toplanti = !!ozet?.idare || toplantilar.length > 0;
@@ -26,6 +28,7 @@ export function veliSekmeleri(ozet: VeliOzet | null, toplantilar: Toplanti[], bu
     ...(gorunum.length ? gorunum : toplanti ? [] : (['sinifim'] as VeliSekme[])),
     ...(toplanti ? (['toplanti'] as VeliSekme[]) : []),
     ...(bugun && toplantilar.some((t) => masaGunu(t, bugun)) ? (['masa'] as VeliSekme[]) : []),
+    ...(ozet?.idare || ozet?.ogretmen || toplantilar.length > 0 ? (['notlar'] as VeliSekme[]) : []),
   ];
 }
 

@@ -1,11 +1,12 @@
 // ============================================================================
 // Aşama 408: VELİ İLETİŞİMİ — sayfa kabuğu (kurum bölümü "veli_iletisim", varsayılan kapalı).
 //  Alt sayfalar: Sınıfım (sınıf öğretmeni) · Okul geneli (idare) · Size yönlendirilenler (idare + rehberlik) (409) ·
-//  Toplantı randevusu (410) · Öğretmen masası (412, yalnız toplantı günü ve ertesi gün). Her biri ayrı parça olarak
+//  Toplantı randevusu (410) · Öğretmen masası (412, toplantı günü ve sonraki 7 gün · 621). Her biri ayrı parça olarak
 //  yalnız açılınca iner; karşılığı olmayan alt sayfa çizilmez. Hangisinin olduğu sunucudaki özetten gelir (veli_ozet).
 // Aşama 414: Okul geneli = idare takibi (aylık arama + veli toplantıları, çıktılarıyla).
 // Aşama 462: üstteki iki sıra sekme kaldırıldı (CLAUDE.md 13.5); alt sayfa sol menüden seçilir (useHistoryState
 //  'veli.sekme', kural lib/veliSekme.ts). Başlık bulunulan alt sayfanın adıdır.
+// Aşama 621: "Toplantı notları" alt sayfası (dönem dönem; idare bütün notlar, öğretmen kendi notları). Masa 7 gün açık.
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { PhoneCall } from 'lucide-react';
@@ -24,6 +25,7 @@ const OkulGeneli = lazyNamed(() => import('./OkulGeneli'), 'OkulGeneli');
 const Yonlendirilenler = lazyNamed(() => import('./Yonlendirilenler'), 'Yonlendirilenler');
 const ToplantiRandevusu = lazyNamed(() => import('./ToplantiRandevusu'), 'ToplantiRandevusu');
 const OgretmenMasasi = lazyNamed(() => import('./OgretmenMasasi'), 'OgretmenMasasi');
+const ToplantiNotlari = lazyNamed(() => import('./ToplantiNotlari'), 'ToplantiNotlari');
 
 const TOPLANTI_TABLOLARI = ['veli_randevu'] as const;
 const ACIKLAMA: Record<VeliSekme, string> = {
@@ -31,7 +33,8 @@ const ACIKLAMA: Record<VeliSekme, string> = {
   okul: 'Aylık veli araması ve veli toplantıları: okulun durumu',
   gelen: 'Öğretmenlerin size yönlendirdiği veli görüşmeleri',
   toplanti: 'Veli toplantısı randevuları: veli saatini bağlantıdan kendisi seçer',
-  masa: 'Toplantı günü: gelen veliyi işaretleyin, görüşme notunu yazın',
+  masa: 'Toplantı günü ve sonraki 7 gün: gelen veliyi işaretleyin, görüşme notunu yazın',
+  notlar: 'Veli toplantısı notları dönem dönem; PDF olarak indirilebilir',
 };
 
 export const VeliIletisimSayfasi: React.FC = () => {
@@ -73,7 +76,9 @@ export const VeliIletisimSayfasi: React.FC = () => {
         <Yukleniyor metin="Veli iletişimi yükleniyor…" />
       ) : (
         <Suspense fallback={<Yukleniyor metin="Yükleniyor…" />}>
-          {acik === 'masa' ? (
+          {acik === 'notlar' ? (
+            <ToplantiNotlari bugun={bugun} idare={idare} />
+          ) : acik === 'masa' ? (
             <OgretmenMasasi toplantilar={masaToplantilari} idare={idare} />
           ) : acik === 'toplanti' ? (
             <ToplantiRandevusu toplantilar={toplantilar} idare={idare} onDegisti={tOku} />

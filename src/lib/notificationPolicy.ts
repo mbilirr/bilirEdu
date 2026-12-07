@@ -114,11 +114,12 @@ export const POLICY_CATEGORIES: {
     channels: { ogrenci: ['push'], veli: [], ogretmen: [] },
   },
   // Aşama 409: sınıf öğretmenine tekrar arama günü (08:30) ve idare / rehberliğe yönlendirilen veli notu
+  // Aşama 621: e-posta — tekrar arama günü (öğretmene) ve ay sonu arama özeti (idareye); kapatılınca ikisi de gitmez
   {
     id: 'veli_iletisim',
     label: 'Veli iletişimi',
-    hint: 'Sınıf öğretmenine tekrar arama günü sabah hatırlatması (08:30) ve idare / rehberliğe yönlendirilen veli notu bildirimi; bildirimde öğrenci adı ve not yazmaz',
-    channels: { ogrenci: [], veli: [], ogretmen: ['push'] },
+    hint: 'Sınıf öğretmenine tekrar arama günü sabah hatırlatması (08:30; bildirim + e-posta), idare / rehberliğe yönlendirilen veli notu bildirimi ve ayın son günü 18:00\'de idareye sınıf sınıf arama özeti (e-posta). Öğrenci adı ve not yazmaz',
+    channels: { ogrenci: [], veli: [], ogretmen: ['push', 'email'] },
   },
   // Aşama 456: öğretmenin talebi seçtiği müdür yardımcısına / müdüre gider; onay, red ve teslim talep eden öğretmene
   {

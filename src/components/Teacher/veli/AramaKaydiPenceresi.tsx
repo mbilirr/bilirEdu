@@ -4,10 +4,12 @@
 //  Görüşülemedi → tekrar arama günü (bugünden 60 gün içinde) + isteğe bağlı not.
 //  Tarih ve saat sunucudan yazılır. Kendi kaydı 24 saat içinde düzeltilir; sonra kilitlenir.
 //  Alan hataları yerinde kalır; başarı ortak bildirimle ("Kaydedildi").
+// Aşama 621: "Kaydet ve sıradaki" (listede sonraki aranacak öğrenci açılır), pencerede velinin numarasını arama düğmesi
+//  (sıradakine geçince listeye dönmeden aranır), geçmiş ayda okunur kip (salt: yeni kayıt / düzeltme yok).
 // ============================================================================
 import React, { useEffect, useMemo, useState } from 'react';
-import { History, PhoneCall } from 'lucide-react';
-import { Modal, Segmented } from '../../ui/kit';
+import { History, Phone, PhoneCall } from 'lucide-react';
+import { Modal, Segmented, cx } from '../../ui/kit';
 import { basariBildir } from '../../../lib/bildirim';
 import {
   gelecekPazartesi,
@@ -20,6 +22,7 @@ import {
   GORUSME_KONULARI,
   gorusmeKonuAd,
   kisaDurumYazi,
+  telBaglantisi,
   type OgrenciKisa,
   type AramaKaydi,
   type AramaOgrenci,
@@ -89,12 +92,18 @@ export const AramaKaydiPenceresi: React.FC<{
   veliSira: number | null;
   onKaydedildi: (k: AramaKaydi) => void;
   onClose: () => void;
-}> = ({ ogrenci, sinifAd, ay, bugun, veliSira, onKaydedildi, onClose }) => {
-  const aranan = veliSira === null ? undefined : ogrenci.veliler.find((v) => v.sira === veliSira);
+  /** Aşama 621: geçmiş ay (okunur) */
+  salt?: boolean;
+  /** Aşama 621: kaydedince sıradaki öğrenciye geç (yoksa düğme çıkmaz) */
+  onSonraki?: () => void;
+  sonrakiAd?: string;
+}> = ({ ogrenci, sinifAd, ay, bugun, veliSira, onKaydedildi, onClose, salt = false, onSonraki, sonrakiAd }) => {
+  const [aramaSira, setAramaSira] = useState<number | null>(veliSira); // Aşama 621: pencereden arandıysa
+  const aranan = aramaSira === null ? undefined : ogrenci.veliler.find((v) => v.sira === aramaSira);
   const secenekler = useMemo(() => gorusulenSecenekleri(ogrenci.veliler), [ogrenci.veliler]);
   // görüşülmüşse pencere önce kayıtları gösterir; yeni kayıt düğmeyle açılır
   const gorusulmus = ogrenci.kayitlar.some((k) => k.durum === 'gorusuldu');
-  const [form, setForm] = useState(!gorusulmus || veliSira !== null);
+  const [form, setForm] = useState(!salt && (!gorusulmus || veliSira !== null));
   const [duzeltId, setDuzeltId] = useState<string | null>(null);
   const [durum, setDurum] = useState<AramaSonucu>('gorusuldu');
   const [kiminle, setKiminle] = useState(aranan?.yakinlik || '');
@@ -134,7 +143,7 @@ export const AramaKaydiPenceresi: React.FC<{
     setForm(true);
   };
 
-  const kaydet = async () => {
+  const kaydet = async (sonra = false) => {
     if (durum === 'gorusuldu' && !kiminle) return setHata('Kiminle görüştüğünüzü seçin.');
     if (durum === 'gorusulemedi' && hatali && sira === null) return setHata('Hatalı numarayı seçin.');
     if (durum === 'gorusulemedi' && !hatali && (!tekrar || tekrar < bugun || tekrar > gunEkle(bugun, 60)))
@@ -158,7 +167,8 @@ export const AramaKaydiPenceresi: React.FC<{
       });
       onKaydedildi(k);
       basariBildir('Kaydedildi', durum === 'gorusuldu' ? `${ogrenci.ad} · ${kiminle} ile görüşüldü` : hatali ? `${ogrenci.ad} · numara hatalı bildirildi` : `${ogrenci.ad} · tekrar ${gunYazi(tekrar)}`);
-      onClose();
+      if (sonra && onSonraki) onSonraki();
+      else onClose();
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Kayıt yapılamadı.');
       setMesgul(false);
@@ -187,17 +197,38 @@ export const AramaKaydiPenceresi: React.FC<{
       size="sm"
       icon={PhoneCall}
       title={ogrenci.ad}
-      description={`${sinifAd}${aranan ? ` · ${aranan.yakinlik || 'Veli'} arandı (${telKisa(aranan.tel)})` : ''}`}
+      description={`${sinifAd}${aranan ? ` · ${aranan.yakinlik || 'Veli'} arandı (${telKisa(aranan.tel)})` : salt ? ` · ${ayAdi(ay)} (geçmiş ay)` : ''}`}
       id="veli-arama-kayit"
       footer={
-        form ? (
+        salt ? (
+          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={onClose}>
+            Kapat
+          </button>
+        ) : form ? (
           <>
-            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={onClose} disabled={mesgul}>
+            <button type="button" className={cx('ui-btn ui-btn-secondary ui-btn-sm h-8 w-24', onSonraki && !duzeltId && 'max-sm:hidden')} onClick={onClose} disabled={mesgul}>
               Vazgeç
             </button>
-            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28" onClick={() => void kaydet()} disabled={mesgul}>
-              {mesgul ? 'Kaydediliyor…' : duzeltId ? 'Düzelt' : 'Kaydet'}
-            </button>
+            {onSonraki && !duzeltId ? (
+              <>
+                <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={() => void kaydet()} disabled={mesgul}>
+                  Kaydet
+                </button>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32"
+                  onClick={() => void kaydet(true)}
+                  disabled={mesgul}
+                  title={sonrakiAd ? `Kaydet ve ${sonrakiAd} penceresini aç` : undefined}
+                >
+                  {mesgul ? 'Kaydediliyor…' : 'Kaydet ve sıradaki'}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28" onClick={() => void kaydet()} disabled={mesgul}>
+                {mesgul ? 'Kaydediliyor…' : duzeltId ? 'Düzelt' : 'Kaydet'}
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -223,12 +254,37 @@ export const AramaKaydiPenceresi: React.FC<{
             <h3 className="ui-eyebrow mb-1">{ayAdi(ay)} kayıtları</h3>
             <ul>
               {[...ogrenci.kayitlar].reverse().map((k) => (
-                <KayitSatiri key={k.id} k={k} onDuzelt={k.duzeltilir && duzeltId !== k.id ? () => duzelt(k) : undefined} />
+                <KayitSatiri key={k.id} k={k} onDuzelt={!salt && k.duzeltilir && duzeltId !== k.id ? () => duzelt(k) : undefined} />
               ))}
             </ul>
           </section>
         )}
 
+        {/* Aşama 621: pencereden ara (sıradakine geçince listeye dönmeden); aranan velinin yakınlığı seçili gelir */}
+        {form && !duzeltId && ogrenci.veliler.some((v) => telBaglantisi(v.tel)) && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Veliyi ara">
+            {ogrenci.veliler
+              .filter((v) => telBaglantisi(v.tel))
+              .map((v) => (
+                <a
+                  key={v.sira}
+                  href={telBaglantisi(v.tel)}
+                  onClick={() => {
+                    setAramaSira(v.sira);
+                    setSira(v.sira);
+                    if (v.yakinlik) setKiminle(v.yakinlik);
+                  }}
+                  className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 justify-start gap-1.5 tabular-nums"
+                  aria-label={`${v.yakinlik || 'Veli'}${v.ad ? ` ${v.ad}` : ''} numarasını ara`}
+                  title={v.hatali ? 'Bu numara hatalı bildirildi' : `${v.yakinlik || 'Veli'} · ${telKisa(v.tel)} numarasını ara`}
+                >
+                  <Phone className={cx('w-3.5 h-3.5 shrink-0', v.hatali ? 'text-danger-fg' : 'text-success')} aria-hidden />
+                  <span className="truncate">{v.yakinlik || 'Veli'}</span>
+                  <span className={cx('font-normal ml-auto', v.hatali ? 'text-danger-fg' : 'text-muted')}>{v.hatali ? 'hatalı' : `••${v.tel.replace(/\D/g, '').slice(-2)}`}</span>
+                </a>
+              ))}
+          </div>
+        )}
         {form && (
           <section className="space-y-4" aria-label={duzeltId ? 'Kaydı düzelt' : 'Yeni kayıt'}>
             {ogrenci.kayitlar.length > 0 && <h3 className="ui-eyebrow">{duzeltId ? 'Kaydı düzelt' : 'Yeni kayıt'}</h3>}
@@ -310,7 +366,7 @@ export const AramaKaydiPenceresi: React.FC<{
                     max={gunEkle(bugun, 60)}
                     onChange={(e) => setTakip(e.target.value)}
                   />
-                  {takip && <span className="text-2xs text-muted mt-1.5 block">{gunYazi(takip)} sabahı yeniden aramanız hatırlatılır.</span>}
+                  {takip && <span className="text-2xs text-muted mt-1.5 block">{gunYazi(takip)} sabahı yeniden aramanız bildirim ve e-posta ile hatırlatılır.</span>}
                 </label>
                 <fieldset>
                   <legend className="ui-eyebrow mb-1.5">Yönlendir (isteğe bağlı)</legend>
@@ -359,7 +415,7 @@ export const AramaKaydiPenceresi: React.FC<{
                     onChange={(e) => setTekrar(e.target.value)}
                     aria-label="Tekrar arama günü"
                   />
-                  {tekrar && <p className="text-2xs text-muted mt-1.5">{gunYazi(tekrar)} günü listenin başına gelir.</p>}
+                  {tekrar && <p className="text-2xs text-muted mt-1.5">{gunYazi(tekrar)} günü listenin başına gelir; o sabah size bildirim ve e-posta ile hatırlatılır.</p>}
                 </fieldset>
                 )}
                 <label className="block">

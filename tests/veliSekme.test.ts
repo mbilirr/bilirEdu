@@ -11,18 +11,25 @@ const idr = { toplam: 3, gorusuldu: 0, sinif: 2, geride: [] };
 const top = (tarih: string): Toplanti => ({ id: 't', tarih, durum: 'acik' } as unknown as Toplanti);
 
 test('sınıf öğretmeni: yalnız Sınıfım', () => {
-  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [], '2026-12-02'), ['sinifim']);
+  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [], '2026-12-02'), ['sinifim', 'notlar']);
 });
 test('idare: okul geneli + toplantı; yönlendirme hedefi varsa gelen', () => {
-  assert.deepEqual(veliSekmeleri(oz({ idare: idr, hedefler: ['idare'] }), [], '2026-12-02'), ['okul', 'gelen', 'toplanti']);
+  assert.deepEqual(veliSekmeleri(oz({ idare: idr, hedefler: ['idare'] }), [], '2026-12-02'), ['okul', 'gelen', 'toplanti', 'notlar']);
 });
-test('toplantı günü ve ertesi gün masa çıkar', () => {
-  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [top('2026-12-01')], '2026-12-02'), ['sinifim', 'toplanti', 'masa']);
-  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [top('2026-11-20')], '2026-12-02'), ['sinifim', 'toplanti']);
+// Aşama 621: masa toplantı günü ve sonraki 7 gün açık
+test('toplantı günü ve sonraki 7 gün masa çıkar', () => {
+  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [top('2026-12-01')], '2026-12-02'), ['sinifim', 'toplanti', 'masa', 'notlar']);
+  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [top('2026-11-25')], '2026-12-02'), ['sinifim', 'toplanti', 'masa', 'notlar']);
+  assert.deepEqual(veliSekmeleri(oz({ ogretmen: ogr }), [top('2026-11-24')], '2026-12-02'), ['sinifim', 'toplanti', 'notlar']);
 });
 test('özet yok (SQL kurulu değil): yalnız Sınıfım', () => {
   assert.deepEqual(veliSekmeleri(null, [], ''), ['sinifim']);
 });
 test('görünüm yok ama toplantıya katılıyor: yalnız toplantı', () => {
-  assert.deepEqual(veliSekmeleri(oz({}), [top('2026-11-20')], '2026-12-02'), ['toplanti']);
+  assert.deepEqual(veliSekmeleri(oz({}), [top('2026-11-20')], '2026-12-02'), ['toplanti', 'notlar']);
+});
+
+// Aşama 621: özet yokken notlar çıkmaz (SQL kurulu değil)
+test('özet yok: Toplantı notları yok', () => {
+  assert.ok(!veliSekmeleri(null, [], '').includes('notlar'));
 });

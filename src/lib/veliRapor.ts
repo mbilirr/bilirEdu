@@ -249,3 +249,151 @@ export async function aramaOkulPdf(
   });
   doc.save(dosyaAdi);
 }
+
+// ============================================================================
+// Aşama 621: NOT PDF'LERİ
+//  aramaNotlariPdf: aylık aramanın görüşme notları (öğretmen: kendi sınıfları ve yalnız kendi kayıtları; idare: seçilen
+//   sınıf, bütün kayıtlar). İçerik ekranda görünenle aynı veriden (veli_arama_listesi / veli_sinif_kayitlari).
+//  donemNotlariPdf: dönemin veli toplantısı notları; toplantı › sınıf sınıf. Notlar veli_toplanti_rapor_notlar'dan
+//   (öğretmen yalnız kendi notunu, idare hepsini görür; süzgeç sunucuda).
+// ============================================================================
+export interface AramaNotSatiri {
+  no: string;
+  ad: string;
+  sinif?: string;
+  durum: string;
+  kayitlar: Array<{ durum: string; gorusulen: string; notu: string; created_at: string; ogretmen_ad?: string; tekrar_tarihi: string | null; yonlendirme: Array<{ hedef: 'idare' | 'rehberlik' }> }>;
+}
+const tarihTR = (iso: string) =>
+  iso ? new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short' }).format(new Date(iso)) : '';
+
+async function notPdfHazirla(kurumAd: string, baslik: string, alt: string) {
+  const [a, b, c] = await Promise.all([import('jspdf'), import('jspdf-autotable'), import('./pdfFonts')]);
+  const doc = new a.jsPDF({ unit: 'pt', format: 'a4' });
+  const F = c.registerTurkishPdfFont(doc) ? c.PDF_FONT : 'helvetica';
+  doc.setFont(F, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(90);
+  doc.text(kurumAd || 'biliredu', 32, 44);
+  doc.setFont(F, 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15);
+  doc.text(baslik, 32, 62);
+  doc.setFont(F, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(70);
+  doc.text(alt, 32, 78);
+  const stil = { font: F, fontSize: 8.5, textColor: 20, lineColor: 210, lineWidth: 0.5, cellPadding: 4, overflow: 'linebreak' as const };
+  const bas = { font: F, fontStyle: 'bold' as const, fillColor: [238, 241, 247] as [number, number, number], textColor: 20 };
+  const H = doc.internal.pageSize.getHeight();
+  const W = doc.internal.pageSize.getWidth();
+  const bolum = (yazi: string, yy: number) => {
+    if (yy > H - 90) {
+      doc.addPage();
+      yy = 48;
+    }
+    doc.setFont(F, 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(15);
+    doc.text(yazi, 32, yy);
+    return yy + 6;
+  };
+  const bitir = (dosya: string) => {
+    const n = doc.getNumberOfPages();
+    for (let p = 1; p <= n; p++) {
+      doc.setPage(p);
+      doc.setFont(F, 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(120);
+      doc.text(`${baslik} · ${p} / ${n}`, W / 2, H - 18, { align: 'center' });
+    }
+    doc.save(dosya);
+  };
+  return { doc, autoTable: b.default, F, stil, bas, bolum, bitir, sonY: (v: number) => ((doc as any).lastAutoTable?.finalY || v) + 20 };
+}
+
+export async function aramaNotlariPdf(baslik: string, alt: string, satirlar: AramaNotSatiri[], kurumAd: string, dosyaAdi: string, ogretmenGoster: boolean): Promise<void> {
+  const p = await notPdfHazirla(kurumAd, baslik, alt);
+  const DURUM_AD: Record<string, string> = { gorusuldu: 'Görüşüldü', gorusulemedi: 'Ulaşılamadı', geldi: 'Geldi' };
+  const body = satirlar.flatMap((o) =>
+    o.kayitlar.length
+      ? o.kayitlar.map((k, i) => [
+          i ? '' : o.no,
+          i ? '' : `${o.ad}${o.sinif ? ` (${o.sinif})` : ''}`,
+          `${tarihTR(k.created_at)} · ${DURUM_AD[k.durum] || k.durum}${k.gorusulen ? ` · ${k.gorusulen}` : ''}${k.tekrar_tarihi ? ` · tekrar ${k.tekrar_tarihi.slice(8, 10)}.${k.tekrar_tarihi.slice(5, 7)}` : ''}`,
+          k.notu || '—',
+          ...(ogretmenGoster ? [k.ogretmen_ad || ''] : []),
+          k.yonlendirme.map((y) => AKTAR[y.hedef]).join(', '),
+        ])
+      : [[o.no, `${o.ad}${o.sinif ? ` (${o.sinif})` : ''}`, o.durum === 'aranmadi' ? 'Aranmadı' : '', '—', ...(ogretmenGoster ? [''] : []), '']]
+  );
+  p.autoTable(p.doc, {
+    startY: 90,
+    margin: { left: 32, right: 32 },
+    head: [['No', 'Öğrenci', 'Görüşme', 'Not', ...(ogretmenGoster ? ['Öğretmen'] : []), 'Aktarılan']],
+    body,
+    theme: 'grid',
+    styles: p.stil,
+    headStyles: p.bas,
+    columnStyles: ogretmenGoster
+      ? { 0: { cellWidth: 28 }, 1: { cellWidth: 90 }, 2: { cellWidth: 96 }, 4: { cellWidth: 62 }, 5: { cellWidth: 50 } }
+      : { 0: { cellWidth: 28 }, 1: { cellWidth: 96 }, 2: { cellWidth: 110 }, 4: { cellWidth: 56 } },
+  });
+  p.bitir(dosyaAdi);
+}
+
+export async function donemNotlariPdf(
+  baslik: string,
+  toplantilar: Array<{ ad: string; tarih: string; notlar: RaporNot[]; gelmeyen: Array<{ sinif: string; no: string; ad: string }> }>,
+  idare: boolean,
+  kurumAd: string,
+  dosyaAdi: string
+): Promise<void> {
+  const notSay = toplantilar.reduce((n, t) => n + t.notlar.length, 0);
+  const p = await notPdfHazirla(kurumAd, baslik, `${toplantilar.length} toplantı · ${notSay} görüşme notu${idare ? '' : ' (yalnız sizin notlarınız)'}`);
+  let y = 96;
+  if (!toplantilar.length) {
+    p.doc.text('Bu dönemde veli toplantısı yok.', 32, y);
+  }
+  for (const t of toplantilar) {
+    y = p.bolum(`${t.ad} · ${toplantiGunu(t.tarih)}`, y);
+    const siniflar = [...new Set(t.notlar.map((n) => n.sinif))];
+    if (!siniflar.length) {
+      p.doc.setFont(p.F, 'normal');
+      p.doc.setFontSize(9);
+      p.doc.text('Not yok.', 32, y + 12);
+      y += 30;
+    }
+    for (const sf of siniflar) {
+      y = p.bolum(sf || 'Sınıf', y + 8);
+      p.autoTable(p.doc, {
+        startY: y,
+        margin: { left: 32, right: 32 },
+        head: [['No', 'Öğrenci', 'Kiminle', 'Not', 'Memnun / şikâyet', ...(idare ? ['Öğretmen'] : []), 'Aktarılan']],
+        body: t.notlar
+          .filter((n) => n.sinif === sf)
+          .map((n) => [n.no, n.ogrenci, n.gorusulen, n.notu || '—', konuYazi(n.memnun, n.sikayet), ...(idare ? [n.ogretmen] : []), n.aktarilan.map((h) => AKTAR[h]).join(', ')]),
+        theme: 'grid',
+        styles: p.stil,
+        headStyles: p.bas,
+        columnStyles: { 0: { cellWidth: 26 }, 1: { cellWidth: 80 }, 2: { cellWidth: 44 }, 4: { cellWidth: 74 }, ...(idare ? { 5: { cellWidth: 60 }, 6: { cellWidth: 46 } } : { 5: { cellWidth: 50 } }) },
+      });
+      y = p.sonY(y);
+    }
+    if (t.gelmeyen.length) {
+      y = p.bolum('Randevu alıp gelmeyenler', y);
+      p.autoTable(p.doc, {
+        startY: y,
+        margin: { left: 32, right: 32 },
+        head: [['Sınıf', 'No', 'Öğrenci']],
+        body: t.gelmeyen.map((g) => [g.sinif, g.no, g.ad]),
+        theme: 'grid',
+        styles: p.stil,
+        headStyles: p.bas,
+        tableWidth: 300,
+      });
+      y = p.sonY(y);
+    }
+  }
+  p.bitir(dosyaAdi);
+}

@@ -1,4 +1,4 @@
-// Aşama 414: satır renklerinin kısa açıklaması (listelerin üstünde, tek satır)
+// Aşama 414: satır renklerinin kısa açıklaması (listelerin üstünde, tek satır) · Aşama 621: kız turuncu, erkek lacivert
 import React from 'react';
 
 export const VeliRenkAciklama: React.FC<{ tamam: string }> = ({ tamam }) => (

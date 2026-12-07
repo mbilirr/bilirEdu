@@ -5,16 +5,21 @@
 //  Numaraya dokununca telefon araması başlar ve kayıt penceresi açılır; aranan velinin yakınlığı seçili gelir.
 //  Tam senkron: kayıt sonrası sunucudan dönen satır hemen yazılır; canlı sinyal (kişinin kanalı), sekmeye dönüş ve
 //  5 dakikada bir sunucudan yeniden okunur. Sayılar yalnız sunucudaki kayıtlardan hesaplanır (lib/veliArama).
+// Aşama 621: başlıkta ‹ › ile geçmiş aylar (son 12 ay; okunur: kayıt yok, notlar "Ayrıntı"da). Kayıt penceresinde
+//  "Kaydet ve sıradaki": kaydedince listedeki bir sonraki aranacak öğrencinin penceresi açılır (lib sonrakiAranacak).
 // ============================================================================
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Phone, Search, Users } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FileDown, Phone, Search, Users } from 'lucide-react';
 import { EmptyState, Panel, Segmented, cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { normalizeTurkish } from '../../../utils/turkishSearch';
 import {
+  AY_GERI,
   aramaOzeti,
   aramaSirala,
+  ayKaydir,
+  sonrakiAranacak,
   aySonunaGun,
   ayAdi,
   kisaGun,
@@ -29,6 +34,7 @@ import {
   type VeliKisi,
 } from '../../../lib/veliArama';
 import { veliAramaListesi } from '../../../services/veliIletisimService';
+import { hataBildir } from '../../../lib/bildirim';
 import { VeliRenkAciklama } from './VeliRenkAciklama';
 import { AramaKaydiPenceresi } from './AramaKaydiPenceresi';
 
@@ -62,12 +68,13 @@ export const AylikArama: React.FC = () => {
   const [arama, setArama] = useState('');
   const aranan = useDeferredValue(arama);
   const [pencere, setPencere] = useState<{ ogrenciId: string; veliSira: number | null } | null>(null);
+  const [ay, setAy] = useState<string | null>(null); // Aşama 621: null = bu ay
   const istek = useRef(0);
 
   const oku = useCallback(async () => {
     const no = ++istek.current;
     try {
-      const l = await veliAramaListesi();
+      const l = await veliAramaListesi(ay || undefined);
       if (no === istek.current) {
         setListe(l);
         setHata(null);
@@ -75,7 +82,7 @@ export const AylikArama: React.FC = () => {
     } catch (e) {
       if (no === istek.current) setHata(e instanceof Error ? e.message : 'Veli listesi okunamadı.');
     }
-  }, []);
+  }, [ay]);
   useEffect(() => {
     void oku();
   }, [oku, surum]);
@@ -96,7 +103,8 @@ export const AylikArama: React.FC = () => {
   const sirali = useMemo(() => (liste ? aramaSirala(liste.ogrenciler, bugun, sinifSirasi) : []), [liste, bugun, sinifSirasi]);
   const ozet = useMemo(() => aramaOzeti(sirali, bugun), [sirali, bugun]);
   const aranacak = ozet.toplam - ozet.gorusuldu;
-  const gorunenSuzgec: Suzgec = suzgec || (aranacak > 0 ? 'aranacak' : 'hepsi');
+  const gecmisListe = !!liste && !!bugun && liste.ay < `${bugun.slice(0, 7)}-01`; // Aşama 621: geçmiş ayda hepsi açılır
+  const gorunenSuzgec: Suzgec = suzgec || (aranacak > 0 && !gecmisListe ? 'aranacak' : 'hepsi');
 
   const gorunen = useMemo(() => {
     const q = normalizeTurkish(aranan.trim());
@@ -145,6 +153,34 @@ export const AylikArama: React.FC = () => {
   }
 
   const acikOgrenci = pencere ? liste.ogrenciler.find((o) => o.id === pencere.ogrenciId) || null : null;
+  // Aşama 621: geçmiş ay okunur; sıradaki = kaydetmeden önceki sırada bu öğrenciden sonraki ilk aranacak
+  const buAy = `${bugun.slice(0, 7)}-01`;
+  const gecmisAy = gecmisListe;
+  const enEski = ayKaydir(buAy, -AY_GERI);
+  const ayDegis = (n: number) => {
+    const y = ayKaydir(liste.ay, n);
+    setPencere(null);
+    setSuzgec(null);
+    setAy(y >= buAy ? null : y);
+  };
+  const sonraki = acikOgrenci && !gecmisAy ? sonrakiAranacak(gorunen, acikOgrenci.id, bugun) : null;
+  // Aşama 621: bu ayın görüşme notları PDF (yalnız bu öğretmenin kayıtları; sunucu zaten yalnız onları verir)
+  const notPdf = async () => {
+    try {
+      const r = await import('../../../lib/veliRapor');
+      const { dataService } = await import('../../../services/dataService');
+      await r.aramaNotlariPdf(
+        `Veli araması notlarım · ${ayAdi(liste.ay)}`,
+        `${siniflarYazi} · görüşülen ${ozet.gorusuldu} / ${ozet.toplam} · ulaşılamadı ${ozet.gorusulemedi} · aranmadı ${ozet.aranmadi}`,
+        sirali.map((o) => ({ no: o.no, ad: o.ad, sinif: liste.siniflar.length > 1 ? sinifAd.get(o.class_id) : undefined, durum: satirDurumu(o, bugun).tur, kayitlar: o.kayitlar })),
+        dataService.getMyKurum().kurumName || '',
+        `veli-arama-notlarim-${liste.ay.slice(0, 7)}.pdf`,
+        false
+      );
+    } catch (e) {
+      hataBildir('PDF hazırlanamadı', e instanceof Error ? e.message : undefined);
+    }
+  };
   const siniflarYazi = liste.siniflar.map((s) => s.ad).join(' · ');
   const kalan = aySonunaGun(bugun);
   const yuzde = (n: number) => (ozet.toplam ? `${(n / ozet.toplam) * 100}%` : '0%');
@@ -152,7 +188,26 @@ export const AylikArama: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <Panel title={`${ayAdi(liste.ay)} aramaları`} description={`${siniflarYazi} sınıf öğretmeni`}>
+      <Panel
+        title={`${ayAdi(liste.ay)} aramaları`}
+        description={`${siniflarYazi} sınıf öğretmeni${gecmisAy ? ' · geçmiş ay (okunur)' : ''}`}
+        actions={
+          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1" role="group" aria-label="Ay">
+            <button type="button" className="ui-btn-mini" aria-label="Önceki ay" title="Önceki ay" disabled={liste.ay <= enEski} onClick={() => ayDegis(-1)}>
+              <ChevronLeft className="w-4 h-4" aria-hidden />
+            </button>
+            <button type="button" className="ui-btn-mini" aria-label="Sonraki ay" title="Sonraki ay" disabled={!gecmisAy} onClick={() => ayDegis(1)}>
+              <ChevronRight className="w-4 h-4" aria-hidden />
+            </button>
+          </div>
+          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24" onClick={() => void notPdf()} title="Bu ayın görüşme notları">
+            <FileDown className="w-3.5 h-3.5" aria-hidden />
+            PDF
+          </button>
+          </div>
+        }
+      >
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-x-7 gap-y-3">
             <div>
@@ -171,8 +226,8 @@ export const AylikArama: React.FC = () => {
               <div className="text-xs text-muted">Aranmadı</div>
             </div>
             <div className="flex flex-wrap gap-2 sm:ml-auto">
-              {ozet.bugun > 0 && <span className="ui-chip ui-chip-warning">Bugün tekrar aranacak: {ozet.bugun}</span>}
-              <span className="ui-chip ui-chip-neutral">{kalan === 0 ? 'Ayın son günü' : `Ay sonuna ${kalan} gün`}</span>
+              {!gecmisAy && ozet.bugun > 0 && <span className="ui-chip ui-chip-warning">Bugün tekrar aranacak: {ozet.bugun}</span>}
+              {!gecmisAy && <span className="ui-chip ui-chip-neutral">{kalan === 0 ? 'Ayın son günü' : `Ay sonuna ${kalan} gün`}</span>}
             </div>
           </div>
           <div
@@ -226,7 +281,7 @@ export const AylikArama: React.FC = () => {
           <div className="hidden md:grid grid-cols-[3.5rem_minmax(0,1fr)_17rem_10rem_7rem] gap-3 px-4 h-9 items-center bg-surface-2 text-3xs font-semibold uppercase tracking-wider text-muted">
             <span>No</span>
             <span>Öğrenci</span>
-            <span>Veli (aramak için dokunun)</span>
+            <span>{gecmisAy ? 'Kayıt' : 'Veli (aramak için dokunun)'}</span>
             <span>Durum</span>
             <span className="sr-only">İşlem</span>
           </div>
@@ -248,7 +303,9 @@ export const AylikArama: React.FC = () => {
                       <div className="md:hidden text-2xs text-muted tabular-nums">No {o.no}</div>
                     </div>
                     <div className="col-span-2 md:col-span-1 row-start-2 md:row-start-auto flex flex-wrap gap-1.5">
-                      {o.veliler.filter((v) => telBaglantisi(v.tel)).length ? (
+                      {gecmisAy ? (
+                        <span className="text-xs text-muted">{o.kayitlar.length ? `${o.kayitlar.length} kayıt` : 'Kayıt yok'}</span>
+                      ) : o.veliler.filter((v) => telBaglantisi(v.tel)).length ? (
                         o.veliler
                           .filter((v) => telBaglantisi(v.tel))
                           .map((v) => (
@@ -284,10 +341,11 @@ export const AylikArama: React.FC = () => {
                     <div className="row-start-1 col-start-2 md:row-start-auto md:col-start-auto flex md:justify-end">
                       <button
                         type="button"
-                        className={cx('ui-btn ui-btn-sm h-8 w-28', tur === 'gorusuldu' ? 'ui-btn-secondary' : 'ui-btn-primary')}
+                        className={cx('ui-btn ui-btn-sm h-8 w-28', tur === 'gorusuldu' || gecmisAy ? 'ui-btn-secondary' : 'ui-btn-primary')}
+                        disabled={gecmisAy && !o.kayitlar.length}
                         onClick={() => setPencere({ ogrenciId: o.id, veliSira: null })}
                       >
-                        {tur === 'gorusuldu' ? 'Ayrıntı' : 'Kaydet'}
+                        {tur === 'gorusuldu' || gecmisAy ? 'Ayrıntı' : 'Kaydet'}
                       </button>
                     </div>
                   </div>
@@ -300,12 +358,16 @@ export const AylikArama: React.FC = () => {
 
       {acikOgrenci && (
         <AramaKaydiPenceresi
+          key={acikOgrenci.id}
           ogrenci={acikOgrenci}
           sinifAd={sinifAd.get(acikOgrenci.class_id) || ''}
           ay={liste.ay}
           bugun={bugun}
           veliSira={pencere?.veliSira ?? null}
           onKaydedildi={kaydedildi}
+          salt={gecmisAy}
+          onSonraki={sonraki ? () => setPencere({ ogrenciId: sonraki.id, veliSira: null }) : undefined}
+          sonrakiAd={sonraki?.ad}
           onClose={() => setPencere(null)}
         />
       )}

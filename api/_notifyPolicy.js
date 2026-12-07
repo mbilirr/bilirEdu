@@ -18,7 +18,7 @@ const CHANNELS = {
   tebrik: { ogrenci: ['push', 'whatsapp'], veli: ['whatsapp'], ogretmen: [] },
   takvim: { ogrenci: [], veli: [], ogretmen: ['email', 'sms'] }, // Aşama 328: yaklaşan zümre etkinliği
   oyun: { ogrenci: ['push'], veli: [], ogretmen: [] }, // Aşama 385: yeni oyun
-  veli_iletisim: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 409: tekrar arama günü ve yönlendirilen veli notu
+  veli_iletisim: { ogrenci: [], veli: [], ogretmen: ['push', 'email'] }, // Aşama 409: tekrar arama günü ve yönlendirilen veli notu · Aşama 621: e-posta (tekrar günü, ay sonu özeti)
   iletilemedi: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 511: ulaşmayan (geri dönen) e-posta, gönderene ve kurum yöneticisine
   talep: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms'] }, // Aşama 456: talep (yeni, karar, teslim) · Aşama 486: anlık bildirim + hatırlatma
   kocluk: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 620: koçluk öğrencisi görev yaptı / soru girdi → koçuna anlık
@@ -57,6 +57,8 @@ export const MAIL_EVENT_CATEGORY = {
   'talep-yonetici-ozet': 'talep', // Aşama 486: 5 iş günüdür bekleyen talepler, müdür + kurum yöneticilerine
   'akademik-durum-sor': 'takvim', // Aşama 375: etkinlik yapıldı mı?
   'akademik-durum': 'takvim', // Aşama 375: durum zümre başkanı + idareye
+  'veli-tekrar-ara': 'veli_iletisim', // Aşama 621: tekrar arama / takip günü (sınıf öğretmeni)
+  'veli-ay-sonu-ozet': 'veli_iletisim', // Aşama 621: ay sonu arama özeti (idare)
 };
 
 function defaultValue(cat, rec, ch) {

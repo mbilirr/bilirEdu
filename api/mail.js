@@ -74,7 +74,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet']); // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet']); // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -5487,6 +5487,125 @@ async function actionVeliOgretmenHatirlat(req, deadline) {
   return out;
 }
 
+// ----------------------------------------------------------------------------- Aşama 621: veli araması e-postaları
+// (1) Tekrar arama / takip günü: 08:30'dan sonra sınıf öğretmenine günde bir e-posta (sayı; öğrenci adı ve not yok).
+//     Telefon bildirimi api/push.js'te ayrıca gider. Kapatma: Bildirim izinleri › Veli iletişimi › Öğretmen › E-posta.
+// (2) Ay sonu özeti: ayın son günü 18:00'den sonra idareye (müdür, kurum yöneticisi, iletişim alanı açık müdür yrd.)
+//     sınıf sınıf aranan / aranmayan sayıları; en az arananlar üstte. Öğrenci adı ve not yok. Kurum + ay başına bir kez.
+// Hangi kurum / öğretmenin bugün alacağını veritabanı seçer (sql/621); dondurulmuş ve bölümü kapalı kurum atlanır.
+const VELI_TEKRAR_DK = 8 * 60 + 30;
+const VELI_AY_SONU_SAAT = 18;
+const istDakika = () => {
+  const t = new Date(Date.now() + 3 * 3600000);
+  return t.getUTCHours() * 60 + t.getUTCMinutes();
+};
+async function actionVeliTekrarEposta(req, deadline) {
+  const out = { ogretmen: 0, sent: 0, failed: 0, skipped: 0 };
+  if (istDakika() < VELI_TEKRAR_DK) return out;
+  const list = await aktRpc('veli_tekrar_eposta_tara', {});
+  if (!Array.isArray(list) || !list.length) return out;
+  const url = `${String(appUrl(req)).replace(/\/+$/, '')}/#/teacher/veli_iletisim`;
+  const kurumlar = new Map();
+  for (const r of list) {
+    const kurumId = String((r && r.kurum_id) || '');
+    const em = String((r && r.email) || '').trim().toLowerCase();
+    const tarih = String((r && r.tarih) || '');
+    if (!KURUM_ID_RE.test(kurumId) || !isEmail(em) || !/^\d{4}-\d{2}-\d{2}$/.test(tarih)) continue;
+    const n = Math.max(1, Number(r.adet) || 1);
+    if (!kurumlar.has(kurumId)) kurumlar.set(kurumId, []);
+    kurumlar.get(kurumId).push({
+      event: 'veli-tekrar-ara',
+      refId: `${kurumId}|${clean(r.teacher_id).slice(0, 80)}|${tarih}`,
+      refTitle: 'Bugün aranacak veliler',
+      to: em,
+      toName: clean(r.ad),
+      role: 'ogretmen',
+      smsYok: true,
+      subject: `Bugün ${n} velinin tekrar arama günü`.slice(0, 160),
+      ...layout({
+        heading: 'Bugün aranacak veliler',
+        greeting: 'Değerli öğretmenim,',
+        intro: `Bugün ${n} velinin tekrar arama ya da takip günü. Liste Veli İletişimi › Sınıfım sayfasında en üstte.`,
+        buttonLabel: 'Veli listesini aç',
+        url,
+        onizleme: `${n} veli bugün aranacak`,
+      }),
+    });
+  }
+  for (const [kurumId, items] of kurumlar) {
+    if (Date.now() > deadline) break;
+    out.ogretmen += items.length;
+    await aktGonder(kurumId, items, deadline, out);
+  }
+  return out;
+}
+async function actionVeliAySonu(req, deadline) {
+  const out = { kurum: 0, sent: 0, failed: 0, skipped: 0 };
+  if (istSaat() < VELI_AY_SONU_SAAT) return out;
+  const list = await aktRpc('veli_ay_sonu_tara', {});
+  if (!Array.isArray(list) || !list.length) return out;
+  const url = `${String(appUrl(req)).replace(/\/+$/, '')}/#/teacher/veli_iletisim`;
+  const yuzde = (x, y) => (y > 0 ? `%${Math.round((100 * x) / y)}` : '—');
+  for (const k of list) {
+    if (Date.now() > deadline) break;
+    const kurumId = String((k && k.kurum_id) || '');
+    const ay = String((k && k.ay) || '');
+    if (!KURUM_ID_RE.test(kurumId) || !/^\d{4}-\d{2}-\d{2}$/.test(ay)) continue;
+    const ayAd = `${AYLAR[Number(ay.slice(5, 7)) - 1]} ${ay.slice(0, 4)}`;
+    const siniflar = (Array.isArray(k.siniflar) ? k.siniflar : []).slice(0, 200);
+    const top = siniflar.reduce((t, c) => ({ toplam: t.toplam + (+c.toplam || 0), gor: t.gor + (+c.gorusuldu || 0), gem: t.gem + (+c.gorusulemedi || 0), ara: t.ara + (+c.aranmadi || 0) }), { toplam: 0, gor: 0, gem: 0, ara: 0 });
+    const td = 'padding:7px 10px;border-bottom:1px solid #eef0f5;font-size:13px;color:#0f172a';
+    const th = 'padding:7px 10px;background:#f1f4f9;font-size:12px;color:#5b6679;text-align:left';
+    const satirlar = siniflar
+      .map(
+        (c) =>
+          `<tr><td style="${td};font-weight:600">${esc(clean(c.ad))}</td><td style="${td}">${esc(clean(c.ogretmen_ad) || '—')}</td>` +
+          `<td style="${td};text-align:right">${+c.gorusuldu || 0}/${+c.toplam || 0}</td><td style="${td};text-align:right">${+c.aranmadi || 0}</td><td style="${td};text-align:right">${yuzde(+c.gorusuldu || 0, +c.toplam || 0)}</td></tr>`
+      )
+      .join('');
+    const extraHtml =
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border:1px solid #eef0f5;border-radius:12px;border-collapse:separate;overflow:hidden">` +
+      `<tr><th style="${th}">Sınıf</th><th style="${th}">Sınıf öğretmeni</th><th style="${th};text-align:right">Görüşülen</th><th style="${th};text-align:right">Aranmayan</th><th style="${th};text-align:right">Oran</th></tr>${satirlar}</table>`;
+    const extraText = siniflar.map((c) => `${clean(c.ad)} · ${clean(c.ogretmen_ad) || '—'} · ${+c.gorusuldu || 0}/${+c.toplam || 0} · aranmayan ${+c.aranmadi || 0}`).join('\n');
+    const govde = layout({
+      heading: `${ayAd} veli araması özeti`,
+      intro: `Bu ay ${top.toplam} velinin ${top.gor} tanesiyle görüşüldü (${yuzde(top.gor, top.toplam)}), ${top.gem} veliye ulaşılamadı, ${top.ara} veli aranmadı. En az arananlar üstte.`,
+      rows: [
+        ['Görüşülen', `${top.gor} / ${top.toplam}`],
+        ['Ulaşılamayan', String(top.gem)],
+        ['Aranmayan', String(top.ara)],
+      ],
+      extraHtml,
+      extraText,
+      buttonLabel: 'Okul genelini aç',
+      url,
+      onizleme: `${yuzde(top.gor, top.toplam)} veliyle görüşüldü, ${top.ara} veli aranmadı`,
+    });
+    const items = [];
+    const goruldu = new Set();
+    for (const a of Array.isArray(k.alicilar) ? k.alicilar : []) {
+      const em = String((a && a.email) || '').trim().toLowerCase();
+      if (!isEmail(em) || goruldu.has(em)) continue;
+      goruldu.add(em);
+      items.push({
+        event: 'veli-ay-sonu-ozet',
+        refId: `${kurumId}|${ay.slice(0, 7)}`,
+        refTitle: `${ayAd} veli araması özeti`,
+        to: em,
+        toName: clean(a.ad),
+        role: 'ogretmen',
+        smsYok: true,
+        subject: `${ayAd} veli araması özeti`.slice(0, 160),
+        ...govde,
+      });
+    }
+    if (!items.length) continue;
+    out.kurum++;
+    await aktGonder(kurumId, items, deadline, out);
+  }
+  return out;
+}
+
 // ----------------------------------------------------------------------------- Aşama 328: akademik takvim hatırlatması
 // Zümresi yazılı etkinlik yaklaşınca zümre öğretmenlerine (kademesine göre) ve başkanına BİR KEZ e-posta; Bildirim
 // ayarları › Akademik takvim › Öğretmen › SMS açıksa SMS de. Okul dışı 12 gün, okul içi 6 gün önce; günü belli olmayan
@@ -8011,6 +8130,13 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] veli otomatik hatırlatma hatası', err && err.message);
         }
+        // Aşama 621: tekrar arama günü e-postası (öğretmen) ve ay sonu özeti (idare)
+        try {
+          await actionVeliTekrarEposta(req, cronDeadline);
+          await actionVeliAySonu(req, cronDeadline);
+        } catch (err) {
+          console.error('[mail] veli araması e-postası hatası', err && err.message);
+        }
         // Aşama 485: gitmemiş talep bildirimlerini yeniden dene
         try {
           await actionTalepTara(req, cronDeadline);
@@ -8092,6 +8218,13 @@ export default async function handler(req, res) {
         await actionVeliOtoHatirlat(req, cronDeadline);
       } catch (err) {
         console.error('[mail] günlük veli otomatik hatırlatma hatası', err && err.message);
+      }
+      // Aşama 621: 10 dakikalık zamanlayıcı kurulmadıysa veli araması e-postaları günlük görevde gider
+      try {
+        await actionVeliTekrarEposta(req, cronDeadline);
+        await actionVeliAySonu(req, cronDeadline);
+      } catch (err) {
+        console.error('[mail] günlük veli araması e-postası hatası', err && err.message);
       }
       // Aşama 485: 10 dakikalık zamanlayıcı kurulmadıysa talep bildirimi tekrar denemesi günlük görevde gider
       try {

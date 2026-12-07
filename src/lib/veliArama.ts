@@ -127,6 +127,34 @@ const ymdParca = (ymd: string) => ymd.slice(0, 10).split('-').map(Number);
 
 export const ayAdi = (ay: string) => AYLAR[ymdParca(ay)[1] - 1] || '';
 
+// Aşama 621: ay gezinmesi (öğretmen ve idare aynı kural) · 'YYYY-MM-01' ± n ay
+export function ayKaydir(ay: string, n: number): string {
+  const [y, m] = ay.slice(0, 7).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
+}
+/** Aşama 621: geçmiş aylar en çok 11 ay geriye (bu ay + 11 = son 12 ay) */
+export const AY_GERI = 11;
+
+/** Aşama 621: "Kaydet ve sıradaki" — listede bu öğrenciden sonraki ilk aranacak öğrenci (yoksa baştan; yoksa null) */
+export function sonrakiAranacak(liste: AramaOgrenci[], simdiki: string, bugun: string): AramaOgrenci | null {
+  const i = liste.findIndex((o) => o.id === simdiki);
+  const sira = i < 0 ? liste : [...liste.slice(i + 1), ...liste.slice(0, i)];
+  return sira.find((o) => o.id !== simdiki && satirDurumu(o, bugun).tur !== 'gorusuldu') || null;
+}
+
+/** Aşama 621: eğitim yılı dönemleri (1. dönem Eylül–Ocak, 2. dönem Şubat–Ağustos); toplantının dönemi tarihinden */
+export type Donem = 1 | 2;
+export function donemBul(ymd: string): { yil: number; donem: Donem } {
+  const [y, m] = ymdParca(ymd);
+  if (m >= 9) return { yil: y, donem: 1 };
+  if (m === 1) return { yil: y - 1, donem: 1 };
+  return { yil: y - 1, donem: 2 };
+}
+export function donemAraligi(yil: number, donem: Donem): { bas: string; bit: string } {
+  return donem === 1 ? { bas: `${yil}-09-01`, bit: `${yil + 1}-01-31` } : { bas: `${yil + 1}-02-01`, bit: `${yil + 1}-08-31` };
+}
+export const donemAdi = (yil: number, donem: Donem) => `${yil}–${yil + 1} · ${donem}. dönem`;
+
 export function gunEkle(ymd: string, n: number): string {
   const [y, m, d] = ymdParca(ymd);
   const t = new Date(Date.UTC(y, m - 1, d + n));

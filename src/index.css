@@ -1425,24 +1425,27 @@ html[data-scrolling] .animate-beacon::after {
 
 /* Aşama 414: veli listelerinde satır rengi (aylık arama, randevu daveti, toplantı masası). Kız öğrencinin velisi turuncu,
    erkek öğrencinin velisi yeşil; iş bitince gri. Sol şerit + hafif zemin; geçiş animasyonu yok.
-   Aşama 451: renkler daha canlı; gece modunda soldan sönen renkli ışık (düz renk koyu zeminde kahverengiye dönüyordu). */
+   Aşama 451: renkler daha canlı; gece modunda soldan sönen renkli ışık (düz renk koyu zeminde kahverengiye dönüyordu).
+   Aşama 621: okulun renkleri — kız turuncu, erkek LACİVERT (Mustafa, 7 Ara: "canlı, kaliteli"). Açıkta doygun şerit +
+   soldan sağa sönen yumuşak zemin (düz açık turuncu sarıya kaçıyordu); ad yazısı koyu kalır (okunurluk 12:1 üstü). */
 :root {
-  --veli-kiz: #f97316;
-  --veli-kiz-zemin: #ffedd5;
-  --veli-erkek: #10b981;
-  --veli-erkek-zemin: #d1fae5;
+  --veli-kiz: #f2600c;
+  --veli-kiz-zemin: linear-gradient(90deg, #ffe3cc, #fff1e6 45%, #fff8f2);
+  --veli-erkek: #1e3a8a;
+  --veli-erkek-zemin: linear-gradient(90deg, #dde6fb, #edf2fd 45%, #f6f8fe);
   --veli-kiz-ad: var(--color-fg);
   --veli-erkek-ad: var(--color-fg);
 }
 :root[data-theme="dark"] {
-  --veli-kiz: #fb923c;
+  --veli-kiz: #fb8a3c;
   /* koyuda düz turuncu zemin kahverengiye döner: soldan sağa sönen ışık */
-  --veli-kiz-zemin: linear-gradient(90deg, rgba(251, 146, 60, 0.18), rgba(251, 146, 60, 0.04) 40%, rgba(251, 146, 60, 0.02));
-  --veli-erkek: #34d399;
-  --veli-erkek-zemin: linear-gradient(90deg, rgba(52, 211, 153, 0.16), rgba(52, 211, 153, 0.04) 40%, rgba(52, 211, 153, 0.02));
+  --veli-kiz-zemin: linear-gradient(90deg, rgba(251, 138, 60, 0.2), rgba(251, 138, 60, 0.05) 40%, rgba(251, 138, 60, 0.02));
+  /* koyuda koyu lacivert görünmez: aynı ailenin parlak tonu */
+  --veli-erkek: #5b8cff;
+  --veli-erkek-zemin: linear-gradient(90deg, rgba(91, 140, 255, 0.2), rgba(91, 140, 255, 0.05) 40%, rgba(91, 140, 255, 0.02));
   /* koyuda renk ada da geçer: canlı ama göz yormayan açık ton */
   --veli-kiz-ad: #fdba74;
-  --veli-erkek-ad: #6ee7b7;
+  --veli-erkek-ad: #a9c1ff;
 }
 @layer components {
   .veli-satir {
@@ -1465,7 +1468,7 @@ html[data-scrolling] .animate-beacon::after {
     width: 0.625rem;
     height: 0.625rem;
     border-radius: 9999px;
-    background: var(--vr-serit);
+    background: var(--vr-serit); /* Aşama 621: zemin degrade olunca nokta şerit renginde kalır */
     flex-shrink: 0;
   }
 }

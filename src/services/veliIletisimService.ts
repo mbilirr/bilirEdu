@@ -18,8 +18,9 @@ function hata(e: { code?: string; message?: string } | null, yedek: string): Err
   return new Error(e?.message || yedek);
 }
 
-export async function veliAramaListesi(): Promise<AramaListesi> {
-  const { data, error } = await supabase.rpc('veli_arama_listesi');
+/** Aşama 621: ay verilirse o ayın listesi (geçmiş ay, okunur) */
+export async function veliAramaListesi(ay?: string): Promise<AramaListesi> {
+  const { data, error } = await supabase.rpc('veli_arama_listesi', ay ? { p_ay: ay } : {});
   if (error) throw hata(error, 'Veli listesi okunamadı.');
   return data as AramaListesi;
 }
@@ -199,6 +200,20 @@ export async function veliToplantiRapor(toplantiId: string): Promise<{ ozet: Rap
   if (o.error) throw hata(o.error, 'Rapor hazırlanamadı.');
   if (n.error) throw hata(n.error, 'Rapor notları okunamadı.');
   return { ozet: o.data as RaporOzet, notlar: (n.data || []) as RaporNot[] };
+}
+// ---------------------------------------------------------------------------- Aşama 621 (sql/621)
+export interface DonemToplantisi {
+  id: string;
+  ad: string;
+  tarih: string;
+  durum: string;
+  siniflar: Array<{ id: string; ad: string }> | null;
+}
+/** Dönem içindeki toplantılar (yeniden eskiye; iptal yok; kişinin görebildiği sınıflarıyla). 621 SQL yoksa boş. */
+export async function veliToplantiDonem(bas: string, bit: string): Promise<DonemToplantisi[]> {
+  const { data, error } = await supabase.rpc('veli_toplanti_donem', { p_bas: bas, p_bit: bit });
+  if (error) throw hata(error, 'Toplantılar okunamadı.');
+  return (data || []) as DonemToplantisi[];
 }
 export interface VeliGorusmesi {
   kaynak: 'arama' | 'toplanti';

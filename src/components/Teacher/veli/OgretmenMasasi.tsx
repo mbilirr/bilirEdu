@@ -1,5 +1,5 @@
 // ============================================================================
-// Aşama 412: VELİ İLETİŞİMİ › ÖĞRETMEN MASASI (toplantı günü ve ertesi gün).
+// Aşama 412: VELİ İLETİŞİMİ › ÖĞRETMEN MASASI (toplantı günü ve ertesi gün · Aşama 621: sonraki 7 gün).
 //  Öğretmen derse girdiği / sınıf öğretmeni olduğu sınıfların randevulu velilerini saat sırasıyla görür:
 //  "Geldi", kiminle görüştü, not; not idareye / rehberliğe aktarılır. Randevusuz gelen veli de eklenir.
 //  Notlar yalnız yazana ve idareye görünür; rehberlik yalnız aktarılanı görür (sql/408 + 412; başkasının notu hiç gelmez).
@@ -222,7 +222,7 @@ export const OgretmenMasasi: React.FC<{ toplantilar: Toplanti[]; idare: boolean 
   if (!t) {
     return (
       <div className="ui-card">
-        <EmptyState icon={ClipboardList} title="Bugün veli toplantısı yok" description="Masa, toplantı günü ve ertesi gün açılır." />
+        <EmptyState icon={ClipboardList} title="Bugün veli toplantısı yok" description="Masa, toplantı günü ve sonraki 7 gün açık kalır." />
       </div>
     );
   }
