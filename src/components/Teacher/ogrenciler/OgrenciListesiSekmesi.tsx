@@ -8,6 +8,10 @@ import { OgrenciKarti, OgrenciTabloSatiri } from './OgrenciSatirlari';
 
 export function OgrenciListesiSekmesi() {
   const { setKarne360, satirIslemleri, students, classes, searchTerm, setSearchTerm, selectedClassFilter, setSelectedClassFilter, gradeFilter, setGradeFilter, gradeOptions, gradeClasses, gradeStudentCount, sortOrder, setSortOrder, selectedStudentIds, setSelectedStudentIds, setCredSendList, grantMoveOn, credSendStudents, setIsBulkDeleteModalOpen, isAdmin, canAddStudents, genderFilter, setGenderFilter, duplicateStudentGroups, isStudentUnassigned, unassignedStudentsCount, filteredStudents, genderCounts, isPhoneList, quickClassOptions, grantedQuickOptions, classCountMap, pagedStudents, allFilteredSelected, someFilteredSelected, handleToggleSelectAll } = useOgrenciBaglam();
+  // Aşama 605: boş liste nedeni doğru söylensin: süzgeç sonucu boş mu, yoksa hiç öğrenci (yetkili sınıf) yok mu
+  const suzgecli = !!searchTerm.trim() || selectedClassFilter !== 'all' || genderFilter !== 'all' || gradeFilter !== 'all';
+  const bosBaslik = suzgecli ? 'Aramaya uygun öğrenci yok.' : students.length ? 'Listede öğrenci yok.' : isAdmin ? 'Henüz öğrenci eklenmedi.' : 'Size henüz sınıf açılmadı.';
+  const bosAciklama = isAdmin ? 'Öğrencileri "Öğrenci ekle" ya da Excel ile ekleyebilirsiniz.' : 'Kurum yöneticiniz size sınıf açınca öğrencileriniz burada görünür.';
   return (
     <>
       <div className="space-y-4">
@@ -219,7 +223,7 @@ export function OgrenciListesiSekmesi() {
           {isPhoneList && (
           <ul className="md:hidden divide-y divide-line" id="students-mobile-list">
             {filteredStudents.length === 0 ? (
-              <li className="px-4 py-10 text-center text-sm text-muted">Arama kriterlerine uygun öğrenci bulunamadı.</li>
+              <li className="px-4 py-10 text-center text-sm text-muted">{bosBaslik}{!suzgecli && <span className="block text-xs text-subtle mt-1">{bosAciklama}</span>}</li>
             ) : (
               pagedStudents.visible.map((std) => {
                 const dupInfo = duplicateStudentGroups.dupMap.get(std.id);
@@ -272,8 +276,8 @@ export function OgrenciListesiSekmesi() {
                   <tr>
                     <td colSpan={7} className="px-6 py-12 text-center text-subtle">
                       <Users className="w-8 h-8 mx-auto text-subtle mb-2" />
-                      <p className="font-semibold text-sm text-muted">Arama kriterlerine uygun öğrenci bulunamadı.</p>
-                      <p className="text-xs text-subtle mt-1">Lütfen arama teriminizi veya sınıf filtresini değiştirip tekrar deneyin.</p>
+                      <p className="font-semibold text-sm text-muted">{bosBaslik}</p>
+                      <p className="text-xs text-subtle mt-1">{suzgecli ? 'Aramayı ya da süzgeçleri değiştirip tekrar deneyin.' : bosAciklama}</p>
                     </td>
                   </tr>
                 ) : (

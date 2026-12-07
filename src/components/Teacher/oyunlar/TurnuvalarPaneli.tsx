@@ -208,7 +208,7 @@ const TurnuvaFormu: React.FC<{ turnuva: Turnuva | null; oyunlar: OyunKaydi[]; on
         <div>
           <FieldLabel>Oyunlar</FieldLabel>
           {oyunlar.length < TURNUVA_OYUN.en_az ? (
-            <p className="text-xs text-muted">Turnuva için en az {TURNUVA_OYUN.en_az} oyun hazırlamış olmalısın. Önce Oyunlarım sekmesinden oyun hazırla.</p>
+            <p className="text-xs text-muted">Turnuva için en az {TURNUVA_OYUN.en_az} oyun hazırlamış olmalısın. Önce Ölçme › Oyunlarım sayfasından oyun hazırla.</p>
           ) : (
             <ul className="max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-line p-1.5">
               {oyunlar.map((o) => {

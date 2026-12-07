@@ -865,6 +865,13 @@ export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students: t
               )}
             </div>
           </div>
+          {/* Aşama 605: hiç sinyal yokken boş nokta ızgarası yerine tek sakin satır (kartın boyu aynı ailede kalır) */}
+          {acikSig.reduce((a, k) => a + isi.sutun(k), 0) === 0 ? (
+            <p className="rh-sessiz">
+              <b>Sessiz bir hafta.</b> Sınıflarda {acikSig.map((k) => SIG_AD[k].toLocaleLowerCase('tr')).join(', ')} sinyali yok.
+            </p>
+          ) : (
+          <>
           <div className="rh-heat-scroll">
             <div
               className={`rh-heat${vurguC || vurguK ? ' dim' : ''}`}
@@ -946,6 +953,8 @@ export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students: t
               {`${P.bas === P.bit ? tarihUzun(P.bas) : `${tarihUzun(P.bas)} – ${tarihUzun(P.bit)}`} · kareye dokunun, masa o sınıfa süzülür`}
             </span>
           </div>
+          </>
+          )}
         </section>
       )}
 

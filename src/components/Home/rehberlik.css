@@ -216,3 +216,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ak-rhb *, .ak-rhb *::before, .ak-rhb *::after, .rh-htip { animation: none !important; transition: none !important; }
 }
+/* Aşama 605: sinyal yokken sakin satır */
+.rh-sessiz { margin: calc(1 * var(--ak-rem)) 0 calc(0.25 * var(--ak-rem)); padding: calc(1.25 * var(--ak-rem)); border-radius: var(--r-md, calc(0.875 * var(--ak-rem))); background: var(--success-soft); color: var(--fg-2); font-size: calc(0.8125 * var(--ak-rem)); text-align: center; }
+.rh-sessiz b { color: var(--success-fg); font-weight: 600; margin-right: calc(0.25 * var(--ak-rem)); }

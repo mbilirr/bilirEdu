@@ -9,7 +9,7 @@ import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa
 // Aşama 448: sekme düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı, sayısı yanında
 
 export function OgrencilerUst() {
-  const { students, classes, setCredPickOpen, canSendAnyCred, activeTab, kisilerOgretmen, zumrelerAcik, canAddStudents, canAddClasses, setIsAddStudentOpen, setIsExcelModalOpen, setIsExcelUpdateOpen, setIsListExportOpen, setIsExcelClassModalOpen, setEditingStudent, setIsAddClassOpen, setIsGenderFillOpen, genderCounts, resetStudentForm, resetClassForm } = useOgrenciBaglam();
+  const { isAdmin, students, classes, setCredPickOpen, canSendAnyCred, activeTab, kisilerOgretmen, zumrelerAcik, canAddStudents, canAddClasses, setIsAddStudentOpen, setIsExcelModalOpen, setIsExcelUpdateOpen, setIsListExportOpen, setIsExcelClassModalOpen, setEditingStudent, setIsAddClassOpen, setIsGenderFillOpen, genderCounts, resetStudentForm, resetClassForm } = useOgrenciBaglam();
   if (activeTab === 'kocluk') return null; // Aşama 490: Koçluk grupları kendi başlığını çizer
   return (
     <>
@@ -85,12 +85,12 @@ export function OgrencilerUst() {
                   <Plus className="w-3.5 h-3.5" />
                   <span>Öğrenci ekle</span>
                 </button>
-            ) : (
+            ) : isAdmin ? (
               <span className="ui-chip ui-chip-warning py-1.5 px-3 text-xs">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 Öğrenci ekleme ve çıkarma yöneticiye aittir
               </span>
-            )}
+            ) : null /* Aşama 605: yönetici olmayan öğretmende aynı bilgi listenin üstündeki şeritte var (iki kez yazılıyordu) */}
             </>
           ) : canAddClasses ? (
             <>

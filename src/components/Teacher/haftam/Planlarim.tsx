@@ -4,8 +4,8 @@
 // Liste yalnız özet okur; tam plan karta dokununca iner. Açılışta bu haftanın kartı görünür yere gelir.
 // ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Play, Presentation, Target, Upload } from 'lucide-react';
-import { Segmented, cx } from '../../ui/kit';
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Play, Presentation, Target, Upload } from 'lucide-react';
+import { EmptyState, Segmented, cx } from '../../ui/kit';
 import { gunEkle, haftaYazi, isoGun, pazartesi, planDurumu, tarihAraligiYazi, type PlanDurumu } from '../../../lib/dersPlani/hafta';
 import { haftamIlerleme, type HaftamBenim, type HaftamPlanSatir, type SubeIlerleme } from '../../../services/haftamService';
 import { lazyNamed } from '../../../lib/lazyLoad';
@@ -209,8 +209,9 @@ export const Planlarim: React.FC<{
   return (
     <div className="space-y-5" id="haftam-planlarim">
       <section className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+        {/* Aşama 605: hiç plan yokken sıfır sayaçlar yazılmaz */}
         <p className="text-xs text-muted tabular-nums">
-          {say.bitti} geçti · {say.bu} bu hafta · {say.sirada} sırada
+          {sirali.length > 0 && `${say.bitti} geçti · ${say.bu} bu hafta · ${say.sirada} sırada`}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {duzeyler.length > 1 && (
@@ -222,7 +223,7 @@ export const Planlarim: React.FC<{
               Plansız ders
             </button>
           )}
-          {onYukle && (
+          {onYukle && sirali.length > 0 && (
             <button type="button" className={cx(BTN, 'ui-btn-secondary w-32')} onClick={onYukle}>
               <Upload className="w-3.5 h-3.5" />
               Kendi planım
@@ -231,6 +232,25 @@ export const Planlarim: React.FC<{
         </div>
       </section>
 
+      {/* Aşama 605: hiç plan yokken tek boş durum (eskiden iki ayrı "plan yok" yazısı + ayrı yükle kutusu ve düğmesi vardı) */}
+      {!sirali.length ? (
+        <div className="ui-card">
+          <EmptyState
+            icon={CalendarCheck}
+            title="Henüz plan yok"
+            description={onYukle ? 'İdare haftalık ders planı gönderince burada görünür. Kendi planınızı Word dosyası olarak da yükleyebilirsiniz; haftası kendiliğinden bulunur.' : 'İdare haftalık ders planı gönderince burada görünür.'}
+            action={
+              onYukle ? (
+                <button type="button" className={cx(BTN, 'ui-btn-primary w-32')} onClick={onYukle}>
+                  <Upload className="w-3.5 h-3.5" />
+                  Planımı yükle
+                </button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : (
+      <>
       <div className="relative">
         <div
           ref={ray}
@@ -299,6 +319,8 @@ export const Planlarim: React.FC<{
           <div className="ui-card ui-card-pad text-center text-sm text-muted">Bu haftaya ait plan yok. İdare gönderince burada görünür{onYukle ? '; isterseniz kendi planınızı yükleyin' : ''}.</div>
         )}
       </section>
+      </>
+      )}
       {plansiz && <PlansizDers benim={benim} onClose={() => setPlansiz(false)} />}
     </div>
   );

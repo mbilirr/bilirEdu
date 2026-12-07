@@ -449,7 +449,8 @@ export const MudurAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
     if (can.takvim && kayitlar) {
       const buHafta = hepsi.filter((g) => !g.ayIcinde && araliktaMi(g, buPzt, tYaz(pazD))); // Aşama 327: haftaya değen (birkaç günlük dahil)
       const sonraki = hepsi.find((g) => g.tarih > tYaz(pazD));
-      if (!hepsi.length) parca.push(<React.Fragment key="t">Akademik takvim henüz yüklenmedi.</React.Fragment>);
+      // Aşama 605: takvim yoksa aynı cümle aşağıdaki kartta zaten yazıyor; başlıkta tekrar edilmez
+      if (!hepsi.length) parca.push(<React.Fragment key="t">Haftanın faaliyetleri ve okulun nabzı aşağıda.</React.Fragment>);
       else if (buHafta.length)
         parca.push(
           <React.Fragment key="t">

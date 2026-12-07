@@ -264,7 +264,8 @@ export const TeacherMessages: React.FC<TeacherMessagesProps> = ({ messages }) =>
           <div className="flex-1 overflow-y-auto divide-y divide-line max-h-[500px]">
             {filteredMessages.length === 0 ? (
               <div className="p-8 text-center text-muted text-xs space-y-3">
-                <p>{filtersActive ? 'Seçili süzgeçlere uygun mesaj yok.' : 'Aramanıza uygun mesaj bulunamadı.'}</p>
+                {/* Aşama 605: arama yokken "aramanıza uygun" denmez; gerçekten mesaj yoksa ne zaman geleceği söylenir */}
+                <p>{filtersActive ? 'Seçili süzgeçlere uygun mesaj yok.' : searchTerm.trim() ? 'Aramanıza uygun mesaj bulunamadı.' : 'Henüz mesaj yok. Öğrencileriniz soru sorunca burada görünür.'}</p>
                 {filtersActive && (
                   <button
                     type="button"
@@ -471,7 +472,7 @@ export const TeacherMessages: React.FC<TeacherMessagesProps> = ({ messages }) =>
             </div>
           ) : (
             <div className="h-full flex items-center justify-center text-muted text-xs">
-              İncelemek için soldan bir mesaj seçin.
+              {filteredMessages.length ? 'İncelemek için soldan bir mesaj seçin.' : 'Mesaj gelince burada açılır.'}
             </div>
           )}
         </div>

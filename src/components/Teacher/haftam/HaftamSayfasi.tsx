@@ -8,7 +8,7 @@
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck } from 'lucide-react';
-import { PageHeader } from '../../ui/kit';
+import { EmptyState, PageHeader } from '../../ui/kit';
 import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { useHistoryState } from '../../../lib/useHistoryState';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
@@ -100,9 +100,34 @@ export const HaftamSayfasi: React.FC<{ onNavigate?: (tab: TeacherTabType) => voi
     window.scrollTo({ top: 0 });
   };
 
-  if (hata) return <YuklemeHatasi mesaj={hata} onTekrar={() => void oku()} />;
+  // Aşama 605: hata ve "açık değil" hâlleri de sayfa başlığıyla ve ne yapılacağını söyleyen ortak boş/hata kutusuyla
+  const ustBaslik = <PageHeader icon={CalendarCheck} title="Haftam" description="Haftalık ders planınız: ders ders, adım adım" />;
+  if (hata)
+    return (
+      <div className="space-y-4" id="haftam">
+        {ustBaslik}
+        <YuklemeHatasi mesaj={hata} onTekrar={() => void oku()} />
+      </div>
+    );
   if (!planlar || (!benim && !dagitim)) {
-    if (planlar && !benim && !dagitim) return <YuklemeHatasi mesaj="Haftam bu hesapta açık değil." onTekrar={() => void oku()} />;
+    if (planlar && !benim && !dagitim)
+      return (
+        <div className="space-y-4" id="haftam">
+          {ustBaslik}
+          <div className="bg-surface border border-line rounded-2xl">
+            <EmptyState
+              icon={CalendarCheck}
+              title="Haftam bu hesapta henüz açık değil"
+              description="Ders programında size ders atanınca ya da idare Haftam dağıtımı yapınca planlarınız burada görünür."
+              action={
+                <button type="button" className="ui-btn ui-btn-sm ui-btn-secondary w-28" onClick={() => void oku()}>
+                  Yeniden dene
+                </button>
+              }
+            />
+          </div>
+        </div>
+      );
     return <Yukleniyor sayfa metin="Haftam yükleniyor…" />;
   }
 

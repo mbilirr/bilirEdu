@@ -40,8 +40,9 @@ export const OyunlarimPaneli: React.FC<{ yeniAc: boolean; onYeniKapandi: () => v
     <>
       {hata && <YuklemeHatasi mesaj={hata} onTekrar={yukle} />}
       {!hata && liste === null && <Yukleniyor satir={4} metin="Oyunlar yükleniyor…" />}
+      {/* Aşama 605: sayfa başlığı zaten "Oyunlarım"; kart başlığı tekrar etmesin */}
       {liste && (
-        <Panel title="Oyunlarım" description={`${liste.length} oyun`}>
+        <Panel title="Hazırladığım oyunlar" description={`${liste.length} oyun`}>
           {liste.length === 0 ? (
             <EmptyState
               icon={Gamepad2}
