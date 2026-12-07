@@ -55,19 +55,21 @@ const planAdi = (r: PlanOzeti) => r.ad || (r.tur === 'sinif' ? (r.siniflar ? `${
 
 // Aşama 600: taslak öğrenci planlarını hafta + sınıf ile topla (en az 2 öğrenci). Grup satırı PlanOzeti biçiminde
 // (id = "grup:hafta|sınıf", sayılar üyelerin toplamı); üyeleri ayrı haritada.
+// Aşama 600b: Geçmiş sekmesinde gönderilmiş öğrenci planları da aynı biçimde toplanır (gönderilmiş / taslak ayrı grup).
 const GRUP = 'grup:';
 const grupMu = (r: PlanOzeti) => r.id.startsWith(GRUP);
 function taslaklariTopla(list: PlanOzeti[]): { ogeler: PlanOzeti[]; uyeler: Map<string, PlanOzeti[]> } {
   const kova = new Map<string, PlanOzeti[]>();
-  for (const r of list) if (r.tur === 'ogrenci' && !r.gonderildiAt) {
-    const k = `${GRUP}${r.weekStart}|${r.siniflar}`;
+  const anahtarOf = (r: PlanOzeti) => `${GRUP}${r.gonderildiAt ? 'g' : 't'}|${r.weekStart}|${r.siniflar}`;
+  for (const r of list) if (r.tur === 'ogrenci') {
+    const k = anahtarOf(r);
     kova.set(k, [...(kova.get(k) || []), r]);
   }
   const uyeler = new Map<string, PlanOzeti[]>();
   const ogeler: PlanOzeti[] = [];
   for (const r of list) {
-    const k = `${GRUP}${r.weekStart}|${r.siniflar}`;
-    const g = r.tur === 'ogrenci' && !r.gonderildiAt ? kova.get(k) : undefined;
+    const k = anahtarOf(r);
+    const g = r.tur === 'ogrenci' ? kova.get(k) : undefined;
     if (!g || g.length < 2) {
       ogeler.push(r);
       continue;
@@ -164,7 +166,11 @@ export const HaftalikPlanlarim: React.FC<{
     return sekme === 'suren' ? gonderilen.filter((r) => addDaysYmd(r.weekStart, 6) >= bugun) : gonderilen.filter((r) => addDaysYmd(r.weekStart, 6) < bugun);
   }, [planlar, sekme, bugun]);
   // Aşama 600: ekrandaki öğeler (taslak öğrenci planları sınıf + hafta ile tek satır)
-  const { ogeler, uyeler: grupUyeleri } = useMemo(() => taslaklariTopla(liste), [liste]);
+  // Aşama 600b: Taslaklar ve Geçmiş'te toplanır; Süren eskisi gibi öğrenci öğrenci
+  const { ogeler, uyeler: grupUyeleri } = useMemo(
+    () => (sekme === 'suren' ? { ogeler: liste, uyeler: new Map<string, PlanOzeti[]>() } : taslaklariTopla(liste)),
+    [liste, sekme]
+  );
   const [acikGrup, setAcikGrup] = useState<Set<string>>(() => new Set());
   const grubuAcKapa = (id: string) =>
     setAcikGrup((m) => {
@@ -186,7 +192,7 @@ export const HaftalikPlanlarim: React.FC<{
     const g = all.filter((r) => !!r.gonderildiAt);
     return {
       suren: g.filter((r) => addDaysYmd(r.weekStart, 6) >= bugun).length,
-      gecmis: g.filter((r) => addDaysYmd(r.weekStart, 6) < bugun).length,
+      gecmis: taslaklariTopla(g.filter((r) => addDaysYmd(r.weekStart, 6) < bugun)).ogeler.length, // Aşama 600b
       taslak: taslaklariTopla(all.filter((r) => !r.gonderildiAt)).ogeler.length, // Aşama 600: grup bir plan sayılır
     };
   }, [planlar, bugun]);
@@ -408,7 +414,7 @@ export const HaftalikPlanlarim: React.FC<{
                 ? secilebilir ? () => degistir(r) : undefined
                 : grupSatiri ? () => grubuAcKapa(r.id) : acilir ? () => onAc(r, false) : undefined;
               const altYazi = grupSatiri
-                ? `Öğrenci planı · ${r.ogrenci} öğrenci · ${r.gorev} görev · Taslak`
+                ? `Öğrenci planı · ${r.ogrenci} öğrenci · ${r.gorev} görev · ${r.gonderildiAt ? 'Gönderildi' : 'Taslak'}`
                 : r.tur === 'ogrenci'
                   ? `Öğrenci planı${r.siniflar ? ` · ${r.siniflar}` : ''} · ${r.gorev} görev`
                   : alt
