@@ -6,7 +6,7 @@
 // Sunucudaki kopya: api/_notifyPolicy.js — kategori / kanal listesi iki dosyada AYNI tutulmalıdır.
 // ============================================================================
 
-export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep' | 'iletilemedi'; // Aşama 511: ulaşmayan e-posta · Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
+export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep' | 'iletilemedi' | 'kocluk'; // Aşama 620: kocluk // Aşama 511: ulaşmayan e-posta · Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
 export type PolicyRecipient = 'ogrenci' | 'veli' | 'ogretmen';
 export type PolicyChannel = 'email' | 'push' | 'sms' | 'whatsapp';
 
@@ -132,6 +132,13 @@ export const POLICY_CATEGORIES: {
     id: 'iletilemedi',
     label: 'Ulaşmayan e-posta',
     hint: 'Giden e-posta alıcıya ulaşmazsa (posta kutusu dolu, adres yok) e-postayı gönderene ve kurum yöneticisine telefon bildirimi; e-posta Giden e-postalar › Ulaşmayan listesinde nedeniyle görünür',
+    channels: { ogrenci: [], veli: [], ogretmen: ['push'] },
+  },
+  // Aşama 620: koçluk öğrencisinin ilerlemesi koçuna anlık
+  {
+    id: 'kocluk',
+    label: 'Koçluk öğrencisi',
+    hint: 'Koçluk grubundaki öğrenci planda bir görevi "yaptım" işaretleyince ya da soru sayısı girince koçuna anlık telefon bildirimi (bugünkü görev durumu / bugünkü soru sayısı, ders ders)',
     channels: { ogrenci: [], veli: [], ogretmen: ['push'] },
   },
 ];

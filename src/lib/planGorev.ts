@@ -1,5 +1,6 @@
 import { dataService } from '../services/dataService';
 import { dateOfDay, setTaskDone, shortDayLabel, ymd, type PlanItem } from '../services/studyPlanService';
+import { notifyPush } from './push'; // Aşama 620
 
 // ============================================================================
 // Aşama 253: plan görevini "yaptım" işaretleme — TEK YER
@@ -24,6 +25,8 @@ export async function planGorevIsaretle(it: PlanItem, done: boolean, weekStart: 
   // Aşama 516: işaret + soru kaydı veritabanında tek işlem (yarıda kalmaz, iki cihaz birbirini ezmez)
   const once = dataService.getPlanTaskQuestionShare(it.id); // çıkarılınca mesajda kaç soru olduğu
   const r = await dataService.planGorevIsaretle(it.id, done);
+  // Aşama 620: "yaptım" kaydedilince koçluk öğrencisinin koçuna anlık bildirim (koçluk öğrencisi değilse sunucu göndermez)
+  if (done) notifyPush('kocluk-ilerleme', { tur: 'plan' });
   if (r) {
     if (r.uyari) return { uyari: `Görev işaretlendi ama soru kaydı güncellenemedi: ${r.uyari}. Soru Kaydet bölümünden elle girebilirsin.` };
     if (r.pay?.islem === 'eklendi') {
@@ -38,6 +41,7 @@ export async function planGorevIsaretle(it: PlanItem, done: boolean, weekStart: 
   }
   // 516 SQL'i kurulmadıysa eski yol
   await setTaskDone(it.id, done);
+  if (done) notifyPush('kocluk-ilerleme', { tur: 'plan' }); // Aşama 620
   try {
     const before = dataService.getPlanTaskQuestionShare(it.id);
     if (done && it.questionCount > 0 && !before) {

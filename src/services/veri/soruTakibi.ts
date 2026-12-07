@@ -17,6 +17,7 @@ import { isPendingPlanTarget, isPlanTopicRecord } from '../../utils/targetDays';
 import { STORAGE_KEYS, appStorage, saveData } from '../depo';
 import { questionLogToRow, questionLogFromRow, isClassQuestionTarget, questionTargetToRow } from '../satirDonusumleri';
 import { questionLogDbError } from '../hataMetinleri';
+import { notifyPush } from '../../lib/push'; // Aşama 620
 import { deleteRowsVerified, hasCloudSession } from '../bulutIslemleri';
 import { newQuestionTargetId, questionTargetOwnerKey } from '../kayitKurallari';
 import { OdevEtutKatmani } from './odevEtut';
@@ -275,6 +276,8 @@ export abstract class SoruTakibiKatmani extends OdevEtutKatmani {
           }
         }
         if (res.error) this.recentQuestionLogWrites.delete(saved.id);
+        // Aşama 620: öğrencinin soru kaydı yazılınca koçluk koçuna anlık bildirim (koçluk öğrencisi değilse sunucu göndermez)
+        else if (this.getAuthSession()?.role === 'student') notifyPush('kocluk-ilerleme', { tur: 'soru' });
         return { error: questionLogDbError(res.error) };
       },
       () => {

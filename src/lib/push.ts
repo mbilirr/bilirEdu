@@ -15,7 +15,7 @@ export type PushState =
   | 'off' // destekleniyor, bu cihazda kapalı
   | 'on'; // bu cihazda açık
 
-export type PushEvent = 'homework-created' | 'announcement' | 'message-reply' | 'message-new' | 'praise' | 'oyun-yeni' | 'veli-toplanti-bitti' | 'kocluk-yanit'; // Aşama 385: oyun-yeni · 509: kocluk-yanit
+export type PushEvent = 'homework-created' | 'announcement' | 'message-reply' | 'message-new' | 'praise' | 'oyun-yeni' | 'veli-toplanti-bitti' | 'kocluk-yanit' | 'kocluk-ilerleme'; // Aşama 385: oyun-yeni · 509: kocluk-yanit · 620: kocluk-ilerleme
 
 const isIos = () =>
   typeof navigator !== 'undefined' &&

@@ -21,6 +21,7 @@ const CHANNELS = {
   veli_iletisim: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 409: tekrar arama günü ve yönlendirilen veli notu
   iletilemedi: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 511: ulaşmayan (geri dönen) e-posta, gönderene ve kurum yöneticisine
   talep: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms'] }, // Aşama 456: talep (yeni, karar, teslim) · Aşama 486: anlık bildirim + hatırlatma
+  kocluk: { ogrenci: [], veli: [], ogretmen: ['push'] }, // Aşama 620: koçluk öğrencisi görev yaptı / soru girdi → koçuna anlık
 };
 
 /** E-posta olayı → kategori. Listede olmayanlar (hesap bilgisi, deneme e-postası) her zaman gönderilir. */

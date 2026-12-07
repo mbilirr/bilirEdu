@@ -1074,6 +1074,72 @@ export async function notifyKoclukYanit(caller, body, deadline) {
   );
 }
 
+// ----------------------------------------------------------------------------- Aşama 620: koçluk öğrencisi ilerlemesi
+// Öğrenci planda bir görevi "yaptım" işaretleyince (tur = plan) ya da soru kaydı yazılınca (tur = soru) uygulama çağırır.
+// Yalnız KOÇLUK öğrencisi: açık üyeliği (cikis_at boş) olan ve arşivde olmayan grubun koçuna gider; koçluk öğrencisi
+// değilse hiçbir şey gönderilmez. Metin istemciden alınmaz, veritabanının o anki hâlinden kurulur (bugün kaç görevin kaçı
+// yapıldı / bugün kaç soru girildi, ders ders). Aynı öğrenci + tür için bildirim yeni sayılarla öncekinin yerine geçer
+// (tag); 15 saniyede en çok bir gönderim (push_log). İzin: Yönetim › Bildirim izinleri › Koçluk › Öğretmen › Bildirim.
+export function koclukIlerlemeMetni(tur, ad, veri) {
+  const kim = ad || 'Öğrencin';
+  if (tur === 'plan') {
+    const { yapilan, toplam, ders } = veri;
+    const son = ders ? ` · son: ${ders}` : '';
+    if (!toplam) return { title: `${kim} plan görevi yaptı`, body: `Önceki günden kalan bir görevi yaptı${son}.` };
+    return {
+      title: yapilan >= toplam ? `${kim} günün planını tamamladı` : `${kim} plan görevi yaptı`,
+      body: `Bugünkü görevler: ${yapilan}/${toplam} yapıldı${son}.`,
+    };
+  }
+  const { toplam, dersler } = veri;
+  const parca = (dersler || []).slice(0, 4).map(([d, n]) => `${d} ${n}`).join(' · ');
+  return { title: `${kim} soru girdi`, body: `Bugün toplam ${toplam} soru${parca ? `: ${parca}` : ''}.` };
+}
+export async function notifyKoclukIlerleme(caller, body, deadline) {
+  if (caller.role !== 'student' || !caller.studentId) throw new HttpError(403, 'Yalnızca öğrenci.');
+  const tur = body.tur === 'plan' ? 'plan' : body.tur === 'soru' ? 'soru' : '';
+  if (!tur) throw new HttpError(400, 'Geçersiz tür.');
+  const sid = caller.studentId;
+  // koç(lar): açık üyelik + arşivde olmayan grup
+  const uyelik = await rest(`kocluk_grup_uyeleri?select=grup_id&student_id=eq.${encodeURIComponent(sid)}&cikis_at=is.null`, { token: 'service' }).catch(() => []);
+  const grupIds = uniq((uyelik || []).map((u) => u.grup_id));
+  if (!grupIds.length) return { sent: 0, kocYok: true };
+  const gruplar = await rest(`kocluk_gruplari?select=koc_id&id=in.${inList(grupIds)}&arsiv_at=is.null`, { token: 'service' }).catch(() => []);
+  const koclar = uniq((gruplar || []).map((g) => g.koc_id));
+  if (!koclar.length) return { sent: 0, kocYok: true };
+  // 15 sn'de en çok bir (art arda işaretlemede bildirim yağmuru olmasın; tag sayesinde son sayı yerine geçer)
+  const kova = Math.floor(Date.now() / 15000);
+  const izin = await claimMany([`kocluk-ilerleme:${sid}:${tur}:${kova}`]);
+  if (izin && !izin.size) return { sent: 0, sik: true };
+  const now = istanbulNow();
+  let veri;
+  if (tur === 'plan') {
+    const items = await rest(
+      `study_plan_items?select=id,week_start,day,done_at,subject,updated_at&student_id=eq.${encodeURIComponent(sid)}&sent_at=not.is.null&week_start=gte.${addDaysStr(now.date, -6)}&week_start=lte.${now.date}`,
+      { token: 'service' }
+    );
+    const bugun = (items || []).filter((it) => addDaysStr(String(it.week_start), Number(it.day) || 0) === now.date);
+    const son = (items || []).filter((it) => it.done_at).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)))[0];
+    veri = { toplam: bugun.length, yapilan: bugun.filter((it) => it.done_at).length, ders: son ? String(son.subject || '').trim() : '' };
+  } else {
+    const logs = await rest(`question_logs?select=total_questions,entries&student_id=eq.${encodeURIComponent(sid)}&date=eq.${now.date}`, { token: 'service' });
+    const ders = new Map();
+    let toplam = 0;
+    for (const l of logs || []) {
+      toplam += Number(l.total_questions) || 0;
+      for (const e of Array.isArray(l.entries) ? l.entries : []) {
+        const d = String((e && e.subject) || '').trim();
+        if (d) ders.set(d, (ders.get(d) || 0) + (Number(e.questionCount) || 0));
+      }
+    }
+    if (toplam <= 0) return { sent: 0 };
+    veri = { toplam, dersler: [...ders.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]) };
+  }
+  const st = await rest(`students?select=name&id=eq.${encodeURIComponent(sid)}`, { token: 'service' }).catch(() => []);
+  const ad = (st && st[0] && st[0].name) || caller.name || '';
+  return sendToUsers(koclar, { ...koclukIlerlemeMetni(tur, ad, veri), url: '/#/teacher/students', tag: `kocluk-${tur}-${sid}-${now.date}` }, { deadline, policy: ['kocluk', 'ogretmen'] });
+}
+
 export async function notifyMessageReply(caller, body, deadline) {
   if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca öğretmen.');
   const id = String(body.messageId || '');
@@ -1376,6 +1442,9 @@ export default async function handler(req, res) {
             break;
           case 'kocluk-yanit': // Aşama 509
             result = await notifyKoclukYanit(caller, body, deadline);
+            break;
+          case 'kocluk-ilerleme': // Aşama 620: koçluk öğrencisi görev yaptı / soru girdi → koçuna anlık
+            result = await notifyKoclukIlerleme(caller, body, deadline);
             break;
           default:
             throw new HttpError(400, 'Bilinmeyen bildirim türü.');
