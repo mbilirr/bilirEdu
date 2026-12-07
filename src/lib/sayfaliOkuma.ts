@@ -13,7 +13,7 @@ export async function keysetIleOku(
   sayfaGetir: (sonId: unknown) => Promise<SayfaSonucu>,
   sayfa: number,
   enCok: number
-): Promise<{ data: any[] | null; error: any; eksikKimlik?: boolean }> {
+): Promise<{ data: any[] | null; error: any; eksikKimlik?: boolean; kesik?: boolean }> {
   const out: any[] = [];
   let son: unknown = null;
   while (out.length < enCok) {
@@ -21,13 +21,22 @@ export async function keysetIleOku(
     if (r.error) return { data: null, error: r.error };
     const rows = r.data || [];
     for (const row of rows) out.push(row);
-    if (rows.length < sayfa) break;
+    if (rows.length < sayfa) return { data: out, error: null };
     const sonId = rows[rows.length - 1]?.id;
     if (sonId === null || sonId === undefined) return { data: out, error: null, eksikKimlik: true };
     son = sonId;
   }
-  return { data: out, error: null };
+  // Aşama 599 (hız raporu H12): sınıra gelindi ve son sayfa doluydu (devamı olabilir). Eskiden yarım liste "tamamı"
+  // diye dönüyordu; çağıran bunu bilerek ele alır (bkz. bulutIslemleri.fetchAllRows). Tam sınır kadar satır varsa
+  // yanlış alarm olmasın diye bir sayfa daha sorulur: boşsa liste tamdır.
+  const ek = await sayfaGetir(son);
+  if (ek.error) return { data: null, error: ek.error };
+  if (!(ek.data || []).length) return { data: out, error: null };
+  return { data: out, error: null, kesik: true };
 }
+
+/** Aşama 599: sınır aşılınca dönen hata. Çağıranlar hatada eldeki listeyi korur; yarım liste tam sanılıp silme yapılmaz. */
+export const KESIK_HATA_KODU = 'SATIR_SINIRI';
 
 /** Veritabanındaki sıralamanın aynısı: sütun, eşitse kimlik artan; boş değer artanda sonda, azalanda başta. */
 export function siralaSutunaGore(rows: any[], col?: string, ascending = true): any[] {

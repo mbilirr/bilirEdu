@@ -74,8 +74,9 @@ function imzaOf(mesaj: string, yigin: string): string {
   return `${(h >>> 0).toString(36)}-${t.length.toString(36)}`;
 }
 
-/** Bir hatayı kaydeder. kaynak: 'ekran' (çizim hatası), 'pencere' (yakalanmamış hata), 'soz' (yakalanmamış söz) */
-export function hataBildir(err: unknown, kaynak: 'ekran' | 'pencere' | 'soz', ek?: string): void {
+/** Bir hatayı kaydeder. kaynak: 'ekran' (çizim hatası), 'pencere' (yakalanmamış hata), 'soz' (yakalanmamış söz),
+ *  'veri' (Aşama 599: veri okuma sınırı aşıldı) */
+export function hataBildir(err: unknown, kaynak: 'ekran' | 'pencere' | 'soz' | 'veri', ek?: string): void {
   try {
     if (yazilan >= OTURUM_SINIRI) return;
     const e = err as { message?: unknown; stack?: unknown; name?: unknown } | null;

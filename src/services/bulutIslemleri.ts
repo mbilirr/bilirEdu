@@ -7,7 +7,8 @@
 // ============================================================================
 import { supabase, invokeCreateUserEdgeFunction } from '../lib/supabase';
 import type { Etut } from '../types';
-import { keysetIleOku, siralaSutunaGore } from '../lib/sayfaliOkuma'; // Aşama 356
+import { keysetIleOku, siralaSutunaGore, KESIK_HATA_KODU } from '../lib/sayfaliOkuma'; // Aşama 356 · 599
+import { hataBildir } from '../lib/hataKaydi'; // Aşama 599
 
 // Aşama 179: etüt yazımında hangi yorum alanlarının yazılacağı (dataService de bunu kullanır)
 export type EtutCommentKey = 'teacherFeedback' | 'notes' | 'attendanceTakenBy';
@@ -54,7 +55,20 @@ export async function fetchAllRows(
   if (r.error || !r.data) return { data: null, error: r.error };
   // kimlik sütunu seçilmemişse "son kimlikten sonra" okunamaz: kalan sayfalar eski yolla
   if (r.eksikKimlik) return offsetIleDevam(table, build, opts, r.data, PAGE, max);
+  if (r.kesik) return sinirAsildi(table, max);
   return { data: siralaSutunaGore(r.data, opts.order, opts.ascending ?? true), error: null };
+}
+
+/**
+ * Aşama 599 (hız raporu H12): okuma sınırı (varsayılan 100.000 satır) aşıldı. Eskiden fazlası SESSİZCE kesiliyordu:
+ * ekran eksik listeyi tam sanıyor, kimlik karşılaştırması sınırın ötesindeki kayıtları cihazdan "silinmiş" diye
+ * düşürüyordu. Artık hata döner: çağıranların hepsi hatada eldeki listeyi korur (tam senkron bozulmaz) ve sistem
+ * sahibinin Hata kayıtları ekranına bir satır düşer (tablo adı + sınır; kişisel veri yok).
+ */
+function sinirAsildi(table: string, max: number): { data: null; error: any } {
+  const mesaj = `${table}: okuma sınırı (${max} satır) aşıldı; liste kesik olacağı için kullanılmadı`;
+  hataBildir(new Error(mesaj), 'veri');
+  return { data: null, error: { code: KESIK_HATA_KODU, message: mesaj } };
 }
 
 /** Kimlik sütunu olmayan seçimler için eski sayfalama (aynı anda 4 sayfa) */
@@ -81,10 +95,10 @@ async function offsetIleDevam(
       out.push(...(r.data || []));
       if (!r.data || r.data.length < PAGE) done = true;
     }
-    if (done) break;
+    if (done) return { data: siralaSutunaGore(out, opts.order, opts.ascending ?? true), error: null };
     from += 4 * PAGE;
   }
-  return { data: siralaSutunaGore(out, opts.order, opts.ascending ?? true), error: null };
+  return sinirAsildi(table, max); // Aşama 599: sınıra gelindi, son sayfa doluydu
 }
 
 // Supabase Auth oturumu (JWT) gerçekten var mı? Yoksa istekler 'anon' rolüyle gider.
