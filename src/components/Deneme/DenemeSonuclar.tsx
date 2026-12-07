@@ -597,6 +597,8 @@ export const DenemeSonuclar: React.FC<{
                   <th className="px-3 py-2.5 font-semibold">Öğrenci</th>
                   <th className="px-2 py-2.5 font-semibold">Sınıf</th>
                   <th className="px-2 py-2.5 font-semibold text-center">Kit.</th>
+                  {/* Aşama 613: Puan sıralamanın ölçüsü, öğrencinin hemen yanında (Excel çıktısıyla aynı sıra) */}
+                  <th className="px-2 py-2.5 font-semibold text-center">Puan</th>
                   {subs.map((s) => (
                     <th key={s.key} className="px-2 py-2.5 font-semibold text-center" title={s.name}>
                       {s.short}
@@ -604,7 +606,6 @@ export const DenemeSonuclar: React.FC<{
                     </th>
                   ))}
                   <th className="px-2 py-2.5 font-semibold text-center">Net</th>
-                  <th className="px-2 py-2.5 font-semibold text-center">Puan</th>
                   <th className="px-3 py-2.5 font-semibold text-right">İşlem</th>
                 </tr>
               </thead>
@@ -635,6 +636,7 @@ export const DenemeSonuclar: React.FC<{
                       </td>
                       <td className="px-2 py-1.5">{r.className || '—'}</td>
                       <td className="px-2 py-1.5 text-center whitespace-nowrap" title={kitapcikEtiketi(r, true) || undefined}>{kitapcikEtiketi(r) || '—'}</td>
+                      <td className="px-2 py-1.5 text-center tabular-nums font-bold text-fg">{fmtScore(r.score)}</td>
                       {subs.map((s) => {
                         const x = r.stats.subjects?.[s.key];
                         return (
@@ -650,7 +652,6 @@ export const DenemeSonuclar: React.FC<{
                         );
                       })}
                       <td className="px-2 py-1.5 text-center tabular-nums font-semibold text-fg">{fmtNet(r.totalNet)}</td>
-                      <td className="px-2 py-1.5 text-center tabular-nums font-bold text-fg">{fmtScore(r.score)}</td>
                       <td className="px-3 py-1.5 text-right">
                         {!readOnly && (
                           <button type="button" className="ui-btn ui-btn-ghost ui-btn-icon hover:text-danger-fg" title="Bu öğrenciyi denemeden çıkar" aria-label="Bu öğrenciyi denemeden çıkar" onClick={() => setRemoveTarget(r)}>
