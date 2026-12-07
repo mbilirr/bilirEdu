@@ -548,7 +548,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
                 aria-selected={mode === 'week'}
                 id="etut-cal-mode-week"
                 onClick={() => setMode('week')}
-                className={`ui-btn ui-btn-sm w-24 ${mode === 'week' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`} /* Aşama 618: iki seçenek eşit en */
+                className={`ui-btn ui-btn-sm w-[4.5rem] ${mode === 'week' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`} /* Aşama 619: iki seçenek eşit ve küçük */
               >
                 <LayoutGrid className="w-3.5 h-3.5" /> Hafta
               </button>
@@ -558,7 +558,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
                 aria-selected={mode === 'day'}
                 id="etut-cal-mode-day"
                 onClick={() => setMode('day')}
-                className={`ui-btn ui-btn-sm w-24 ${mode === 'day' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`}
+                className={`ui-btn ui-btn-sm w-[4.5rem] ${mode === 'day' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`}
               >
                 <List className="w-3.5 h-3.5" /> Gün
               </button>
