@@ -665,6 +665,17 @@ export function useSoruModulu({
     );
   }, [allLogs, activeStudent, targetWeekDate, weekStartDay]);
 
+  // Aşama 596 (hız raporu H4): açılışta yalnız bu eğitim yılının kayıtları iner. Geçmiş sekmesi, geçmiş hafta/ay
+  // pencereleri ya da pencereden önceki bir hafta/ay açılınca öğrencinin bütün geçmişi bir kez okunur.
+  const soruPencere = dataService.soruPencereBasi();
+  const eskiDonem =
+    !!soruPencere &&
+    (formatDateISO(getWeekStartOf(targetWeekDate, weekStartDay)) < soruPencere ||
+      `${monthDate.year}-${String(monthDate.month + 1).padStart(2, '0')}-01` < soruPencere);
+  useEffect(() => {
+    if (activeTab === 'history' || isWeekModalOpen || isMonthModalOpen || eskiDonem) void dataService.ensureStudentQuestionHistory(activeStudent.id);
+  }, [activeTab, isWeekModalOpen, isMonthModalOpen, eskiDonem, activeStudent.id]);
+
   // Aylık analitik hesaplama
   const monthlyAnalytics = useMemo(() => {
     return computeMonthlyAnalytics(

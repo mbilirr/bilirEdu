@@ -8,6 +8,8 @@ import { ChevronDown } from 'lucide-react';
 // ============================================================================
 
 export const LIST_STEP = 50;
+// Aşama 596: "Tümünü göster" düğmesinin çıktığı en uzun liste (bir anda çizimi telefonda yarım saniyenin altında kalır)
+export const TUMU_SINIR = 200;
 
 // Aşama 84: firstPaint verilirse sayfa önce o kadar satırla açılır, kalan satırlar hemen ardından arka planda
 // eklenir (ekran beklemeden görünür; sonuçta yine `step` kadar satır gösterilir)
@@ -65,7 +67,10 @@ export const ShowMoreBar: React.FC<{
         <ChevronDown className="w-3.5 h-3.5" />
         {Math.min(step, remaining)} tane daha göster
       </button>
-      {onAll && remaining > step && (
+      {/* Aşama 596 (hız raporu H3): 2000 satırı bir anda çizmek telefonu ~4 sn donduruyordu; parça parça çizmek de
+          tabloyu her parçada baştan yerleştirdiği için toplamı 10 sn'ye çıkarıyordu. "Tümünü göster" yalnız kısa
+          listede (≤ TUMU_SINIR) çıkar; uzun listede 50'şer devam edilir, aranır ya da Excel'e alınır. */}
+      {onAll && remaining > step && total <= TUMU_SINIR && (
         <button type="button" onClick={onAll} className="ui-btn ui-btn-ghost ui-btn-sm" data-testid="show-all">
           Tümünü göster ({total})
         </button>

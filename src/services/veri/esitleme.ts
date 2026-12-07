@@ -1823,7 +1823,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       const loaded = this.questionLogsFrom !== null;
       const recentOnly = !isStudent && isBackground && loaded && Date.now() - this.questionLogsLoadedAt < 2 * 3600 * 1000;
       let from: string;
-      if (isStudent) from = '';
+      // Aşama 596 (hız raporu H4): öğrenci de bu eğitim yılından okur; eski yıllar Geçmiş ekranları açılınca iner
+      if (isStudent) from = egitimYiliBasi();
       else if (recentOnly) from = ymdLocal(new Date(Date.now() - 7 * 86400000));
       else {
         const def = defaultQuestionWindowStart();
@@ -1912,6 +1913,11 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     return true;
   }
 
+  /** Aşama 596: yüklü soru kaydı penceresinin başı (null = henüz okunmadı, '' = tamamı). */
+  public soruPencereBasi(): string | null {
+    return this.questionLogsFrom;
+  }
+
   // Daha eski bir hafta/ay görüntülenecekse o tarihten itibaren olan kayıtlar da okunur
   public ensureQuestionLogsFrom(fromDate: string): Promise<void> {
     if (!fromDate || this.questionLogsFrom === null || this.questionLogsFrom === '' || fromDate >= this.questionLogsFrom) return Promise.resolve();
@@ -1940,7 +1946,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   // Bir öğrencinin tüm geçmişi (geçmiş haftalar/aylar listesi ve raporlar için)
   public ensureStudentQuestionHistory(studentId: string): Promise<void> {
     if (!studentId || this.questionHistoryLoaded.has(studentId) || this.questionLogsFrom === '') return Promise.resolve();
-    if (this.getAuthSession()?.role === 'student') return Promise.resolve();
+    // Aşama 596: öğrenci de kendi geçmişini isteyince okur (RLS yalnız kendi satırlarını verir)
     const key = `student:${studentId}`;
     const running = this.questionLoadPromises.get(key);
     if (running) return running;

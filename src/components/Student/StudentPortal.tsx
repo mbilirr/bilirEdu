@@ -292,7 +292,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       setNotificationTrigger((prev) => prev + 1);
     };
     updateUnread();
-    const unsubscribe = dataService.subscribe(updateUnread);
+    // Aşama 596 (hız raporu H5): portal kabuğu bildirimleri, sınıfları (genel değişiklik) ve teslim/ödevi okur; konusuz
+    // abonelik her soru kaydında / mesajda / yoklamada bütün portalı yeniden çiziyordu. Alt sayfalar kendi aboneliğiyle yenilenir.
+    const unsubscribe = dataService.subscribe(updateUnread, ['teslim', 'odev']);
     return () => unsubscribe();
   }, [currentStudent.id]);
   // Aşama 165: bölüm ayarı değişince rozet de birebir güncellenir
