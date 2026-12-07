@@ -1,4 +1,6 @@
 import React, { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IlkAdimlar } from '../Home/IlkAdimlar'; // Aşama 616
+import { gezildiMi } from '../../lib/gezilen'; // Aşama 616
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
 import { ArrowRight, Award, BarChart3, Bell, BookOpen, Calendar, Check, Flame, Gamepad2, HelpCircle, Home, MessageSquare, Plus, Trophy } from 'lucide-react';
 import type { Etut, Homework, HomeworkSubmission, Student, StudentMessage, StudentNotification, StudentQuestionLog } from '../../types';
@@ -1206,6 +1208,16 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* Aşama 616: yeni öğrenci için ilk adımlar (hepsi bitince ya da kapatınca görünmez) */}
+      <IlkAdimlar
+        kisi={student.id}
+        adimlar={[
+          ...(can.soru ? [{ id: 'soru', ad: 'Bugünkü soru sayını gir', alt: 'Ders ders çözdüğün soru; hedefini buradan izlersin', bitti: logs.some((l) => l.studentId === student.id), on: soruGir }] : []),
+          ...(can.odev ? [{ id: 'odev', ad: 'Ödevlerine bak', alt: 'Öğretmeninin verdiği ödevler ve teslim', bitti: gezildiMi(student.id, 's:homework'), on: () => go('homework') }] : []),
+          ...(can.mesaj ? [{ id: 'mesaj', ad: 'Öğretmenine soru sor', alt: 'Takıldığın soruyu yaz, yanıtı burada', bitti: gezildiMi(student.id, 's:messages'), on: () => go('messages') }] : []),
+        ]}
+      />
 
       {(heroSol || heroSag) && (
         <section className={'kl-ink' + (heroSol && heroSag ? '' : ' tek')} aria-label="Bugün">

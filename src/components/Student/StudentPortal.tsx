@@ -33,6 +33,7 @@ import type { StudentTabType } from './StudentHeroBanner';
 import { StudentPraiseToast } from './StudentPraiseToast';
 import { isEtutForStudent, odevRozeti } from './StudentHomeUtils';
 import { formatTurkishDate } from '../../utils/questionAnalytics'; // Aşama 604
+import { gezildiYaz } from '../../lib/gezilen'; // Aşama 616
 import { StudentProfileEditModal, StudentPasswordModal } from './StudentProfileModals';
 import { lazyNamed, PageLoading } from '../../lib/lazyLoad';
 import { StudentBottomNav, AltSayfaMenusu } from '../Layout/BottomNav';
@@ -167,6 +168,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     setActiveTab('home');
     window.scrollTo({ top: 0 });
   }, [anaSayfaSinyal, setActiveTab]);
+  // Aşama 616: açılan bölüm bu cihazda not edilir (ana sayfadaki "İlk adımlar" adımı kendiliğinden işaretlenir); önizlemede yazılmaz
+  useEffect(() => {
+    if (!preview) gezildiYaz(currentStudent.id, 's:' + activeTab);
+  }, [preview, currentStudent.id, activeTab]);
   const selfList = useMemo(() => [currentStudent], [currentStudent]);
 
   // Aşama 165: öğrenci bölüm izinleri. Öğrenci: kendi geçerli bölümleri (veritabanı). Önizleme (öğretmen): aynı kural

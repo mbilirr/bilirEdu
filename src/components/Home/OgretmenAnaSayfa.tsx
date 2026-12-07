@@ -29,6 +29,7 @@ import { AktDurumBekleyen } from './ogretmenAna/AktDurumBekleyen'; // Aşama 375
 import { HaftamSatiri } from './ogretmenAna/HaftamSatiri'; // Aşama 431
 import { KoclukSatiri } from './ogretmenAna/KoclukSatiri'; // Aşama 492
 import { GorusIstekleriSatiri } from './ogretmenAna/GorusIstekleriSatiri'; // Aşama 504
+import { OgretmenIlkAdimlar } from './ogretmenAna/OgretmenIlkAdimlar'; // Aşama 616
 
 export const OgretmenAnaSayfa: React.FC<Props> = (props) => {
   const s = useOgretmenAnaSayfa(props);
@@ -36,6 +37,7 @@ export const OgretmenAnaSayfa: React.FC<Props> = (props) => {
     <OgretmenAnaBaglam.Provider value={s}>
       <AnaSayfaKabuk currentTeacher={s.currentTeacher} unreadMessages={s.unreadMessages} onNavigate={s.onNavigateTab} tema="odak" sinif="ak-ogrt" overlay={s.katman}>
         <Selamlama />
+        <OgretmenIlkAdimlar />
         <AktDurumBekleyen />
         <SimdiKarti />
         <HaftamSatiri />

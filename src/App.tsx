@@ -4,6 +4,7 @@ import { Navbar } from './components/Navbar';
 import { AramaPaleti } from './components/Layout/aramaPaleti'; // Aşama 597: pencere tembel
 import { Kisayollar } from './components/Layout/Kisayollar'; // Aşama 316
 import { TeacherBottomNav } from './components/Layout/BottomNav';
+import { gezildiYaz } from './lib/gezilen'; // Aşama 616
 import { anaSayfaTuru } from './components/Home/anaSayfaSecimi'; // Aşama 244
 import { findTeacherNav } from './components/Layout/navItems';
 import { AuthPortal } from './components/Auth/AuthPortal';
@@ -638,6 +639,11 @@ export default function App() {
     const t = setTimeout(() => void pushEsitle(), 3000);
     return () => clearTimeout(t);
   }, [oturumKimligi]);
+
+  // Aşama 616: açılan bölüm bu cihazda not edilir (ana sayfadaki "İlk adımlar" şeridi adımı kendiliğinden işaretler)
+  useEffect(() => {
+    if (authSession?.role === 'teacher' && role === 'teacher') gezildiYaz(dataService.getCurrentTeacher()?.id, 't:' + teacherTab);
+  }, [authSession, role, teacherTab]);
 
   // Aşama 82: yalnızca Etüt Öğretmeni rolü olan kişi doğrudan Etütler bölümünde açılır (ana sayfa öğrenci özetleri içerir)
   // Aşama 609: 253'te etüt öğretmenine kendi ana sayfası yapıldı (öğrenciler yalnız özet); ana sayfa izni varken yönlendirme yok
