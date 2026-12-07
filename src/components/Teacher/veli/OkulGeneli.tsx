@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // ============================================================================
 // Aşama 409: VELİ İLETİŞİMİ › OKUL GENELİ (idare: müdür, kurum yöneticisi, "iletişim" alanı açık müdür yrd.).
 //  Sınıf × ay: görüşülen / görüşülemeyen / aranmayan / yönlendirilen (sql/409 veli_okul_tablosu; yetkiyi SQL denetler).
@@ -267,8 +268,8 @@ const AramaTakibi: React.FC = () => {
             </div>
           </div>
           <div className="flex h-2 rounded-full bg-surface-2 overflow-hidden" role="img" aria-label={`Okulda velilerin yüzde ${oran(top.gorusuldu, top.toplam)} kadarıyla görüşüldü`}>
-            <span className="bg-success transition-[width] duration-500" style={{ width: y(top.gorusuldu) }} />
-            <span className="bg-warning transition-[width] duration-500" style={{ width: y(top.gorusulemedi) }} />
+            <span className="bg-success" style={{ width: y(top.gorusuldu) }} />
+            <span className="bg-warning" style={{ width: y(top.gorusulemedi) }} />
           </div>
           {/* Aşama 475: bu ay hangi konular konuşuldu (öğretmenlerin seçtiği etiketlerden) */}
           {Object.keys(konu).length > 0 && (

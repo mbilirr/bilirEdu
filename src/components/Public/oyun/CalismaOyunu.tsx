@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useState } from 'react';
 import { Check, RotateCcw, X } from 'lucide-react';
 import { Button } from '../../ui/Button';
@@ -99,7 +100,7 @@ export const CalismaOyunu: React.FC<{
         <span className="tabular-nums text-fg">{dogruSayi} doğru</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Soru ilerlemesi" aria-valuemin={0} aria-valuemax={soru.toplam} aria-valuenow={soru.no - 1}>
-        <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${((soru.no - (sonuc ? 0 : 1)) / soru.toplam) * 100}%` }} />
+        <div className="h-full rounded-full bg-brand" style={{ width: `${((soru.no - (sonuc ? 0 : 1)) / soru.toplam) * 100}%` }} />
       </div>
 
       <div className="ui-card p-5 space-y-4">

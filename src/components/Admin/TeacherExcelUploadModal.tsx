@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, Download, FileSpreadsheet, KeyRound, Loader2, MessageSquare, ShieldCheck, Upload, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -431,7 +432,7 @@ const TeacherExcelUploadContent: React.FC<Omit<TeacherExcelUploadModalProps, 'op
           {stage === 'creating' && (
             <div className="space-y-1" aria-live="polite">
               <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                <div className="h-full bg-brand transition-[width]" style={{ width: `${Math.round((progress / Math.max(1, valid.length)) * 100)}%` }} />
+                <div className="h-full bg-brand" style={{ width: `${Math.round((progress / Math.max(1, valid.length)) * 100)}%` }} />
               </div>
               <div className="text-muted">Hesaplar açılıyor: {progress} / {valid.length}</div>
             </div>

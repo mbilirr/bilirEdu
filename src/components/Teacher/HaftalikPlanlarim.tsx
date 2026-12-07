@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarRange, CheckSquare, ChevronDown, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, Send, Trash2, User as UserIcon, Users } from 'lucide-react';
 import { appConfirm } from '../../lib/appDialog'; // Aşama 592
@@ -41,7 +42,7 @@ const Cubuk: React.FC<{ deger: number | null; ad: string }> = ({ deger, ad }) =>
       <span className="font-semibold tabular-nums text-fg-2">{deger === null ? '–' : `%${deger}`}</span>
     </div>
     <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-      <div className="h-full rounded-full bg-fg transition-[width] duration-300" style={{ width: `${deger || 0}%` }} />
+      <div className="h-full rounded-full bg-fg" style={{ width: `${deger || 0}%` }} />
     </div>
   </div>
 );

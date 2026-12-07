@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React from 'react';
 import { soruHedefiSilindi } from '../../lib/geriAl';
 import { Edit3, Trash2, BarChart3 } from 'lucide-react';
@@ -37,7 +38,7 @@ export const ownerText = (t: WeeklyQuestionTarget) =>
 export const ProgressBar: React.FC<{ percent: number; done?: boolean }> = ({ percent, done }) => (
   <div className="w-full h-2 rounded-full bg-surface-3 overflow-hidden">
     <div
-      className={cx('h-full rounded-full transition-[width]', done ? 'bg-success' : percent >= 60 ? 'bg-warning' : 'bg-brand')}
+      className={cx('h-full rounded-full', done ? 'bg-success' : percent >= 60 ? 'bg-warning' : 'bg-brand')}
       style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
     />
   </div>

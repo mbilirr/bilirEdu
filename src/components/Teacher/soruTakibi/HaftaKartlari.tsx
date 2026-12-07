@@ -85,7 +85,7 @@ export function HaftaKartlari() {
   const capa = w.endDateStr < todayIsoStr ? w.endDateStr : todayIsoStr; // geçmiş haftada hafta sonu, bu hafta bugün
 
   // ---- 1. Ders Payları (Aşama 532, Mustafa: Sınıftaki Yeri yerine): bu haftaki soruların derslere dağılımı, halka grafik
-  const PAY_RENK = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+  const PAY_RENK = [10, 6, 3, 4, 7, 5].map((n) => `var(--seri-${n})`); // Aşama 618: açık/koyu çift seri renkleri (index.css)
   const payDers = w.subjectBreakdown.filter((x) => x.count > 0);
   const paylar = (payDers.length > 6 ? [...payDers.slice(0, 5), { subject: 'Diğer', count: payDers.slice(5).reduce((a, x) => a + x.count, 0), percentage: 0 }] : payDers).map((x, i) => ({
     ad: x.subject,
@@ -263,7 +263,7 @@ export function HaftaKartlari() {
               <span className="flex h-2 rounded-full overflow-hidden bg-surface-2">
                 {h.toplam > 0 && (
                   <>
-                    <span className="bg-info h-full transition-[width] duration-500" style={{ width: `${h.oran}%` }} />
+                    <span className="bg-info h-full" style={{ width: `${h.oran}%` }} />
                     <span className="bg-danger h-full flex-1" />
                   </>
                 )}
@@ -309,7 +309,7 @@ export function HaftaKartlari() {
                     </span>
                   </div>
                   <div className="mt-1 h-1 rounded-full bg-surface-2 overflow-hidden">
-                    <div className={`h-full rounded-full transition-[width] duration-500 ${ok ? 'bg-success' : 'bg-brand'}`} style={{ width: `${Math.round(x.oran * 100)}%` }} />
+                    <div className={`h-full w-full rounded-full origin-left transition-transform duration-500 ${ok ? 'bg-success' : 'bg-brand'}`} style={{ transform: `scaleX(${Math.min(1, x.oran)})` }} /* Aşama 618: transform */ />
                   </div>
                 </li>
               );

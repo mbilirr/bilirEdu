@@ -158,10 +158,11 @@ export const OyunlarSayfasi: React.FC = () => {
             </Button>
           ) : (
             <>
-              <Button variant="secondary" leftIcon={<Presentation className="w-3.5 h-3.5" />} onClick={() => setTahta(true)}>
+              {/* Aşama 618: iki düğme eşit en (Kural 10.1) */}
+              <Button variant="secondary" className="w-28" leftIcon={<Presentation className="w-3.5 h-3.5" />} onClick={() => setTahta(true)}>
                 Tahtada oyna
               </Button>
-              <Button leftIcon={<Plus className="w-3.5 h-3.5" />} onClick={() => { setSekme('oyunlarim'); setYeniOyun(true); }}>
+              <Button className="w-28" leftIcon={<Plus className="w-3.5 h-3.5" />} onClick={() => { setSekme('oyunlarim'); setYeniOyun(true); }}>
                 Yeni oyun
               </Button>
             </>

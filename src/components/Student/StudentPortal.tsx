@@ -92,13 +92,14 @@ const OGR_ALT: Partial<Record<StudentTabType, { anahtar: string; ilk: string; li
   },
 };
 
+// Aşama 618: menü adları öğretmen menüsü gibi başlık yazımında (Kural 331)
 const SOL_MENU: Array<{ tab: Exclude<StudentTabType, 'home'>; title: string; kisa: string; icon: React.ComponentType }> = [ // Aşama 438: kisa = simge altındaki ad
   { tab: 'homework', title: 'Ödevlerim', kisa: 'Ödev', icon: BookOpen },
   { tab: 'etuts', title: 'Etütlerim', kisa: 'Etüt', icon: Calendar },
-  { tab: 'questions', title: 'Soru takibim', kisa: 'Soru', icon: HelpCircle },
+  { tab: 'questions', title: 'Soru Takibim', kisa: 'Soru', icon: HelpCircle },
   { tab: 'grades', title: 'Derslerim', kisa: 'Ders', icon: Award },
-  { tab: 'deneme', title: 'Deneme sonuçlarım', kisa: 'Deneme', icon: BarChart3 },
-  { tab: 'messages', title: 'Öğretmene sor', kisa: 'Mesaj', icon: MessageSquare },
+  { tab: 'deneme', title: 'Deneme Sonuçlarım', kisa: 'Deneme', icon: BarChart3 },
+  { tab: 'messages', title: 'Öğretmene Sor', kisa: 'Mesaj', icon: MessageSquare },
 ];
 
 // Aşama 165: sekme → öğrenci bölümü
@@ -500,7 +501,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   // Aşama 260: sol simge menü öğeleri (yalnız öğrenciye açık bölümler)
   const solMenu: AkMenuOge[] = [
-    { id: 'home', title: 'Ana sayfa', icon: Home, current: activeTab === 'home', onClick: () => { setActiveTab('home'); window.scrollTo({ top: 0 }); } }, // Aşama 572: telefon alt menüsü de bu öğeleri kullanır
+    { id: 'home', title: 'Ana Sayfa', icon: Home, current: activeTab === 'home', onClick: () => { setActiveTab('home'); window.scrollTo({ top: 0 }); } }, // Aşama 572: telefon alt menüsü de bu öğeleri kullanır
     ...SOL_MENU.filter((m) => tabOpen(m.tab)).map((m, n) => ({
       id: m.tab,
       title: m.title,

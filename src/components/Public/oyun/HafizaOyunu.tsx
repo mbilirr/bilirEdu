@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useEffect, useRef, useState } from 'react';
 import { Brain, Check } from 'lucide-react';
 import { Button } from '../../ui/Button';
@@ -103,7 +104,7 @@ export const HafizaOyunu: React.FC<{
         <span className="tabular-nums text-fg">{puan} puan</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Eşleşen çiftler" aria-valuemin={0} aria-valuemax={tahta.cift} aria-valuenow={tahta.eslesen}>
-        <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(tahta.eslesen / Math.max(tahta.cift, 1)) * 100}%` }} />
+        <div className="h-full rounded-full bg-brand" style={{ width: `${(tahta.eslesen / Math.max(tahta.cift, 1)) * 100}%` }} />
       </div>
 
       <div className="ui-card space-y-4 p-4 sm:p-5">

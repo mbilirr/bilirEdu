@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // ============================================================================
 // Aşama 367: SINIFIN VELİLERİNE GÖNDER (toplu)
 // Sabit boylu özet: dört durum satırı (açık, süresi doluyor, hiç gönderilmedi, velisi kayıtlı değil) ve iki iş:
@@ -160,7 +161,7 @@ export const VeliSinifPenceresi: React.FC<VeliSinifPenceresiProps> = ({ sinifAdi
           {ilerleme ? (
             <div className="space-y-1" aria-live="polite">
               <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                <div className="h-full bg-brand transition-[width] duration-300" style={{ width: `${Math.round((ilerleme.bitti / Math.max(1, ilerleme.toplam)) * 100)}%` }} />
+                <div className="h-full bg-brand" style={{ width: `${Math.round((ilerleme.bitti / Math.max(1, ilerleme.toplam)) * 100)}%` }} />
               </div>
               <p className="text-2xs text-muted">
                 Gönderiliyor… {ilerleme.bitti} / {ilerleme.toplam} öğrenci

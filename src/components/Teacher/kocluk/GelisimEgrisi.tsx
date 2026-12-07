@@ -22,7 +22,8 @@ const EN_COK_RENK = 12;
 const COK_OGRENCI = 12; // bundan çok öğrencide çizgiler başta seçilmez
 
 /** İki yüzeyde (açık / koyu) okunan 12 ayrık renk; sıra: birbirine en uzak tonlar önce */
-export const OGRENCI_RENKLERI = ['#3b82f6', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#6366f1', '#14b8a6', '#d946ef'] as const;
+// Aşama 618: seri renkleri index.css'te açık/koyu çift (--seri-1…12); koyu temada parlak tonlar, açıkta beyaz üstünde 3:1+
+export const OGRENCI_RENKLERI = Array.from({ length: 12 }, (_, i) => `var(--seri-${i + 1})`);
 
 /** Alt alta gelen adları ayırır: en az `ara` aralık; kutunun dışına taşmaz. Girdi {id, y}, çıktı id → y. */
 export function etiketYerleri(girdi: Array<{ id: string; y: number }>, ara: number, ust: number, alt: number): Map<string, number> {

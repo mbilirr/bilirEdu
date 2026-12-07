@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // ============================================================================
 // Aşama 435: ÖĞRENCİ 360° KARNESİ (idare ve rehberlik)
 //  - Tek öğrenci: Öğrenciler › satırdaki karne simgesi. Dönem seçilir; kartlar veritabanındaki ogrenci_360'tan gelir.
@@ -459,7 +460,7 @@ export const Ogrenci360Pencere: React.FC<{ ogrenciler: Array<{ id: string; name:
             {calisiyor ? `Hazırlanıyor… ${toplu.length + topluHata.length} / ${ogrenciler.length}` : `${toplu.length} karne hazır.`}
           </p>
           <span className="block h-1.5 rounded-full bg-surface-2 overflow-hidden">
-            <span className="block h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${((toplu.length + topluHata.length) / Math.max(1, ogrenciler.length)) * 100}%` }} />
+            <span className="block h-full rounded-full bg-brand" style={{ width: `${((toplu.length + topluHata.length) / Math.max(1, ogrenciler.length)) * 100}%` }} />
           </span>
           {topluHata.length > 0 && <p className="text-xs font-semibold text-danger-fg">Okunamayan: {topluHata.join(', ')}</p>}
           <p className="text-xs text-muted">Her öğrenci ayrı sayfadadır. Yazdırma penceresinde "PDF olarak kaydet" ile tek PDF alınır.</p>

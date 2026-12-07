@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, BookOpen, CalendarCheck, Check, CheckCircle2 } from 'lucide-react';
 import { cx } from '../ui/kit';
@@ -139,7 +140,7 @@ export const PlanMarkPage: React.FC<{ token: string }> = ({ token }) => {
                 </p>
               </div>
               <div className="h-2 rounded-full bg-surface-3 overflow-hidden" aria-hidden>
-                <div className={cx('h-full rounded-full transition-[width]', pct === 100 ? 'bg-success' : 'bg-brand')} style={{ width: `${pct}%` }} />
+                <div className={cx('h-full rounded-full', pct === 100 ? 'bg-success' : 'bg-brand')} style={{ width: `${pct}%` }} />
               </div>
               {pct === 100 && (
                 <p className="text-sm font-bold text-success-fg flex items-center gap-1.5" id="plan-mark-alldone">

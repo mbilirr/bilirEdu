@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, FileText, ImagePlus, Pause, RefreshCw, ShieldCheck, Sparkles, ZoomIn } from 'lucide-react';
 import { Modal, cx } from '../ui/kit';
@@ -482,7 +483,7 @@ export const KazanimAI: React.FC<{
     <div className="space-y-2 py-4 max-w-xl mx-auto text-center">
       <p className="text-sm font-semibold text-fg">{progress.label}</p>
       <div className="h-2 rounded-full bg-surface-2 overflow-hidden">
-        <div className="h-full bg-brand rounded-full transition-[width]" style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
+        <div className="h-full bg-brand rounded-full" style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
       </div>
       <p className="text-xs text-muted">
         {progress.done}/{progress.total} {step === 'scan' ? 'grup' : 'sayfa'}

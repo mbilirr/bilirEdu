@@ -136,12 +136,13 @@ export const StripProgress: React.FC<{ label: string; value: number; total: numb
         <span className="text-muted">{label}</span>
         <span className="text-fg tabular-nums whitespace-nowrap">
           {value} / {total}
-          <span className="hidden sm:inline"> ({pct}%)</span>
+          <span className="hidden sm:inline"> (%{pct})</span>{/* Aşama 618: Türkçe yüzde yazımı */}
           {suffix ? <span className="text-muted font-medium"> {suffix}</span> : null}
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-surface-3 overflow-hidden mt-1">
-        <div className={cx('h-full rounded-full transition-[width]', done || (total > 0 && value >= total) ? 'bg-success' : 'bg-brand')} style={{ width: `${Math.min(100, pct)}%` }} />
+        {/* Aşama 618: genişlik yerine transform (yalnız transform/opacity animasyonu) */}
+        <div className={cx('h-full w-full rounded-full origin-left transition-transform', done || (total > 0 && value >= total) ? 'bg-success' : 'bg-brand')} style={{ transform: `scaleX(${Math.min(100, pct) / 100})` }} />
       </div>
     </div>
   );

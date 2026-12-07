@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // Ödevler › Ödev Kontrol sekmesi (arama, süzgeçler, ödev şeritleri, teslim çizelgesi) (Aşama 361: ayrı parça, yalnız gerekince yüklenir)
 import { BookOpen, Plus, Clock, CheckCircle2, ChevronDown, X, Paperclip, Search, School, XCircle, AlertCircle, Info, HelpCircle } from 'lucide-react';
 import { Homework, HomeworkCheckStatus } from '../../../types';
@@ -386,7 +387,7 @@ export function OdevKontrol() {
                             </div>
                             <div className="h-1.5 rounded-full bg-surface-3 overflow-hidden mt-1">
                               <div
-                                className={`h-full rounded-full transition-[width] ${checked === total && total > 0 ? 'bg-success' : 'bg-brand'}`}
+                                className={`h-full rounded-full ${checked === total && total > 0 ? 'bg-success' : 'bg-brand'}`}
                                 style={{ width: `${pct}%` }}
                               />
                             </div>

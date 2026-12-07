@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useEffect, useMemo, useState } from 'react';
 import { Target, Check, Sparkles, Award, CalendarDays, X } from 'lucide-react';
 import { GhostTip } from './TargetSummaryTable';
@@ -422,7 +423,7 @@ export const PlanWallGrid: React.FC<{ data: PlanWallData; id?: string; ghost?: b
 
                     <div className="space-y-0.5">
                       <div className="w-full h-1.5 rounded-full bg-surface-2 overflow-hidden border border-line/60">
-                        <div className={`h-full rounded-full transition-[width] ${done ? 'bg-success' : 'bg-warning'}`} style={{ width: `${pct}%` }} />
+                        <div className={`h-full rounded-full ${done ? 'bg-success' : 'bg-warning'}`} style={{ width: `${pct}%` }} />
                       </div>
                       <div className="flex items-center justify-between gap-1 text-2xs text-muted leading-tight">
                         <span className="tabular-nums">

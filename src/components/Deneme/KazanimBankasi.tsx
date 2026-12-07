@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp, Download, FileSpreadsheet, FileText, Pause, Search, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
 import { EmptyState, Modal, Panel, cx } from '../ui/kit';
@@ -701,7 +702,7 @@ export const KazanimBankasi: React.FC<{ grade?: string }> = ({ grade = '8' }) =>
                 </span>
               </div>
               <div className="h-2 rounded-full bg-surface-2 overflow-hidden">
-                <div className="h-full bg-brand rounded-full transition-[width]" style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
+                <div className="h-full bg-brand rounded-full" style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
               </div>
               {progress.wait && <p className="text-xs font-semibold text-warning-fg">{progress.wait}</p>}
               <p className="text-xs text-muted">Ücretsiz planda bölümler arasında birkaç saniye beklenir. Sayfadan ayrılmayın.</p>

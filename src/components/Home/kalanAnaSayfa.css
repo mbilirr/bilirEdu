@@ -295,6 +295,7 @@
   .ak-kl .kl-acts { width: 100%; }
   .ak-kl .kl-acts .ak-btn { flex: 1; width: auto; }
   .ak-kl .kl-acts .ak-btn.ogr-soru { display: none; }
+  .ak-kl .kl-ink .ak-btn.ogr-soru-kart { display: inline-flex; } /* Aşama 618: telefonda başlıktaki gizli → kartta */
   .kl-card { padding: calc(1 * var(--ak-rem)) calc(0.875 * var(--ak-rem)) calc(0.875 * var(--ak-rem)); }
   .kl-task { grid-template-columns: calc(0.1875 * var(--ak-rem)) minmax(0, 1fr) calc(5.5 * var(--ak-rem)); }
   .kl-task .when { display: none; }
@@ -334,3 +335,5 @@
 .kl-ders .cb i.ok { background: var(--color-success); }
 .kl-ders .sy { text-align: right; color: var(--muted); }
 .kl-ders-dz { font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); }
+/* Aşama 618: geniş ekranda "Soru gir" başlıkta; koyu karttaki eşi yalnız telefonda (640 px altı) */
+.kl-ink .ak-btn.ogr-soru-kart { display: none; }

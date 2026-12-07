@@ -664,13 +664,9 @@ export const OlcmeAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
             </div>
             <h2>Henüz Sonuçlu Deneme Yok</h2>
             <div className="sub">Cevap anahtarını, optik formatını ve sonuç dosyalarını yükleyince ortalamalar, karneler ve kazanım durumu burada görünür.</div>
+            {/* Aşama 618: "+ Deneme" başlıkta zaten var; koyu kartta yalnız bağlam düğmesi */}
             <div className="row">
-              {can.yonet && (
-                <button type="button" className="ak-btn light" onClick={() => denemeAc('yeni')}>
-                  <Plus /> Yeni deneme
-                </button>
-              )}
-              <button type="button" className="ak-btn ghost" onClick={() => go('deneme')}>
+              <button type="button" className="ak-btn light" onClick={() => go('deneme')}>
                 Denemeler
               </button>
             </div>

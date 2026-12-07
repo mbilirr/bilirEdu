@@ -548,7 +548,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
                 aria-selected={mode === 'week'}
                 id="etut-cal-mode-week"
                 onClick={() => setMode('week')}
-                className={`ui-btn ui-btn-sm ${mode === 'week' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`}
+                className={`ui-btn ui-btn-sm w-24 ${mode === 'week' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`} /* Aşama 618: iki seçenek eşit en */
               >
                 <LayoutGrid className="w-3.5 h-3.5" /> Hafta
               </button>
@@ -558,7 +558,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
                 aria-selected={mode === 'day'}
                 id="etut-cal-mode-day"
                 onClick={() => setMode('day')}
-                className={`ui-btn ui-btn-sm ${mode === 'day' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`}
+                className={`ui-btn ui-btn-sm w-24 ${mode === 'day' ? 'bg-brand text-white' : 'text-fg-2 hover:bg-surface-2'}`}
               >
                 <List className="w-3.5 h-3.5" /> Gün
               </button>
@@ -572,7 +572,9 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Konu, öğretmen, öğrenci ara…"
+                placeholder="Etüt ara…" /* Aşama 618: kutuya sığan kısa yer tutucu; ne arandığı title'da */
+                title="Konu, öğretmen ya da öğrenci adıyla ara"
+                aria-label="Etüt ara: konu, öğretmen ya da öğrenci"
                 className="ui-field w-full sm:w-56 pl-8 pr-7"
               />
               {query && (

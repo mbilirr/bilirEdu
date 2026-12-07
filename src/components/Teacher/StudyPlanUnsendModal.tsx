@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 import React, { useMemo, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
@@ -184,7 +185,7 @@ export const StudyPlanUnsendModal: React.FC<StudyPlanUnsendModalProps> = ({ week
               {bar && bar.total > 0 && (
                 <>
                   <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                    <div className="h-full bg-brand transition-[width] duration-200" style={{ width: `${Math.round((bar.done / bar.total) * 100)}%` }} />
+                    <div className="h-full bg-brand" style={{ width: `${Math.round((bar.done / bar.total) * 100)}%` }} />
                   </div>
                   <p className="text-xs text-muted">
                     {bar.done} / {bar.total} öğrenci işlendi…

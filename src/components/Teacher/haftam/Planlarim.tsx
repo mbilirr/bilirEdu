@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // ============================================================================
 // Aşama 430: Haftam › PLANLARIM — öğretmenin planları yan yana kayan kare kartlar (hafta, ders, konu, kazanım);
 // altında "Bu hafta" kartları (şube şube işlenen ders + Haftaya başla / Derse başla).
@@ -118,7 +119,7 @@ const BuHaftaKarti: React.FC<{ k: HaftamPlanSatir; benim: HaftamBenim; surum: nu
             <div key={s.id} className="grid grid-cols-[2.75rem_1fr_2.5rem] items-center gap-2 text-xs">
               <span className="font-semibold text-fg truncate">{s.ad}</span>
               <span className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                <span className="block h-full rounded-full bg-[var(--hf-ders)] transition-[width] duration-500" style={{ width: `${Math.min(100, (s.islenen / n) * 100)}%` }} />
+                <span className="block h-full rounded-full bg-[var(--hf-ders)]" style={{ width: `${Math.min(100, (s.islenen / n) * 100)}%` }} />
               </span>
               <span className="text-right tabular-nums text-muted">
                 {Math.min(s.islenen, n)}/{n}

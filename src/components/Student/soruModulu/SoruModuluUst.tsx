@@ -9,7 +9,7 @@ import { SORU_ALT_SAYFALAR } from '../../../lib/studentRoute';
 // Aşama 604: alt sayfa adları lib/studentRoute.ts'te (menü de oradan okur; bu dosya ana pakete girmesin)
 export function SoruModuluUst() {
   const { activeStudent, activeTab, allLogs, weeklyAnalytics, monthlyAnalytics } = useSoruModuluBaglam();
-  const ad = SORU_ALT_SAYFALAR.find((x) => x.id === activeTab)?.title || 'Soru takibim';
+  const ad = SORU_ALT_SAYFALAR.find((x) => x.id === activeTab)?.title || 'Soru Takibim';
   const rapor = (tur: 'hafta' | 'ay') => {
     const opts = { logs: allLogs, getTargets: (a: string, b: string) => dataService.getQuestionTargetsForStudent(activeStudent.id, a, b) };
     if (tur === 'hafta' && weeklyAnalytics) downloadWeeklyPDF(weeklyAnalytics, activeStudent, opts);
@@ -19,7 +19,7 @@ export function SoruModuluUst() {
     <PageHeader
       icon={BarChart3}
       tone="brand"
-      ust="Soru takibim"
+      ust="Soru Takibim"
       title={ad}
       description={activeTab === 'entry' ? 'Bugün çözdüğün soruları ders ders gir' : 'Soru çözümün ve hedeflerin'}
       actions={

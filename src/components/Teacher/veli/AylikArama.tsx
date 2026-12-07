@@ -1,3 +1,4 @@
+// Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // ============================================================================
 // Aşama 408: VELİ İLETİŞİMİ › AYLIK ARAMA (sınıf öğretmeni).
 //  Liste her ay kendiliğinden: sınıf öğretmeni olduğu sınıfların öğrencileri + o ayki kendi kayıtları (sql/408).
@@ -179,8 +180,8 @@ export const AylikArama: React.FC = () => {
             role="img"
             aria-label={`${ozet.toplam} velinin ${ozet.gorusuldu} tanesiyle görüşüldü, ${ozet.gorusulemedi} tanesine ulaşılamadı`}
           >
-            <span className="bg-success transition-[width] duration-500" style={{ width: yuzde(ozet.gorusuldu) }} />
-            <span className="bg-warning transition-[width] duration-500" style={{ width: yuzde(ozet.gorusulemedi) }} />
+            <span className="bg-success" style={{ width: yuzde(ozet.gorusuldu) }} />
+            <span className="bg-warning" style={{ width: yuzde(ozet.gorusulemedi) }} />
           </div>
         </div>
       </Panel>

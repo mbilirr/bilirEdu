@@ -901,10 +901,10 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
           ),
           actions: (
             <>
-              <button type="button" id="plan-pdf" className={planTileCls} disabled={busy || shownItems.length === 0} onClick={() => doExport('pdf')}>
+              <button type="button" id="plan-pdf" className={cx(planTileCls, 'w-24')} /* Aşama 618: PDF ve Excel eşit en */ disabled={busy || shownItems.length === 0} onClick={() => doExport('pdf')}>
                 <FileText className="text-danger-fg" /> PDF
               </button>
-              <button type="button" id="plan-excel" className={planTileCls} disabled={busy || shownItems.length === 0} onClick={() => doExport('excel')}>
+              <button type="button" id="plan-excel" className={cx(planTileCls, 'w-24')} disabled={busy || shownItems.length === 0} onClick={() => doExport('excel')}>
                 <FileSpreadsheet className="text-success-fg" /> Excel
               </button>
               <button type="button" id="plan-apply" className={planTileCls} disabled={shownItems.length === 0} onClick={() => setApplyOpen(true)}>

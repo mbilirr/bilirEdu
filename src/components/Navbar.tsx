@@ -262,7 +262,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             {brand}
 
             {isStudentSession && activeStudent && (
-              <span className="sm:hidden text-sm font-semibold text-fg truncate min-w-0">Merhaba, {activeStudent.name.split(' ')[0]}</span>
+              /* Aşama 618: telefonda "Merhaba, Can" ana sayfadaki "İyi günler Can" ile iki kez selamdı; üst çubukta kim + sınıf */
+              <span className="sm:hidden text-sm font-semibold text-fg truncate min-w-0">
+                {activeStudent.name.split(' ')[0]}
+                {activeStudent.className ? <span className="font-normal text-muted"> · {activeStudent.className}</span> : null}
+              </span>
             )}
 
             {/* Hızlı arama (öğretmen) */}
@@ -278,7 +282,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <Search className="w-3.5 h-3.5 shrink-0" />
                   <span className="flex-1 text-left truncate">Öğrenci, ödev, sayfa ara…</span>
-                  <kbd className="text-2xs font-semibold px-1.5 py-0.5 rounded-lg border border-line bg-surface text-muted font-sans">Ctrl K</kbd>
+                  <kbd className="text-xs font-semibold px-1.5 py-0.5 rounded-lg border border-line bg-surface text-muted font-sans">Ctrl K</kbd>{/* Aşama 618: 9,8 px okunmuyordu */}
                 </button>
               </>
             )}

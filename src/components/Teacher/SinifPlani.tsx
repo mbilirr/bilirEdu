@@ -611,10 +611,10 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
           ),
           actions: plan ? (
             <>
-              <button type="button" id="plan-pdf" className={planTileCls} disabled={busy || !gorevler.length} onClick={() => disaAktar('pdf')}>
+              <button type="button" id="plan-pdf" className={cx(planTileCls, 'w-24')} /* Aşama 618: PDF ve Excel eşit en */ disabled={busy || !gorevler.length} onClick={() => disaAktar('pdf')}>
                 <FileText className="text-danger-fg" /> PDF
               </button>
-              <button type="button" id="plan-excel" className={planTileCls} disabled={busy || !gorevler.length} onClick={() => disaAktar('excel')}>
+              <button type="button" id="plan-excel" className={cx(planTileCls, 'w-24')} disabled={busy || !gorevler.length} onClick={() => disaAktar('excel')}>
                 <FileSpreadsheet className="text-success-fg" /> Excel
               </button>
               <button type="button" id="plan-copy-week" className={planTileCls} disabled={!gorevler.length} onClick={() => setKopyaAc(true)}>
