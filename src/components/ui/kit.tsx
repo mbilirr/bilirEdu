@@ -61,7 +61,8 @@ export const PageHeader: React.FC<{
   /** Aşama 448: eskiden sekmede yazan sayı (ör. Öğrenciler 358) başlığın yanında */
   sayi?: number;
 }> = ({ icon, tone = 'brand', title, description, actions, className, ust, sayi }) => (
-  <div className={cx('flex flex-col sm:flex-row sm:items-center justify-between gap-3', className)}>
+  // Aşama 607: başlık ve düğmeler tablette alt alta (çok düğmeli sayfada başlık "Akademik Ta…" diye kesiliyordu)
+  <div className={cx('flex flex-col lg:flex-row lg:items-center justify-between gap-3', className)}>
     <div className="flex items-center gap-3 min-w-0">
       {icon && <IconBox icon={icon} tone={tone} />}
       <div className="min-w-0">
@@ -93,8 +94,9 @@ export const Panel: React.FC<{
 }> = ({ title, description, icon, tone = 'brand', actions, children, className, bodyClassName, padded = true, id }) => (
   <section id={id} className={cx('ui-card', className)}>
     {(title || actions) && (
-      <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-4 sm:pt-5 pb-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      // Aşama 607: dar ekranda düğmeler başlığın altına iner; başlık ("Unvanlar ve Roller") kesilmez
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 pt-4 sm:pt-5 pb-3">
+        <div className="flex items-center gap-2.5 min-w-[min(100%,12rem)] flex-1">
           {icon && <IconBox icon={icon} tone={tone} size="sm" />}
           <div className="min-w-0">
             {title && (
@@ -106,7 +108,7 @@ export const Panel: React.FC<{
             {description && !(title && isLongDesc(description)) && <p className="text-xs text-muted mt-0.5">{description}</p>}
           </div>
         </div>
-        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
     )}
     <div className={cx(padded && (title || actions ? 'px-4 sm:px-5 pb-4 sm:pb-5' : 'ui-card-pad'), bodyClassName)}>

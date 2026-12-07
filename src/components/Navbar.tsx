@@ -15,6 +15,18 @@ import { AltSayfaMenusu } from './Layout/BottomNav'; // Aşama 448
 import { openCommandPalette } from './Layout/aramaPaleti'; // Aşama 597
 import { kisayollariAc } from './Layout/Kisayollar'; // Aşama 316
 import { ThemeToggle, cx } from './ui/kit';
+import { anaSayfaTuru, type AnaSayfaTuru } from './Home/anaSayfaSecimi'; // Aşama 607: başlık altındaki panel adı
+// Aşama 607: başlık altı panel adı (kişinin açılan ana sayfasına göre; tek kaynak anaSayfaTuru)
+const PANEL_ADI: Record<Exclude<AnaSayfaTuru, null>, string> = {
+  sistem: 'Sistem yönetimi',
+  kurum: 'Kurum yönetimi',
+  mudur: 'Müdür paneli',
+  mudur_yrd: 'Müdür yardımcısı paneli',
+  rehberlik: 'Rehberlik paneli',
+  olcme: 'Ölçme ve değerlendirme',
+  etut: 'Etüt paneli',
+  ogretmen: 'Öğretmen Paneli',
+};
 import { KurumSecici, KurumGecisSeridi } from './Layout/KurumSecici';
 import { profilResmi, ogretmenProfilRol, type ProfilKisi, type ProfilRol } from '../lib/profilResmi';
 
@@ -231,7 +243,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       )}
       <span className="hidden sm:block text-left leading-tight min-w-0">
         <span className="block text-sm font-bold text-fg tracking-tight truncate max-w-[14rem]">{brandName}</span>
-        <span className="block text-xs text-muted">{isStudentSession ? 'Öğrenci Portalı' : 'Öğretmen Paneli'}</span>
+        {/* Aşama 607: alt yazı kişinin çalıştığı panel (eskiden sistem sahibi, müdür, rehberlik… hepsinde "Öğretmen Paneli") */}
+        <span className="block text-xs text-muted">{isStudentSession ? 'Öğrenci Portalı' : PANEL_ADI[anaSayfaTuru() || 'ogretmen']}</span>
       </span>
     </button>
   );
@@ -499,8 +512,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Öğretmen bölümleri (tablet ve bilgisayar) */}
           {/* Aşama 58: dar pencerede bölümler gizli kaydırma yerine alt satıra geçer (hepsine her zaman ulaşılır) */}
+          {/* Aşama 607: tablette 9 bölüm tek satıra sığmıyor, "Yönetim" ikinci satıra düşüyordu; sol menüdeki gibi simge + altında
+              kısa ad, eşit genişlikte tek sıra (açılır liste aynı) */}
           {isTeacherSession && onSelectTeacherTab && (
-            <nav aria-label="Bölümler" className="hidden flex-wrap items-center gap-x-0.5 lg:gap-x-1 -mb-px md:max-[901px]:flex">
+            <nav aria-label="Bölümler" className="hidden items-stretch w-full -mb-px md:max-[901px]:flex">
               {menuOgeleri.map((item) => {
                 const Icon = item.icon as React.ComponentType<{ className?: string }>;
                 const active = !!item.current;
@@ -521,16 +536,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-expanded={altGrubu(item.id) ? altAcik?.tab === item.id : undefined}
                     title={item.kisa && item.kisa !== item.title ? item.title : undefined}
                     className={cx(
-                      'relative flex items-center gap-1.5 lg:gap-2 px-2 lg:px-3 py-2 text-sm lg:text-sm font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer',
+                      'relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-2xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer',
                       active ? 'border-brand text-fg' : 'border-transparent text-muted hover:text-fg hover:border-line-strong'
                     )}
                   >
                     <Icon className={cx('w-4 h-4', active ? 'text-brand-fg' : '')} />
                     {/* Aşama 572: tablet sırasında sol menüdeki kısa ad (tek satıra sığar; tam ad title'da) */}
-                    {item.kisa || item.title}
-                    {altGrubu(item.id) && <ChevronDown className={cx('w-3.5 h-3.5 text-subtle transition-transform duration-300', altAcik?.tab === item.id && 'rotate-180')} />}
+                    <span className="max-w-full truncate">{item.kisa || item.title}</span>
                     {!!item.badge && item.badge > 0 && (
-                      <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-2xs font-bold flex items-center justify-center">
+                      <span className="absolute top-0.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-2xs font-bold flex items-center justify-center">
                         {item.badge > 99 ? '99+' : item.badge}
                       </span>
                     )}
