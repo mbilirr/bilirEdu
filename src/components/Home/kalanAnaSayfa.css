@@ -9,7 +9,9 @@
   --kl-ink: #141a3a; --kl-ink-2: #1d2552; --kl-ink-fg: #eef0ff; --kl-ink-muted: #a5adcf; --kl-ink-line: rgb(255 255 255 / .09);
   --kl-up: #6ee7b7; --kl-dn: #fda4af;
 }
-:root[data-theme="dark"] .ak-kl { --kl-ink: #151b3d; --kl-ink-2: #1f2757; }
+:root[data-theme="dark"] .ak-kl { --kl-ink: #1e2370; --kl-ink-2: #2b3094; } /* Aşama 602: gece kahraman kartı zeminden ayrışır, doygun indigo */
+:root[data-theme="dark"] .kl-ink { background: radial-gradient(120% 140% at 0% 0%, var(--kl-ink-2) 0%, var(--kl-ink) 55%); box-shadow: inset 0 0 0 1px rgb(129 140 248 / .22), var(--shadow-pop); } /* Aşama 602 */
+:root[data-theme="dark"] .kl-ink::after { background: radial-gradient(closest-side, rgb(129 140 248 / .4), transparent); } /* Aşama 602 */
 .ak-kl .tnum { font-variant-numeric: tabular-nums; }
 .ak-kl .kl-acts { display: flex; gap: calc(0.5 * var(--ak-rem)); align-items: center; flex-wrap: wrap; }
 .ak-kl .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); flex-shrink: 0; }
@@ -125,7 +127,7 @@
 .kl-mx .ad { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kl-mx .hd { font-size: calc(0.65625 * var(--ak-rem)); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); text-align: center; white-space: nowrap; }
 .kl-mx .c { height: calc(1.875 * var(--ak-rem)); border-radius: calc(0.5625 * var(--ak-rem)); display: grid; place-items: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-.kl-mx .c.b3 { background: var(--danger); color: #fff; }
+.kl-mx .c.b3 { background: var(--danger); color: var(--on-fill, #fff); } /* Aşama 602: gece dolgu üstü koyu yazı */
 .kl-mx .c.b2 { background: color-mix(in srgb, var(--danger) 45%, var(--surface)); color: var(--fg); }
 .kl-mx .c.b1 { background: var(--danger-soft); color: var(--danger-fg); }
 .kl-mx .c.w2 { background: var(--warning-soft); color: var(--warning-fg); }
@@ -194,7 +196,7 @@
 .kl-hubtabs button[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow-card); }
 .kl-hubtabs .n { min-width: calc(1.0625 * var(--ak-rem)); height: calc(1.0625 * var(--ak-rem)); padding: 0 calc(0.3125 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--surface-3); color: var(--fg-2); font-size: calc(0.625 * var(--ak-rem)); font-weight: 700; display: inline-grid; place-items: center; }
 .kl-hubtabs button.yeni { color: var(--brand-fg); }
-.kl-hubtabs button.yeni .n { background: var(--danger); color: #fff; }
+.kl-hubtabs button.yeni .n { background: var(--danger); color: var(--on-fill, #fff); } /* Aşama 602: gece dolgu üstü koyu yazı */
 .kl-hubtabs button.yeni::after { content: ""; position: absolute; inset: 0; border-radius: calc(0.625 * var(--ak-rem)); box-shadow: 0 0 0 2px var(--brand); opacity: 0; animation: kl-yanson 1.6s var(--out) infinite; pointer-events: none; }
 @keyframes kl-yanson { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .kl-hubtabs button.yeni::after { animation: none; opacity: 1; } }
@@ -232,7 +234,7 @@
 .kl-dp .done .ds b { color: var(--fg-2); }
 .kl-dp .now { background: var(--brand-soft); border-radius: calc(0.75 * var(--ak-rem)); padding: calc(0.375 * var(--ak-rem)) calc(0.5 * var(--ak-rem)); margin: 0 calc(-0.5 * var(--ak-rem)); border-top-color: transparent; }
 .kl-dp .now + .r { border-top-color: transparent; }
-.kl-dp .now .no { background: var(--brand); color: #fff; }
+.kl-dp .now .no { background: var(--brand); color: var(--on-fill, #fff); } /* Aşama 602: gece dolgu üstü koyu yazı */
 .kl-dp .ogle { padding: calc(0.1875 * var(--ak-rem)) 0; }
 .kl-dp .ogle .sa, .kl-dp .ogle .ds small { color: var(--subtle); font-weight: 500; font-size: calc(0.6875 * var(--ak-rem)); }
 .kl-dp .et .no { background: var(--info-soft); color: var(--info-fg); }

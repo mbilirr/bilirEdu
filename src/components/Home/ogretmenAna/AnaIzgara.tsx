@@ -34,7 +34,8 @@ export function AnaIzgara() {
                           <span title={x.alt}>{x.alt}</span>
                         </span>
                         <span className={`age${x.uyari ? ' w' : ''}`}>{yasYazi(x.yas)}</span>
-                        <button type="button" className={`ak-btn w-24${x.uyari ? '' : ' primary'}`} onClick={x.on}>
+                        {/* Aşama 602: satır düğmesi ikincil (5 parlayan düğme dikkati çalıyordu); gecikme rozeti öne çıkar */}
+                        <button type="button" className="ak-btn w-24" onClick={x.on}>
                           {x.btn}
                         </button>
                       </li>

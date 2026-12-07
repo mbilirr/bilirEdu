@@ -94,7 +94,7 @@
     padding: 0 0.25rem;
     border-radius: 999px;
     background: var(--color-danger);
-    color: #fff;
+    color: var(--on-fill, #fff); /* Aşama 602: gece açık kırmızı zeminde koyu yazı */
     font-size: 0.625rem;
     font-weight: 700;
     line-height: 1rem;

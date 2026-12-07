@@ -10,9 +10,9 @@
 .ak {
   --paper: #f4f1ea; --paper-2: #fffdf8; --paper-3: #ebe5d6; --line: #e6e1d4; --line-2: #d8d1c0;
   --ink: #0f241b; --ink-2: #0a1a13; --ink-line: rgb(255 255 255 / .09); --ink-fg: #e9efe9; --ink-muted: #8fb3a2; --ink-soft: #c9d8cf;
-  --fg: #1c2a24; --fg-2: #3c4a43; --muted: #6b7468; --subtle: #9a9584;
+  --fg: #1c2a24; --fg-2: #3c4a43; --muted: #5f675c; --subtle: #9a9584; /* Aşama 602: muted kâğıtta 5,2:1 (eski #6b7468 4,3:1) */
   --copper: #d9a066; --copper-fg: #a4652c; --copper-soft: #f6e7d4;
-  --red: #b4442f; --red-soft: #f7e2dc; --green: #3d7a52; --green-soft: #e1eee4; --blue: #2f6f8f; --blue-soft: #deebf1;
+  --red: #b4442f; --red-soft: #f7e2dc; --green: #346a47; /* Aşama 602: yeşil çipte 5,3:1 (eski 4,3:1) */ --green-soft: #e1eee4; --blue: #2f6f8f; --blue-soft: #deebf1;
   --on-ink: #fff; --btn-dark: var(--ink);
   --shadow: 0 1px calc(0.125 * var(--ak-rem)) rgb(28 42 36 / .05), 0 calc(0.5 * var(--ak-rem)) calc(1.5 * var(--ak-rem)) calc(-0.875 * var(--ak-rem)) rgb(28 42 36 / .18); --pop: 0 calc(1.5 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.125 * var(--ak-rem)) rgb(15 36 27 / .4);
   --h-btn: calc(2 * var(--ak-rem)); --spring: cubic-bezier(.34, 1.56, .64, 1); --out: cubic-bezier(.22, 1, .36, 1);
@@ -64,7 +64,7 @@
 .ak-rail [aria-current="page"] { color: #fff; }
 .ak-rail [aria-current="page"]:not([aria-haspopup]) { cursor: default; } /* Aşama 570: alt sayfası olan seçili düğme tıklanır */
 .ak-rail [aria-current="page"] .ikon { background: rgb(255 255 255 / .08); box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
-.ak-rail .badge { position: absolute; top: calc(0.25 * var(--ak-rem)); right: calc(0.25 * var(--ak-rem)); min-width: calc(1 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--red); color: #fff; font-size: calc(0.625 * var(--ak-rem)); font-weight: 700; line-height: calc(1 * var(--ak-rem)); text-align: center; }
+.ak-rail .badge { position: absolute; top: calc(0.25 * var(--ak-rem)); right: calc(0.25 * var(--ak-rem)); min-width: calc(1 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--red); color: var(--on-fill, #fff); font-size: calc(0.625 * var(--ak-rem)); font-weight: 700; line-height: calc(1 * var(--ak-rem)); text-align: center; } /* Aşama 602: gece dolgu üstü koyu yazı */
 .ak .ak-rail :focus-visible { outline: none; }
 .ak .ak-rail :focus-visible .ikon { outline: calc(0.125 * var(--ak-rem)) solid var(--copper); outline-offset: calc(0.125 * var(--ak-rem)); }
 @media (hover: hover) and (pointer: fine) {

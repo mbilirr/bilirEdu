@@ -255,11 +255,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Hızlı arama (öğretmen) */}
             {isTeacherSession && (
               <>
+                {/* Aşama 602: yazı rengi muted (subtle, yüzey-2 zeminde 4,2:1 idi) */}
                 <button data-serbest="arama kutusu"
                   type="button"
                   id="navbar-search-btn"
                   onClick={openCommandPalette}
-                  className="hidden md:flex min-w-0 shrink items-center gap-2 ml-2 lg:ml-6 w-52 lg:w-64 xl:w-80 h-8 px-3 rounded-lg border border-line bg-surface-2 text-xs text-subtle hover:border-line-strong hover:text-muted transition-colors cursor-pointer"
+                  className="hidden md:flex min-w-0 shrink items-center gap-2 ml-2 lg:ml-6 w-52 lg:w-64 xl:w-80 h-8 px-3 rounded-lg border border-line bg-surface-2 text-xs text-muted hover:border-line-strong hover:text-muted transition-colors cursor-pointer"
                   title="Hızlı ara (Ctrl+K)"
                 >
                   <Search className="w-3.5 h-3.5 shrink-0" />

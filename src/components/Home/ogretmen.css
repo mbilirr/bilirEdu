@@ -8,16 +8,16 @@
   --ink: #121633; --ink-2: #1b2150; --ink-fg: #eef0ff; --ink-muted: #a5adcf;
   --r-xl: calc(1.75 * var(--ak-rem));
 }
-:root[data-theme="dark"] .ak.ak-ogrt { --info: #38bdf8; --ink: #1a2147; --ink-2: #232b5c; }
+:root[data-theme="dark"] .ak.ak-ogrt { --info: #38bdf8; --ink: #1e2370; --ink-2: #2b3094; } /* Aşama 602: gece kahraman kartı zeminden ayrışır (1,23 → 1,4), daha doygun indigo */
 .ak-ogrt .tnum { font-variant-numeric: tabular-nums; }
 
-/* düğmeler: birincil (indigo) ve koyu kart üstünde beyaz */
-.ak-ogrt .ak-btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 calc(0.375 * var(--ak-rem)) calc(1 * var(--ak-rem)) calc(-0.5 * var(--ak-rem)) var(--brand); }
+/* düğmeler: birincil (lacivert, Aşama 602) ve koyu kart üstünde beyaz */
+.ak-ogrt .ak-btn.primary { background: var(--fg); border-color: var(--fg); color: var(--canvas); box-shadow: 0 calc(0.375 * var(--ak-rem)) calc(1 * var(--ak-rem)) calc(-0.5 * var(--ak-rem)) rgb(15 23 42 / .35); } /* Aşama 602: ana düğme sitenin her yerinde lacivert (Kural 10.4); indigo yalnız seçili/vurgu */
 .ak-ogrt .ak-btn.on-ink { background: #fff; border-color: #fff; color: #121633; }
-:root[data-theme="dark"] .ak-ogrt .ak-btn.primary { color: #0b0f18; }
+:root[data-theme="dark"] .ak-ogrt .ak-btn.primary { box-shadow: none; } /* Aşama 602 */
 .ak-ogrt .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); }
 @media (hover: hover) and (pointer: fine) {
-  .ak-ogrt .ak-btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--brand) 88%, #000); border-color: var(--brand); }
+  .ak-ogrt .ak-btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 86%, var(--brand)); border-color: var(--fg); } /* Aşama 602 */
   .ak-ogrt .ak-btn.on-ink:not(:disabled):hover { border-color: #fff; background: #eef0ff; }
 }
 .og-acts { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); flex-wrap: wrap; }
@@ -44,6 +44,9 @@
 .og-now::before { content: ""; position: absolute; inset: 0; opacity: .07; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .og-now::after { content: ""; position: absolute; width: calc(26.25 * var(--ak-rem)); height: calc(26.25 * var(--ak-rem)); right: calc(-8.75 * var(--ak-rem)); top: calc(-12.5 * var(--ak-rem)); border-radius: 50%; background: radial-gradient(circle, rgb(99 102 241 / .45), transparent 65%); pointer-events: none; }
 .og-now > * { position: relative; z-index: 1; min-width: 0; }
+/* Aşama 602: gece kart kenarında ince indigo ışık ve daha canlı parıltı */
+:root[data-theme="dark"] .og-now { box-shadow: inset 0 0 0 1px rgb(129 140 248 / .22), 0 calc(1.875 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.875 * var(--ak-rem)) rgb(0 0 0 / .6); }
+:root[data-theme="dark"] .og-now:not(.calm):not(.evening)::after { background: radial-gradient(circle, rgb(129 140 248 / .42), transparent 65%); }
 .og-now.calm { background: radial-gradient(120% 140% at 0% 0%, #1d3b35 0%, #122622 60%); }
 .og-now.calm::after { background: radial-gradient(circle, rgb(52 211 153 / .35), transparent 65%); }
 .og-now.evening { background: radial-gradient(120% 140% at 0% 0%, #2a2146 0%, #151129 60%); }
@@ -101,8 +104,9 @@
 .og-todo .t { font-size: calc(0.8125 * var(--ak-rem)); min-width: 0; color: var(--fg); }
 .og-todo .t b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .og-todo .t span { display: block; font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); margin-top: calc(0.125 * var(--ak-rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.og-todo .age { font-size: calc(0.6875 * var(--ak-rem)); font-weight: 600; color: var(--danger-fg); width: calc(2.75 * var(--ak-rem)); text-align: right; white-space: nowrap; }
-.og-todo .age.w { color: var(--warning-fg); }
+/* Aşama 602: gecikme yaşı yumuşak renkli rozet (asıl bilgi bu; düğme ikincil) */
+.og-todo .age { font-size: calc(0.6875 * var(--ak-rem)); font-weight: 700; color: var(--danger-fg); background: var(--danger-soft); min-width: calc(3 * var(--ak-rem)); height: calc(1.375 * var(--ak-rem)); padding: 0 calc(0.5 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); display: inline-grid; place-items: center; white-space: nowrap; }
+.og-todo .age.w { color: var(--warning-fg); background: var(--warning-soft); }
 .og-more { margin-top: calc(0.5 * var(--ak-rem)); }
 @keyframes og-in { from { opacity: 0; transform: translateY(calc(0.25 * var(--ak-rem))); } to { opacity: 1; transform: none; } }
 .og-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(0.5 * var(--ak-rem)); padding: calc(2 * var(--ak-rem)) calc(1 * var(--ak-rem)); color: var(--muted); font-size: calc(0.8125 * var(--ak-rem)); animation: og-popin .6s var(--spring) both; }
@@ -143,6 +147,8 @@
 .og-hw b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .og-hw .s { display: block; font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); margin-top: calc(0.125 * var(--ak-rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .og-hw .s.bad { color: var(--danger-fg); }
+/* Aşama 602: gece ilerleme izi görünür (yüzey-3 koyu kartta kayboluyordu) */
+:root[data-theme="dark"] .og-bar2 { background: var(--line-strong); }
 .og-bar2 { height: calc(0.5 * var(--ak-rem)); border-radius: calc(0.25 * var(--ak-rem)); background: var(--surface-3); overflow: hidden; display: flex; }
 .og-bar2 i { display: block; height: 100%; transition: width .8s var(--out); }
 .og-bar2 .a { background: var(--success); } .og-bar2 .b { background: color-mix(in srgb, var(--success) 35%, var(--surface-3)); }

@@ -96,7 +96,7 @@
   --color-success: #0f8a5f;
   --color-success-soft: #dff5ec;
   --color-success-fg: #0f7a54;
-  --color-warning: #d97706;
+  --color-warning: #b45309; /* Aşama 602: Odak uyarı rengi (eski #d97706 beyaz yazıyla 3,2:1; şimdi 5,0:1) */
   --color-warning-soft: #fdf1dc;
   --color-warning-fg: #b25109; /* Aşama 463: uyarı zemininde 4,6:1 (eski 4,49) */
   --color-danger: #be123c;
@@ -145,27 +145,31 @@
   --color-fg: #e8edf7;
   --color-fg-2: #c4ccdb;
   --color-muted: #93a0b8;
-  --color-subtle: #78859e; /* Aşama 463: koyu zeminde 4,7:1 (eski #64708a 3,5:1) */
+  --color-subtle: #8290a9; /* Aşama 602: yüzey-2 zeminde de 4,9:1 (463'teki #78859e orada 4,2:1 idi) */
 
-  --color-brand: #6366f1;
-  --color-brand-hover: #7c7ff5;
-  --color-brand-soft: #1f2550;
-  --color-brand-fg: #a5b4fc;
+  /* Aşama 602: GECE CANLILIĞI. Dolgular Odak'ın gece renkleri (gündüzün orta tonu gece mat ve okunmaz kalıyordu);
+     dolgu üstündeki beyaz yazı gece koyu yazıya döner (aşağıda @layer base). Yumuşak zeminler = renk %16 + yüzey:
+     zeminden ayrışır (1,26–1,41), üstündeki renkli yazı 4,6:1 ve üstü. */
+  --color-brand: #818cf8;
+  --color-brand-hover: #a5b4fc;
+  --color-brand-soft: #252b48;
+  --color-brand-fg: #818cf8;
 
-  --color-success: #059669;
-  --color-success-soft: #0f2e27;
+  --color-success: #34d399;
+  --color-success-soft: #183738;
   --color-success-fg: #34d399;
-  --color-warning: #d97706;
-  --color-warning-soft: #33270d;
+  --color-warning: #fbbf24;
+  --color-warning-soft: #383426;
   --color-warning-fg: #fbbf24;
-  --color-danger: #dc2626;
-  --color-danger-soft: #3a1420;
+  --color-danger: #fb7185;
+  --color-danger-soft: #382735;
   --color-danger-fg: #fb7185;
-  --color-info: #0284c7;
-  --color-info-soft: #0c2838;
+  --color-info: #38bdf8;
+  --color-info-soft: #193348;
   --color-info-fg: #38bdf8;
 
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.02) inset, 0 6px 20px -6px rgb(0 0 0 / 0.45);
+  /* Aşama 602: gece kart üst kenarında ince ışık; gölge koyu zeminde görünmediği için kart zeminden ayrışsın */
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 6px 20px -6px rgb(0 0 0 / 0.45);
   --shadow-pop: 0 18px 40px -10px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.35);
 }
 
@@ -173,9 +177,11 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --chart-1: #1e3a8a; /* grafiklerde ana çubuk / çizgi rengi */
+  --on-fill: #fff; /* Aşama 602: renkli dolgu (indigo, yeşil, sarı, kırmızı) üstündeki yazı */
 }
 :root[data-theme="dark"] {
   --chart-1: #818cf8;
+  --on-fill: #0b0f18; /* Aşama 602: gece dolgular açık tonda; üstündeki yazı koyu (6,4–11,5:1) */
 }
 
 @layer base {
@@ -207,6 +213,12 @@
       radial-gradient(color-mix(in oklab, var(--color-fg) 5%, transparent) 1px, transparent 1px);
     background-size: 100% 100%, 22px 22px;
     transform: translateZ(0);
+  }
+  /* Aşama 602: gece sayfa üstü ışığı görünür olsun (%9 koyu zeminde 1,08 ayrımla kayboluyordu) */
+  :root[data-theme="dark"] body::before {
+    background-image:
+      radial-gradient(1200px 420px at 50% -120px, color-mix(in oklab, var(--color-brand) 15%, transparent), transparent 70%),
+      radial-gradient(color-mix(in oklab, var(--color-fg) 5%, transparent) 1px, transparent 1px);
   }
   @media print {
     body::before {
@@ -1459,4 +1471,11 @@ html[data-scrolling] .animate-beacon::after {
 }
 .veli-tamam .veli-ad {
   color: var(--color-muted);
+}
+
+/* Aşama 602: gece canlı dolgu (Odak gece renkleri) üstünde beyaz yazı okunmaz; koyu zemin rengine döner (6,4–11,5:1).
+   Katmansız: Tailwind'in text-white yardımcısını (utilities katmanı) ancak katmansız kural geçer. */
+:root[data-theme="dark"] :is(.bg-brand, .bg-success, .bg-warning, .bg-danger, .bg-info):is(.text-white),
+:root[data-theme="dark"] :is(.bg-brand, .bg-success, .bg-warning, .bg-danger, .bg-info) > .text-white {
+  color: var(--color-canvas);
 }

@@ -165,7 +165,7 @@
 .od-note > span:not(.ic) { flex: 1; min-width: 0; }
 .od-note b { color: var(--fg); }
 .od-note.alert { border-style: solid; border-color: color-mix(in srgb, var(--warning) 40%, var(--line)); background: var(--warning-soft); }
-.od-note.alert .ic { background: var(--warning); color: #fff; }
+.od-note.alert .ic { background: var(--warning); color: var(--on-fill, #fff); } /* Aşama 602: gece dolgu üstü koyu yazı */
 
 /* iki sütun + satır listeleri */
 /* Aşama 268: aynı satırdaki duvarlar EŞİT BOY (stretch); kart içi dikey akış, boş durum kalan alanı ortalar */
