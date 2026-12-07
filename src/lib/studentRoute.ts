@@ -13,6 +13,14 @@ export type QuestionSubTab = 'entry' | 'weekly' | 'monthly' | 'history';
 const STUDENT_TABS: StudentRouteTab[] = ['home', 'homework', 'etuts', 'grades', 'messages', 'questions', 'deneme'];
 const QUESTION_SUB_TABS: QuestionSubTab[] = ['entry', 'weekly', 'monthly', 'history'];
 
+/** Aşama 604: Soru takibim alt sayfaları (sol menü, telefon levhası ve sayfa başlığı tek kaynak; sayfa içi sekme yok) */
+export const SORU_ALT_SAYFALAR: Array<{ id: QuestionSubTab; title: string }> = [
+  { id: 'entry', title: 'Soru kaydet' },
+  { id: 'history', title: 'Geçmiş kayıtlar' },
+  { id: 'weekly', title: 'Haftalık analiz' },
+  { id: 'monthly', title: 'Aylık analiz' },
+];
+
 const hashParts = (): string[] => window.location.hash.replace(/^#\/?/, '').split('/');
 
 /** Adresteki öğrenci sekmesi (yoksa 'home') */
@@ -44,4 +52,13 @@ export function pushQuestionSubTab(sub: QuestionSubTab): void {
   const target = `#/student/questions/${sub}`;
   if (window.location.hash === target) return;
   window.history.pushState(null, '', target);
+}
+
+/** Aşama 604: menüden Soru takibim alt sayfasına git. Bölüm açıksa adres değişir ve modül 'popstate' ile kendini günceller;
+ *  bölüm kapalıysa önce adres yazılır, bölüm açılınca modül alt sayfayı adresten okur. */
+export function soruAltSayfaAc(sub: QuestionSubTab): void {
+  const target = `#/student/questions/${sub}`;
+  if (window.location.hash === target) return;
+  window.history.pushState(null, '', target);
+  window.dispatchEvent(new PopStateEvent('popstate'));
 }

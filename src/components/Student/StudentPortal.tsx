@@ -32,6 +32,7 @@ import { StudentAvatarModal } from './StudentAvatarModal';
 import type { StudentTabType } from './StudentHeroBanner';
 import { StudentPraiseToast } from './StudentPraiseToast';
 import { isEtutForStudent, odevRozeti } from './StudentHomeUtils';
+import { formatTurkishDate } from '../../utils/questionAnalytics'; // Aşama 604
 import { StudentProfileEditModal, StudentPasswordModal } from './StudentProfileModals';
 import { lazyNamed, PageLoading } from '../../lib/lazyLoad';
 import { StudentBottomNav, AltSayfaMenusu } from '../Layout/BottomNav';
@@ -41,7 +42,7 @@ import { altSayfaIste, guncelDeger, useHistoryState } from '../../lib/useHistory
 import { IconBox, Modal, PageHeader, type Tone } from '../ui/kit'; // Aşama 351: Modal · 405: PageHeader
 import { baslikYaz } from '../../lib/baslik'; // Aşama 571
 import { ogrenciEtutDurum } from '../../lib/etutOgrenciDurum'; // Aşama 214
-import { readStudentTab, pushStudentTab } from '../../lib/studentRoute';
+import { readStudentTab, pushStudentTab, readQuestionSubTab, soruAltSayfaAc, SORU_ALT_SAYFALAR, type QuestionSubTab } from '../../lib/studentRoute'; // Aşama 604: soru alt sayfaları
 import { PushOptInCard } from '../Common/PushOptInCard';
 import { useTaslak } from '../../lib/useTaslak'; // Aşama 344
 import { TaslakCubugu } from '../Common/TaslakCubugu';
@@ -60,6 +61,8 @@ const OgrenciAnaSayfa = lazyNamed<React.ComponentProps<typeof import('./OgrenciA
 // Aşama 109: üst menüdeki bütün kutular aynı en ve boyda (en uzun yazıya göre), içerik sola dayalı
 const NAV_BOX = 'inline-flex items-center justify-start gap-2 h-9 w-48 px-2.5 rounded-lg text-xs font-semibold text-left';
 // Aşama 292: alt sıra düğmesi — telefonda ızgara hücresini doldurur (eşit üç düğme, ortalı), tablette NAV_BOX ölçüsü
+// Aşama 604: tarihler her yerde aynı kısa biçimde ("11 Ara 2026"; eskiden "11.12.2026")
+const KISA_TARIH: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 const ALT_BOX = 'inline-flex items-center justify-center md:justify-start gap-1.5 md:gap-2 h-9 w-full min-w-0 md:w-48 px-2 md:px-2.5 rounded-lg text-xs font-semibold';
 // Aşama 109: üst menüdeki altı ana bölüm (sabit; her çizimde yeniden kurulmaz)
 const STUDENT_TILES: Array<{ tab: StudentTabType; id: string; label: string; icon: typeof BookOpen; tone: Tone }> = [
@@ -198,6 +201,18 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const tiles = useMemo(() => STUDENT_TILES.filter((t) => tabOpen(t.tab)), [tabOpen]);
   // Aşama 448: alt sayfa grubu (sol menü, alt menü ve tablet/telefon üst kutusu ortak)
   const ogrAltGrup = (tab: string): AkAltGrup | null => {
+    // Aşama 604: Soru takibim alt sayfaları adreste tutulur (#/student/questions/entry); menü adresi yazar, modül adresi okur
+    if (tab === 'questions') {
+      if (!tabOpen('questions')) return null;
+      return {
+        liste: SORU_ALT_SAYFALAR.map((x) => ({ id: x.id, title: baslikYaz(x.title) })),
+        secili: activeTab === 'questions' ? readQuestionSubTab() || 'weekly' : null,
+        sec: (id) => {
+          soruAltSayfaAc(id as QuestionSubTab);
+          window.scrollTo({ top: 0 });
+        },
+      };
+    }
     const t = OGR_ALT[tab as StudentTabType];
     if (!t || !tabOpen(tab as StudentTabType)) return null;
     const g = guncelDeger(t.anahtar);
@@ -489,7 +504,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         setActiveTab(m.tab);
         window.scrollTo({ top: 0 });
       },
-      alt: OGR_ALT[m.tab] ? () => ogrAltGrup(m.tab) : undefined,
+      alt: OGR_ALT[m.tab] || m.tab === 'questions' ? () => ogrAltGrup(m.tab) : undefined, // Aşama 604: Soru takibim de alt sayfalı
     })),
     // Aşama 397: Kendin oyna (ana sayfada açılır; ana sayfadaki menüyle aynı sıra)
     ...(oyunMenu ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => { setOyunAcSinyal((n) => n + 1); setActiveTab('home'); } }] : []),
@@ -506,8 +521,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       {activeTab !== 'home' && <SolMenu ogeler={solMenu} />}
       {/* Top Navigation Wall for Student (Google Looker Studio Education Style) */}
       {/* Aşama 253: ana sayfada bölümler soldaki menüde (telefonda alt menüde); bu üst duvar yalnız diğer bölümlerde görünür */}
+      {/* Aşama 604: telefonda gizli: aynı bölümler alt menüde ve "Diğer" levhasında (üstteki 3'lü sıra tekrardı) */}
       {activeTab !== 'home' && (
-      <div id="student-top-navigation-wall" className="@container min-[901px]:hidden static lg:sticky lg:top-[4.5rem] z-30 bg-surface/95 backdrop-blur-md border border-line rounded-2xl p-2 md:p-3.5 shadow-sm md:space-y-3 transition">
+      <div id="student-top-navigation-wall" className="@container max-md:hidden min-[901px]:hidden static lg:sticky lg:top-[4.5rem] z-30 bg-surface/95 backdrop-blur-md border border-line rounded-2xl p-2 md:p-3.5 shadow-sm md:space-y-3 transition">
         {/* Row 1 (Aşama 109): ana bölümler — sistemin ortak kart / simge kutusu görünümü */}
         <div id="student-action-cards-grid" className="hidden md:flex flex-wrap gap-2">
           {tiles.map((t) => {
@@ -734,14 +750,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         <span>
                           Son Teslim:{' '}
                           <strong className="text-fg font-medium">
-                            {new Date(hw.dueDate).toLocaleDateString('tr-TR')}
+                            {new Date(hw.dueDate).toLocaleDateString('tr-TR', KISA_TARIH)}
                           </strong>
                         </span>
                       </div>
 
                       {mySubmission?.submittedAt && (
                         <div className="text-right text-xs text-muted">
-                          Teslim: {new Date(mySubmission.submittedAt).toLocaleDateString('tr-TR')}
+                          Teslim: {new Date(mySubmission.submittedAt).toLocaleDateString('tr-TR', KISA_TARIH)}
                         </div>
                       )}
                     </div>
@@ -770,16 +786,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     )}
                   </div>
 
-                  {/* Action Buttons */}
+                  {/* Action Buttons · Aşama 604: ortak düğme ailesi; iki takvim düğmesi aynı biçimde ve adlı (ekran okuyucu + üzerine gelince) */}
                   <div className="pt-3 border-t border-line flex items-center gap-2">
                     <button
                       data-yazma
                       onClick={() => teslimAc(hw)}
-                      className={`ui-btn ui-btn-sm ${
-                        mySubmission
-                          ? 'bg-surface-2 hover:bg-surface-3 text-fg'
-                          : 'bg-brand hover:bg-brand-hover text-white'
-                      }`}
+                      className={`ui-btn ui-btn-sm ${mySubmission ? 'ui-btn-secondary' : 'ui-btn-primary'}`}
                     >
                       <UploadCloud className="w-3.5 h-3.5" />
                       <span>{mySubmission ? 'Teslimi Güncelle' : 'Ödevi Teslim Et'}</span>
@@ -789,8 +801,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                       href={createGoogleCalendarUrlForHomework(hw)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 bg-info/10 hover:bg-info/20 text-info-fg border border-info/30 rounded-xl text-xs transition"
-                      title="Google Takvime Ekle"
+                      className="ui-btn ui-btn-secondary ui-btn-icon"
+                      title="Google Takvime ekle"
+                      aria-label="Google Takvime ekle"
                     >
                       <CalendarCheck className="w-3.5 h-3.5" />
                     </a>
@@ -807,6 +820,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                       }
                       className="ui-btn ui-btn-secondary ui-btn-icon"
                       title="Takvim dosyası indir"
+                      aria-label="Takvim dosyası indir"
                     >
                       <Calendar className="w-3.5 h-3.5" />
                     </button>
@@ -903,9 +917,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         href={createGoogleCalendarUrlForEtut(etut)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center space-x-1.5 py-1.5 px-3 bg-brand-soft hover:bg-brand-soft text-brand-fg border border-brand/30 rounded-xl text-xs font-semibold transition"
+                        className="ui-btn ui-btn-sm ui-btn-secondary"
                       >
-                        <CalendarCheck className="w-3.5 h-3.5 text-brand-fg" />
+                        {/* Aşama 604: ortak düğme ailesi */}
+                        <CalendarCheck className="w-3.5 h-3.5" />
                         <span>Google Takvime Ekle</span>
                       </a>
 
@@ -922,6 +937,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         }
                         className="ui-btn ui-btn-secondary ui-btn-icon"
                         title="Takvim dosyası indir"
+                        aria-label="Takvim dosyası indir"
                       >
                         <Calendar className="w-3.5 h-3.5" />
                       </button>
@@ -990,12 +1006,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   <li key={g.id} className="px-4 py-3 flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-fg truncate">{g.subject}</p>
-                      <p className="text-xs text-muted">{g.examType} · {g.date}</p>
+                      <p className="text-xs text-muted">{g.examType} · {formatTurkishDate(g.date)}</p>
                       {g.remarks && <p className="text-xs text-fg-2 italic mt-0.5">{g.remarks}</p>}
                     </div>
                     <p className="shrink-0 text-sm font-bold tabular-nums">
                       <span className={g.score >= 85 ? 'text-success-fg' : g.score >= 70 ? 'text-info-fg' : 'text-warning-fg'}>{g.score}</span>
-                      <span className="text-muted text-xs font-normal"> / {g.maxScore}</span>
+                      {/* Aşama 604: en yüksek puan girilmemişse yarım "54 /" yazılmaz; tarih "3 Aralık 2026" */}
+                      {g.maxScore != null && <span className="text-muted text-xs font-normal"> / {g.maxScore}</span>}
                     </p>
                   </li>
                 ))
@@ -1039,9 +1056,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         >
                           {g.score}
                         </span>
-                        <span className="text-muted text-xs font-normal"> / {g.maxScore}</span>
+                        {/* Aşama 604: en yüksek puan girilmemişse yarım "54 /" yazılmaz; tarih "3 Aralık 2026" */}
+                        {g.maxScore != null && <span className="text-muted text-xs font-normal"> / {g.maxScore}</span>}
                       </td>
-                      <td className="px-6 py-4 text-xs text-muted">{g.date}</td>
+                      <td className="px-6 py-4 text-xs text-muted">{formatTurkishDate(g.date)}</td>
                       <td className="px-6 py-4 text-xs text-fg-2 italic">{g.remarks || '-'}</td>
                     </tr>
                   ))

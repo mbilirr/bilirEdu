@@ -594,7 +594,8 @@ export function SoruGirisFormu() {
             </div>
           ) : null}
 
-          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-line">
+          {/* Aşama 604: kaydet çubuğu yapışkan; telefonda 7 dersin altına kaydırmadan kaydedilir (alt menünün hemen üstünde) */}
+          <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-0 z-20 -mx-1 px-1 pb-1 bg-surface/95 backdrop-blur-sm flex flex-row items-center justify-between gap-3 pt-3 border-t border-line">
             <span className="text-xs text-muted" id="qe-form-total">
               Formdaki toplam: <strong className="text-fg">{formTotal} soru</strong>
             </span>
@@ -604,10 +605,10 @@ export function SoruGirisFormu() {
               data-yazma
               onClick={handleSaveQuestionLog}
               disabled={isSaving}
-              className="ui-btn ui-btn-sm bg-fg hover:bg-fg text-surface shadow-sm disabled:opacity-60 disabled:cursor-wait min-w-24"
+              className="ui-btn ui-btn-sm ui-btn-primary disabled:cursor-wait min-w-24"
             >
-              <Check className="w-3.5 h-3.5 text-brand-fg" />
-              <span>{isSaving ? 'Kaydediliyor…' : isEditMode ? 'Kaydı Güncelle' : 'Soru Kaydını Tamamla ve Gönder'}</span>
+              <Check className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Kaydediliyor…' : isEditMode ? 'Kaydı güncelle' : 'Kaydet ve gönder'}</span>
             </button>
           </div>
         </div>
