@@ -1,13 +1,29 @@
 // Öğrenci soru modülü › soru sayısı kaydetme formu (Aşama 354c: ayrı parça, yalnız gerekince yüklenir)
+import { useMemo, useState } from 'react';
 import { Plus, Calendar, CheckCircle2, AlertCircle, Check, Target, ClipboardList, AlertTriangle } from 'lucide-react';
 import { formatTurkishDate } from '../../../utils/questionAnalytics';
 import { shortSubjectName } from '../../../lib/subjects';
 import { InfoTip } from '../../ui/Compact';
-import { MAX_QUESTION_COUNT, QUESTION_ENTRY_MAX_PAST_DAYS, parseIsoDate, blockNonDigitKeys, pasteDigitsOnly } from './ortak';
+import { MAX_QUESTION_COUNT, QUESTION_ENTRY_MAX_PAST_DAYS, parseIsoDate, blockNonDigitKeys, pasteDigitsOnly, rowHasContent } from './ortak';
 import { useSoruModuluBaglam } from './useSoruModulu';
 
 export function SoruGirisFormu() {
-  const { activeTab, todayIso, inputMode, entryDate, setEntryDate, setEntryDateTouched, entryNotes, setEntryNotes, setSaveSuccessMsg, submitAttempted, formError, isSaving, minEntryDate, dateError, activeSubjects, listRows, singleSubject, setSingleSubject, singleCount, setSingleCount, singleCorrect, setSingleCorrect, singleWrong, setSingleWrong, singleTopic, setSingleTopic, singleEntries, singleError, setSingleError, existingLog, isEditMode, rowChecks, rowsWithErrors, formTotal, subjectDayTarget, generalDayTarget, planTaskText, planTasksFor, transferPlanTasks, manualPlanTasks, nextWeekPlan, clearMessages, updateListRow, switchInputMode, handleAddSingleEntry, handleRemoveSingleEntry, handleSaveQuestionLog } = useSoruModuluBaglam();
+  const { allLogs, activeStudent, activeTab, todayIso, inputMode, entryDate, setEntryDate, setEntryDateTouched, entryNotes, setEntryNotes, setSaveSuccessMsg, submitAttempted, formError, isSaving, minEntryDate, dateError, activeSubjects, listRows, singleSubject, setSingleSubject, singleCount, setSingleCount, singleCorrect, setSingleCorrect, singleWrong, setSingleWrong, singleTopic, setSingleTopic, singleEntries, singleError, setSingleError, existingLog, isEditMode, rowChecks, rowsWithErrors, formTotal, subjectDayTarget, generalDayTarget, planTaskText, planTasksFor, transferPlanTasks, manualPlanTasks, nextWeekPlan, clearMessages, updateListRow, switchInputMode, handleAddSingleEntry, handleRemoveSingleEntry, handleSaveQuestionLog } = useSoruModuluBaglam();
+  // Aşama 614: HIZLI GİRİŞ. Son 14 günde girilen, bugün hedefi ya da planı olan ve dolu dersler açık; diğerleri
+  // "Diğer dersler" ile açılır. Telefonda 7 dersin hepsini kaydırmak gerekmez. Yeni öğrencide (geçmiş yok) hepsi açık.
+  const [tumDersler, setTumDersler] = useState(false);
+  const sikDersler = useMemo(() => {
+    const sinir = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
+    const set = new Set<string>();
+    for (const l of allLogs) {
+      if (l.studentId !== activeStudent.id || (l.date || '') < sinir) continue;
+      for (const e of l.entries || []) if ((Number(e.questionCount) || 0) > 0) set.add(e.subject);
+    }
+    return set;
+  }, [allLogs, activeStudent.id]);
+  const gorunurSatir = (row: (typeof listRows)[number]) =>
+    tumDersler || sikDersler.size === 0 || sikDersler.has(row.subject) || rowHasContent(row) || subjectDayTarget(row.subject) !== null || planTasksFor(row.subject).length > 0;
+  const gizliDersSayisi = listRows.filter((r) => !gorunurSatir(r)).length;
   return (
     <>
       {activeTab === 'entry' && (
@@ -238,6 +254,7 @@ export function SoruGirisFormu() {
               </div>
               <div className="divide-y divide-line">
                 {listRows.map((row, idx) => {
+                  if (!gorunurSatir(row)) return null; // Aşama 614
                   const check = rowChecks[idx];
                   const hasError = check.errors.length > 0;
                   const rowTarget = subjectDayTarget(row.subject);
@@ -386,6 +403,15 @@ export function SoruGirisFormu() {
                   );
                 })}
               </div>
+              {gizliDersSayisi > 0 && (
+                <div className="px-3.5 py-2.5 border-t border-line bg-surface-2/50 flex items-center justify-between gap-3">
+                  <span className="text-xs text-muted">Son iki haftada girmediğin {gizliDersSayisi} ders gizli.</span>
+                  <button type="button" id="qe-diger-dersler" className="ui-btn ui-btn-sm ui-btn-secondary" onClick={() => setTumDersler(true)}>
+                    <Plus className="w-3.5 h-3.5" />
+                    Diğer dersler ({gizliDersSayisi})
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
