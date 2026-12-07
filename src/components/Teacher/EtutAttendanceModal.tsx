@@ -203,10 +203,11 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
               type="button"
               onClick={() => void handleSave()}
               disabled={isSaving}
-              className="ui-btn ui-btn-success ui-btn-sm disabled:opacity-60 min-w-24"
+              className={`ui-btn ui-btn-success ui-btn-sm disabled:opacity-60 min-w-24${savedSuccess ? ' ui-tamam' : ''}`}
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>{isSaving ? 'Kaydediliyor…' : 'Yoklamayı Kaydet'}</span>
+              {savedSuccess ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+              {/* Aşama 617: kaydedilince düğme yaylı "tik" ile onaylar */}
+              <span>{isSaving ? 'Kaydediliyor…' : savedSuccess ? 'Kaydedildi' : 'Yoklamayı Kaydet'}</span>
             </button>
             {siradaki && (
               <button

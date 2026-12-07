@@ -941,13 +941,14 @@ export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students: t
             </div>
           </div>
           <div className="rh-heat-note">
-            <span>Az</span>
+            {/* Aşama 617: renk anahtarında "Az / Çok" yerine gerçek sayılar (en koyu kare = en yüksek öğrenci sayısı) */}
+            <span className="tnum">1</span>
             <span className="scale" aria-hidden="true">
               {[0, 22, 44, 68, 100].map((d) => (
                 <i key={d} style={{ background: `color-mix(in srgb, var(--heat) ${d}%, var(--surface-2))` }} />
               ))}
             </span>
-            <span>Çok</span>
+            <span className="tnum">{isi.mx} öğrenci</span>
             <span className="hint">
               {/* Aşama 404: kullanım ipucu başlıkta değil, renk anahtarının yanında */}
               {`${P.bas === P.bit ? tarihUzun(P.bas) : `${tarihUzun(P.bas)} – ${tarihUzun(P.bit)}`} · kareye dokunun, masa o sınıfa süzülür`}

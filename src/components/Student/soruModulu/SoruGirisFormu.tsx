@@ -8,7 +8,7 @@ import { MAX_QUESTION_COUNT, QUESTION_ENTRY_MAX_PAST_DAYS, parseIsoDate, blockNo
 import { useSoruModuluBaglam } from './useSoruModulu';
 
 export function SoruGirisFormu() {
-  const { allLogs, activeStudent, activeTab, todayIso, inputMode, entryDate, setEntryDate, setEntryDateTouched, entryNotes, setEntryNotes, setSaveSuccessMsg, submitAttempted, formError, isSaving, minEntryDate, dateError, activeSubjects, listRows, singleSubject, setSingleSubject, singleCount, setSingleCount, singleCorrect, setSingleCorrect, singleWrong, setSingleWrong, singleTopic, setSingleTopic, singleEntries, singleError, setSingleError, existingLog, isEditMode, rowChecks, rowsWithErrors, formTotal, subjectDayTarget, generalDayTarget, planTaskText, planTasksFor, transferPlanTasks, manualPlanTasks, nextWeekPlan, clearMessages, updateListRow, switchInputMode, handleAddSingleEntry, handleRemoveSingleEntry, handleSaveQuestionLog } = useSoruModuluBaglam();
+  const { kayitTamam, allLogs, activeStudent, activeTab, todayIso, inputMode, entryDate, setEntryDate, setEntryDateTouched, entryNotes, setEntryNotes, setSaveSuccessMsg, submitAttempted, formError, isSaving, minEntryDate, dateError, activeSubjects, listRows, singleSubject, setSingleSubject, singleCount, setSingleCount, singleCorrect, setSingleCorrect, singleWrong, setSingleWrong, singleTopic, setSingleTopic, singleEntries, singleError, setSingleError, existingLog, isEditMode, rowChecks, rowsWithErrors, formTotal, subjectDayTarget, generalDayTarget, planTaskText, planTasksFor, transferPlanTasks, manualPlanTasks, nextWeekPlan, clearMessages, updateListRow, switchInputMode, handleAddSingleEntry, handleRemoveSingleEntry, handleSaveQuestionLog } = useSoruModuluBaglam();
   // Aşama 614: HIZLI GİRİŞ. Son 14 günde girilen, bugün hedefi ya da planı olan ve dolu dersler açık; diğerleri
   // "Diğer dersler" ile açılır. Telefonda 7 dersin hepsini kaydırmak gerekmez. Yeni öğrencide (geçmiş yok) hepsi açık.
   const [tumDersler, setTumDersler] = useState(false);
@@ -631,10 +631,11 @@ export function SoruGirisFormu() {
               data-yazma
               onClick={handleSaveQuestionLog}
               disabled={isSaving}
-              className="ui-btn ui-btn-sm ui-btn-primary disabled:cursor-wait min-w-24"
+              className={`ui-btn ui-btn-sm ${kayitTamam ? 'ui-btn-success ui-tamam' : 'ui-btn-primary'} disabled:cursor-wait min-w-24`}
             >
               <Check className="w-3.5 h-3.5" />
-              <span>{isSaving ? 'Kaydediliyor…' : isEditMode ? 'Kaydı güncelle' : 'Kaydet ve gönder'}</span>
+              {/* Aşama 617: kayıt olunca düğme kısa bir yaylı "tik" ile onaylar (bildirim ayrıca çıkar) */}
+              <span aria-live="polite">{isSaving ? 'Kaydediliyor…' : kayitTamam ? 'Kaydedildi' : isEditMode ? 'Kaydı güncelle' : 'Kaydet ve gönder'}</span>
             </button>
           </div>
         </div>

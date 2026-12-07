@@ -82,6 +82,7 @@ export function useSoruModulu({
   }, [todayIso, entryDateTouched]);
   const [entryNotes, setEntryNotes] = useState<string>('');
   const setSaveSuccessMsg = useBildirimKanali(); // Aşama 353: ortak bildirim
+  const [kayitTamam, setKayitTamam] = useState(false); // Aşama 617: kaydet düğmesi kısa süre "Kaydedildi" (tik) gösterir
   const [submitAttempted, setSubmitAttempted] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -614,6 +615,8 @@ export function useSoruModulu({
     setIsSaving(false);
     setSubmitAttempted(false);
 
+    setKayitTamam(true); // Aşama 617
+    window.setTimeout(() => setKayitTamam(false), 1600);
     const dayLabel = formatTurkishDate(savedDate);
     setSaveSuccessMsg(
       wasEdit
@@ -1088,6 +1091,7 @@ export function useSoruModulu({
     entryNotes,
     setEntryNotes,
     setSaveSuccessMsg,
+    kayitTamam,
     submitAttempted,
     setSubmitAttempted,
     formError,

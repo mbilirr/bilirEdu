@@ -1498,3 +1498,16 @@ html[data-scrolling] .animate-beacon::after {
   }
 }
 
+/* Aşama 617: KAYDEDİLDİ "TİK"I — kaydet düğmesi başarıda kısa, yaylı bir büyüme ile onaylar (yalnız transform) */
+@keyframes ui-tamam {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+.ui-tamam {
+  animation: ui-tamam 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tamam { animation: none; }
+}
+

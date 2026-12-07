@@ -33,7 +33,7 @@ import type { StudentTabType } from './StudentHeroBanner';
 import { StudentPraiseToast } from './StudentPraiseToast';
 import { isEtutForStudent, odevRozeti } from './StudentHomeUtils';
 import { formatTurkishDate } from '../../utils/questionAnalytics'; // Aşama 604
-import { gezildiYaz } from '../../lib/gezilen'; // Aşama 616
+import { gezildiYaz, sayacArttir, enCokAcilan } from '../../lib/gezilen'; // Aşama 616 · 617
 import { StudentProfileEditModal, StudentPasswordModal } from './StudentProfileModals';
 import { lazyNamed, PageLoading } from '../../lib/lazyLoad';
 import { StudentBottomNav, AltSayfaMenusu } from '../Layout/BottomNav';
@@ -170,7 +170,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   }, [anaSayfaSinyal, setActiveTab]);
   // Aşama 616: açılan bölüm bu cihazda not edilir (ana sayfadaki "İlk adımlar" adımı kendiliğinden işaretlenir); önizlemede yazılmaz
   useEffect(() => {
-    if (!preview) gezildiYaz(currentStudent.id, 's:' + activeTab);
+    if (!preview) {
+      gezildiYaz(currentStudent.id, 's:' + activeTab);
+      if (activeTab !== 'home') sayacArttir(currentStudent.id, 's:' + activeTab); // Aşama 617: alt menü 4. yeri
+    }
   }, [preview, currentStudent.id, activeTab]);
   const selfList = useMemo(() => [currentStudent], [currentStudent]);
 
@@ -515,6 +518,17 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     ...(oyunMenu ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => { setOyunAcSinyal((n) => n + 1); setActiveTab('home'); } }] : []),
     { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifsCount, onClick: () => setIsNotificationModalOpen(true) },
   ];
+
+  // Aşama 617: telefon alt menüsünde ilk üç yer sabit (Ana sayfa, Ödev, Etüt); 4. yer öğrencinin en çok açtığı bölüm
+  // (varsayılan Soru). Sol menünün sırası değişmez; kalanlar "Diğer"de.
+  const altMenu = (() => {
+    const sabit = solMenu.slice(0, 3);
+    const kalan = solMenu.slice(3);
+    const adaylar = kalan.filter((o) => o.id !== 'bildirim' && o.id !== 'oyun').map((o) => 's:' + o.id);
+    const fav = enCokAcilan(preview ? null : currentStudent.id, adaylar, 's:questions').slice(2);
+    const f = kalan.find((o) => o.id === fav);
+    return f ? [...sabit, f, ...kalan.filter((o) => o !== f)] : solMenu;
+  })();
 
   return (
     <div
@@ -1344,7 +1358,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
       {/* Telefon alt menüsü */}
       {/* Aşama 572: telefon alt menüsü sol menüyle aynı öğeler; beşten fazlası Diğer'de */}
-      <StudentBottomNav ogeler={solMenu} />
+      <StudentBottomNav ogeler={altMenu} />
       {altAcik && (() => {
         const g = ogrAltGrup(altAcik.tab);
         return g ? <AltSayfaMenusu baslik={altAcik.ad} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;

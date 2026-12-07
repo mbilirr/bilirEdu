@@ -28,3 +28,35 @@ export function gezildiYaz(kisi: string | undefined | null, yer: string): void {
 }
 
 export const gezildiMi = (kisi: string | undefined | null, yer: string): boolean => !!kisi && !!oku()[`${kisi}|${yer}`];
+
+// Aşama 617: öğrenci alt menüsünün 4. yeri için bölüm açılma sayısı (yalnız bu cihazda)
+const SAYAC = 'bilir_bolum_sayac_v1';
+function sayacOku(): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAYAC) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+export function sayacArttir(kisi: string | undefined | null, yer: string): void {
+  if (!kisi) return;
+  const v = sayacOku();
+  const k = `${kisi}|${yer}`;
+  v[k] = Math.min(9999, (v[k] || 0) + 1);
+  try {
+    localStorage.setItem(SAYAC, JSON.stringify(v));
+  } catch {
+    /* sayılmazsa varsayılan düzen kalır */
+  }
+}
+/** adaylar arasında en çok açılan; varsayılanı ancak açıkça (en az 3 fazla) geçen aday değiştirir (menü zıplamasın) */
+export function enCokAcilan(kisi: string | undefined | null, adaylar: string[], varsayilan: string): string {
+  if (!kisi) return varsayilan;
+  const v = sayacOku();
+  const n = (y: string) => v[`${kisi}|${y}`] || 0;
+  let en = varsayilan;
+  for (const a of adaylar) if (n(a) >= n(en) + 3) en = a;
+  return en;
+}
+
