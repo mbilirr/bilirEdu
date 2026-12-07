@@ -427,8 +427,9 @@
   }
   /* Aşama 205: kutular düğmelerle aynı ölçü — tek satırlık kutu ve açılır liste 32 px, 12 px yazı, rounded-lg.
      Çok satırlı yazı alanı (textarea) yüksekliğini korur, yalnız yazısı ve köşesi eşitlenir. */
+  /* Aşama 608: ui-input ve ui-field aynı görünür (eskiden biri açık, biri koyu çerçeveli; aynı ekranda iki farklı kutu) */
   .ui-input {
-    @apply w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-fg placeholder:text-subtle transition-colors focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60;
+    @apply w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-fg placeholder:text-subtle transition-colors focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60;
   }
   /* Öğretmen formlarındaki ortak kutu (FormParts inputCls) */
   .ui-field {

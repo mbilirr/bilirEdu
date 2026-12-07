@@ -1021,6 +1021,7 @@ const KopyalaPenceresi: React.FC<{ plan: DersPlani; onClose: () => void; onKopya
       open
       onClose={onClose}
       id="plan-copy-modal"
+      size="sm" /* Aşama 608: tek kutulu kısa pencere küçük boyda (Kural 12.2) */
       icon={Copy}
       tone="brand"
       title="Planı Başka Haftaya Kopyala"
