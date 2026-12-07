@@ -640,8 +640,9 @@ export default function App() {
   }, [oturumKimligi]);
 
   // Aşama 82: yalnızca Etüt Öğretmeni rolü olan kişi doğrudan Etütler bölümünde açılır (ana sayfa öğrenci özetleri içerir)
+  // Aşama 609: 253'te etüt öğretmenine kendi ana sayfası yapıldı (öğrenciler yalnız özet); ana sayfa izni varken yönlendirme yok
   useEffect(() => {
-    if (role === 'teacher' && teacherTab === 'home' && dataService.roleEtutOnly() && dataService.canUseTab('etuts')) {
+    if (role === 'teacher' && teacherTab === 'home' && dataService.roleEtutOnly() && !dataService.canUseTab('home') && dataService.canUseTab('etuts')) {
       setTeacherTab('etuts');
     }
   });

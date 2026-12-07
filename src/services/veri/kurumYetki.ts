@@ -991,7 +991,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (roles.includes('olcme_degerlendirme')) add('home', 'students', 'messages', 'archive', 'deneme', 'akademik_takvim', 'talepler'); // Aşama 456: talepler tüm rollere açık (talep_bolum_ok ile aynı)
     if (roles.includes('ogretmen') || roles.includes('zumre_baskani'))
       add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim', 'talepler'); // 242: takvim okunur · 380: oyunlar · 430: haftam · 408: veli iletişimi
-    if (roles.includes('etut_ogretmeni')) add('etuts', 'talepler');
+    if (roles.includes('etut_ogretmeni')) add('home', 'etuts', 'talepler'); // Aşama 609: etüt öğretmeni kendi ana sayfasını (253, EtutAnaSayfa) görür
     return allowed.has(tab);
   }
   /** Deneme sonuçlarını okuyup düzenleyebilir mi (Genel yönetici, kurum yöneticisi, Ölçme Değerlendirme) */
