@@ -19,7 +19,7 @@ import { toplantiGunu } from '../../../lib/veliRandevu';
 import { konuYazi, type RaporNot, type RaporOzet } from '../../../lib/veliRapor';
 import { veliToplantiDonem, veliToplantiRapor, type DonemToplantisi } from '../../../services/veliIletisimService';
 
-const TABLOLAR = ['veli_randevu', 'veli_kurum'] as const;
+const TABLOLAR = ['veli_randevu', 'veli_kurum', 'veli_gorusme'] as const; // Aşama 621b: kendi masa notu da anında
 const AKTAR_AD = { idare: 'İdareye', rehberlik: 'Rehberliğe' } as const;
 type NotSuzgec = 'hepsi' | 'aktarilan';
 
@@ -39,6 +39,12 @@ export const ToplantiNotlari: React.FC<{ bugun: string; idare: boolean }> = ({ b
   const [yeniden, setYeniden] = useState(0); // hata sonrası 'Tekrar dene'
   const notRef = useRef<HTMLDivElement>(null);
   const aralik = donemAraligi(yil, donem);
+  // Aşama 621b: sekmeye dönünce yeniden okunur (başka öğretmenin notu idareye canlı sinyalle gelmez)
+  useEffect(() => {
+    const g = () => document.visibilityState === 'visible' && setYeniden((n) => n + 1);
+    document.addEventListener('visibilitychange', g);
+    return () => document.removeEventListener('visibilitychange', g);
+  }, []);
 
   useEffect(() => {
     let iptal = false;

@@ -118,7 +118,7 @@ export const POLICY_CATEGORIES: {
   {
     id: 'veli_iletisim',
     label: 'Veli iletişimi',
-    hint: 'Sınıf öğretmenine tekrar arama günü sabah hatırlatması (08:30; bildirim + e-posta), idare / rehberliğe yönlendirilen veli notu bildirimi ve ayın son günü 18:00\'de idareye sınıf sınıf arama özeti (e-posta). Öğrenci adı ve not yazmaz',
+    hint: 'Sınıf öğretmenine tekrar arama günü sabah hatırlatması (08:30; bildirim + e-posta), idare / rehberliğe yönlendirilen veli notu bildirimi ve ayın son günü 18:00\'de idareye sınıf sınıf arama özeti, toplantıdan 2 gün önce öğretmene hatırlatma ve masa kapandı e-postası (e-posta; Aşama 621b). Her okulun idaresi ayrıca Veli › Okul geneli › E-postalar\'dan kendi okulu için kapatabilir. Öğrenci adı ve not yazmaz',
     channels: { ogrenci: [], veli: [], ogretmen: ['push', 'email'] },
   },
   // Aşama 456: öğretmenin talebi seçtiği müdür yardımcısına / müdüre gider; onay, red ve teslim talep eden öğretmene

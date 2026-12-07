@@ -4620,6 +4620,7 @@ async function actionVeliToplantiBitti(caller, body, deadline) {
   const b = await rest('rpc/veli_bitti_bilgi', { token: 'service', method: 'POST', body: { p_bitti: id } });
   if (!b || b.ogretmen_id !== caller.authId) throw new HttpError(404, 'Kayıt bulunamadı.');
   if (!b.acik) return { ok: true, sent: 0, skipped: 0 };
+  if (b.eposta === false) return { ok: true, sent: 0, skipped: 0 }; // Aşama 621b: okul bu e-postayı kapattı (Veli › Okul geneli › E-postalar)
   const vm = await veliMod();
   const gun = vm && vm.toplantiGunuTr ? vm.toplantiGunuTr(b.tarih) : String(b.tarih);
   const items = [];
@@ -5493,6 +5494,7 @@ async function actionVeliOgretmenHatirlat(req, deadline) {
 // (2) Ay sonu özeti: ayın son günü 18:00'den sonra idareye (müdür, kurum yöneticisi, iletişim alanı açık müdür yrd.)
 //     sınıf sınıf aranan / aranmayan sayıları; en az arananlar üstte. Öğrenci adı ve not yok. Kurum + ay başına bir kez.
 // Hangi kurum / öğretmenin bugün alacağını veritabanı seçer (sql/621); dondurulmuş ve bölümü kapalı kurum atlanır.
+// Aşama 621b: son gün gönderilemeyen özet sonraki ayın 1–3. günü (08:00 sonrası) "gecikmeli" olarak gider.
 const VELI_TEKRAR_DK = 8 * 60 + 30;
 const VELI_AY_SONU_SAAT = 18;
 const istDakika = () => {
@@ -5541,7 +5543,11 @@ async function actionVeliTekrarEposta(req, deadline) {
 }
 async function actionVeliAySonu(req, deadline) {
   const out = { kurum: 0, sent: 0, failed: 0, skipped: 0 };
-  if (istSaat() < VELI_AY_SONU_SAAT) return out;
+  const saat = istSaat();
+  // Aşama 621b: veritabanı yalnız gereken saatlerde sorulur (ayın son günü 18:00 sonrası; sonraki ayın 1–3. günü 08:00 sonrası)
+  const t = new Date(Date.now() + 3 * 3600000);
+  const sonGun = t.getUTCDate() === new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  if (sonGun ? saat < VELI_AY_SONU_SAAT : t.getUTCDate() > 3 || saat < AKT_SABAH_SAAT) return out;
   const list = await aktRpc('veli_ay_sonu_tara', {});
   if (!Array.isArray(list) || !list.length) return out;
   const url = `${String(appUrl(req)).replace(/\/+$/, '')}/#/teacher/veli_iletisim`;
@@ -5551,6 +5557,7 @@ async function actionVeliAySonu(req, deadline) {
     const kurumId = String((k && k.kurum_id) || '');
     const ay = String((k && k.ay) || '');
     if (!KURUM_ID_RE.test(kurumId) || !/^\d{4}-\d{2}-\d{2}$/.test(ay)) continue;
+    if (!k.gecikmeli && saat < VELI_AY_SONU_SAAT) continue; // ayın son günü: 18:00'den sonra
     const ayAd = `${AYLAR[Number(ay.slice(5, 7)) - 1]} ${ay.slice(0, 4)}`;
     const siniflar = (Array.isArray(k.siniflar) ? k.siniflar : []).slice(0, 200);
     const top = siniflar.reduce((t, c) => ({ toplam: t.toplam + (+c.toplam || 0), gor: t.gor + (+c.gorusuldu || 0), gem: t.gem + (+c.gorusulemedi || 0), ara: t.ara + (+c.aranmadi || 0) }), { toplam: 0, gor: 0, gem: 0, ara: 0 });
@@ -5569,7 +5576,7 @@ async function actionVeliAySonu(req, deadline) {
     const extraText = siniflar.map((c) => `${clean(c.ad)} · ${clean(c.ogretmen_ad) || '—'} · ${+c.gorusuldu || 0}/${+c.toplam || 0} · aranmayan ${+c.aranmadi || 0}`).join('\n');
     const govde = layout({
       heading: `${ayAd} veli araması özeti`,
-      intro: `Bu ay ${top.toplam} velinin ${top.gor} tanesiyle görüşüldü (${yuzde(top.gor, top.toplam)}), ${top.gem} veliye ulaşılamadı, ${top.ara} veli aranmadı. En az arananlar üstte.`,
+      intro: `${AYLAR[Number(ay.slice(5, 7)) - 1]} ayında ${top.toplam} velinin ${top.gor} tanesiyle görüşüldü (${yuzde(top.gor, top.toplam)}), ${top.gem} veliye ulaşılamadı, ${top.ara} veli aranmadı. En az arananlar üstte.`,
       rows: [
         ['Görüşülen', `${top.gor} / ${top.toplam}`],
         ['Ulaşılamayan', String(top.gem)],

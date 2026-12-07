@@ -59,6 +59,8 @@ export const MAIL_EVENT_CATEGORY = {
   'akademik-durum': 'takvim', // Aşama 375: durum zümre başkanı + idareye
   'veli-tekrar-ara': 'veli_iletisim', // Aşama 621: tekrar arama / takip günü (sınıf öğretmeni)
   'veli-ay-sonu-ozet': 'veli_iletisim', // Aşama 621: ay sonu arama özeti (idare)
+  'veli-toplanti-ogretmen': 'veli_iletisim', // Aşama 621b: toplantıdan 2 gün önce sınıf öğretmenine (eskiden hiçbir ayara bağlı değildi)
+  'veli-toplanti-bitti': 'veli_iletisim', // Aşama 621b: öğretmen masasını kapatınca idareye
 };
 
 function defaultValue(cat, rec, ch) {

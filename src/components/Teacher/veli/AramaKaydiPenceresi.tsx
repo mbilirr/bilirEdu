@@ -366,7 +366,7 @@ export const AramaKaydiPenceresi: React.FC<{
                     max={gunEkle(bugun, 60)}
                     onChange={(e) => setTakip(e.target.value)}
                   />
-                  {takip && <span className="text-2xs text-muted mt-1.5 block">{gunYazi(takip)} sabahı yeniden aramanız bildirim ve e-posta ile hatırlatılır.</span>}
+                  {takip && <span className="text-2xs text-muted mt-1.5 block">{gunYazi(takip)} sabahı yeniden aramanız hatırlatılır.</span>}
                 </label>
                 <fieldset>
                   <legend className="ui-eyebrow mb-1.5">Yönlendir (isteğe bağlı)</legend>
@@ -415,7 +415,7 @@ export const AramaKaydiPenceresi: React.FC<{
                     onChange={(e) => setTekrar(e.target.value)}
                     aria-label="Tekrar arama günü"
                   />
-                  {tekrar && <p className="text-2xs text-muted mt-1.5">{gunYazi(tekrar)} günü listenin başına gelir; o sabah size bildirim ve e-posta ile hatırlatılır.</p>}
+                  {tekrar && <p className="text-2xs text-muted mt-1.5">{gunYazi(tekrar)} günü listenin başına gelir; o sabah size hatırlatılır.</p>}
                 </fieldset>
                 )}
                 <label className="block">

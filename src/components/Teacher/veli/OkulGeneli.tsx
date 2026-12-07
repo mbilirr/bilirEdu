@@ -9,6 +9,7 @@
 //  Yetki yine sunucuda (veli_okul_tablosu / veli_toplanti_durum yalnız idareye).
 // Aşama 621: aylık aramada halka grafik (görüşüldü / ulaşılamadı / aranmadı) + sınıf kartları; karta dokununca o sınıfın
 //  veli notları pencere yerine kartların altında açılır (Hepsi / Notlu / Aranmadı). Sayılar yine veli_okul_tablosu'ndan.
+// Aşama 621b: altta okulun e-posta ayarı (VeliEpostaAyari); sekmeye dönünce açık sınıfın notları da yenilenir.
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, FileDown, School } from 'lucide-react';
@@ -23,6 +24,7 @@ import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { AY_GERI, GORUSME_KONULARI, ayAdi, ayKaydir, kisaAd, oran, type OkulSinifi, type SinifKaydiOgrenci, type SatirDurumu } from '../../../lib/veliArama';
 import { veliKonuOzet, veliOkulTablosu, veliSinifKayitlari } from '../../../services/veliIletisimService';
 import { KayitSatiri } from './AramaKaydiPenceresi';
+import { VeliEpostaAyari } from './VeliEpostaAyari';
 
 const TABLOLAR = ['veli_kurum'] as const;
 const DURUM: Record<SatirDurumu, [string, string]> = {
@@ -92,7 +94,7 @@ const AramaHalkasi: React.FC<{ gorusuldu: number; gorusulemedi: number; aranmadi
 };
 
 type NotSuzgec = 'hepsi' | 'notlu' | 'aranmadi';
-const SinifNotlari: React.FC<{ sinif: OkulSinifi; ay: string; surum: number }> = ({ sinif, ay, surum }) => {
+const SinifNotlari: React.FC<{ sinif: OkulSinifi; ay: string; surum: number; yenile: number }> = ({ sinif, ay, surum, yenile }) => {
   const [liste, setListe] = useState<SinifKaydiOgrenci[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [suzgec, setSuzgec] = useState<NotSuzgec>('hepsi');
@@ -104,7 +106,7 @@ const SinifNotlari: React.FC<{ sinif: OkulSinifi; ay: string; surum: number }> =
     return () => {
       iptal = true;
     };
-  }, [sinif.class_id, ay, surum]);
+  }, [sinif.class_id, ay, surum, yenile]);
   const notlu = (o: SinifKaydiOgrenci) => o.kayitlar.some((k) => k.notu);
   const sayi = useMemo(() => ({ hepsi: liste?.length || 0, notlu: (liste || []).filter(notlu).length, aranmadi: (liste || []).filter((o) => o.durum === 'aranmadi').length }), [liste]);
   // Aşama 621: sınıfın aylık görüşme notları PDF (ekrandaki veriden; yazan öğretmen sütunuyla)
@@ -244,6 +246,7 @@ export const OkulGeneli: React.FC<{ toplantilar?: Toplanti[] }> = ({ toplantilar
         />
       )}
       {bolum === 'toplanti' && toplantilar.length > 0 ? <ToplantiTakibi toplantilar={toplantilar} /> : <AramaTakibi />}
+      <VeliEpostaAyari />
     </div>
   );
 };
@@ -255,6 +258,7 @@ const AramaTakibi: React.FC = () => {
   const [acik, setAcik] = useState<OkulSinifi | null>(null);
   const [ay, setAy] = useState<string | null>(null); // null: bu ay
   const notRef = useRef<HTMLDivElement>(null);
+  const [yenile, setYenile] = useState(0); // Aşama 621b: sekmeye dönünce açık sınıfın notları da yeniden okunur
   // Aşama 621: kart seçilince notlar kartların altında açılır ve görünür alana kayar
   const sinifSec = (s: OkulSinifi | null) => {
     setAcik(s);
@@ -271,7 +275,11 @@ const AramaTakibi: React.FC = () => {
     oku();
   }, [oku, surum]);
   useEffect(() => {
-    const g = () => document.visibilityState === 'visible' && oku();
+    const g = () => {
+      if (document.visibilityState !== 'visible') return;
+      oku();
+      setYenile((n) => n + 1);
+    };
     document.addEventListener('visibilitychange', g);
     return () => document.removeEventListener('visibilitychange', g);
   }, [oku]);
@@ -417,7 +425,7 @@ const AramaTakibi: React.FC = () => {
         })}
       </ul>
       <div ref={notRef} className="scroll-mt-4">
-        {acikSinif && <SinifNotlari sinif={acikSinif} ay={veri.ay} surum={surum} />}
+        {acikSinif && <SinifNotlari sinif={acikSinif} ay={veri.ay} surum={surum} yenile={yenile} />}
       </div>
     </div>
   );

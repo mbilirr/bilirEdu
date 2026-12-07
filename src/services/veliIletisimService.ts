@@ -319,3 +319,18 @@ export async function veliToplantiMolaAyar(id: string, mola: number | null): Pro
   if (error) throw hata(error, 'Öğle arası kaydedilemedi.');
 }
 
+
+// ---------------------------------------------------------------------------- Aşama 621b (sql/621b)
+export type VeliEpostaTuru = 'tekrar' | 'ay_sonu' | 'toplanti_hatirlat' | 'masa_bitti';
+export type VeliEpostaAyar = Record<VeliEpostaTuru, boolean>;
+/** Okulun veli iletişimi e-postaları (idare). 621b SQL yoksa null (kart çizilmez). */
+export async function veliEpostaAyar(): Promise<VeliEpostaAyar | null> {
+  const { data, error } = await supabase.rpc('veli_eposta_ayar');
+  if (error) return null;
+  return data as VeliEpostaAyar;
+}
+export async function veliEpostaAyarKaydet(tur: VeliEpostaTuru, acik: boolean): Promise<VeliEpostaAyar> {
+  const { data, error } = await supabase.rpc('veli_eposta_ayar_kaydet', { p_tur: tur, p_acik: acik });
+  if (error) throw hata(error, 'Ayar kaydedilemedi.');
+  return data as VeliEpostaAyar;
+}
