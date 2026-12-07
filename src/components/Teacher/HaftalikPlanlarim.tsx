@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, CheckSquare, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, Send, Trash2, User as UserIcon } from 'lucide-react';
+import { CalendarRange, CheckSquare, ChevronDown, ChevronRight, FileSpreadsheet, MailCheck, Repeat, School, Send, Trash2, User as UserIcon, Users } from 'lucide-react';
 import { appConfirm } from '../../lib/appDialog'; // Aşama 592
 import type { Student } from '../../types';
 import { StudentSearchSelect } from '../Common/StudentSearchSelect'; // Aşama 591
@@ -24,6 +24,9 @@ import { YuklemeHatasi } from '../ui/Durum';
 //    taslak sınıf planı) ve seçerek silme ("Sil" → satır başında tik, en üstte "Tümünü seç"; onay penceresinden sonra silinir).
 //  * Aşama 592: düğme "Seç" oldu; seçim çubuğunda Taslaklar sekmesinde "Gönder (N)": seçilen taslaklar öğrencilere ödev
 //    olarak tek seferde gönderilir (sınıf planı planGonder, öğrenci planı yalnız benim görevlerim + Soru Kaydet aktarımı).
+//  * Aşama 600: ödev olarak GÖNDERİLMEMİŞ öğrenci planları aynı hafta + aynı sınıf için TEK satır ("8/D Haftalık Planı ·
+//    28 öğrenci"); tıklayınca öğrencileri açılır. Seç / Gönder / Sil grubun bütün öğrencilerine uygulanır. Gönderilmiş
+//    öğrenci planları eskisi gibi öğrenci öğrenci görünür.
 // ============================================================================
 
 type Sekme = 'suren' | 'gecmis' | 'taslak';
@@ -49,6 +52,45 @@ const Rozet: React.FC<{ n: number }> = ({ n }) =>
 
 // Aşama 590b: sınıf planı adı yoksa "8/D Haftalık Planı"
 const planAdi = (r: PlanOzeti) => r.ad || (r.tur === 'sinif' ? (r.siniflar ? `${r.siniflar} Haftalık Planı` : 'Adsız Plan') : r.siniflar || 'Öğrenci');
+
+// Aşama 600: taslak öğrenci planlarını hafta + sınıf ile topla (en az 2 öğrenci). Grup satırı PlanOzeti biçiminde
+// (id = "grup:hafta|sınıf", sayılar üyelerin toplamı); üyeleri ayrı haritada.
+const GRUP = 'grup:';
+const grupMu = (r: PlanOzeti) => r.id.startsWith(GRUP);
+function taslaklariTopla(list: PlanOzeti[]): { ogeler: PlanOzeti[]; uyeler: Map<string, PlanOzeti[]> } {
+  const kova = new Map<string, PlanOzeti[]>();
+  for (const r of list) if (r.tur === 'ogrenci' && !r.gonderildiAt) {
+    const k = `${GRUP}${r.weekStart}|${r.siniflar}`;
+    kova.set(k, [...(kova.get(k) || []), r]);
+  }
+  const uyeler = new Map<string, PlanOzeti[]>();
+  const ogeler: PlanOzeti[] = [];
+  for (const r of list) {
+    const k = `${GRUP}${r.weekStart}|${r.siniflar}`;
+    const g = r.tur === 'ogrenci' && !r.gonderildiAt ? kova.get(k) : undefined;
+    if (!g || g.length < 2) {
+      ogeler.push(r);
+      continue;
+    }
+    if (uyeler.has(k)) continue; // grup ilk üyesinin yerinde bir kez
+    const sirali = [...g].sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+    uyeler.set(k, sirali);
+    const top = (f: (x: PlanOzeti) => number) => g.reduce((t, x) => t + f(x), 0);
+    ogeler.push({
+      ...r,
+      id: k,
+      studentId: '',
+      ad: r.siniflar ? `${r.siniflar} Haftalık Planı` : 'Sınıfsız Öğrenciler',
+      ogrenci: g.length,
+      gorev: Math.max(...g.map((x) => x.gorev)),
+      satir: top((x) => x.satir),
+      yapilan: top((x) => x.yapilan),
+      soru: top((x) => x.soru),
+      soruYapilan: top((x) => x.soruYapilan),
+    });
+  }
+  return { ogeler, uyeler };
+}
 
 const dugmeCls =
   'ui-btn ui-btn-secondary ui-btn-sm w-32 justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 active:scale-[0.97]';
@@ -121,25 +163,38 @@ export const HaftalikPlanlarim: React.FC<{
     const gonderilen = all.filter((r) => !!r.gonderildiAt);
     return sekme === 'suren' ? gonderilen.filter((r) => addDaysYmd(r.weekStart, 6) >= bugun) : gonderilen.filter((r) => addDaysYmd(r.weekStart, 6) < bugun);
   }, [planlar, sekme, bugun]);
+  // Aşama 600: ekrandaki öğeler (taslak öğrenci planları sınıf + hafta ile tek satır)
+  const { ogeler, uyeler: grupUyeleri } = useMemo(() => taslaklariTopla(liste), [liste]);
+  const [acikGrup, setAcikGrup] = useState<Set<string>>(() => new Set());
+  const grubuAcKapa = (id: string) =>
+    setAcikGrup((m) => {
+      const y = new Set(m);
+      if (y.has(id)) y.delete(id);
+      else y.add(id);
+      return y;
+    });
+  const coz = (r: PlanOzeti) => grupUyeleri.get(r.id) || [r];
   const haftalar = useMemo(() => {
     const m = new Map<string, PlanOzeti[]>();
-    for (const r of liste) m.set(r.weekStart, [...(m.get(r.weekStart) || []), r]);
+    for (const r of ogeler) m.set(r.weekStart, [...(m.get(r.weekStart) || []), r]);
     const out = [...m.entries()];
     // Süren: en yakın hafta üstte; Geçmiş / Taslak: en yeni üstte
     return sekme === 'suren' ? out.sort(([a], [b]) => a.localeCompare(b)) : out.sort(([a], [b]) => b.localeCompare(a));
-  }, [liste, sekme]);
+  }, [ogeler, sekme]);
   const sayi = useMemo(() => {
     const all = planlar;
     const g = all.filter((r) => !!r.gonderildiAt);
     return {
       suren: g.filter((r) => addDaysYmd(r.weekStart, 6) >= bugun).length,
       gecmis: g.filter((r) => addDaysYmd(r.weekStart, 6) < bugun).length,
-      taslak: all.filter((r) => !r.gonderildiAt).length,
+      taslak: taslaklariTopla(all.filter((r) => !r.gonderildiAt)).ogeler.length, // Aşama 600: grup bir plan sayılır
     };
   }, [planlar, bugun]);
 
-  const secilenler = useMemo(() => liste.filter((r) => secili.has(anahtar(r))), [liste, secili]);
-  const hepsiSecili = liste.length > 0 && secilenler.length === liste.length;
+  // Aşama 600: seçim ekrandaki öğeler üzerinden; işlem grubun bütün öğrencilerine uygulanır
+  const seciliOgeler = useMemo(() => ogeler.filter((r) => secili.has(anahtar(r))), [ogeler, secili]);
+  const secilenler = useMemo(() => seciliOgeler.flatMap(coz), [seciliOgeler, grupUyeleri]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hepsiSecili = ogeler.length > 0 && seciliOgeler.length === ogeler.length;
   const degistir = (r: PlanOzeti) =>
     setSecili((m) => {
       const y = new Set(m);
@@ -278,12 +333,12 @@ export const HaftalikPlanlarim: React.FC<{
               id="planlarim-hepsi"
               checked={hepsiSecili}
               ref={(el) => {
-                if (el) el.indeterminate = secilenler.length > 0 && !hepsiSecili;
+                if (el) el.indeterminate = seciliOgeler.length > 0 && !hepsiSecili;
               }}
-              onChange={() => setSecili(hepsiSecili ? new Set() : new Set(liste.map(anahtar)))}
+              onChange={() => setSecili(hepsiSecili ? new Set() : new Set(ogeler.map(anahtar)))}
               className="w-4 h-4 accent-[var(--color-brand)]"
             />
-            Tümünü seç <span className="text-xs text-muted tabular-nums">({secilenler.length}/{liste.length})</span>
+            Tümünü seç <span className="text-xs text-muted tabular-nums">({seciliOgeler.length}/{ogeler.length})</span>
           </label>
           <div className="flex flex-wrap items-center gap-2">
           {sekme === 'taslak' && (
@@ -334,19 +389,27 @@ export const HaftalikPlanlarim: React.FC<{
           <ul className="divide-y divide-line">
             {list.flatMap((plan) => {
               // Aşama 590b: gönderilmiş sınıf planının altında öğrencileri (girintili); taslakta yalnız plan satırı
-              const altlar = plan.tur === 'sinif' && plan.gonderildiAt ? ogrencileri.get(plan.id) || [] : [];
-              return [plan, ...altlar].map((r) => {
+              // Aşama 600: taslak öğrenci grubu açıksa altında öğrencileri
+              const grup = grupMu(plan);
+              const altlar = grup
+                ? acikGrup.has(plan.id) ? grupUyeleri.get(plan.id) || [] : []
+                : plan.tur === 'sinif' && plan.gonderildiAt ? ogrencileri.get(plan.id) || [] : [];
+              return [plan, ...altlar].map((r, sira) => {
               // Aşama 590: satırın tamamı planı açar; klavyede plan adı düğmesi (Enter / Boşluk)
-              const alt = r.tur === 'sinif_ogrenci';
-              const ogr = r.tur === 'ogrenci' || alt;
-              const acilir = !ogr || ogrenciVar(r.studentId);
-              const TurIkon = ogr ? UserIcon : School;
+              const alt = sira > 0;
+              const ogr = r.tur === 'ogrenci' || r.tur === 'sinif_ogrenci';
+              const grupSatiri = sira === 0 && grup;
+              const acilir = grupSatiri || !ogr || ogrenciVar(r.studentId);
+              const TurIkon = grupSatiri ? Users : ogr ? UserIcon : School;
               // Aşama 591: seçim modunda plan satırı seçilir (öğrenci alt satırı seçilmez), değilse plan açılır
               const secilebilir = silModu && !alt;
               const sec = secili.has(anahtar(r));
-              const tikla = silModu ? (secilebilir ? () => degistir(r) : undefined) : acilir ? () => onAc(r, false) : undefined;
-              const altYazi =
-                r.tur === 'ogrenci'
+              const tikla = silModu
+                ? secilebilir ? () => degistir(r) : undefined
+                : grupSatiri ? () => grubuAcKapa(r.id) : acilir ? () => onAc(r, false) : undefined;
+              const altYazi = grupSatiri
+                ? `Öğrenci planı · ${r.ogrenci} öğrenci · ${r.gorev} görev · Taslak`
+                : r.tur === 'ogrenci'
                   ? `Öğrenci planı${r.siniflar ? ` · ${r.siniflar}` : ''} · ${r.gorev} görev`
                   : alt
                     ? `${r.siniflar ? `${r.siniflar} · ` : ''}${r.gorev} görev`
@@ -373,7 +436,8 @@ export const HaftalikPlanlarim: React.FC<{
                       e.stopPropagation();
                       tikla?.();
                     }}
-                    title={secilebilir ? 'Seç' : acilir ? (ogr ? 'Öğrencinin bu haftasını aç' : 'Planı aç') : 'Bu öğrenci listenizde değil'}
+                    aria-expanded={grupSatiri && !silModu ? acikGrup.has(r.id) : undefined}
+                    title={secilebilir ? 'Seç' : grupSatiri ? 'Öğrencileri göster / gizle' : acilir ? (ogr ? 'Öğrencinin bu haftasını aç' : 'Planı aç') : 'Bu öğrenci listenizde değil'}
                     className={cx('min-w-0 flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-default', alt && 'pl-8')}
                   >
                     {secilebilir && (
@@ -398,7 +462,7 @@ export const HaftalikPlanlarim: React.FC<{
                     <Cubuk ad="Çözülen" deger={yuzde(r.soruYapilan, r.soru)} />
                   </div>
                   <div className="flex items-center gap-2 justify-end">
-                    {acilir && !alt && !silModu && (
+                    {acilir && !alt && !silModu && !grupSatiri && (
                       <button
                         type="button"
                         data-yeniden
@@ -413,7 +477,11 @@ export const HaftalikPlanlarim: React.FC<{
                         Yeniden Kullan
                       </button>
                     )}
-                    <ChevronRight className="hidden sm:block w-4 h-4 text-subtle transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+                    {grupSatiri ? (
+                      <ChevronDown className={cx('hidden sm:block w-4 h-4 text-subtle transition-transform duration-200', acikGrup.has(r.id) && 'rotate-180')} aria-hidden />
+                    ) : (
+                      <ChevronRight className="hidden sm:block w-4 h-4 text-subtle transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+                    )}
                   </div>
                   <div className={cx('col-span-2 grid grid-cols-2 gap-4 sm:hidden', alt && 'pl-8')}>
                     <Cubuk ad="Yapılan" deger={yuzde(r.yapilan, r.satir)} />
