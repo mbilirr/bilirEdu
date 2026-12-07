@@ -235,7 +235,18 @@ export const EtutAnaSayfa: React.FC<Props> = ({ currentTeacher, students, classe
     <>
       {yoklama && (
         <Suspense fallback={null}>
-          <EtutAttendanceModal isOpen onClose={() => setYoklama(null)} etut={yoklama} allStudents={students} />
+          <EtutAttendanceModal
+            key={yoklama.id}
+            isOpen
+            onClose={() => setYoklama(null)}
+            etut={yoklama}
+            allStudents={students}
+            // Aşama 610: bekleyen öbür yoklamalar aynı pencerede sırayla
+            siradaki={(() => {
+              const kuyruk = eksikYoklama.filter((x) => x.id !== yoklama.id);
+              return kuyruk.length ? { kalan: kuyruk.length, ac: () => setYoklama(kuyruk[0]) } : undefined;
+            })()}
+          />
         </Suspense>
       )}
       <AkSheet

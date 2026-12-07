@@ -1,5 +1,5 @@
 // Ödevler: sayfanın bütün durumu ve işlemleri (Aşama 361). Görünüm parçaları bunu useOdevBaglam() ile okur.
-import { createContext, useContext, useState, useRef, useMemo, useDeferredValue } from 'react';
+import { createContext, useContext, useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';
 import { usePagedList } from '../../../lib/listPaging';
 import confetti from 'canvas-confetti';
 import { Homework, HomeworkSubmission, Student, HomeworkResource, HomeworkCheckStatus } from '../../../types';
@@ -13,6 +13,9 @@ import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { normalizeSubject } from '../../../lib/subjects';
 import { useBildirimKanali } from '../../../lib/bildirim';
 import { HOME_SCOPE_KEY, MINE, HomeworkManagementProps } from './ortak';
+
+// Aşama 610: hesap başına değil cihaz başına (aynı cihazda başka öğretmen girerse sınıf listesinde yoksa yok sayılır)
+const ODEV_SINIF_ANAHTARI = 'bilir_odev_kontrol_sinif_v1';
 
 export function useOdevYonetimi({
   homeworks,
@@ -30,7 +33,21 @@ export function useOdevYonetimi({
 
   // Ödev Kontrol Seçimleri
   const [selectedHomeworkId, setSelectedHomeworkId] = useState<string>(''); // Ödev Kontrol'de açık olan şerit
-  const [selectedClassIdForCheck, setSelectedClassIdForCheck] = useState<string>('');
+  // Aşama 610: Ödev kontrolünde son seçilen sınıf bu cihazda hatırlanır (her açılışta yeniden sınıf seçmek gerekmez)
+  const [selectedClassIdForCheck, setSelectedClassIdForCheck] = useState<string>(() => {
+    try {
+      return localStorage.getItem(ODEV_SINIF_ANAHTARI) || '';
+    } catch {
+      return '';
+    }
+  });
+  useEffect(() => {
+    try {
+      if (selectedClassIdForCheck) localStorage.setItem(ODEV_SINIF_ANAHTARI, selectedClassIdForCheck);
+    } catch {
+      /* depolama kapalıysa yalnız bu oturumda kalır */
+    }
+  }, [selectedClassIdForCheck]);
   const [selectedStudentIdForCheck, setSelectedStudentIdForCheck] = useState<string>('');
   const [studentSearchInput, setStudentSearchInput] = useState<string>('');
   const setSaveFeedback = useBildirimKanali(); // Aşama 353: ortak bildirim

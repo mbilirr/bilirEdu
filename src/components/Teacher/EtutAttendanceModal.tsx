@@ -18,6 +18,8 @@ interface EtutAttendanceModalProps {
   onClose: () => void;
   etut: Etut;
   allStudents: Student[];
+  /** Aşama 610: bekleyen başka yoklama varsa "Kaydet ve sıradaki" (pencere kapanmadan sıradaki etüde geçer) */
+  siradaki?: { kalan: number; ac: () => void };
 }
 
 export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
@@ -25,6 +27,7 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
   onClose,
   etut,
   allStudents,
+  siradaki,
 }) => {
   // Assigned students list
   const assignedStudents = React.useMemo(() => {
@@ -137,7 +140,7 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
     });
   };
 
-  const handleSave = async () => {
+  const handleSave = async (sonra: 'kapat' | 'siradaki' = 'kapat') => {
     if (isSaving) return;
     setIsSaving(true);
     setSaveError(null);
@@ -145,6 +148,12 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
       await dataService.updateEtutAttendance(etut.id, attendanceMap);
       if (feedback.trim() !== (etut.teacherFeedback || '').trim()) {
         await dataService.updateEtut(etut.id, { teacherFeedback: feedback.trim() });
+      }
+      // Aşama 610: sıradakine geçilecekse bekleme yok (kayıt onayı ortak bildirimle)
+      if (sonra === 'siradaki' && siradaki) {
+        setLinkNotice({ tone: 'success', text: 'Yoklama kaydedildi; sıradaki açıldı.' });
+        siradaki.ac();
+        return;
       }
       setSavedSuccess(true);
       setTimeout(() => {
@@ -192,13 +201,25 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => void handleSave()}
               disabled={isSaving}
               className="ui-btn ui-btn-success ui-btn-sm disabled:opacity-60 min-w-24"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSaving ? 'Kaydediliyor…' : 'Yoklamayı Kaydet'}</span>
             </button>
+            {siradaki && (
+              <button
+                type="button"
+                id="etut-yoklama-siradaki"
+                onClick={() => void handleSave('siradaki')}
+                disabled={isSaving}
+                className="ui-btn ui-btn-primary ui-btn-sm disabled:opacity-60 min-w-24"
+                title="Kaydet ve bekleyen sıradaki etüt yoklamasını aç"
+              >
+                <span>Kaydet ve sıradaki ({siradaki.kalan})</span>
+              </button>
+            )}
           </div>
         </div>
   );

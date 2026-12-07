@@ -179,6 +179,13 @@ export function useOgretmenAnaSayfa({
 
   // ================================================================ ETÜT / ÖDEV / MESAJ / SORU (dataService; ilgili sayfayla aynı süzgeç)
   const benimEtut = useMemo(() => (can.etut ? etuts.filter((e) => dataService.isMyEtut(e)) : []), [etuts, can.etut]);
+  // Aşama 610: son 14 günde yoklaması alınmamış etütler (Sizi bekleyenler ile aynı kural), en eskiden
+  const eksikEtutYoklama = useMemo(() => {
+    const sinir = ymdYerel(new Date(simdi.getTime() - 14 * 86400000));
+    return benimEtut
+      .filter((e) => e.date >= sinir && e.date <= yerelBugun && isEtutAttendanceMissing(e, simdi))
+      .sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
+  }, [benimEtut, simdi, yerelBugun]);
   const etutBugun = useMemo(
     () => benimEtut.filter((e) => e.date === yerelBugun).sort((a, b) => (a.time || '').localeCompare(b.time || '')),
     [benimEtut, yerelBugun],
@@ -865,7 +872,20 @@ export function useOgretmenAnaSayfa({
   const katman = (
     <Suspense fallback={null}>
       {dersHedef && <DersYoklamaModal hedef={dersHedef} kurumId={kurumId || null} onClose={() => setDersHedef(null)} onSaved={() => void okuDers()} />}
-      {etutHedef && <EtutAttendanceModal isOpen onClose={() => setEtutHedef(null)} etut={etutHedef} allStudents={students} />}
+      {etutHedef && (() => {
+        // Aşama 610: bekleyen öbür etüt yoklamaları sırayla aynı pencerede ("Kaydet ve sıradaki")
+        const kuyruk = eksikEtutYoklama.filter((x) => x.id !== etutHedef.id);
+        return (
+          <EtutAttendanceModal
+            key={etutHedef.id}
+            isOpen
+            onClose={() => setEtutHedef(null)}
+            etut={etutHedef}
+            allStudents={students}
+            siradaki={kuyruk.length ? { kalan: kuyruk.length, ac: () => setEtutHedef(kuyruk[0]) } : undefined}
+          />
+        );
+      })()}
     </Suspense>
   );
 
