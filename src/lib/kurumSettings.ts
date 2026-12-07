@@ -233,3 +233,21 @@ export async function kurumResmiKaydet(kurumId: string, b: { resmiAd: string; il
     throw new Error(error.message || 'Kaydedilemedi.');
   }
 }
+
+// Aşama 601: kurum e-posta şeridi renkleri ['#baslangic', '#bitis']; null = varsayılan (mor) şerit
+const setup601 = "E-posta rengi için Supabase SQL Editor'de sql/601_kurum_eposta_renk.sql dosyasını çalıştırın.";
+export async function kurumEpostaRenkOku(kurumId: string): Promise<[string, string] | null> {
+  const { data, error } = await supabase.rpc('kurum_eposta_renk', { p_kurum: kurumId });
+  if (error) {
+    if (error.code === 'PGRST202' || /kurum_eposta_renk/.test(error.message || '')) throw new Error(setup601);
+    throw new Error(error.message || 'Okunamadı.');
+  }
+  return Array.isArray(data) && data.length === 2 ? [String(data[0]), String(data[1])] : null;
+}
+export async function kurumEpostaRenkKaydet(kurumId: string, renk: [string, string] | null): Promise<void> {
+  const { error } = await supabase.rpc('kurum_eposta_renk_kaydet', { p_kurum: kurumId, p_renk: renk });
+  if (error) {
+    if (error.code === 'PGRST202' || /kurum_eposta_renk/.test(error.message || '')) throw new Error(setup601);
+    throw new Error(error.message || 'Kaydedilemedi.');
+  }
+}

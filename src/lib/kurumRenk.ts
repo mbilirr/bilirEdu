@@ -142,3 +142,28 @@ export async function kurumRenkHazirla(logo: string): Promise<KurumRenk | null> 
   ONBELLEK.set(logo, renk);
   return renk;
 }
+
+// ============================================================================
+// Aşama 601: KURUM E-POSTA ŞERİDİ — iki renk (başlangıç › bitiş). Sunucudaki (api/mail.js ortaTon / seritStili)
+// hesapla aynı: şeridin ortası bitiş renginin canlı, açık tonu. Önizleme e-postadakiyle birebir görünsün diye burada da var.
+// ============================================================================
+const HEX6 = /^#[0-9a-f]{6}$/;
+export function hexGecerli(v: string): boolean {
+  return HEX6.test(String(v || '').toLowerCase());
+}
+export function rgbHex(c: RGB): string {
+  return `#${c.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('')}`;
+}
+export function epostaSeritOrta(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const [h, s, l] = rgbToHsl(n >> 16, (n >> 8) & 255, n & 255);
+  return rgbHex(hslToRgb(h, Math.max(s, 0.65), Math.min(0.6, l + 0.18)));
+}
+export function epostaSeritArkaPlan(renk: [string, string]): string {
+  const [a, b] = renk;
+  return `linear-gradient(100deg, ${a} 0%, ${epostaSeritOrta(b)} 50%, ${b} 100%)`;
+}
+/** Logodan öneri: başlangıç = logonun canlı rengi (İsabet'te turuncu), bitiş = koyu rengi (İsabet'te lacivert) */
+export function logodanEpostaRenk(r: KurumRenk): [string, string] {
+  return [rgbHex(r.vurgu), rgbHex(r.koyu)];
+}

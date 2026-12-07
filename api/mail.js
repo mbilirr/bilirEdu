@@ -584,6 +584,8 @@ function endTime(time, minutes) {
   return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
+// Aşama 601: üst şerit hücresinin başı; kurum rengi seçildiyse teslimde (deliver) seritStili ile değiştirilir
+const SERIT_TD = '<td style="background:#4f46e5;padding:18px 24px;';
 function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText = '', buttonLabel, url, footer, compact = false, onizleme = '' }) {
   const e = env();
   // Aşama 453: compact = daha küçük başlık ve yazı (etüt konu e-postası)
@@ -604,7 +606,7 @@ function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText
   const html = `<!doctype html><html lang="tr"><body style="margin:0;padding:0;background:#f5f6fa;font-family:Segoe UI,Arial,sans-serif">${onizlemeHtml}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6fa;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e6ef;border-radius:16px;overflow:hidden">
-<tr><td style="background:#4f46e5;padding:18px 24px;color:#ffffff;font-size:13px;font-weight:600;letter-spacing:.3px">${esc(e.schoolName)}</td></tr>
+<tr>${SERIT_TD}color:#ffffff;font-size:13px;font-weight:600;letter-spacing:.3px">${esc(e.schoolName)}</td></tr>
 <tr><td style="padding:24px 24px 8px">
 <h1 style="margin:0 0 12px;font-size:${hSize}px;line-height:1.3;color:#0f172a">${esc(heading)}</h1>
 ${greeting ? `<p style="margin:0 0 8px;font-size:${pSize}px;color:#334155">${esc(greeting)}</p>` : ''}
@@ -1094,7 +1096,7 @@ async function actionEtutAttendanceLink(caller, body, req, deadline) {
     });
     notes.push({ status: 'queued', name: t.name });
   }
-  const sender = await resolveSender(caller);
+  const sender = await resolveSender(caller, { etutYonetim: true }); // Aşama 601
   const summary = await deliver(sender, caller, items, deadline);
   return { ok: true, total: items.length, teachers: notes, ...summary };
 }
@@ -1124,6 +1126,41 @@ async function kurumIdForSender(teacher) {
 }
 // Aşama 83: kurumun adı ve logosu (e-posta başlığı) — kısa süre önbellekte tutulur
 const kurumBrandCache = new Map();
+// Aşama 601: kurumun e-posta şeridi renkleri ['#baslangic', '#bitis']; geçersizse null (eski mor şerit)
+const HEX_RE = /^#[0-9a-f]{6}$/;
+function epostaRenk(v) {
+  if (!Array.isArray(v) || v.length !== 2) return null;
+  const a = String(v[0] || '').toLowerCase();
+  const b = String(v[1] || '').toLowerCase();
+  return HEX_RE.test(a) && HEX_RE.test(b) ? [a, b] : null;
+}
+// Bitiş renginin canlı, açık tonu: şeridin ortası (turuncu › parlak lacivert › koyu lacivert)
+function ortaTon(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) / 255;
+  let g = ((n >> 8) & 255) / 255;
+  let b = (n & 255) / 255;
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  let h = 0;
+  const l0 = (mx + mn) / 2;
+  const d = mx - mn;
+  let s0 = d === 0 ? 0 : l0 > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  if (d) h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+  const s = Math.max(s0, 0.65);
+  const l = Math.min(0.6, l0 + 0.18);
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  const to = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return `#${to(r)}${to(g)}${to(b)}`;
+}
+/** Şerit hücresinin başı: düz renk (bgcolor, Outlook) + soldan sağa geçiş (Gmail, telefon) */
+function seritStili(renk) {
+  const [a, b] = renk;
+  return `<td bgcolor="${b}" style="background:${b};background-image:linear-gradient(100deg,${a} 0%,${ortaTon(b)} 50%,${b} 100%);padding:18px 24px;`;
+}
 async function kurumBrandFor(kid) {
   if (!kid) return null;
   const hit = kurumBrandCache.get(kid);
@@ -1132,12 +1169,16 @@ async function kurumBrandFor(kid) {
   try {
     let k;
     try {
-      k = await rest(`kurumlar?select=name,logo&id=eq.${encodeURIComponent(kid)}`, { token: 'service' });
+      k = await rest(`kurumlar?select=name,logo,eposta_renk&id=eq.${encodeURIComponent(kid)}`, { token: 'service' }); // Aşama 601
     } catch {
-      k = await rest(`kurumlar?select=name&id=eq.${encodeURIComponent(kid)}`, { token: 'service' }); // logo sütunu yoksa (82 öncesi)
+      try {
+        k = await rest(`kurumlar?select=name,logo&id=eq.${encodeURIComponent(kid)}`, { token: 'service' }); // 601 SQL'i yoksa
+      } catch {
+        k = await rest(`kurumlar?select=name&id=eq.${encodeURIComponent(kid)}`, { token: 'service' }); // logo sütunu yoksa (82 öncesi)
+      }
     }
     const r = k && k[0];
-    if (r) v = { name: String(r.name || ''), logo: typeof r.logo === 'string' ? r.logo : '' };
+    if (r) v = { name: String(r.name || ''), logo: typeof r.logo === 'string' ? r.logo : '', renk: epostaRenk(r.eposta_renk) };
   } catch {
     v = null;
   }
@@ -1193,7 +1234,23 @@ async function kurumSender(teacher) {
 async function resolveSender(teacher, opts = {}) {
   // Aşama 159: unvan bilgisi gönderen hesabıyla AYNI ANDA okunur (ek bekleme yok); okunamazsa yalnız ad kalır
   const [acc, info] = await Promise.all([resolveSenderAccount(teacher || {}), senderInfoFor(teacher || {})]);
-  const s = withSignature(acc, teacher || {}, info);
+  const s0 = await resolveSenderBrand(withSignature(acc, teacher || {}, info), teacher, opts);
+  // Aşama 601: rehberliğin kurduğu etüdün e-postaları (ve etüde yazılmamış öğrenciler) "<Kurum> Yönetim" adıyla gider
+  const yonetim = opts.etutYonetim === 'hep' || (opts.etutYonetim && unvanOf(info) === 'Rehberlik Öğretmeni');
+  return yonetim ? yonetimGondereni(s0) : s0;
+}
+// Aşama 601: "İSABET ORTAOKULU" → "İsabet Ortaokulu Yönetim" yalnız "Kimden" adında; şeritte kurum adı aynen kalır.
+// Kurum adı bilinmiyorsa (kurumsuz gönderen) gönderen olduğu gibi kalır.
+function yonetimAdi(kurumAdi) {
+  const ad = String(kurumAdi || '').trim().split(/\s+/).filter(Boolean).map(capTr).join(' ');
+  if (!ad) return '';
+  return /\sYönetim$/.test(ad) || ad === 'Yönetim' ? ad : `${ad} Yönetim`;
+}
+function yonetimGondereni(s) {
+  const ad = s && yonetimAdi(s.brandName);
+  return ad ? { ...s, fromName: ad } : s;
+}
+async function resolveSenderBrand(s, teacher, opts) {
   // Aşama 273: kurum hesabında yalnız öğretmenin kendi yazdığı e-postada yanıt öğretmene gider
   if (s && s.via === 'kurum') return opts.kisisel && s.ogretmenYanit ? { ...s, replyTo: s.ogretmenYanit } : s;
   if (!s) return s;
@@ -2468,9 +2525,16 @@ async function gonder(sender, senderMeta, items, deadline, opts, sms) {
       ? `<img src="${esc(logoSrc)}" alt="" width="28" height="28" style="display:inline-block;vertical-align:middle;width:28px;height:28px;border:0;border-radius:6px;background:#ffffff;padding:2px;margin-right:10px;object-fit:contain">`
       : '';
     const to = `letter-spacing:.3px">${img}<span style="vertical-align:middle">${esc(sender.brandName || env().schoolName)}</span></td>`;
+    // Aşama 601: kurumun e-posta renkleri seçildiyse mor şerit yerine bu renkler (kurum adı ve logo aynen)
+    let serit = null;
+    try {
+      const b = sender.brandKid ? await kurumBrandFor(sender.brandKid) : null;
+      serit = b && b.renk ? seritStili(b.renk) : null;
+    } catch {}
     for (const it of queue) {
       if (typeof it.html !== 'string' || !it.html.includes(from)) continue;
       it.html = it.html.replace(from, to);
+      if (serit) it.html = it.html.replace(SERIT_TD, serit);
     }
   }
 
@@ -3500,7 +3564,7 @@ async function actionEtutReminders(req, deadline) {
       continue;
     }
     try {
-      const sender = await resolveSender(g.owner);
+      const sender = await resolveSender(g.owner, { etutYonetim: true }); // Aşama 601
       const summary = await deliver(sender, g.owner, g.items, deadline, { partialHourly: true });
       if (summary) out.total = mergeSummaries(out.total, summary);
     } catch (err) {
@@ -3852,7 +3916,8 @@ async function actionEtutEksik(req, deadline) {
     if (bos.length) await etutRpc('etut_eksik_isaretle', { p_tarih: tarih, p_kayitlar: bos });
     if (!items.length) continue;
     out.ogretmen += items.length;
-    if (await aktGonder(kurumId, items, deadline, out)) await etutRpc('etut_eksik_isaretle', { p_tarih: tarih, p_kayitlar: dolu });
+    // Aşama 601: rehberliğin etütleri hakkında: "<Kurum> Yönetim" adıyla gider
+    if (await aktGonder(kurumId, items, deadline, out, { etutYonetim: 'hep' })) await etutRpc('etut_eksik_isaretle', { p_tarih: tarih, p_kayitlar: dolu });
   }
   return out;
 }
@@ -5549,9 +5614,9 @@ function aktAlicilar(list) {
   return out;
 }
 /** Kurum adına gönderir; tamamı gittiyse true (gitmeyen olursa işaretlenmez, sonraki turda yeniden denenir; gidenler tekrar gitmez) */
-async function aktGonder(kurumId, items, deadline, out) {
+async function aktGonder(kurumId, items, deadline, out, opts = {}) {
   const owner = { authId: null, name: '', email: '', kurumId };
-  const sender = await resolveSender(owner);
+  const sender = await resolveSender(owner, opts);
   const summary = await deliver(sender, owner, items, deadline);
   if (!summary) return true;
   out.sent += summary.sent || 0;
@@ -5735,7 +5800,7 @@ async function actionEtutCreated(caller, body, req, deadline) {
   }
   const teacherResult = teacherResults[0] || { status: 'none' };
   void teacher;
-  const sender = await resolveSender(caller);
+  const sender = await resolveSender(caller, { etutYonetim: true }); // Aşama 601
   const summary = await deliver(sender, caller, items, deadline);
   return {
     ok: true,
@@ -5802,7 +5867,7 @@ async function actionEtutTeacherOnly(kind, caller, body, req, deadline) {
       }
     } else if (changes.length) currentList.forEach((t) => push('etut-changed', t));
   }
-  const sender = await resolveSender(caller);
+  const sender = await resolveSender(caller, { etutYonetim: true }); // Aşama 601
   const summary = await deliver(sender, caller, items, deadline);
   return { ok: true, total: items.length, teachers: notes, ...summary };
 }

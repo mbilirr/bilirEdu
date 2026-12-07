@@ -20,6 +20,7 @@ import {
   type KurumRow,
 } from '../../lib/kurumSettings';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
+import { EpostaRengi } from './EpostaRengi'; // Aşama 601
 
 // ============================================================================
 // KURUM AYARLARI (Aşama 82)
@@ -513,6 +514,8 @@ export const KurumSettingsPanel: React.FC<{ kurumId?: string; part?: 'all' | 'ge
                 Gmail'de iki adımlı doğrulama ve "Uygulama şifresi" gerekir.
                 <InfoTip text='Bağlanınca kurumdaki bütün e-postalar bu adresten gider; yanıtlar da bu adrese gelir. Yalnız öğretmenin kendi yazdığı duyurularda yanıt öğretmene gider.' />
               </p>
+              {/* Aşama 601: e-postanın üst şeridinin rengi */}
+              <EpostaRengi kurumId={kurum.id} kurumAdi={kurum.name} logo={kurum.logo} />
             </section>
             )}
 
