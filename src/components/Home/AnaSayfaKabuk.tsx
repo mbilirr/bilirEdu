@@ -84,6 +84,15 @@ interface Props {
 export const AnaSayfaKabuk: React.FC<Props> = ({ currentTeacher, menu, unreadMessages = 0, onNavigate, panelLabel, panel, tema = 'yonetici', sinif, children, overlay }) => {
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Aşama 611: yönetici sayfası (sistem sahibi, kurum yöneticisi) açıkken kök öğeye işaret: gece paleti üst çubuk ve alt bilgi
+  // dahil yeşil aileye geçer (anaSayfaKabuk.css). :has() yerine sınıf: büyük sayfalarda stil hesabı yükü olmasın.
+  useEffect(() => {
+    if (tema === 'odak') return;
+    const kok = document.documentElement;
+    kok.classList.add('yonetici-sayfa');
+    return () => kok.classList.remove('yonetici-sayfa');
+  }, [tema]);
+
   // Sol menü ve panel üst menünün hemen altında sabit durur: üst menünün yüksekliği ölçülür (kurum şeridi vb. dahil)
   // Aşama 460: alt bilginin yüksekliği de ölçülür (--ak-alt): sayfanın sonunda yapışkan menü alt bilgi kadar yukarı itilip
   // ilk simge üst menünün altına girmesin.

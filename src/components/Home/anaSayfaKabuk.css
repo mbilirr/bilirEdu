@@ -34,10 +34,11 @@
   --paper: var(--color-canvas); --paper-2: var(--color-surface); --paper-3: var(--color-surface-2);
   --line: var(--color-line); --line-2: var(--color-line-strong);
   --fg: var(--color-fg); --fg-2: var(--color-fg-2); --muted: var(--color-muted); --subtle: var(--color-subtle);
-  /* Aşama 378: koyu yeşil panel gece sayfanın lacivert zemininde ayrı renk lekesi gibi duruyordu; panel ve şerit artık
-     sitenin koyu yüzey tonlarında (lacivert), zeminden ince çizgi ve bir ton açıklıkla ayrışır. Bakır vurgu kalır. */
-  --ink: var(--color-surface); --ink-2: #0e131d; --ink-line: rgb(255 255 255 / .07);
-  --ink-fg: var(--color-fg); --ink-muted: var(--color-muted); --ink-soft: #c3cbdc; --ink-note: var(--color-subtle);
+  /* Aşama 378: koyu yeşil panel lacivert zeminde leke gibi duruyordu → lacivert yapılmıştı.
+     Aşama 611 (Mustafa: "yeşili daha çok sevdim"): sayfa, üst çubuk ve alt bilgi gece yeşil aileye geçer (aşağıda
+     :root.yonetici-sayfa); panel derin zümrüt, şerit en koyu ton. Dikiş ve leke yok; bakır vurgu kalır. */
+  --ink: #0f2e23; --ink-2: #0b2219; --ink-line: rgb(127 209 168 / .13);
+  --ink-fg: var(--color-fg); --ink-muted: var(--color-muted); --ink-soft: #c3d4ca; --ink-note: var(--color-subtle);
   --copper-soft: #3a2a18; --copper-fg: #e8b880; --red-soft: #3a1d17; --red: #ef8a74; --green-soft: #15301f; --green: #7fd1a8; --blue-soft: #132a35; --blue: #7cc0de;
   --btn-dark: var(--color-fg); --on-ink-btn: var(--color-canvas);
   --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 calc(0.5 * var(--ak-rem)) calc(1.5 * var(--ak-rem)) calc(-0.625 * var(--ak-rem)) rgb(0 0 0 / .5);
@@ -321,3 +322,28 @@
   --smg-kilavuz: rgb(255 255 255 / .12);
 }
 .ak .smg .secili .smg-ust .ikon { box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
+
+/* Aşama 611: GECE YEŞİLİ — yalnız yönetici sayfaları (sistem sahibi, kurum yöneticisi) açıkken. Sitenin koyu renk
+   değişkenleri yeşil-siyah aileye döner: sayfa, kartlar, üst çubuk, alt bilgi ve pencereler tek aile (eski denemelerdeki
+   zeytin çamuru ve lacivert üstünde yeşil leke olmasın). Yazılar ölçüldü: fg 15:1, muted 7,3:1, subtle 5,3:1 (yüzey-2'de). */
+:root.yonetici-sayfa[data-theme="dark"] {
+  --color-canvas: #08120e;
+  --color-surface: #0e1b16;
+  --color-surface-2: #13241d;
+  --color-surface-3: #1a2e26;
+  --color-line: #1a2e26;
+  --color-line-strong: #24403a;
+  --color-fg: #e7f0ea;
+  --color-fg-2: #c3d4ca;
+  --color-muted: #93ada0;
+  --color-subtle: #7f9a8d;
+}
+:root.yonetici-sayfa[data-theme="dark"] body::before {
+  background-image:
+    radial-gradient(1200px 420px at 50% -120px, rgb(52 211 153 / .07), transparent 70%),
+    radial-gradient(rgb(231 240 234 / .05) 1px, transparent 1px);
+}
+:root[data-theme="dark"] .ak:not(.ak-odak) .ak-panel {
+  background: radial-gradient(130% 70% at 0% 0%, #134232 0%, var(--ink) 55%);
+}
+
