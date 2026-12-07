@@ -267,8 +267,9 @@ export function ozetHesapla(v, now = Date.now()) {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sayi = (n, en = 2) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('tr-TR', { maximumFractionDigits: en }));
 
-const CSS = `:root{--bg:#f3f5f9;--surface:#fff;--surface-2:#eaeef5;--fg:#0f172a;--muted:#5b6679;--subtle:#8b96aa;--line:#e2e7f0;--line-2:#cdd5e2;--accent:#0f172a;--accent-fg:#fff;--hi:#4f46e5;--ok:#0f8a5f;--ok-soft:#dff5ec;--warn:#b45309;--warn-soft:#fdf1dc;--bad:#be123c;--bad-soft:#fde8ee;--gol:0 1px 2px rgb(15 23 42/.04),0 4px 16px -4px rgb(15 23 42/.06);--serif:Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0f18;--surface:#131926;--surface-2:#1b2333;--fg:#e8edf7;--muted:#93a0b8;--subtle:#64708a;--line:#212a3b;--line-2:#2e3a50;--accent:#e8edf7;--accent-fg:#0b0f18;--hi:#818cf8;--ok:#34d399;--ok-soft:#0f2a22;--warn:#fbbf24;--warn-soft:#2a2210;--bad:#fb7185;--bad-soft:#2b1219;--gol:0 1px 2px rgb(0 0 0/.3),0 8px 24px -8px rgb(0 0 0/.4)}}
+// Aşama 603: --subtle 463 değerleri (açık #667184, koyu #8290a9; eski 3,0:1), olumlu çip yazısı --ok-fg (4,7:1), gün adı 11 px
+const CSS = `:root{--bg:#f3f5f9;--surface:#fff;--surface-2:#eaeef5;--fg:#0f172a;--muted:#5b6679;--subtle:#667184;--line:#e2e7f0;--line-2:#cdd5e2;--accent:#0f172a;--accent-fg:#fff;--hi:#4f46e5;--ok:#0f8a5f;--ok-fg:#0f7a54;--ok-soft:#dff5ec;--warn:#b45309;--warn-soft:#fdf1dc;--bad:#be123c;--bad-soft:#fde8ee;--gol:0 1px 2px rgb(15 23 42/.04),0 4px 16px -4px rgb(15 23 42/.06);--serif:Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f18;--surface:#131926;--surface-2:#1b2333;--fg:#e8edf7;--muted:#93a0b8;--subtle:#8290a9;--line:#212a3b;--line-2:#2e3a50;--accent:#e8edf7;--accent-fg:#0b0f18;--hi:#818cf8;--ok:#34d399;--ok-fg:#34d399;--ok-soft:#0f2a22;--warn:#fbbf24;--warn-soft:#2a2210;--bad:#fb7185;--bad-soft:#2b1219;--gol:0 1px 2px rgb(0 0 0/.3),0 8px 24px -8px rgb(0 0 0/.4)}}
 *{box-sizing:border-box}html{font-size:15px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased;line-height:1.45}
 .sayfa{max-width:440px;margin:0 auto;padding:8px 0 24px}
@@ -293,11 +294,13 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webk
 .sayi small{font-size:11px;color:var(--muted)}
 .sayi.bad b{color:var(--bad)}.sayi.warn b{color:var(--warn)}
 .gunler{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:10px}
-.gun{text-align:center;font-size:10px;color:var(--muted)}
+.gun{text-align:center;font-size:11px;color:var(--muted)}
 .gun i{display:flex;gap:2px;margin-top:4px;min-height:14px}
 .gun u{flex:1;min-width:0;height:14px;border-radius:2px;background:var(--ok);text-decoration:none}
 .gun u.absent{background:var(--bad)}.gun u.late{background:var(--warn)}.gun u.excused{background:var(--line-2)}
 .gun i:empty{background:var(--surface-2);border-radius:2px}
+.gun u{display:grid;place-items:center;color:var(--bg);font-size:9px;font-weight:700;line-height:1}.gun u.absent::after{content:'\\2715'}.gun u.late::after{content:'!'}.gun u.excused::after{content:'i';color:var(--muted)}
+.lejant{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;font-size:11px;color:var(--muted)}.lejant span{display:inline-flex;align-items:center;gap:4px}.lejant u{width:10px;height:10px;border-radius:2px;background:var(--ok);display:inline-block}.lejant u.absent{background:var(--bad)}.lejant u.late{background:var(--warn)}.lejant u.excused{background:var(--line-2)}
 .not{margin:8px 0 0;font-size:11px;color:var(--muted)}
 .satir{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}
 .satir:first-of-type{border-top:0}
@@ -305,7 +308,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webk
 .satir .ad b,.satir .ad small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .satir .ad small{color:var(--muted);font-size:11px;font-weight:400}
 .cip{height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;display:inline-flex;align-items:center;flex:none}
-.cip.ok{background:var(--ok-soft);color:var(--ok)}.cip.bad{background:var(--bad-soft);color:var(--bad)}.cip.warn{background:var(--warn-soft);color:var(--warn)}.cip.n{background:var(--surface-2);color:var(--muted)}
+.cip.ok{background:var(--ok-soft);color:var(--ok-fg)}.cip.bad{background:var(--bad-soft);color:var(--bad)}.cip.warn{background:var(--warn-soft);color:var(--warn)}.cip.n{background:var(--surface-2);color:var(--muted)}
 .cubuk{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin:10px 0 6px}
 .cubuk i{display:block;height:100%;background:var(--hi);border-radius:999px}
 .buyuk{font-family:var(--serif);font-size:40px;line-height:1}
@@ -333,17 +336,31 @@ export const KAPALI_YAZI = 'Okulunuz veli görünümünü şu an kullanmıyor. B
 
 function devamKart(d, hf) {
   if (!d.ders) return `<p class="bos">${hf} alınmış ders yoklaması yok.</p>`;
-  const gun = d.gunler.map((g) => `<div class="gun">${esc(g.gun)}<i>${g.dersler.map((s) => `<u class="${esc(s)}"></u>`).join('')}</i></div>`).join('');
-  return `<div class="sayilar"><div class="sayi"><b>${d.ders}</b><small>derste</small></div><div class="sayi${d.gelmedi ? ' bad' : ''}"><b>${d.gelmedi}</b><small>gelmedi</small></div><div class="sayi${d.gec ? ' warn' : ''}"><b>${d.gec}</b><small>geç</small></div></div><div class="gunler">${gun}</div>${d.izinli ? `<p class="not">${d.izinli} derste izinli (gri).</p>` : ''}`;
+  // Aşama 603: kutular yalnız renkle değil, simge (✕ gelmedi, ! geç, i izinli) ve okunur adla; altında küçük lejant
+  const AD = { present: 'Geldi', absent: 'Gelmedi', late: 'Geç', excused: 'İzinli' };
+  const gun = d.gunler.map((g) => `<div class="gun">${esc(g.gun)}<i>${g.dersler.map((s) => `<u class="${esc(s)}" title="${esc(AD[s] || s)}" aria-label="${esc(AD[s] || s)}"></u>`).join('')}</i></div>`).join('');
+  const lejant = `<p class="lejant" aria-hidden="true"><span><u></u>geldi</span><span><u class="absent"></u>gelmedi</span><span><u class="late"></u>geç</span>${d.izinli ? '<span><u class="excused"></u>izinli</span>' : ''}</p>`;
+  return `<div class="sayilar"><div class="sayi"><b>${d.ders}</b><small>derste</small></div><div class="sayi${d.gelmedi ? ' bad' : ''}"><b>${d.gelmedi}</b><small>gelmedi</small></div><div class="sayi${d.gec ? ' warn' : ''}"><b>${d.gec}</b><small>geç</small></div></div><div class="gunler">${gun}</div>${lejant}${d.izinli ? `<p class="not">${d.izinli} derste izinli.</p>` : ''}`;
 }
 function listeKart(l, bosYazi, satir) {
   if (!l.toplam) return `<p class="bos">${esc(bosYazi)}</p>`;
   return l.satirlar.map(satir).join('') + (l.fazla ? `<p class="not">+${l.fazla} tane daha</p>` : '');
 }
+// Aşama 603: sayının okunuşuna göre iyelik eki ("%23'ü", "%40'ı", "%50'si"; eskiden hep "'i" yazılıyordu)
+const EK_BIRLER = ['', "'i", "'si", "'ü", "'ü", "'i", "'sı", "'si", "'i", "'u"];
+const EK_ONLAR = ['', "'u", "'si", "'u", "'ı", "'si", "'ı", "'i", "'i", "'ı"];
+export function yuzdeEki(n) {
+  const x = Math.abs(Math.round(Number(n) || 0));
+  if (x === 0) return "'ı";
+  if (x % 1000 === 0) return "'i";
+  if (x % 100 === 0) return "'ü";
+  if (x % 10) return EK_BIRLER[x % 10];
+  return EK_ONLAR[(x % 100) / 10];
+}
 function soruKart(s, hf) {
   if (!s.cozulen && !s.hedef) return `<p class="bos">${hf} soru kaydı yok.</p>`;
-  const ust = s.hedef ? `<div class="buyuk">${sayi(s.cozulen, 0)}<small>/ ${sayi(s.hedef, 0)} soru</small></div><div class="cubuk" role="img" aria-label="Hedefin yüzde ${s.yuzde}'i"><i style="width:${s.yuzde}%"></i></div>` : `<div class="buyuk">${sayi(s.cozulen, 0)}<small>soru</small></div>`;
-  const alt = [s.hedef ? `Hedefin %${s.yuzde}'i` : `${hf} soru hedefi verilmedi`, s.enCok && s.enCok[1] ? `en çok ${esc(s.enCok[0])} (${sayi(s.enCok[1], 0)})` : ''].filter(Boolean).join(' · ');
+  const ust = s.hedef ? `<div class="buyuk">${sayi(s.cozulen, 0)}<small>/ ${sayi(s.hedef, 0)} soru</small></div><div class="cubuk" role="img" aria-label="Hedefin yüzde ${s.yuzde}${yuzdeEki(s.yuzde)}"><i style="width:${s.yuzde}%"></i></div>` : `<div class="buyuk">${sayi(s.cozulen, 0)}<small>soru</small></div>`;
+  const alt = [s.hedef ? `Hedefin %${s.yuzde}${yuzdeEki(s.yuzde)}` : `${hf} soru hedefi verilmedi`, s.enCok && s.enCok[1] ? `en çok ${esc(s.enCok[0])} (${sayi(s.enCok[1], 0)})` : ''].filter(Boolean).join(' · ');
   return `${ust}<p class="alt" style="margin:${s.hedef ? 0 : '8px 0 0'}">${alt}</p>`;
 }
 function haftaKartlari(w, gecen) {

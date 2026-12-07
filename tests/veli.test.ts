@@ -131,3 +131,18 @@ test('SMS metninde ad ve numara yok; önizleme botları sayılmaz', () => {
   assert.ok(v.onizlemeBotu('WhatsApp/2.23.20.0') && v.onizlemeBotu('facebookexternalhit/1.1'));
   assert.ok(!v.onizlemeBotu('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'));
 });
+
+// Aşama 603: yüzde iyelik eki sayının okunuşuna göre
+test('yüzde eki: okunuşa göre', () => {
+  const ek = (n: number) => v.yuzdeEki(n);
+  assert.equal(ek(23), "'ü");
+  assert.equal(ek(40), "'ı");
+  assert.equal(ek(50), "'si");
+  assert.equal(ek(6), "'sı");
+  assert.equal(ek(9), "'u");
+  assert.equal(ek(10), "'u");
+  assert.equal(ek(100), "'ü");
+  assert.equal(ek(1), "'i");
+  assert.equal(ek(0), "'ı");
+  assert.equal(ek(72), "'si");
+});
