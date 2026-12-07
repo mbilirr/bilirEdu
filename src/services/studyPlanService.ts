@@ -959,6 +959,8 @@ export interface ApplyResult {
   skipped: number;
   notAllowed: number;
   failed: Array<{ studentId: string; message: string }>;
+  /** Aşama 622: başka koçun koçluk öğrencileri (planlarını yalnız koçları verir) — denenmeden ayrılır, hata sayılmaz */
+  koc: Array<{ studentId: string; kocAd: string }>;
 }
 const itemKey = (i: { day: number; subject: string; book: string; note: string }) =>
   `${i.day}|${i.subject}|${i.book.toLocaleLowerCase('tr-TR')}|${i.note.toLocaleLowerCase('tr-TR')}`;
@@ -973,11 +975,17 @@ export async function applyPlan(opts: {
   senderName: string;
   canUseSubject: (subject: string) => boolean;
 }): Promise<ApplyResult> {
-  const out: ApplyResult = { students: 0, added: 0, skipped: 0, notAllowed: 0, failed: [] };
+  const out: ApplyResult = { students: 0, added: 0, skipped: 0, notAllowed: 0, failed: [], koc: [] };
+  // Aşama 622: sınıf modundaki gibi koçluk öğrencileri önceden ayrılır (veritabanı reddetmeden; sonuçta bilgi notu)
+  const kocta = await kocaBagliOgrenciler(opts.targetStudentIds);
   // Aşama 538: sınıf planından gelen görevler öğrenciye ayrıca kopyalanmaz (sınıf planı kendi "Başka haftaya kopyala"sıyla taşınır)
   const allowed = opts.items.filter((i) => opts.canUseSubject(i.subject) && !i.kaynakGorev);
   out.notAllowed = opts.items.length - allowed.length;
   for (const sid of opts.targetStudentIds) {
+    if (sid in kocta) {
+      out.koc.push({ studentId: sid, kocAd: kocta[sid] });
+      continue;
+    }
     try {
       const current = await loadPlan(sid, opts.targetWeek);
       const have = new Set(current.items.map(itemKey));

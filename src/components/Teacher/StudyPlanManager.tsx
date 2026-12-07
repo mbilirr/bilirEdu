@@ -1108,7 +1108,9 @@ const ApplyPlanModal: React.FC<{
 
   // Aşama 22: uygulamadan sonra e-posta / WhatsApp ile gönder (sınıfın tamamıysa toplu karne)
   const openDispatch = () => {
-    const ids = new Set(targets);
+    // Aşama 622: koçluk öğrencisi planı almadı; e-posta / WhatsApp listesine girmez, sınıfın tamamı sayılırken de dışarıda
+    const kocta = new Set((result?.koc || []).map((k) => k.studentId));
+    const ids = new Set(targets.filter((id) => !kocta.has(id)));
     let kind: PlanGroupKind = ids.size === 1 ? 'student' : 'students';
     let classId: string | undefined;
     if (classIds.length === 1) {
@@ -1116,7 +1118,7 @@ const ApplyPlanModal: React.FC<{
       const classStudents = students.filter((s) => s.classId === cid);
       // Aynı haftada kaynak öğrenci de o sınıftaysa karneye dahil edilir
       if (sameWeek && sourceStudent.classId === cid) ids.add(sourceStudent.id);
-      if (classStudents.length > 0 && classStudents.every((s) => ids.has(s.id))) {
+      if (classStudents.length > 0 && classStudents.every((s) => ids.has(s.id) || kocta.has(s.id))) {
         kind = 'class';
         classId = cid;
       }
@@ -1137,7 +1139,8 @@ const ApplyPlanModal: React.FC<{
       const r = await applyPlan({ items, targetStudentIds: targets, targetWeek, send, senderName, canUseSubject: canSubject });
       // Aşama 52: hemen gönderildiyse görevler öğrencilerin Soru Kaydet bölümüne de aktarılır
       if (send) {
-        await transferPlansForStudents(students.filter((s) => targets.includes(s.id)), targetWeek, canSubject);
+        const kocta = new Set(r.koc.map((k) => k.studentId)); // Aşama 622
+        await transferPlansForStudents(students.filter((s) => targets.includes(s.id) && !kocta.has(s.id)), targetWeek, canSubject);
         void dataService.syncPlanWeekStarts();
       }
       setResult(r);
@@ -1194,6 +1197,21 @@ const ApplyPlanModal: React.FC<{
             </div>
           )}
           {result.notAllowed > 0 && <p className="text-xs text-muted">Branşınız dışındaki {result.notAllowed} görev kopyalanmadı.</p>}
+          {/* Aşama 622: koçluk öğrencileri hata değil, bilgi */}
+          {result.koc.length > 0 && (
+            <div id="plan-apply-koc" className="rounded-xl bg-info-soft text-info-fg px-4 py-3 text-xs">
+              <p className="font-semibold">
+                {result.koc.length} öğrenci koçluk grubunda; haftalık planını koçu verir, bu öğrencilere uygulanmadı:
+              </p>
+              <p className="mt-1">
+                {result.koc
+                  .slice(0, 5)
+                  .map((k) => `${students.find((s) => s.id === k.studentId)?.name || 'Öğrenci'}${k.kocAd ? ` (koçu: ${k.kocAd})` : ''}`)
+                  .join(', ')}
+                {result.koc.length > 5 ? ` ve ${result.koc.length - 5} öğrenci daha` : ''}.
+              </p>
+            </div>
+          )}
           {result.failed.length > 0 && (
             <div role="alert" className="rounded-xl bg-danger-soft text-danger-fg px-4 py-3 text-xs space-y-1">
               <p className="font-bold">{result.failed.length} öğrenciye uygulanamadı:</p>
