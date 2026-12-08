@@ -149,9 +149,34 @@ test('yüzde eki: okunuşa göre', () => {
 
 // Aşama 612: haftanın tek cümlelik özeti
 test('veli hafta cümlesi', () => {
-  assert.equal(v.haftaCumlesi({ devam: { ders: 3, gelmedi: 1 }, odev: { toplam: 3, sorunlu: 1 }, soru: { cozulen: 65, hedef: 280, yuzde: 23 } }), "Bu hafta 3 ders yoklamasında 1 devamsızlık, 1 ödev gecikti, 65 soru çözdü (hedefin %23'ü).");
+  assert.equal(v.haftaCumlesi({ devam: { ders: 3, gelmedi: 1 }, odev: { toplam: 3, sorunlu: 1 }, soru: { cozulen: 65, hedef: 280, yuzde: 23 } }), "Bu hafta 3 ders yoklamasında 1 devamsızlık, 1 ödev tamamlanmadı, 65 soru çözdü (hedefin %23'ü).");
   assert.equal(v.haftaCumlesi({ devam: { ders: 4, gelmedi: 0 } }), 'Bu hafta 4 dersin hepsine katıldı.');
   assert.equal(v.haftaCumlesi({}), '');
   const html = v.veliSayfasi(VERI, SIMDI);
   assert.ok(html.includes('class="ozet"'));
+});
+
+// Aşama 625: öğretmenin kontrol sonucu veliye görünür (teslim durumundan önce gelir; not gitmez)
+test('veli ödev kontrol sonucu', () => {
+  const veri = {
+    ...VERI,
+    odev: [
+      { baslik: 'A', ders: 'Fen', son: '2026-11-18', verildi: '2026-11-17', teslim: null, kontrol: 'yapmadi' },
+      { baslik: 'B', ders: 'Fen', son: '2026-11-18', verildi: '2026-11-17', teslim: null, kontrol: 'getirmedi' },
+      { baslik: 'C', ders: 'Fen', son: '2026-11-19', verildi: '2026-11-17', teslim: 'on_time', kontrol: 'eksik' },
+      { baslik: 'D', ders: 'Fen', son: '2026-11-19', verildi: '2026-11-17', teslim: null, kontrol: 'yapti' },
+      { baslik: 'E', ders: 'Fen', son: '2026-11-19', verildi: '2026-11-17', teslim: 'late', kontrol: 'yapti' },
+      { baslik: 'F', ders: 'Fen', son: '2026-11-19', verildi: '2026-11-17', teslim: null, kontrol: 'izinli' },
+      { baslik: 'G', ders: 'Fen', son: '2026-11-19', verildi: '2026-11-17', teslim: null, kontrol: 'gelmedi' },
+    ],
+  };
+  const o = v.ozetHesapla(veri, SIMDI);
+  assert.equal(o.bu.odev.toplam, 7);
+  assert.equal(o.bu.odev.sorunlu, 2);
+  assert.deepEqual(o.bu.odev.satirlar.map((x: any) => x.yazi), ['Yapmadı', 'Getirmedi', 'İzinli']); // var olan sıra: kötü › nötr › uyarı › iyi
+  const tum = (veri.odev as any[]).map((x) => v.ozetHesapla({ ...veri, odev: [x] }, SIMDI).bu.odev.satirlar[0].yazi);
+  assert.deepEqual(tum, ['Yapmadı', 'Getirmedi', 'Eksik', 'Yaptı', 'Geç teslim', 'İzinli', 'Gelmedi']);
+  const html = v.veliSayfasi(veri, SIMDI);
+  assert.ok(html.includes('Yapmadı'));
+  assert.ok(html.includes('2 ödev tamamlanmadı'));
 });

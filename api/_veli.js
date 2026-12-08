@@ -162,7 +162,12 @@ export function gunlukHedef(ymd, hedefler) {
 
 // ----------------------------------------------------------------------------- özet
 const ODEV_SIRA = { bad: 0, n: 1, warn: 2, ok: 3 };
+// Aşama 625: öğretmenin kontrol sonucu (check_status) teslim durumundan önce gelir; ekrandaki etiketlerle aynı
+const ODEV_KONTROL = { yapmadi: ['bad', 'Yapmadı'], getirmedi: ['bad', 'Getirmedi'], eksik: ['warn', 'Eksik'], gelmedi: ['warn', 'Gelmedi'], izinli: ['n', 'İzinli'] };
 function odevDurum(o, bugun) {
+  const k = ODEV_KONTROL[o.kontrol];
+  if (k) return { cls: k[0], yazi: k[1] };
+  if (o.kontrol === 'yapti') return o.teslim === 'late' ? { cls: 'warn', yazi: 'Geç teslim' } : { cls: 'ok', yazi: 'Yaptı' };
   if (o.teslim === 'on_time') return { cls: 'ok', yazi: 'Teslim' };
   if (o.teslim === 'late') return { cls: 'warn', yazi: 'Geç teslim' };
   if (o.teslim === 'not_submitted') return { cls: 'bad', yazi: 'Teslim etmedi' };
@@ -209,7 +214,7 @@ export function ozetHesapla(v, now = Date.now()) {
         .filter((o) => !o.verildi || o.verildi <= bugun) // ileri tarihli (zamanlanmış) ödev henüz verilmedi
         .map((o) => ({ baslik: temiz(o.baslik) || 'Ödev', ders: temiz(o.ders), son: o.son || '', ...odevDurum(o, bugun) }))
         .sort((a, b) => ODEV_SIRA[a.cls] - ODEV_SIRA[b.cls] || a.son.localeCompare(b.son));
-      out.odev = { toplam: list.length, satirlar: list.slice(0, 3), fazla: Math.max(0, list.length - 3), sorunlu: list.filter((x) => x.cls === 'bad').length }; // Aşama 612: sorunlu = gecikti / teslim etmedi
+      out.odev = { toplam: list.length, satirlar: list.slice(0, 3), fazla: Math.max(0, list.length - 3), sorunlu: list.filter((x) => x.cls === 'bad').length }; // Aşama 612: sorunlu = gecikti / teslim etmedi · Aşama 625: + yapmadı / getirmedi
     }
     if (kartlar.has('soru')) {
       const gunluk = new Map();
@@ -363,7 +368,7 @@ export function haftaCumlesi(w) {
   if (!w) return '';
   const p = [];
   if (w.devam && w.devam.ders) p.push(w.devam.gelmedi ? `${w.devam.ders} ders yoklamasında ${w.devam.gelmedi} devamsızlık` : `${w.devam.ders} dersin hepsine katıldı`);
-  if (w.odev && w.odev.toplam) p.push(w.odev.sorunlu ? `${w.odev.sorunlu} ödev gecikti` : 'ödevlerde gecikme yok');
+  if (w.odev && w.odev.toplam) p.push(w.odev.sorunlu ? `${w.odev.sorunlu} ödev tamamlanmadı` : 'ödevlerde gecikme yok');
   if (w.soru && (w.soru.cozulen || w.soru.hedef)) p.push(w.soru.hedef ? `${sayi(w.soru.cozulen, 0)} soru çözdü (hedefin %${w.soru.yuzde}${yuzdeEki(w.soru.yuzde)})` : `${sayi(w.soru.cozulen, 0)} soru çözdü`);
   if (!p.length) return '';
   const c = `Bu hafta ${p.join(', ')}.`;
