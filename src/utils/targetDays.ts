@@ -258,7 +258,9 @@ export function gunHedefi(ymd: string, rows: Array<{ t: WeeklyQuestionTarget; re
   for (const x of rows) {
     if (x.t.subject || mirror.has(x.t)) continue;
     const r = x.res.rows.find((row) => row.ymd === ymd);
-    if (r && (!generalRow || r.target > generalRow.target)) generalRow = r;
+    // Aşama 637: genel hedefin o güne yazdığı 0 "hedef yok" demektir; ders/plan hedeflerini SIFIRLAMAZ.
+    //  (Pzt başlayan eski genel hedefin 0'lı günleri Cuma başlayan plan haftasına taşıyınca plan günleri "Hedef yok" görünüyordu.)
+    if (r && r.target > 0 && (!generalRow || r.target > generalRow.target)) generalRow = r;
   }
   if (generalRow) {
     const goal = Math.max(0, generalRow.target);

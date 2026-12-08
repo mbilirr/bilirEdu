@@ -89,7 +89,11 @@ export function computeMonthlyTargetPlan(studentId: string, year: number, month:
       if (flex && isPlanMirrorTarget(flex, monthTargets)) {
         // Aşama 64: plandaki sayılarla doldurulmuş hedef: o günün hedefi plandaki ders hedeflerinin toplamı
         daily = monthTargets.filter((o) => isPlanCountTarget(o)).reduce((a, o) => a + targetForDay(o, iso), 0);
-      } else if (flex) daily = targetForDay(flex, iso);
+      } else if (flex) {
+        daily = targetForDay(flex, iso);
+        // Aşama 637: genel hedefin 0 yazdığı gün planın soru sayıları geçerlidir (gunHedefi ile aynı kural)
+        if (daily <= 0) daily = monthTargets.filter((o) => isPlanCountTarget(o)).reduce((a, o) => a + targetForDay(o, iso), 0);
+      }
     }
     perDay[formatDateISO(d)] = daily;
     total += daily;
@@ -176,8 +180,38 @@ export const CHART_COLORS = {
   below: 'var(--seri-4)',
   zero: 'var(--seri-7)',
   target: 'var(--seri-10)',
-  noTarget: 'var(--color-subtle)', // hedef verilmeyen günde çözülen sorular
+  noTarget: 'var(--color-line-strong)', // Aşama 637: hedef verilmeyen gün = daire grafiğinin "Diğer" grisi (koyu gri sütun baskındı)
 };
+
+/**
+ * Aşama 637: günlük hedef artık günleri birbirine bağlayan kesikli çizgi DEĞİL; her sütunun üstünde o günün hedef çentiği.
+ * Neden: hedef gün gün değişir ve hedefsiz günde boşluk olur → çizgi "yarısı kopmuş" görünüyordu, sütun sayısının üstünden geçiyordu.
+ * Recharts <Line>'a yayılır: çizgi çizilmez (stroke none), yalnız nokta yerine yatay çentik çizilir; ipucu ve eksen aynen çalışır.
+ */
+const hedefCentigi = (genislik: number) => {
+  const Centik = (p: { cx?: number; cy?: number; value?: number | null; index?: number }) => {
+    if (p.cx == null || p.cy == null || p.value == null || !(Number(p.value) > 0)) return <g key={`hc-${p.index}`} />;
+    const y = Math.round(p.cy) + 0.5;
+    return (
+      <g key={`hc-${p.index}`} data-hedef-centigi>
+        <line x1={p.cx - genislik / 2} x2={p.cx + genislik / 2} y1={y} y2={y} stroke="var(--color-surface)" strokeWidth={6} strokeLinecap="round" />
+        <line x1={p.cx - genislik / 2} x2={p.cx + genislik / 2} y1={y} y2={y} stroke={CHART_COLORS.target} strokeWidth={3} strokeLinecap="round" />
+      </g>
+    );
+  };
+  return Centik;
+};
+export const hedefCizgisiAyar = (dar: boolean) => ({
+  type: 'linear' as const,
+  dataKey: 'dayTarget',
+  name: 'Günlük hedef',
+  stroke: 'none',
+  connectNulls: false,
+  dot: hedefCentigi(dar ? 26 : 62),
+  activeDot: hedefCentigi(dar ? 30 : 68),
+  isAnimationActive: false,
+  legendType: 'none' as const,
+});
 
 /** Haftalık grafiğin açıklaması (iki ekranda aynı). targetText: "Günlük hedef (50)" vb. */
 export const WeeklyChartLegend: React.FC<{ targetText: string; mode: 'bar' | 'area'; showNoTarget?: boolean }> = ({
@@ -208,8 +242,9 @@ export const WeeklyChartLegend: React.FC<{ targetText: string; mode: 'bar' | 'ar
         <span className="w-3 h-3 rounded inline-block" style={{ background: CHART_COLORS.met }} /> Çözülen Soru
       </span>
     )}
-    <span className="flex items-center gap-1.5 text-warning-fg">
-      <span className="w-4 border-t-2 border-dashed border-warning inline-block" /> {targetText}
+    {/* Aşama 637: açıklama grafikteki hedef çentiğiyle aynı renk ve biçimde (eskiden turuncu kesikli yazıyor, çizgi indigo çiziliyordu) */}
+    <span className="flex items-center gap-1.5 text-fg-2">
+      <span className="w-4 h-[3px] rounded-full inline-block" style={{ background: CHART_COLORS.target }} /> {targetText}
     </span>
   </div>
 );

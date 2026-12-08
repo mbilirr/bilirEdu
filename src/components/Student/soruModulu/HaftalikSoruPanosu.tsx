@@ -5,7 +5,7 @@ import { dataService } from '../../../services/dataService';
 import { StudentTargetCards } from '../StudentTargetCards';
 import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
 import { targetDayStatusText, weekGoalLegendText, type TargetDayRow } from '../../../utils/targetDays';
-import { shortTurkishDate, CELL_LABEL, CHART_ANIMATE, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, WeeklyChartLegend } from './ortak';
+import { shortTurkishDate, CELL_LABEL, CHART_ANIMATE, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, WeeklyChartLegend, hedefCizgisiAyar } from './ortak';
 import { useSoruModuluBaglam } from './useSoruModulu';
 import { dersStil } from '../../../lib/dersRenk'; // Aşama 637
 
@@ -146,7 +146,7 @@ export function HaftalikSoruPanosu() {
               </div>
             </div>
 
-            <div className="h-72 sm:h-80 w-full bg-surface-2 rounded-xl p-2 sm:p-3 border border-line">
+            <div className="h-72 sm:h-80 w-full rounded-xl">
               {chartsReady && (
               <ResponsiveContainer width="100%" height="100%">
                 {chartVisualType === 'bar' ? (
@@ -199,19 +199,7 @@ export function HaftalikSoruPanosu() {
                       })}
                     </Bar>
                     {/* Günlük hedef: yalnızca hedef verilen günlerde (gün gün farklı olabilir) */}
-                    <Line
-                      type="linear"
-                      dataKey="dayTarget"
-                      name="Günlük hedef"
-                      stroke={CHART_COLORS.target}
-                      strokeWidth={2}
-                      strokeDasharray="5 4"
-                      connectNulls={false}
-                      dot={{ r: 4, fill: CHART_COLORS.target, stroke: 'var(--color-surface)', strokeWidth: 1.5 }}
-                      activeDot={{ r: 5, fill: CHART_COLORS.target }}
-                      isAnimationActive={false}
-                      legendType="none"
-                    />
+                    <Line {...hedefCizgisiAyar(isNarrow)} /> {/* Aşama 637: gün gün hedef çentiği */}
                   </ComposedChart>
                 ) : (
                   <ComposedChart
@@ -265,19 +253,7 @@ export function HaftalikSoruPanosu() {
                       />
                     </Area>
                     {/* Günlük hedef: yalnızca hedef verilen günlerde (gün gün farklı olabilir) */}
-                    <Line
-                      type="linear"
-                      dataKey="dayTarget"
-                      name="Günlük hedef"
-                      stroke={CHART_COLORS.target}
-                      strokeWidth={2}
-                      strokeDasharray="5 4"
-                      connectNulls={false}
-                      dot={{ r: 4, fill: CHART_COLORS.target, stroke: 'var(--color-surface)', strokeWidth: 1.5 }}
-                      activeDot={{ r: 5, fill: CHART_COLORS.target }}
-                      isAnimationActive={false}
-                      legendType="none"
-                    />
+                    <Line {...hedefCizgisiAyar(isNarrow)} /> {/* Aşama 637: gün gün hedef çentiği */}
                   </ComposedChart>
                 )}
               </ResponsiveContainer>

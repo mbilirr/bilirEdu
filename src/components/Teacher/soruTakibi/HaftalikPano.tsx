@@ -5,7 +5,7 @@ import { weekGoalLegendText } from '../../../utils/targetDays'; // Aşama 527
 import { dataService } from '../../../services/dataService';
 import { TargetSummaryTable } from '../../Student/TargetSummaryTable';
 import { PlanWallGrid } from '../../Student/StudentTargetCards';
-import { shortTurkishDate, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS } from '../../Student/soruModulu/ortak';
+import { shortTurkishDate, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, hedefCizgisiAyar } from '../../Student/soruModulu/ortak';
 import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
 import { useSoruTakibiBaglam } from './useSoruTakibi';
 import { HaftaKartlari } from './HaftaKartlari'; // Aşama 528
@@ -135,7 +135,7 @@ export function HaftalikPano() {
                       <h4 className="text-base font-bold text-fg tracking-tight">
                         Günlük Soru Çözüm ve Hedef Dağılım Grafiği
                       </h4>
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-fg text-surface">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-surface-2 text-fg-2 border border-line">
                         {weeklyAnalytics.studentName}
                       </span>
                     </div>
@@ -174,7 +174,7 @@ export function HaftalikPano() {
                 </div>
 
                 {/* Chart Plot Area with Light Gray Background */}
-                <div className="h-80 w-full bg-surface-2 rounded-xl p-3 border border-line">
+                <div className="h-80 w-full rounded-xl">
                   <ResponsiveContainer width="100%" height="100%">
                     {chartVisualType === 'bar' ? (
                       <ComposedChart
@@ -234,19 +234,7 @@ export function HaftalikPano() {
                           })}
                         </Bar>
                         {/* Aşama 525: günlük hedef gün gün (öğrenci ekranı ve gün kutularıyla aynı); hedef verilmeyen günde çizilmez */}
-                        <Line
-                          type="linear"
-                          dataKey="dayTarget"
-                          name="Günlük hedef"
-                          stroke={CHART_COLORS.target}
-                          strokeWidth={2}
-                          strokeDasharray="5 4"
-                          connectNulls={false}
-                          dot={{ r: 4, fill: CHART_COLORS.target, stroke: 'var(--color-surface)', strokeWidth: 1.5 }}
-                          activeDot={{ r: 5, fill: CHART_COLORS.target }}
-                          isAnimationActive={false}
-                          legendType="none"
-                        />
+                        <Line {...hedefCizgisiAyar(isNarrow)} /> {/* Aşama 637: gün gün hedef çentiği */}
                       </ComposedChart>
                     ) : (
                       <ComposedChart
@@ -300,19 +288,7 @@ export function HaftalikPano() {
                           />
                         </Area>
                         {/* Aşama 525: günlük hedef gün gün (öğrenci ekranı ve gün kutularıyla aynı); hedef verilmeyen günde çizilmez */}
-                        <Line
-                          type="linear"
-                          dataKey="dayTarget"
-                          name="Günlük hedef"
-                          stroke={CHART_COLORS.target}
-                          strokeWidth={2}
-                          strokeDasharray="5 4"
-                          connectNulls={false}
-                          dot={{ r: 4, fill: CHART_COLORS.target, stroke: 'var(--color-surface)', strokeWidth: 1.5 }}
-                          activeDot={{ r: 5, fill: CHART_COLORS.target }}
-                          isAnimationActive={false}
-                          legendType="none"
-                        />
+                        <Line {...hedefCizgisiAyar(isNarrow)} /> {/* Aşama 637: gün gün hedef çentiği */}
                       </ComposedChart>
                     )}
                   </ResponsiveContainer>
