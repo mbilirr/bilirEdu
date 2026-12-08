@@ -74,7 +74,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet']); // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet', 'odev-sonuc-veli']); // Aşama 624: ödev sonucu (öğrenci + sonuç başına bir kez) // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -1838,6 +1838,231 @@ async function actionParentAnnounce(caller, body, deadline) {
     },
     sms: smsRes,
   };
+}
+
+// ----------------------------------------------------------------------------- Aşama 624: ödev sonucunu veliye gönder
+// Öğretmen (ödevin sahibi) ya da idare (kurum yöneticisi / müdür / müdür yrd.) Ödev Kontrol'den seçtiği sonuçları
+// (Yaptı, Yapmadı, Eksik, Getirmedi, Gelmedi, İzinli) velilere — istenirse öğrencinin kendisine — SMS ve/veya e-postayla gönderir.
+// Kurallar: SMS'te öğrenci adı ve puan yok; e-postada öğretmen notu yok (veli sayfası kuralı, 367). Aynı öğrenciye aynı
+// ödev için aynı sonuç bir kez gider (sms_log / mail_log tek seferlik anahtarı); sonuç değişirse yeni sonuç gider.
+// Gerçekten gidenler odev_veli_gonderim'e yazılır (ödev listesindeki "Veliye gitti · N"). Dondurulmuş kurum getCaller'da durur.
+const ODEV_SONUC_EVENT = 'odev-sonuc-veli';
+const ODEV_SONUC_MAX_ODEV = 20;
+const ODEV_DURUMLAR = ['yapti', 'yapmadi', 'eksik', 'getirmedi', 'gelmedi', 'izinli'];
+const ODEV_DURUM_SMS = { yapti: 'YAPILDI', yapmadi: 'YAPILMADI', eksik: 'EKSİK YAPILDI', getirmedi: 'GETİRİLMEDİ', gelmedi: 'ÖĞRENCİ DERSTE YOKTU', izinli: 'İZİNLİ' };
+const ODEV_DURUM_AD = { yapti: 'Yaptı', yapmadi: 'Yapmadı', eksik: 'Eksik', getirmedi: 'Getirmedi', gelmedi: 'Gelmedi', izinli: 'İzinli' };
+const AYLAR_KISA = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+function odevKisaTarih(due) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(due || ''));
+  return m ? `${Number(m[3])} ${AYLAR_KISA[Number(m[2]) - 1] || ''}`.trim() : '';
+}
+// Kayıttaki sonuç: öğretmen işaretlediyse o; işaret yoksa zamanında / geç teslim "Yaptı" sayılır (Ödev Kontrol ile aynı kural)
+function odevSonucu(sub) {
+  if (!sub) return '';
+  if (sub.check_status && ODEV_DURUMLAR.includes(sub.check_status)) return sub.check_status;
+  return sub.status === 'on_time' || sub.status === 'late' ? 'yapti' : '';
+}
+// SMS metinleri en çok 300 karakter; birleşik gönderimde sığmayan ödevler ikinci SMS'e kalır
+function odevSmsMetinleri(liste, ogrenciye, birlestir) {
+  const bas = ogrenciye ? 'Sevgili öğrencimiz, ' : 'Sayın veli, öğrencinizin ';
+  const son = ` Ayrıntı: ${MAIN_APP_URL}`;
+  const parca = (x) => `${x.ders}${x.tarih ? ` ${x.tarih}` : ''}: ${ODEV_DURUM_SMS[x.durum]}`;
+  if (!birlestir || liste.length === 1)
+    return liste.map((x) => ({
+      grup: [x],
+      text: `${bas}${x.ders} dersi ${x.tarih ? `${x.tarih} son teslimli ` : ''}ödev${ogrenciye ? 'in' : 'i'} kontrol edildi: ${ODEV_DURUM_SMS[x.durum]}.${son}`.slice(0, 300),
+    }));
+  const out = [];
+  let grup = [];
+  const metin = (g) => `${bas}ödev sonuçlar${ogrenciye ? 'ın' : 'ı'}: ${g.map(parca).join('; ')}.${son}`;
+  for (const x of liste) {
+    if (grup.length && metin([...grup, x]).length > 300) {
+      out.push({ grup, text: metin(grup) });
+      grup = [];
+    }
+    grup.push(x);
+  }
+  if (grup.length) out.push({ grup, text: metin(grup).slice(0, 300) });
+  return out;
+}
+const odevRefId = (sid, grup) =>
+  `o624:${String(sid).slice(0, 60)}:${crypto.createHash('sha1').update(grup.map((x) => `${x.hw}=${x.durum}`).sort().join(',')).digest('hex').slice(0, 16)}`;
+
+async function actionOdevSonucVeli(caller, body, deadline) {
+  const hwIds = uniqIds(arr(body.homeworkIds).map(String)).slice(0, ODEV_SONUC_MAX_ODEV + 1);
+  if (!hwIds.length) throw new HttpError(400, 'Ödev seçilmedi.');
+  if (hwIds.length > ODEV_SONUC_MAX_ODEV) throw new HttpError(400, `Bir seferde en çok ${ODEV_SONUC_MAX_ODEV} ödevin sonucu gönderilebilir.`);
+  const durumlar = new Set(arr(body.durumlar).map(String).filter((d) => ODEV_DURUMLAR.includes(d)));
+  if (!durumlar.size) throw new HttpError(400, 'Gönderilecek sonucu seçin (ör. Yapmadı).');
+  const ids = uniqIds(arr(body.studentIds).map(String));
+  if (!ids.length) throw new HttpError(400, 'Öğrenci seçilmedi.');
+  if (ids.length > ANNOUNCE_MAX_STUDENTS) throw new HttpError(400, `Bir seferde en çok ${ANNOUNCE_MAX_STUDENTS} öğrencinin velisine gönderilebilir.`);
+  const ch = body.channels && typeof body.channels === 'object' ? body.channels : {};
+  const wantSms = !!ch.sms;
+  const wantMail = !!ch.email;
+  if (!wantSms && !wantMail) throw new HttpError(400, 'En az bir gönderim yolu seçin (SMS veya e-posta).');
+  const au = body.audience && typeof body.audience === 'object' ? body.audience : { parents: true };
+  const toParents = au.parents !== false;
+  const toStudents = au.students === true;
+  if (!toParents && !toStudents) throw new HttpError(400, 'Alıcı seçin (veli ve/veya öğrenci).');
+  const birlestir = body.birlestir !== false;
+
+  // 1) Ödevler çağıranın kendi oturumuyla okunur (görebildiği ödevler); gönderme: ödevin sahibi ya da idare
+  const hws = (await rest(`homeworks?select=id,title,subject,due_date,teacher_auth_id,target_class_ids,target_student_ids&id=in.${inList(hwIds)}`, { token: caller.token })) || [];
+  if (hws.length !== hwIds.length) throw new HttpError(404, 'Seçilen ödevlerden bazılarına erişiminiz yok.');
+  const idare = caller.isAdmin || caller.isKurumAdmin;
+  if (!idare && hws.some((h) => String(h.teacher_auth_id || '') !== String(caller.authId))) throw new HttpError(403, 'Yalnız kendi verdiğiniz ödevin sonucunu veliye gönderebilirsiniz.');
+
+  // 2) Öğrenciler (çağıranın görebildikleri, etkin) ve sonuçları
+  const visible = await studentsByIds(ids, caller.token);
+  if (!visible.length) throw new HttpError(404, 'Seçilen öğrencilere erişiminiz yok ya da öğrenci bulunamadı.');
+  const subs = new Map();
+  for (let i = 0; i < visible.length; i += 100) {
+    const part = visible.slice(i, i + 100).map((s) => s.id);
+    const rows = await rest(`homework_submissions?select=homework_id,student_id,status,check_status&homework_id=in.${inList(hwIds)}&student_id=in.${inList(part)}`, { token: 'service' });
+    for (const r of rows || []) subs.set(`${r.homework_id}|${r.student_id}`, r);
+  }
+  const hedefMi = (h, s) => {
+    const sids = arr(h.target_student_ids);
+    return sids.length ? sids.includes(String(s.id)) : arr(h.target_class_ids).includes(String(s.class_id || ''));
+  };
+  const sonuclar = new Map(); // öğrenci → [{ hw, ders, tarih, baslik, durum }]
+  for (const s of visible) {
+    const l = [];
+    for (const h of hws) {
+      if (!hedefMi(h, s)) continue;
+      const d = odevSonucu(subs.get(`${h.id}|${s.id}`));
+      if (!d || !durumlar.has(d)) continue;
+      l.push({ hw: String(h.id), ders: clean(h.subject).slice(0, 40) || 'Ödev', tarih: odevKisaTarih(h.due_date), baslik: clean(h.title).slice(0, 120), durum: d });
+    }
+    if (l.length) sonuclar.set(String(s.id), l);
+  }
+  const out = { ok: true, ogrenci: sonuclar.size, sonucsuz: visible.length - sonuclar.size, noContact: 0, sms: null, mail: { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] }, kaydedilen: 0 };
+  if (!sonuclar.size) return out;
+
+  const pmap = await studentParentsMap([...sonuclar.keys()]);
+  const sm = wantSms ? await smsMod() : null;
+  const refler = new Map(); // refId → { sid, grup }
+  const jobs = [];
+  const mailItems = [];
+  const adOf = new Map(visible.map((s) => [String(s.id), clean(s.name)]));
+  const emailOf = new Map(visible.map((s) => [String(s.id), String(s.email || '').trim().toLowerCase()]));
+  const realMail = (em) => isEmail(em) && !/@(okul\.internal\.net|school\.internal|student\.school\.internal)$/i.test(em);
+  const sender = wantMail ? await resolveSender(caller, { kisisel: true }) : null;
+  for (const [sid, liste] of sonuclar) {
+    const info = pmap.get(sid) || { phone: '', parents: [] };
+    const veliler = toParents ? pickParents(info.parents, null) : [];
+    let any = false;
+    // SMS: öğrenci adı yok; aynı metin tek istekte gider
+    if (sm) {
+      const tel = [];
+      if (toParents) for (const p of veliler) tel.push([sm.normPhone(p && p.phone), 'veli']);
+      if (toStudents) tel.push([sm.normPhone(info.phone), 'ogrenci']);
+      for (const [phone, role] of tel) {
+        if (!phone) continue;
+        for (const m of odevSmsMetinleri(liste, role === 'ogrenci', birlestir)) {
+          const refId = odevRefId(sid, m.grup);
+          refler.set(refId, { sid, grup: m.grup });
+          jobs.push({ event: ODEV_SONUC_EVENT, refId, once: true, role, phone, text: m.text });
+          any = true;
+        }
+      }
+    }
+    // E-posta: öğrenci adı ve ödev başlığı yazılır, öğretmen notu yazılmaz
+    if (wantMail) {
+      const gruplar = birlestir ? [liste] : liste.map((x) => [x]);
+      const alicilar = [];
+      if (toParents) for (const p of veliler) alicilar.push({ em: String((p && p.email) || '').trim().toLowerCase(), ad: clean(p && p.name), role: 'veli' });
+      if (toStudents) alicilar.push({ em: emailOf.get(sid) || '', ad: adOf.get(sid) || '', role: 'ogrenci' });
+      for (const a of alicilar) {
+        if (!(a.role === 'ogrenci' ? realMail(a.em) : isEmail(a.em))) continue;
+        for (const g of gruplar) {
+          const refId = odevRefId(sid, g);
+          refler.set(refId, { sid, grup: g });
+          const ogrAd = adOf.get(sid) || 'Öğrenci';
+          const { html, text } = layout({
+            heading: g.length > 1 ? 'Ödev sonuçları' : 'Ödev sonucu',
+            greeting: a.role === 'veli' ? `Sayın ${a.ad || 'Veli'},` : `Merhaba ${ogrAd},`,
+            intro: a.role === 'veli' ? `${ogrAd} öğrencimizin ödev kontrol sonucu aşağıdadır.` : 'Ödev kontrol sonucun aşağıdadır.',
+            rows: g.map((x) => [`${x.ders}${x.tarih ? ` · ${x.tarih}` : ''}`, `${x.baslik} — ${ODEV_DURUM_AD[x.durum]}`]),
+            buttonLabel: 'Uygulamayı aç',
+            url: MAIN_APP_URL,
+            footer: a.role === 'veli'
+              ? 'Bu e-posta, öğrencinizin velisi olarak kayıtlı adresinize öğretmeniniz tarafından gönderilmiştir. Yanıtlarsanız yanıtınız göndericiye ulaşır.'
+              : 'Bu e-posta, kayıtlı adresinize öğretmeniniz tarafından gönderilmiştir.',
+          });
+          mailItems.push({
+            event: ODEV_SONUC_EVENT,
+            refId,
+            refTitle: g.map((x) => x.baslik).join(', ').slice(0, 200),
+            to: a.em,
+            toName: (a.role === 'veli' ? `${a.ad || 'Veli'} (${ogrAd} velisi)` : ogrAd).slice(0, 120),
+            role: a.role,
+            studentId: sid,
+            noVeliCopy: true,
+            subject: `${a.role === 'veli' ? '[Veli] ' : ''}${g.length > 1 ? 'Ödev sonuçları' : `Ödev sonucu: ${g[0].ders}`}`.slice(0, 250),
+            html,
+            text,
+          });
+          any = true;
+        }
+      }
+    }
+    if (!any) out.noContact++;
+  }
+
+  // 3) SMS ve e-posta aynı anda
+  let smsIs = null;
+  if (wantSms) {
+    if (!sm) out.sms = { available: false, error: 'SMS dosyası (api/_sms.js) sunucuda bulunamadı.' };
+    else if (!sm.smsConfigured()) out.sms = { available: false, error: 'SMS sağlayıcı bilgileri Vercel ayarlarında eksik.' };
+    else
+      smsIs = sm
+        .dispatchSms(rest, jobs)
+        .then((r) => {
+          out.sms = { available: true, live: sm.smsEnv().live, recipients: jobs.length, sent: r.sent, dry: r.dry, failed: r.failed, skipped: r.skipped, limited: r.limited, errors: (r.errors || []).slice(0, 3) };
+        })
+        .catch((err) => {
+          out.sms = { available: true, live: false, recipients: jobs.length, sent: 0, dry: 0, failed: jobs.length, skipped: 0, limited: 0, errors: [String((err && err.message) || err).slice(0, 200)] };
+        });
+  }
+  try {
+    if (mailItems.length) out.mail = await deliver(sender, caller, mailItems, deadline);
+  } finally {
+    if (smsIs) await smsIs;
+  }
+
+  // 4) Gerçekten gidenler kayda (ödev listesindeki rozet); kayıt yazılamazsa gönderim yine başarılıdır
+  try {
+    const refIds = [...refler.keys()];
+    const giden = [];
+    for (let i = 0; i < refIds.length; i += 50) {
+      const part = refIds.slice(i, i + 50);
+      const [sl, ml] = await Promise.all([
+        wantSms ? rest(`sms_log?select=ref_id&event=eq.${ODEV_SONUC_EVENT}&status=eq.sent&ref_id=in.${inList(part)}`, { token: 'service' }) : [],
+        wantMail ? rest(`mail_log?select=ref_id&event=eq.${ODEV_SONUC_EVENT}&status=eq.sent&ref_id=in.${inList(part)}`, { token: 'service' }) : [],
+      ]);
+      for (const [rows, kanal] of [[sl, 'sms'], [ml, 'eposta']])
+        for (const r of rows || []) {
+          const ref = refler.get(r.ref_id);
+          if (ref) for (const x of ref.grup) giden.push({ homework_id: x.hw, student_id: ref.sid, durum: x.durum, kanal });
+        }
+    }
+    if (giden.length) {
+      const sahipler = [...new Set(hws.map((h) => String(h.teacher_auth_id || '')).filter(Boolean))];
+      const kur = sahipler.length ? (await rest(`teachers?select=auth_user_id,kurum_id&auth_user_id=in.${inList(sahipler)}`, { token: 'service' })) || [] : [];
+      const kurumOf = new Map(kur.map((t) => [String(t.auth_user_id), t.kurum_id || null]));
+      const hwKurum = new Map(hws.map((h) => [String(h.id), kurumOf.get(String(h.teacher_auth_id || '')) || caller.kurumId || null]));
+      const tek = new Map();
+      for (const g of giden) tek.set(`${g.homework_id}|${g.student_id}|${g.durum}|${g.kanal}`, { ...g, gonderen: caller.authId, kurum_id: hwKurum.get(g.homework_id) || null });
+      await rest('odev_veli_gonderim?on_conflict=homework_id,student_id,durum,kanal', { token: 'service', method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: [...tek.values()] });
+      out.kaydedilen = tek.size;
+    }
+  } catch (err) {
+    console.error('[odev-sonuc] gönderim kaydı yazılamadı', err && err.message);
+  }
+  // e-posta sayıları üst düzeyde (callMail "remaining" kalırsa yeniden çağırır; SMS tekrar gitmez, tek seferlik anahtar)
+  return { ...out, ...out.mail, ok: true };
 }
 
 // ----------------------------------------------------------------------------- Aşama 142: giriş bilgisi SMS / e-posta
@@ -8410,6 +8635,9 @@ export default async function handler(req, res) {
         break;
       case 'credentials-send': // Aşama 142
         result = await actionCredentialsSend(caller, body, req, deadline);
+        break;
+      case 'odev-sonuc-veli': // Aşama 624: ödev sonucunu veliye gönder
+        result = await actionOdevSonucVeli(caller, body, deadline);
         break;
       case 'parent-announce':
         result = await actionParentAnnounce(caller, body, deadline);

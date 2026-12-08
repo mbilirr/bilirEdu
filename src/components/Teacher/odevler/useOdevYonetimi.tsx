@@ -14,6 +14,7 @@ import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { normalizeSubject } from '../../../lib/subjects';
 import { useBildirimKanali } from '../../../lib/bildirim';
 import { HOME_SCOPE_KEY, MINE, HomeworkManagementProps } from './ortak';
+import { kayitliSonuc, teslimHaritasi } from '../../../lib/odevDurum'; // Aşama 624
 
 // Aşama 610: hesap başına değil cihaz başına (aynı cihazda başka öğretmen girerse sınıf listesinde yoksa yok sayılır)
 const ODEV_SINIF_ANAHTARI = 'bilir_odev_kontrol_sinif_v1';
@@ -49,14 +50,14 @@ export function useOdevYonetimi({
       /* depolama kapalıysa yalnız bu oturumda kalır */
     }
   }, [selectedClassIdForCheck]);
-  const [selectedStudentIdForCheck, setSelectedStudentIdForCheck] = useState<string>('');
   const [studentSearchInput, setStudentSearchInput] = useState<string>('');
   const setSaveFeedback = useBildirimKanali(); // Aşama 353: ortak bildirim
   const [isSavingChecks, setIsSavingChecks] = useState(false);
   const showSaveError = (err: any, fallback: string) => setSaveFeedback({ tone: 'danger', text: err?.message || fallback }); // Aşama 353
 
-  // Taslak / Henüz Kaydedilmemiş Ödev Kontrol Durumları (studentId -> status)
-  const [draftCheckStatuses, setDraftCheckStatuses] = useState<Record<string, HomeworkCheckStatus>>({});
+  // Aşama 624: kullanılmayan "taslak + Kaydet" yolu kaldırıldı; ekran her işareti anında kaydeder
+  // Teslimler ödev + öğrenci anahtarıyla bir kez dizinlenir (satır başına bütün teslim listesi taranmaz)
+  const teslimler = useMemo(() => teslimHaritasi(submissions), [submissions]);
 
 
   // Bir ödevi "Ödev Kontrol" ekranında açar: uygun sınıfı seçer, süzgeçleri temizler
@@ -78,7 +79,6 @@ export function useOdevYonetimi({
     setTrackerSearch('');
     setTrackerFilterSubject('all');
     setStudentSearchInput('');
-    setDraftCheckStatuses({});
     if (switchTab) setActiveTab('tracker');
   };
 
@@ -339,9 +339,6 @@ export function useOdevYonetimi({
     }
   };
 
-  // Selected Homework for Tracking
-  const selectedHomework =
-    homeworks.find((h) => h.id === selectedHomeworkId) || homeworks[0] || null;
 
   // ---- Ödev Kontrol yardımcıları ----
   // Ödev bu sınıfa verilmiş mi? (öğrenciye özel ödevlerde sınıftan en az bir öğrenci olmalı)
@@ -365,13 +362,8 @@ export function useOdevYonetimi({
     return classStudents;
   };
 
-  // Kayıtlı kontrol durumu (teslim zamanında/geç ise "Yaptı" sayılır)
-  const savedCheckStatusOf = (sub?: HomeworkSubmission): HomeworkCheckStatus | '' => {
-    if (!sub) return '';
-    if (sub.checkStatus) return sub.checkStatus;
-    if (sub.status === 'on_time' || sub.status === 'late') return 'yapti';
-    return '';
-  };
+  // Kayıtlı kontrol durumu: ortak kural (lib/odevDurum)
+  const savedCheckStatusOf = kayitliSonuc;
 
   // Son teslim etiketi: "3 gün kaldı", "Bugün son gün", "Süresi doldu"
   const dueInfoOf = (dueDate?: string): { label: string; cls: string } => {
@@ -475,118 +467,6 @@ export function useOdevYonetimi({
       ? pagedAllHw.visible
       : [...pagedAllHw.visible, ...allTabHomeworks.filter((h) => h.id === expandedHwId)];
 
-  // Is any class or student selected? (Açılır pencerelerden biri seçilmeden sayfa altında ödev bilgileri çıkmasın)
-  const isSelectionActive = Boolean(
-    selectedClassIdForCheck || selectedStudentIdForCheck || studentSearchInput.trim()
-  );
-
-  // Filter students for the check table based on selection
-  const targetStudentsForCheck = students.filter((std) => {
-    // If specific single student selected via dropdown
-    if (selectedStudentIdForCheck) {
-      return std.id === selectedStudentIdForCheck;
-    }
-    // If student search input is used
-    if (studentSearchInput.trim()) {
-      const q = studentSearchInput.trim();
-      const matchName = matchTurkishSearch(std.name, q);
-      const matchNo = std.studentNumber?.toLowerCase().includes(q.toLowerCase()) || false;
-      const matchClass = matchTurkishSearch(std.className, q);
-      if (!matchName && !matchNo && !matchClass) return false;
-      if (selectedClassIdForCheck && std.classId !== selectedClassIdForCheck) return false;
-      return true;
-    }
-    // If class selected
-    if (selectedClassIdForCheck) {
-      return std.classId === selectedClassIdForCheck;
-    }
-    return false;
-  });
-
-  const getStudentCheckStatus = (studentId: string): HomeworkCheckStatus | '' => {
-    if (draftCheckStatuses[studentId] !== undefined) {
-      return draftCheckStatuses[studentId];
-    }
-    if (!selectedHomework) return '';
-    const sub = submissions.find(
-      (s) => s.homeworkId === selectedHomework.id && s.studentId === studentId
-    );
-    if (!sub) return '';
-    if (sub.checkStatus) return sub.checkStatus;
-    if (sub.status === 'on_time' || sub.status === 'late') return 'yapti';
-    return '';
-  };
-
-  const isStudentStatusDraftModified = (studentId: string): boolean => {
-    return draftCheckStatuses[studentId] !== undefined;
-  };
-
-  const handleCheckStatusChange = (studentId: string, status: HomeworkCheckStatus) => {
-    setDraftCheckStatuses((prev) => ({
-      ...prev,
-      [studentId]: status,
-    }));
-    const labels: Record<HomeworkCheckStatus, string> = {
-      yapti: 'Yaptı',
-      yapmadi: 'Yapmadı',
-      eksik: 'Eksik',
-      izinli: 'İzinli',
-      gelmedi: 'Gelmedi',
-    };
-    setSaveFeedback(`${labels[status]} seçildi.`);
-  };
-
-  const handleBatchStatus = (status: HomeworkCheckStatus) => {
-    if (!selectedHomework || targetStudentsForCheck.length === 0) return;
-    setDraftCheckStatuses((prev) => {
-      const next = { ...prev };
-      targetStudentsForCheck.forEach((std) => {
-        next[std.id] = status;
-      });
-      return next;
-    });
-    const labels: Record<HomeworkCheckStatus, string> = {
-      yapti: 'Yaptı',
-      yapmadi: 'Yapmadı',
-      eksik: 'Eksik',
-      izinli: 'İzinli',
-      gelmedi: 'Gelmedi',
-    };
-    setSaveFeedback(`Listedeki tüm öğrenciler "${labels[status]}" olarak seçildi.`);
-  };
-
-  const handleSaveAllChecks = async () => {
-    if (!selectedHomework) return;
-    const modifiedStudentIds = Object.keys(draftCheckStatuses);
-    if (modifiedStudentIds.length === 0) {
-      setSaveFeedback('Kaydedilecek yeni bir değişiklik bulunmuyor.');
-      return;
-    }
-
-    if (isSavingChecks) return;
-    setIsSavingChecks(true);
-    try {
-      await dataService.saveHomeworkCheckStatuses(
-        selectedHomework.id,
-        modifiedStudentIds.map((studentId) => ({ studentId, checkStatus: draftCheckStatuses[studentId] }))
-      );
-      const count = modifiedStudentIds.length;
-      setDraftCheckStatuses({});
-      setSaveFeedback(`✓ ${count} öğrencinin ödev kontrol durumu başarıyla sisteme kaydedildi!`);
-    } catch (err: any) {
-      showSaveError(err, 'Ödev kontrol durumları kaydedilemedi.');
-    } finally {
-      setIsSavingChecks(false);
-    }
-  };
-
-  const handleResetDraftChecks = () => {
-    setDraftCheckStatuses({});
-    setSaveFeedback('Kaydedilmemiş değişiklikler sıfırlandı.');
-  };
-
-  const unsavedCount = Object.keys(draftCheckStatuses).length;
-  const hasUnsavedChecks = unsavedCount > 0;
 
   return {
     homeworks,
@@ -601,16 +481,12 @@ export function useOdevYonetimi({
     setSelectedHomeworkId,
     selectedClassIdForCheck,
     setSelectedClassIdForCheck,
-    selectedStudentIdForCheck,
-    setSelectedStudentIdForCheck,
     studentSearchInput,
     setStudentSearchInput,
     setSaveFeedback,
     isSavingChecks,
     setIsSavingChecks,
     showSaveError,
-    draftCheckStatuses,
-    setDraftCheckStatuses,
     focusHomeworkInTracker,
     planOdak,
     setPlanOdak,
@@ -666,10 +542,10 @@ export function useOdevYonetimi({
     closeEditResourcesModal,
     handleOpenEditResources,
     handleSaveEditedResources,
-    selectedHomework,
     homeworkTargetsClass,
     studentsForHomeworkInClass,
     savedCheckStatusOf,
+    teslimler,
     dueInfoOf,
     submissionsByHw,
     hwStudentsCache,
@@ -681,16 +557,6 @@ export function useOdevYonetimi({
     allTabHomeworks,
     pagedAllHw,
     visibleAllHw,
-    isSelectionActive,
-    targetStudentsForCheck,
-    getStudentCheckStatus,
-    isStudentStatusDraftModified,
-    handleCheckStatusChange,
-    handleBatchStatus,
-    handleSaveAllChecks,
-    handleResetDraftChecks,
-    unsavedCount,
-    hasUnsavedChecks,
   };
 }
 

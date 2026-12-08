@@ -25,6 +25,7 @@ export type MailAction =
   | 'karne-sms' // Aşama 101: karne linki SMS ile (öğrenci / veli)
   | 'karne-link-revoke' // Aşama 101: sınıfın karne linklerini iptal
   | 'parent-announce' // Aşama 73: velilere e-posta / SMS duyurusu
+  | 'odev-sonuc-veli' // Aşama 624: ödev kontrol sonucunu veliye (SMS / e-posta)
   | 'veli-randevu-linkler' // Aşama 410: veli toplantısı randevu bağlantıları
   | 'veli-randevu-gonder' // Aşama 411: seçilen velilere davet / hatırlatma e-postası
   | 'veli-toplanti-bitti' // Aşama 412: öğretmen masasını kapattı → idareye e-posta

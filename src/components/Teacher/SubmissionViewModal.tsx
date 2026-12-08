@@ -20,6 +20,7 @@ const CHECK_LABELS: Record<HomeworkCheckStatus, { label: string; cls: string }> 
   eksik: { label: 'Eksik', cls: 'bg-warning-soft text-warning-fg border-warning/30' },
   izinli: { label: 'İzinli', cls: 'bg-info-soft text-info-fg border-info/30' },
   gelmedi: { label: 'Gelmedi', cls: 'bg-surface-2 text-fg-2 border-line-strong' },
+  getirmedi: { label: 'Getirmedi', cls: 'bg-brand-soft text-brand-fg border-brand/30' }, // Aşama 624
 };
 
 // Öğrencinin kendi yazdığı not (öğretmenin otomatik notu sayılmaz)

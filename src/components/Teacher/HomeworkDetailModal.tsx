@@ -52,7 +52,7 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
     (s) => s.checkStatus === 'yapti' || s.status === 'on_time' || s.status === 'late'
   ).length;
   const yapmadiCount = hwSubmissions.filter(
-    (s) => s.checkStatus === 'yapmadi' || s.status === 'not_submitted'
+    (s) => s.checkStatus === 'yapmadi' || s.checkStatus === 'getirmedi' || s.status === 'not_submitted' // Aşama 624: getirmedi yapmadı sayılır
   ).length;
   const eksikCount = hwSubmissions.filter((s) => s.checkStatus === 'eksik').length;
 

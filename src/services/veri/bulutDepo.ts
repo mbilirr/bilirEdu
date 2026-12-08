@@ -857,6 +857,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
       teacherName: rh.teacher_name || localHw?.teacherName,
       teacherAuthId: rh.teacher_auth_id || undefined,
       updatedAt: rh.updated_at || undefined,
+      kontrolBittiAt: rh.kontrol_bitti_at || undefined, // Aşama 624: yeniden açılınca yerel eski değer kalmasın
       submissions: undefined,
     };
     const withExtras = applyHomeworkRowExtras(rh, base);

@@ -377,6 +377,43 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     }
   }
 
+  // Aşama 624: "Kontrolü bitir" / "Kontrolü yeniden aç" — yalnız ödevin sahibi (veritabanı: homeworks_teacher_update).
+  // Satır güncellenince updated_at değişir; öteki cihaz ve ekranlar artımlı eşitlemeyle görür.
+  public async setHomeworkKontrolBitti(id: string, bitti: boolean): Promise<void> {
+    const existing = this.homeworks.find((h) => h.id === id);
+    if (!existing) throw new Error('Ödev bulunamadı.');
+    const deger = bitti ? new Date().toISOString() : undefined;
+    const prevHomeworks = [...this.homeworks];
+    this.homeworks = this.homeworks.map((h) => (h.id === id ? { ...h, kontrolBittiAt: deger } : h));
+    saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
+    this.notify();
+    await this.runCloudWrite(
+      async () => {
+        const { data, error } = await supabase.from('homeworks').update({ kontrol_bitti_at: deger ?? null }).eq('id', id).select('id');
+        if (error) return { error };
+        if (!data || data.length === 0) return { error: { code: '42501', message: 'Kontrolü yalnız ödevi veren öğretmen bitirebilir' } };
+        return { error: null };
+      },
+      () => {
+        this.homeworks = prevHomeworks;
+        saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
+      },
+      'Kontrol durumu kaydedilemedi'
+    );
+  }
+
+  // Aşama 624: ödev başına "veliye gitti" öğrenci sayısı (odev_veli_gonderim_ozet; SQL 624 kurulmadıysa boş)
+  public async odevVeliGonderimOzeti(ids: string[]): Promise<Map<string, { ogrenci: number; son: string }>> {
+    const out = new Map<string, { ogrenci: number; son: string }>();
+    const list = Array.from(new Set(ids.filter(Boolean)));
+    for (let i = 0; i < list.length; i += 200) {
+      const { data, error } = await supabase.rpc('odev_veli_gonderim_ozet', { p_ids: list.slice(i, i + 200) });
+      if (error) return out;
+      for (const r of (data as Array<{ homework_id: string; ogrenci: number; son: string }>) || []) out.set(r.homework_id, { ogrenci: Number(r.ogrenci) || 0, son: r.son });
+    }
+    return out;
+  }
+
   public async deleteHomework(id: string): Promise<void> {
     const target = this.homeworks.find((h) => h.id === id);
     if (target) this.assertHomeworkEditable(target);

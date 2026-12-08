@@ -1,653 +1,560 @@
 // Aşama 618: genişlik animasyonu kaldırıldı ve transition-all → transition (animasyonda yalnız transform/opacity/renk)
 // Ödevler › Ödev Kontrol sekmesi (arama, süzgeçler, ödev şeritleri, teslim çizelgesi) (Aşama 361: ayrı parça, yalnız gerekince yüklenir)
-import { BookOpen, Plus, Clock, CheckCircle2, ChevronDown, X, Paperclip, Search, School, XCircle, AlertCircle, Info, HelpCircle } from 'lucide-react';
+// Aşama 624: ödev odaklı kontrol — sınıf seçmek zorunlu değil; şeritte ödevin bütün sınıfları (işaretli/toplam hapları),
+// açılınca sınıf sekmeleri (Hepsi + her sınıf), toplu işaret yalnız İŞARETSİZLERE (eski işaretler değişmez — hata düzeltmesi),
+// "Getirmedi" durumu, "Kontrolü bitir", "Veliye gönder" (tek ödev ya da seçilen ödevler). Teslimler haritadan okunur (hız).
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { BookOpen, Plus, Clock, ChevronDown, X, Paperclip, Search, Send, CheckCircle2, RotateCcw } from 'lucide-react';
 import { Homework, HomeworkCheckStatus } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { submissionHasContent, getSubmissionAttachmentCount } from '../SubmissionViewModal';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { normalizeSubject } from '../../../lib/subjects';
 import { profilResmi } from '../../../lib/profilResmi';
+import { usePagedList, ShowMoreBar } from '../../../lib/listPaging';
+import { bildir } from '../../../lib/bildirim';
+import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, odevOgrencileri, odevSinifIdleri, sinifOzetleri, teslimAnahtari } from '../../../lib/odevDurum';
+import { VeliyeGonder } from './VeliyeGonder';
 import { useOdevBaglam } from './useOdevYonetimi';
 
+const durumDugmesi = (secili: boolean, d: HomeworkCheckStatus) =>
+  `ui-btn ui-btn-sm w-full border ${secili ? ODEV_DURUM[d].secili : 'bg-surface text-muted border-line hover:bg-surface-2 hover:text-fg'}`;
+
+// Ödev sahibi ya da idare veliye gönderebilir (sunucu aynı kuralı denetler)
+const veliyeGonderebilir = (hw: Homework) => dataService.isMine(hw) || dataService.isHeadAdmin() || dataService.isKurumAdmin();
+// İşareti ödevin sahibi (ve genel yönetici) yazar (veritabanı: submissions_teacher_all / admin)
+const isaretleyebilir = (hw: Homework) => dataService.isMine(hw) || dataService.isHeadAdmin();
+
 export function OdevKontrol() {
-  const { homeworks, students, classes, submissions, activeTab, selectedHomeworkId, setSelectedHomeworkId, selectedClassIdForCheck, setSelectedClassIdForCheck, studentSearchInput, setStudentSearchInput, setSaveFeedback, isSavingChecks, setIsSavingChecks, showSaveError, setDraftCheckStatuses, setViewingSubmissionKey, trackerSearch, setTrackerSearch, trackerFilterSubject, setTrackerFilterSubject, formatDueDateTurkish, canGive, openHomeworkForm, homeworkTargetsClass, studentsForHomeworkInClass, savedCheckStatusOf, dueInfoOf, getStudentCheckStatus } = useOdevBaglam();
+  const { activeTab } = useOdevBaglam();
+  return activeTab === 'tracker' ? <OdevKontrolIcerik /> : null;
+}
+
+function OdevKontrolIcerik() {
+  const {
+    homeworks, students, classes, teslimler, selectedHomeworkId, setSelectedHomeworkId, selectedClassIdForCheck, setSelectedClassIdForCheck,
+    studentSearchInput, setStudentSearchInput, setSaveFeedback, isSavingChecks, setIsSavingChecks, showSaveError, setViewingSubmissionKey,
+    trackerSearch, setTrackerSearch, trackerFilterSubject, setTrackerFilterSubject, formatDueDateTurkish, canGive, openHomeworkForm, dueInfoOf,
+  } = useOdevBaglam();
+
+  const sinifSuzgeci = selectedClassIdForCheck && classes.some((c) => c.id === selectedClassIdForCheck) ? selectedClassIdForCheck : '';
+  const [secilenler, setSecilenler] = useState<Set<string>>(() => new Set());
+  const [veliPanel, setVeliPanel] = useState<Homework[] | null>(null);
+  const [sekme, setSekme] = useState<string>(''); // açık ödevde sınıf sekmesi ('' = Hepsi)
+  const [ozet, setOzet] = useState<Map<string, { ogrenci: number; son: string }>>(() => new Map());
+  const [ozetSurum, setOzetSurum] = useState(0);
+  const arama = useDeferredValue(trackerSearch.trim());
+  const ogrArama = useDeferredValue(studentSearchInput.trim());
+
+  // 1) Ödevin sınıfları (bir kez) ve sınıf süzgeci
+  const sinifIdleri = useMemo(() => new Map(homeworks.map((h) => [h.id, odevSinifIdleri(h, students)] as const)), [homeworks, students]);
+  const sinifOdevleri = useMemo(
+    () => (sinifSuzgeci ? homeworks.filter((h) => (sinifIdleri.get(h.id) || []).includes(sinifSuzgeci)) : homeworks),
+    [homeworks, sinifIdleri, sinifSuzgeci]
+  );
+  const dersler = useMemo(
+    () => Array.from(new Set(sinifOdevleri.map((h) => normalizeSubject(h.subject)).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr')),
+    [sinifOdevleri]
+  );
+  const dersSuzgeci = trackerFilterSubject !== 'all' && dersler.includes(trackerFilterSubject) ? trackerFilterSubject : 'all';
+
+  // 2) Arama + ders; sıralama: önce süresi bugün dolan/dolmuş (en yenisi üstte), sonra yaklaşanlar (en yakını üstte)
+  const seritler = useMemo(() => {
+    const gun = new Date();
+    gun.setHours(23, 59, 59, 999);
+    const bugunSonu = gun.getTime();
+    const ms = (hw: Homework) => {
+      const t = new Date(hw.dueDate).getTime();
+      return isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
+    };
+    return sinifOdevleri
+      .filter((hw) => dersSuzgeci === 'all' || normalizeSubject(hw.subject) === dersSuzgeci)
+      .filter((hw) => !arama || matchTurkishSearch([hw.title, hw.subject, hw.description, ...(hw.outcomes || []), ...(hw.learningOutcomes || [])].filter(Boolean).join(' '), arama))
+      .sort((a, b) => {
+        const ta = ms(a);
+        const tb = ms(b);
+        const pa = ta <= bugunSonu;
+        const pb = tb <= bugunSonu;
+        if (pa !== pb) return pa ? -1 : 1;
+        return pa ? tb - ta : ta - tb;
+      });
+  }, [sinifOdevleri, dersSuzgeci, arama]);
+  const sayfa = usePagedList(seritler, `${sinifSuzgeci}|${dersSuzgeci}|${arama}`);
+  const acik = seritler.find((h) => h.id === selectedHomeworkId) || null;
+  const gorunenSeritler = acik && !sayfa.visible.includes(acik) ? [...sayfa.visible, acik] : sayfa.visible;
+
+  // 3) "Veliye gitti · N" (görünen şeritler için tek istek)
+  const ozetAnahtari = gorunenSeritler.map((h) => h.id).join(',');
+  useEffect(() => {
+    let iptal = false;
+    if (!ozetAnahtari) return;
+    dataService
+      .odevVeliGonderimOzeti(ozetAnahtari.split(','))
+      .then((m) => !iptal && setOzet(m))
+      .catch(() => undefined);
+    return () => {
+      iptal = true;
+    };
+  }, [ozetAnahtari, ozetSurum]);
+
+  // Seçilenlerden listede kalmayanlar düşer
+  const seciliOdevler = useMemo(() => homeworks.filter((h) => secilenler.has(h.id)), [homeworks, secilenler]);
+
+  // 4) Açık ödevin öğrencileri, sekme ve sayaçlar
+  const acikOgrenciler = useMemo(() => (acik ? odevOgrencileri(acik, students, classes) : []), [acik, students, classes]);
+  const acikSiniflar = useMemo(() => (acik ? sinifOzetleri(acik, acikOgrenciler, teslimler, classes) : []), [acik, acikOgrenciler, teslimler, classes]);
+  const etkinSekme = acikSiniflar.length > 1 && acikSiniflar.some((s) => s.id === sekme) ? sekme : acikSiniflar.length === 1 ? acikSiniflar[0].id : '';
+  const sekmeOgrencileri = useMemo(() => (etkinSekme ? acikOgrenciler.filter((s) => s.classId === etkinSekme) : acikOgrenciler), [acikOgrenciler, etkinSekme]);
+  const sayilar = useMemo(() => (acik ? durumSayilari(acik.id, sekmeOgrencileri, teslimler) : null), [acik, sekmeOgrencileri, teslimler]);
+  const listedekiler = useMemo(
+    () => (ogrArama ? sekmeOgrencileri.filter((s) => matchTurkishSearch(s.name, ogrArama) || (s.studentNumber || '').includes(ogrArama)) : sekmeOgrencileri),
+    [sekmeOgrencileri, ogrArama]
+  );
+  const ogrSayfa = usePagedList(listedekiler, `${acik?.id || ''}|${etkinSekme}|${ogrArama}`);
+  const sinifAdi = useMemo(() => new Map(classes.map((c) => [c.id, c.name] as const)), [classes]);
+  const durumOf = (hwId: string, sid: string) => {
+    const sub = teslimler.get(teslimAnahtari(hwId, sid));
+    if (!sub) return '';
+    return sub.checkStatus || (sub.status === 'on_time' || sub.status === 'late' ? 'yapti' : '');
+  };
+
+  if (homeworks.length === 0) {
+    return (
+      <div className="bg-surface border border-line rounded-2xl p-12 text-center shadow-sm">
+        <div className="w-16 h-16 rounded-2xl bg-brand/10 border border-brand/20 text-brand-fg flex items-center justify-center mx-auto mb-4">
+          <BookOpen className="w-8 h-8" />
+        </div>
+        <h3 className="text-lg font-bold text-fg mb-2">Henüz Kayıtlı Ödev Bulunmuyor</h3>
+        <p className="text-sm text-muted max-w-md mx-auto mb-6">
+          {canGive ? 'Ödev kontrolü yapabilmek için lütfen önce sisteme bir ödev ekleyiniz.' : 'Öğretmenler ödev verdiğinde burada görünür.'}
+        </p>
+        {canGive && (
+          <button type="button" onClick={() => openHomeworkForm('create')} className="ui-btn ui-btn-primary">
+            <Plus className="w-4 h-4" />
+            <span>İlk Ödevi Oluştur</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // Durum düğmesi: anında kaydedilir
+  const isaretle = async (hw: Homework, studentId: string, status: HomeworkCheckStatus) => {
+    try {
+      await dataService.saveHomeworkCheckStatuses(hw.id, [{ studentId, checkStatus: status }]);
+    } catch (err: any) {
+      showSaveError(err, 'Kontrol durumu kaydedilemedi.');
+    }
+  };
+  // Aşama 624 (hata): toplu işaret yalnız işaretsiz öğrencilere; daha önce işaretlenmiş olanlar korunur
+  const isaretsizlere = async (hw: Homework, status: HomeworkCheckStatus) => {
+    const hedef = sekmeOgrencileri.filter((s) => !durumOf(hw.id, s.id));
+    if (!hedef.length || isSavingChecks) return;
+    setIsSavingChecks(true);
+    try {
+      await dataService.saveHomeworkCheckStatuses(hw.id, hedef.map((s) => ({ studentId: s.id, checkStatus: status })));
+      setSaveFeedback(`${hedef.length} öğrenci "${ODEV_DURUM[status].ad}" olarak kaydedildi.`);
+    } catch (err: any) {
+      showSaveError(err, 'Toplu kontrol durumu kaydedilemedi.');
+    } finally {
+      setIsSavingChecks(false);
+    }
+  };
+  const kontrolBitir = async (hw: Homework, bitti: boolean) => {
+    try {
+      await dataService.setHomeworkKontrolBitti(hw.id, bitti);
+      bildir({ baslik: bitti ? 'Kontrol bitti olarak işaretlendi' : 'Kontrol yeniden açıldı' });
+    } catch (err: any) {
+      showSaveError(err, 'Kontrol durumu kaydedilemedi.');
+    }
+  };
+
+  const seritAc = (hw: Homework, sinifId = '') => {
+    setStudentSearchInput('');
+    if (acik && acik.id === hw.id && !sinifId) {
+      setSelectedHomeworkId('');
+      return;
+    }
+    setSekme(sinifId || (sinifSuzgeci && (sinifIdleri.get(hw.id) || []).includes(sinifSuzgeci) ? sinifSuzgeci : ''));
+    setSelectedHomeworkId(hw.id);
+    setTimeout(() => document.getElementById(`hw-strip-${hw.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+  const secimDegistir = (id: string) =>
+    setSecilenler((x) => {
+      const n = new Set(x);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const suzgecVar = Boolean(selectedClassIdForCheck) || dersSuzgeci !== 'all' || trackerSearch.trim() !== '';
+  const suzgecTemizle = () => {
+    setTrackerSearch('');
+    setTrackerFilterSubject('all');
+    setSelectedClassIdForCheck('');
+    setSelectedHomeworkId('');
+  };
+
   return (
-    <>
-      {activeTab === 'tracker' && (() => {
-        if (homeworks.length === 0) {
-          return (
-            <div className="bg-surface border border-line rounded-2xl p-12 text-center shadow-sm">
-              <div className="w-16 h-16 rounded-2xl bg-brand/10 border border-brand/20 text-brand-fg flex items-center justify-center mx-auto mb-4">
-                <BookOpen className="w-8 h-8" />
-              </div>
-              <h3 className="text-lg font-bold text-fg mb-2">Henüz Kayıtlı Ödev Bulunmuyor</h3>
-              <p className="text-sm text-muted max-w-md mx-auto mb-6">
-                {canGive ? 'Ödev kontrolü yapabilmek için lütfen önce sisteme bir ödev ekleyiniz.' : 'Öğretmenler ödev verdiğinde burada görünür.'}
-              </p>
-              {canGive && (
-                <button
-                  type="button"
-                  onClick={() => openHomeworkForm('create')}
-                  className="ui-btn ui-btn-primary"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>İlk Ödevi Oluştur</span>
+    <div className="space-y-4">
+      {/* Arama ve süzgeç çubuğu (Tüm Ödevler ekranıyla aynı düzen) */}
+      <div id="tracker-filter-bar" className="bg-surface border border-line rounded-2xl p-4 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <div className="relative min-w-[220px] flex-1 max-w-sm">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
+              <input
+                type="text"
+                id="tracker-search-input"
+                value={trackerSearch}
+                onChange={(e) => setTrackerSearch(e.target.value)}
+                placeholder="Ödev başlığı, ders veya konu ara..."
+                className="ui-field w-full pl-9 pr-8"
+              />
+              {trackerSearch && (
+                <button type="button" onClick={() => setTrackerSearch('')} aria-label="Aramayı temizle" className="ui-input-btn right-2.5">
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-          );
-        }
-
-        // 1. Seçili sınıf (tek sınıf varsa kendiliğinden seçilir)
-        const effectiveClassId =
-          selectedClassIdForCheck && classes.some((c) => c.id === selectedClassIdForCheck)
-            ? selectedClassIdForCheck
-            : classes.length === 1
-              ? classes[0].id
-              : '';
-        const currentClass = classes.find((c) => c.id === effectiveClassId) || null;
-        const classAllStudents = currentClass ? students.filter((s) => s.classId === currentClass.id) : [];
-
-        // 2. Bu sınıfa verilen ödevler ve dersleri
-        const classHomeworks = currentClass
-          ? homeworks.filter((hw) => homeworkTargetsClass(hw, currentClass.id, classAllStudents))
-          : [];
-        const classSubjects = Array.from(new Set(classHomeworks.map((h) => normalizeSubject(h.subject)).filter(Boolean))).sort((a, b) =>
-          a.localeCompare(b, 'tr')
-        );
-        const subjectFilter =
-          trackerFilterSubject !== 'all' && classSubjects.includes(trackerFilterSubject) ? trackerFilterSubject : 'all';
-
-        // 3. Arama + ders süzgeci. Sıralama: önce süresi bugün dolan/dolmuş ödevler (en yenisi üstte),
-        //    sonra yaklaşan ödevler (en yakını üstte)
-        const endOfToday = (() => {
-          const d = new Date();
-          d.setHours(23, 59, 59, 999);
-          return d.getTime();
-        })();
-        const dueMs = (hw: Homework) => {
-          const t = new Date(hw.dueDate).getTime();
-          return isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
-        };
-        const searchQ = trackerSearch.trim();
-        const stripHomeworks = classHomeworks
-          .filter((hw) => subjectFilter === 'all' || normalizeSubject(hw.subject) === subjectFilter)
-          .filter((hw) => {
-            if (!searchQ) return true;
-            const hay = [hw.title, hw.subject, hw.description, ...(hw.outcomes || []), ...(hw.learningOutcomes || [])].filter(Boolean).join(' ');
-            return matchTurkishSearch(hay, searchQ);
-          })
-          .sort((a, b) => {
-            const ta = dueMs(a);
-            const tb = dueMs(b);
-            const pa = ta <= endOfToday;
-            const pb = tb <= endOfToday;
-            if (pa !== pb) return pa ? -1 : 1;
-            return pa ? tb - ta : ta - tb;
-          });
-
-        const isTrackerFiltered = Boolean(selectedClassIdForCheck) || subjectFilter !== 'all' || searchQ !== '';
-
-        // 4. Açık olan ödev şeridi ve öğrencileri
-        const currentHw = stripHomeworks.find((h) => h.id === selectedHomeworkId) || null;
-        const classStudents = currentHw ? studentsForHomeworkInClass(currentHw, classAllStudents) : [];
-
-        const displayedStudents = classStudents.filter((std) => {
-          if (!studentSearchInput.trim()) return true;
-          const q = studentSearchInput.toLocaleLowerCase('tr-TR').trim();
-          return (
-            std.name.toLocaleLowerCase('tr-TR').includes(q) ||
-            (std.studentNumber && std.studentNumber.includes(q))
-          );
-        });
-
-        let countYapti = 0;
-        let countYapmadi = 0;
-        let countEksik = 0;
-        let countIzinli = 0;
-        let countGelmedi = 0;
-        classStudents.forEach((std) => {
-          const status = getStudentCheckStatus(std.id);
-          if (status === 'yapti') countYapti++;
-          else if (status === 'yapmadi') countYapmadi++;
-          else if (status === 'eksik') countEksik++;
-          else if (status === 'izinli') countIzinli++;
-          else if (status === 'gelmedi') countGelmedi++;
-        });
-
-        // Durum butonuna tıklandığında anında kaydet
-        const handleStatusClick = async (studentId: string, status: HomeworkCheckStatus) => {
-          if (!currentHw) return;
-          setDraftCheckStatuses((prev) => {
-            const next = { ...prev };
-            delete next[studentId];
-            return next;
-          });
-          try {
-            await dataService.saveHomeworkCheckStatuses(currentHw.id, [{ studentId, checkStatus: status }]);
-          } catch (err: any) {
-            showSaveError(err, 'Kontrol durumu kaydedilemedi.');
-          }
-        };
-
-        // Toplu durum belirleme
-        const handleBulkStatusChange = async (status: HomeworkCheckStatus) => {
-          if (!currentHw || classStudents.length === 0 || isSavingChecks) return;
-          setIsSavingChecks(true);
-          try {
-            await dataService.saveHomeworkCheckStatuses(
-              currentHw.id,
-              classStudents.map((std) => ({ studentId: std.id, checkStatus: status }))
-            );
-          } catch (err: any) {
-            showSaveError(err, 'Toplu kontrol durumu kaydedilemedi.');
-            return;
-          } finally {
-            setIsSavingChecks(false);
-          }
-          setDraftCheckStatuses({});
-          const labels: Record<HomeworkCheckStatus, string> = {
-            yapti: 'Yaptı',
-            yapmadi: 'Yapmadı',
-            eksik: 'Eksik',
-            izinli: 'İzinli',
-            gelmedi: 'Gelmedi',
-          };
-          setSaveFeedback(`✓ ${currentClass?.name || 'Sınıf'} için tüm öğrenciler "${labels[status]}" olarak kaydedildi.`);
-        };
-
-        const toggleStrip = (hw: Homework) => {
-          setDraftCheckStatuses({});
-          setStudentSearchInput('');
-          if (currentHw && currentHw.id === hw.id) {
-            setSelectedHomeworkId('');
-            return;
-          }
-          setSelectedHomeworkId(hw.id);
-          setTimeout(() => {
-            document.getElementById(`hw-strip-${hw.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 60);
-        };
-
-        const clearTrackerFilters = () => {
-          setTrackerSearch('');
-          setTrackerFilterSubject('all');
-          setSelectedClassIdForCheck('');
-          setSelectedHomeworkId('');
-        };
-
-        return (
-          <div className="space-y-4">
-            {/* Arama ve süzgeç çubuğu (Tüm Ödevler ekranıyla aynı düzen) */}
-            <div id="tracker-filter-bar" className="bg-surface border border-line rounded-2xl p-4 shadow-sm">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5 flex-1">
-                  {/* Hızlı Arama Kutusu */}
-                  <div className="relative min-w-[220px] flex-1 max-w-sm">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-                    <input
-                      type="text"
-                      id="tracker-search-input"
-                      value={trackerSearch}
-                      onChange={(e) => setTrackerSearch(e.target.value)}
-                      placeholder="Ödev başlığı, ders veya konu ara..."
-                      className="ui-field w-full pl-9 pr-8"
-                    />
-                    {trackerSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setTrackerSearch('')}
-                        aria-label="Aramayı temizle"
-                        className="ui-input-btn right-2.5"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Sınıf Seçimi */}
-                  <div className="flex items-center">
-                    <select
-                      id="tracker-class-select"
-                      aria-label="Sınıf seçiniz"
-                      value={effectiveClassId}
-                      onChange={(e) => {
-                        setSelectedClassIdForCheck(e.target.value);
-                        setDraftCheckStatuses({});
-                        setStudentSearchInput('');
-                      }}
-                      className={`ui-field w-auto font-medium cursor-pointer ${
-                        effectiveClassId ? 'border-line text-fg-2' : 'border-brand/30 text-brand-fg'
-                      }`}
-                    >
-                      <option value="">Sınıf Seçiniz</option>
-                      {classes.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Ders Seçimi */}
-                  <div className="flex items-center">
-                    <select
-                      id="tracker-subject-select"
-                      aria-label="Ders seçiniz"
-                      value={subjectFilter}
-                      onChange={(e) => setTrackerFilterSubject(e.target.value)}
-                      disabled={!currentClass}
-                      className="ui-field w-auto text-fg-2 font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <option value="all">Tüm Dersler</option>
-                      {classSubjects.map((sub) => (
-                        <option key={sub} value={sub}>
-                          {sub}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Filtreleri Temizle */}
-                  {isTrackerFiltered && (
-                    <button
-                      type="button"
-                      onClick={clearTrackerFilters}
-                      className="ui-btn ui-btn-sm bg-surface-2 hover:bg-surface-3 text-muted min-w-24"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>Filtreleri Temizle</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Sağ: Sayaç */}
-                <div className="flex items-center lg:justify-end shrink-0">
-                  <span className="text-xs text-muted font-medium">
-                    {currentClass ? (
-                      <>
-                        <strong className="text-fg">{currentClass.name}</strong> · {stripHomeworks.length} ödev ·{' '}
-                        {classAllStudents.length} öğrenci
-                      </>
-                    ) : (
-                      <>Toplam {homeworks.length} ödev</>
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Sınıf seçilmeden önce yönlendirme */}
-            {!currentClass ? (
-              <div className="bg-surface border border-line rounded-2xl p-10 text-center shadow-sm space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-brand-soft text-brand-fg flex items-center justify-center mx-auto">
-                  <School className="w-7 h-7" />
-                </div>
-                <p className="text-sm font-bold text-fg">Kontrol edilecek sınıfı seçin</p>
-                <p className="text-xs text-muted max-w-sm mx-auto">
-                  {/* Aşama 185: kısaltıldı */}
-                  Yukarıdan <strong>sınıfı</strong> seçin, ödevler burada listelenir. Kontrol için ödeve tıklayın.
-                </p>
-              </div>
-            ) : stripHomeworks.length === 0 ? (
-              <div className="bg-surface border border-line rounded-2xl p-10 text-center shadow-sm space-y-3">
-                <Search className="w-10 h-10 mx-auto text-subtle" />
-                <p className="text-sm font-bold text-fg">
-                  {classHomeworks.length === 0
-                    ? `${currentClass.name} sınıfına verilmiş ödev bulunmuyor.`
-                    : 'Seçimlerinize uygun ödev bulunamadı.'}
-                </p>
-                {classHomeworks.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTrackerSearch('');
-                      setTrackerFilterSubject('all');
-                    }}
-                    className="ui-btn ui-btn-secondary ui-btn-sm"
-                  >
-                    Ders ve aramayı sıfırla
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div id="tracker-hw-strips" className="space-y-2.5">
-                {stripHomeworks.map((hw) => {
-                  const isOpen = currentHw?.id === hw.id;
-                  const hwStudents = studentsForHomeworkInClass(hw, classAllStudents);
-                  const total = hwStudents.length;
-                  const tally = { yapti: 0, yapmadi: 0, eksik: 0, izinli: 0, gelmedi: 0 } as Record<HomeworkCheckStatus, number>;
-                  let delivered = 0;
-                  hwStudents.forEach((std) => {
-                    const sub = submissions.find((s) => s.homeworkId === hw.id && s.studentId === std.id);
-                    if (sub && submissionHasContent(sub)) delivered++;
-                    const st = savedCheckStatusOf(sub);
-                    if (st) tally[st]++;
-                  });
-                  const checked = tally.yapti + tally.yapmadi + tally.eksik + tally.izinli + tally.gelmedi;
-                  const pct = total > 0 ? Math.round((checked / total) * 100) : 0;
-                  const due = dueInfoOf(hw.dueDate);
-                  const resourceCount = (hw.resources?.length || 0) + (hw.attachmentUrl ? 1 : 0);
-
-                  return (
-                    <div
-                      key={hw.id}
-                      className={`rounded-2xl border bg-surface transition scroll-mt-24 ${
-                        isOpen
-                          ? 'border-brand ring-2 ring-brand/15 shadow-md'
-                          : 'border-line hover:border-line-strong shadow-sm'
-                      }`}
-                      id={`hw-strip-${hw.id}`}
-                    >
-                      {/* Şerit: ödev özet bilgileri */}
-                      <button
-                        type="button"
-                        onClick={() => toggleStrip(hw)}
-                        aria-expanded={isOpen}
-                        className="w-full text-left p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center gap-3 md:gap-5 cursor-pointer"
-                      >
-                        <div className="flex items-start gap-3 min-w-0 flex-1">
-                          <span className="w-9 h-9 rounded-xl bg-brand-soft text-brand-fg flex items-center justify-center shrink-0">
-                            <BookOpen className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                              <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-brand-soft text-brand-fg">
-                                {hw.subject}
-                              </span>
-                              <span
-                                className={`text-xs font-semibold px-2 py-0.5 rounded-lg inline-flex items-center gap-1 ${due.cls}`}
-                              >
-                                <Clock className="w-3 h-3" />
-                                {due.label}
-                              </span>
-                              {resourceCount > 0 && (
-                                <span className="text-xs font-medium px-2 py-0.5 rounded-lg bg-surface-2 text-muted inline-flex items-center gap-1">
-                                  <Paperclip className="w-3 h-3" />
-                                  {resourceCount} kaynak
-                                </span>
-                              )}
-                            </div>
-                            <h4 className="text-sm font-bold text-fg truncate">{hw.title}</h4>
-                            <p className="text-xs text-muted truncate mt-0.5">
-                              Son teslim: {formatDueDateTurkish(hw.dueDate)}
-                              {hw.description ? ` · ${hw.description}` : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 md:w-[24rem] shrink-0">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between text-xs font-semibold">
-                              <span className="text-muted">Kontrol</span>
-                              <span className="text-fg">
-                                {checked}/{total}
-                                <span className="text-muted font-medium"> · Teslim {delivered}</span>
-                              </span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-surface-3 overflow-hidden mt-1">
-                              <div
-                                className={`h-full rounded-full ${checked === total && total > 0 ? 'bg-success' : 'bg-brand'}`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 mt-1.5 text-xs font-semibold">
-                              <span className="text-success-fg">Yaptı {tally.yapti}</span>
-                              <span className="text-danger-fg">Yapmadı {tally.yapmadi}</span>
-                              <span className="text-warning-fg">Eksik {tally.eksik}</span>
-                              {tally.izinli > 0 && <span className="text-info-fg">İzinli {tally.izinli}</span>}
-                              {tally.gelmedi > 0 && <span className="text-fg-2">Gelmedi {tally.gelmedi}</span>}
-                            </div>
-                          </div>
-                          <span
-                            className={`shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                              isOpen ? 'bg-brand text-white' : 'bg-surface-2 text-fg-2 border border-line'
-                            }`}
-                          >
-                            {isOpen ? 'Kapat' : 'Kontrol Et'}
-                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                          </span>
-                        </div>
-                      </button>
-
-                      {/* Açılan kontrol paneli: öğrenci listesi ve durumlar */}
-                      {isOpen && currentHw && currentClass && (
-                        <div id="hw-check-panel" className="border-t border-line p-3.5 sm:p-5 space-y-4">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <h3 className="text-sm sm:text-base font-bold text-fg truncate">
-                                {currentClass.name} — Öğrenci Listesi
-                              </h3>
-                              <span className="text-xs font-bold px-2 py-0.5 rounded bg-brand-soft text-brand-fg shrink-0">
-                                {classStudents.length} öğrenci
-                              </span>
-                            </div>
-                            <div className="relative w-full sm:w-64">
-                              <Search className="w-3.5 h-3.5 text-subtle absolute left-3 top-1/2 -translate-y-1/2" />
-                              <input
-                                type="text"
-                                value={studentSearchInput}
-                                onChange={(e) => setStudentSearchInput(e.target.value)}
-                                placeholder="Öğrenci adı veya numarası ara..."
-                                className="ui-field w-full pl-8 pr-3"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Sayaçlar */}
-                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                            <div className="p-2.5 rounded-xl bg-surface-2 border border-line text-center">
-                              <span className="text-2xs uppercase font-bold text-muted block">Toplam</span>
-                              <span className="text-base font-bold text-fg">{classStudents.length}</span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-success-soft border border-success/30 text-center">
-                              <span className="text-2xs uppercase font-bold text-success-fg block">Yaptı</span>
-                              <span className="text-base font-bold text-success-fg">{countYapti}</span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-danger-soft border border-danger/30 text-center">
-                              <span className="text-2xs uppercase font-bold text-danger-fg block">Yapmadı</span>
-                              <span className="text-base font-bold text-danger-fg">{countYapmadi}</span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-warning-soft border border-warning/30 text-center">
-                              <span className="text-2xs uppercase font-bold text-warning-fg block">Eksik</span>
-                              <span className="text-base font-bold text-warning-fg">{countEksik}</span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-info-soft border border-info/30 text-center">
-                              <span className="text-2xs uppercase font-bold text-info-fg block">İzinli</span>
-                              <span className="text-base font-bold text-info-fg">{countIzinli}</span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-surface-2 border border-line-strong text-center">
-                              <span className="text-2xs uppercase font-bold text-fg-2 block">Gelmedi</span>
-                              <span className="text-base font-bold text-fg-2">{countGelmedi}</span>
-                            </div>
-                          </div>
-
-                          {/* Toplu İşlem Butonları */}
-                          <div className="p-3 rounded-xl bg-surface-2/80 border border-line flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-fg-2">
-                              Sınıf İçin Hızlı İşlem:
-                            </span>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleBulkStatusChange('yapti')}
-                                className="ui-btn ui-btn-sm bg-success-soft hover:bg-success-soft border border-success/30 text-success-fg min-w-24"
-                              >
-                                ✓ Tümünü Yaptı
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkStatusChange('yapmadi')}
-                                className="ui-btn ui-btn-sm bg-danger-soft hover:bg-danger-soft border border-danger/30 text-danger-fg min-w-24"
-                              >
-                                ✕ Tümünü Yapmadı
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkStatusChange('eksik')}
-                                className="ui-btn ui-btn-sm bg-warning-soft hover:bg-warning-soft border border-warning/30 text-warning-fg min-w-24"
-                              >
-                                ⚠ Tümünü Eksik
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkStatusChange('izinli')}
-                                className="ui-btn ui-btn-sm bg-info-soft hover:bg-info-soft border border-info/30 text-info-fg min-w-24"
-                              >
-                                ℹ Tümünü İzinli
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkStatusChange('gelmedi')}
-                                className="ui-btn ui-btn-sm bg-surface-2 hover:bg-surface-2 border border-line-strong text-fg-2 min-w-24"
-                              >
-                                ○ Tümünü Gelmedi
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* ALT ALTA SIRALANMIŞ BEYAZ MİNİMALİST ÖĞRENCİ LİSTESİ */}
-                          {classStudents.length === 0 ? (
-                            <div className="py-8 text-center text-subtle text-xs">
-                              "{currentClass.name}" sınıfına henüz kayıtlı öğrenci bulunmuyor.
-                            </div>
-                          ) : displayedStudents.length === 0 ? (
-                            <div className="py-8 text-center text-subtle text-xs">
-                              "{studentSearchInput}" aramasına uygun öğrenci bulunamadı.
-                            </div>
-                          ) : (
-                            <div className="divide-y divide-line border border-line rounded-xl overflow-hidden bg-surface shadow-xs">
-                              {displayedStudents.map((std, idx) => {
-                                const currentStatus = getStudentCheckStatus(std.id);
-                                return (
-                                  <div
-                                    key={std.id}
-                                    className="p-3 sm:p-3.5 hover:bg-surface-2/80 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3"
-                                  >
-                                    {/* Öğrenci Bilgisi */}
-                                    <div className="flex items-center space-x-3 min-w-0">
-                                      <span className="w-6 text-center text-xs font-mono text-subtle font-semibold shrink-0">
-                                        {idx + 1}
-                                      </span>
-                                      <img
-                                        src={profilResmi(std, 'student')}
-                                        alt={std.name}
-                                        className="w-8 h-8 rounded-full bg-surface-2 object-cover border border-line shrink-0"
-                                        referrerPolicy="no-referrer"
-                                      />
-                                      <div className="min-w-0">
-                                        <h4 className="text-sm font-bold text-fg truncate">{std.name}</h4>
-                                        {(() => {
-                                          const stdSub = currentHw
-                                            ? submissions.find((s) => s.homeworkId === currentHw.id && s.studentId === std.id)
-                                            : undefined;
-                                          if (!currentHw || !stdSub || !submissionHasContent(stdSub)) return null;
-                                          const attachCount = getSubmissionAttachmentCount(stdSub);
-                                          return (
-                                            <button
-                                              type="button"
-                                              onClick={() => setViewingSubmissionKey({ homeworkId: currentHw.id, studentId: std.id })}
-                                              className="ui-link mt-0.5 inline-flex items-center gap-1"
-                                            >
-                                              <Paperclip className="w-3 h-3" />
-                                              <span>
-                                                Teslimi Gör{attachCount > 0 ? ` (${attachCount} ek)` : ' (not)'}
-                                                {stdSub.status === 'late' ? ' · Geç' : ''}
-                                              </span>
-                                            </button>
-                                          );
-                                        })()}
-                                      </div>
-                                    </div>
-
-                                    {/* İSİMLERİN KARŞISINDA 'YAPTI, YAPMADI, EKSİK, İZİNLİ VE GELMEDİ' BUTONLARI */}
-                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-                                      {/* Yaptı */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleStatusClick(std.id, 'yapti')}
-                                        className={`ui-btn ui-btn-sm ${
-                                          currentStatus === 'yapti'
-                                            ? 'bg-success text-white shadow-xs ring-2 ring-success'
-                                            : 'bg-surface-2 hover:bg-success-soft text-fg-2 hover:text-success-fg border border-line hover:border-success/30'
-                                        }`}
-                                      >
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        <span>Yaptı</span>
-                                      </button>
-
-                                      {/* Yapmadı */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleStatusClick(std.id, 'yapmadi')}
-                                        className={`ui-btn ui-btn-sm ${
-                                          currentStatus === 'yapmadi'
-                                            ? 'bg-danger text-white shadow-xs ring-2 ring-danger'
-                                            : 'bg-surface-2 hover:bg-danger-soft text-fg-2 hover:text-danger-fg border border-line hover:border-danger/30'
-                                        }`}
-                                      >
-                                        <XCircle className="w-3.5 h-3.5" />
-                                        <span>Yapmadı</span>
-                                      </button>
-
-                                      {/* Eksik */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleStatusClick(std.id, 'eksik')}
-                                        className={`ui-btn ui-btn-sm ${
-                                          currentStatus === 'eksik'
-                                            ? 'bg-warning text-white shadow-xs ring-2 ring-warning'
-                                            : 'bg-surface-2 hover:bg-warning-soft text-fg-2 hover:text-warning-fg border border-line hover:border-warning/30'
-                                        }`}
-                                      >
-                                        <AlertCircle className="w-3.5 h-3.5" />
-                                        <span>Eksik</span>
-                                      </button>
-
-                                      {/* İzinli */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleStatusClick(std.id, 'izinli')}
-                                        className={`ui-btn ui-btn-sm ${
-                                          currentStatus === 'izinli'
-                                            ? 'bg-info text-white shadow-xs ring-2 ring-info'
-                                            : 'bg-surface-2 hover:bg-info-soft text-fg-2 hover:text-info-fg border border-line hover:border-info/30'
-                                        }`}
-                                      >
-                                        <Info className="w-3.5 h-3.5" />
-                                        <span>İzinli</span>
-                                      </button>
-
-                                      {/* Gelmedi */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleStatusClick(std.id, 'gelmedi')}
-                                        className={`ui-btn ui-btn-sm ${
-                                          currentStatus === 'gelmedi'
-                                            ? 'bg-muted text-white shadow-xs ring-2 ring-line-strong'
-                                            : 'bg-surface-2 hover:bg-surface-2 text-fg-2 hover:text-fg-2 border border-line hover:border-line-strong'
-                                        }`}
-                                      >
-                                        <HelpCircle className="w-3.5 h-3.5" />
-                                        <span>Gelmedi</span>
-                                      </button>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+            <select
+              id="tracker-class-select"
+              aria-label="Sınıf seçiniz"
+              value={sinifSuzgeci}
+              onChange={(e) => {
+                setSelectedClassIdForCheck(e.target.value);
+                setStudentSearchInput('');
+              }}
+              className="ui-field w-auto font-medium cursor-pointer text-fg-2"
+            >
+              <option value="">Tüm sınıflar</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              id="tracker-subject-select"
+              aria-label="Ders seçiniz"
+              value={dersSuzgeci}
+              onChange={(e) => setTrackerFilterSubject(e.target.value)}
+              className="ui-field w-auto text-fg-2 font-medium cursor-pointer"
+            >
+              <option value="all">Tüm Dersler</option>
+              {dersler.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            {suzgecVar && (
+              <button type="button" onClick={suzgecTemizle} className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32">
+                <X className="w-3.5 h-3.5" />
+                <span>Süzgeci temizle</span>
+              </button>
             )}
           </div>
-        );
-      })()}
-    </>
+          <span className="text-xs text-muted font-medium shrink-0">
+            {sinifSuzgeci ? (
+              <>
+                <strong className="text-fg">{sinifAdi.get(sinifSuzgeci)}</strong> · {seritler.length} ödev
+              </>
+            ) : (
+              <>{seritler.length} ödev</>
+            )}
+          </span>
+        </div>
+      </div>
+
+      {/* Seçilen ödevler: sonuçları tek gönderimde veliye */}
+      {secilenler.size > 0 && (
+        <div id="odev-coklu-secim" className="bg-surface border border-brand/30 rounded-2xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-fg-2">
+            <b className="text-fg tabular-nums">{seciliOdevler.length}</b> ödev seçildi
+          </span>
+          <div className="flex gap-2">
+            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32" onClick={() => setSecilenler(new Set())}>
+              Seçimi temizle
+            </button>
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32" disabled={!seciliOdevler.length} onClick={() => setVeliPanel(seciliOdevler)}>
+              <Send className="w-3.5 h-3.5" />
+              Veliye gönder
+            </button>
+          </div>
+        </div>
+      )}
+
+      {seritler.length === 0 ? (
+        <div className="bg-surface border border-line rounded-2xl p-10 text-center shadow-sm space-y-3">
+          <Search className="w-10 h-10 mx-auto text-subtle" />
+          <p className="text-sm font-bold text-fg">
+            {sinifOdevleri.length === 0 && sinifSuzgeci ? `${sinifAdi.get(sinifSuzgeci) || 'Bu'} sınıfına verilmiş ödev bulunmuyor.` : 'Seçimlerinize uygun ödev bulunamadı.'}
+          </p>
+          {suzgecVar && (
+            <button type="button" onClick={suzgecTemizle} className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32">
+              Süzgeci temizle
+            </button>
+          )}
+        </div>
+      ) : (
+        <div id="tracker-hw-strips" className="space-y-2.5">
+          {gorunenSeritler.map((hw) => {
+            const isOpen = acik?.id === hw.id;
+            const ogr = isOpen ? acikOgrenciler : odevOgrencileri(hw, students, classes);
+            const siniflar = isOpen ? acikSiniflar : sinifOzetleri(hw, ogr, teslimler, classes);
+            const toplam = siniflar.reduce((a, s) => a + s.toplam, 0);
+            const isaretli = siniflar.reduce((a, s) => a + s.isaretli, 0);
+            const pct = toplam > 0 ? Math.round((isaretli / toplam) * 100) : 0;
+            const due = dueInfoOf(hw.dueDate);
+            const kaynak = (hw.resources?.length || 0) + (hw.attachmentUrl ? 1 : 0);
+            const veliGitti = ozet.get(hw.id)?.ogrenci || 0;
+            const gonderebilir = veliyeGonderebilir(hw);
+            const yazabilir = isaretleyebilir(hw);
+            const bos = sayilar ? sayilar.bos : 0;
+            return (
+              <div
+                key={hw.id}
+                id={`hw-strip-${hw.id}`}
+                className={`rounded-2xl border bg-surface transition scroll-mt-24 ${isOpen ? 'border-brand ring-2 ring-brand/15 shadow-md' : 'border-line hover:border-line-strong shadow-sm'}`}
+              >
+                <div className="p-3.5 sm:p-4 flex items-start gap-3">
+                  {gonderebilir ? (
+                    <input
+                      type="checkbox"
+                      className="mt-2.5 w-4 h-4 shrink-0 accent-(--color-brand) cursor-pointer"
+                      checked={secilenler.has(hw.id)}
+                      onChange={() => secimDegistir(hw.id)}
+                      aria-label={`${hw.title} ödevini seç`}
+                    />
+                  ) : (
+                    <span className="w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0 flex-1 flex flex-col md:flex-row md:items-center gap-3 md:gap-5">
+                    <button type="button" onClick={() => seritAc(hw)} aria-expanded={isOpen} className="min-w-0 flex-1 text-left cursor-pointer" data-serbest="şerit başlığı (tıklanan yüzey)">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-brand-soft text-brand-fg">{hw.subject}</span>
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg inline-flex items-center gap-1 ${due.cls}`}>
+                          <Clock className="w-3 h-3" />
+                          {due.label}
+                        </span>
+                        {kaynak > 0 && (
+                          <span className="text-xs font-medium px-2 py-0.5 rounded-lg bg-surface-2 text-muted inline-flex items-center gap-1">
+                            <Paperclip className="w-3 h-3" />
+                            {kaynak} kaynak
+                          </span>
+                        )}
+                        {hw.kontrolBittiAt && <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-success-soft text-success-fg">Kontrol bitti</span>}
+                        {veliGitti > 0 && <span className="text-xs font-medium px-2 py-0.5 rounded-lg bg-surface-2 text-muted">Veliye gitti · {veliGitti}</span>}
+                      </div>
+                      <h4 className="text-sm font-bold text-fg truncate">{hw.title}</h4>
+                      <p className="text-xs text-muted truncate mt-0.5">
+                        Son teslim: {formatDueDateTurkish(hw.dueDate)}
+                        {hw.description ? ` · ${hw.description}` : ''}
+                      </p>
+                    </button>
+                    <div className="flex items-center gap-3 md:w-[22rem] shrink-0">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap gap-1" aria-label="Sınıflara göre kontrol">
+                          {siniflar.map((s) => {
+                            const tam = s.toplam > 0 && s.isaretli === s.toplam;
+                            return (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => seritAc(hw, siniflar.length > 1 ? s.id : '')}
+                                title={`${s.ad}: ${s.isaretli} / ${s.toplam} işaretlendi${tam ? ' (bitti)' : ''}`}
+                                className={`ui-secim h-6 px-2 tabular-nums ${tam ? 'bg-success-soft text-success-fg border-success/30' : ''}`}
+                              >
+                                {s.ad} {s.isaretli}/{s.toplam}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="h-1.5 rounded-full bg-surface-3 overflow-hidden mt-1.5">
+                          <div className={`h-full rounded-full ${isaretli === toplam && toplam > 0 ? 'bg-success' : 'bg-brand'}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => seritAc(hw)}
+                        aria-expanded={isOpen}
+                        className={`ui-btn ui-btn-sm h-8 w-28 shrink-0 ${isOpen ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
+                      >
+                        {isOpen ? 'Kapat' : 'Kontrol Et'}
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {isOpen && sayilar && (
+                  <div id="hw-check-panel" className="border-t border-line p-3.5 sm:p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-subtle absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={studentSearchInput}
+                          onChange={(e) => setStudentSearchInput(e.target.value)}
+                          placeholder="Öğrenci adı veya numarası ara..."
+                          aria-label="Öğrenci ara"
+                          className="ui-field w-full pl-8 pr-3"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        {yazabilir && (
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32"
+                            onClick={() => kontrolBitir(hw, !hw.kontrolBittiAt)}
+                            title={!hw.kontrolBittiAt && bos > 0 ? `${bos} öğrenci işaretsiz` : undefined}
+                          >
+                            {hw.kontrolBittiAt ? <RotateCcw className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                            {hw.kontrolBittiAt ? 'Yeniden aç' : 'Kontrolü bitir'}
+                          </button>
+                        )}
+                        {gonderebilir && (
+                          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32" onClick={() => setVeliPanel([hw])}>
+                            <Send className="w-3.5 h-3.5" />
+                            Veliye gönder
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {acikSiniflar.length > 1 && (
+                      <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Ödevin verildiği sınıflar">
+                        {[{ id: '', ad: 'Hepsi', toplam, isaretli }, ...acikSiniflar].map((s) => {
+                          const sec = etkinSekme === s.id;
+                          return (
+                            <button
+                              key={s.id || 'hepsi'}
+                              type="button"
+                              role="tab"
+                              aria-selected={sec}
+                              onClick={() => setSekme(s.id)}
+                              data-serbest="sınıf sekmesi (ilerleme çubuklu kart)"
+                              className={`shrink-0 min-w-28 text-left rounded-xl border px-3 py-2 transition-colors ${sec ? 'border-brand bg-brand-soft' : 'border-line bg-surface hover:border-line-strong'}`}
+                            >
+                              <span className="block text-xs font-bold text-fg">{s.ad}</span>
+                              <span className="block text-2xs text-muted tabular-nums">
+                                {s.isaretli} / {s.toplam}
+                                {s.toplam > 0 && s.isaretli === s.toplam ? ' · bitti' : ''}
+                              </span>
+                              <span className="mt-1.5 block h-1 rounded-full bg-surface-3 overflow-hidden">
+                                <span className={`block h-full ${s.toplam > 0 && s.isaretli === s.toplam ? 'bg-success' : 'bg-brand'}`} style={{ width: `${s.toplam ? Math.round((s.isaretli / s.toplam) * 100) : 0}%` }} />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
+                      {ODEV_DURUM_SIRASI.map((d) => (
+                        <div key={d} className="p-2 rounded-xl bg-surface-2 border border-line text-center">
+                          <span className={`text-2xs uppercase font-bold block ${ODEV_DURUM[d].yazi}`}>{ODEV_DURUM[d].ad}</span>
+                          <span className="text-base font-bold text-fg tabular-nums">{sayilar[d]}</span>
+                        </div>
+                      ))}
+                      <div className="p-2 rounded-xl bg-surface border border-dashed border-line-strong text-center">
+                        <span className="text-2xs uppercase font-bold block text-muted">İşaretsiz</span>
+                        <span className="text-base font-bold text-fg tabular-nums">{sayilar.bos}</span>
+                      </div>
+                    </div>
+
+                    {yazabilir && (
+                      <div className="p-3 rounded-xl bg-surface-2/80 border border-line flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-fg-2">
+                          İşaretsiz {sayilar.bos} öğrenciye{etkinSekme ? ` (${sinifAdi.get(etkinSekme) || ''})` : ''}:
+                        </span>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 w-full sm:w-auto">
+                          {ODEV_DURUM_SIRASI.map((d) => (
+                            <button key={d} type="button" disabled={!sayilar.bos || isSavingChecks} onClick={() => isaretsizlere(hw, d)} className={`${durumDugmesi(false, d)} sm:w-24`}>
+                              {ODEV_DURUM[d].ad}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {sekmeOgrencileri.length === 0 ? (
+                      <div className="py-8 text-center text-subtle text-xs">Bu ödevin öğrencisi bulunmuyor.</div>
+                    ) : listedekiler.length === 0 ? (
+                      <div className="py-8 text-center text-subtle text-xs">"{studentSearchInput}" aramasına uygun öğrenci bulunamadı.</div>
+                    ) : (
+                      <div className="border border-line rounded-xl overflow-hidden bg-surface shadow-xs">
+                        <div className="divide-y divide-line">
+                          {ogrSayfa.visible.map((std, idx) => {
+                            const durum = durumOf(hw.id, std.id);
+                            const sub = teslimler.get(teslimAnahtari(hw.id, std.id));
+                            const ekli = sub && submissionHasContent(sub);
+                            return (
+                              <div key={std.id} className="p-3 sm:p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className="w-6 text-center text-xs font-mono text-subtle font-semibold shrink-0">{idx + 1}</span>
+                                  <img src={profilResmi(std, 'student')} alt="" className="w-8 h-8 rounded-full bg-surface-2 object-cover border border-line shrink-0" referrerPolicy="no-referrer" />
+                                  <div className="min-w-0">
+                                    <h4 className="text-sm font-bold text-fg truncate">
+                                      {std.name}
+                                      {!etkinSekme && acikSiniflar.length > 1 && <span className="ml-1.5 text-xs font-medium text-subtle">{sinifAdi.get(std.classId) || ''}</span>}
+                                    </h4>
+                                    {ekli && (
+                                      <button type="button" onClick={() => setViewingSubmissionKey({ homeworkId: hw.id, studentId: std.id })} className="ui-link mt-0.5 inline-flex items-center gap-1">
+                                        <Paperclip className="w-3 h-3" />
+                                        <span>
+                                          Teslimi Gör{getSubmissionAttachmentCount(sub) > 0 ? ` (${getSubmissionAttachmentCount(sub)} ek)` : ' (not)'}
+                                          {sub.status === 'late' ? ' · Geç' : ''}
+                                        </span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 shrink-0 md:w-[37rem]" role="group" aria-label={`${std.name} kontrol durumu`}>
+                                  {ODEV_DURUM_SIRASI.map((d) => (
+                                    <button
+                                      key={d}
+                                      type="button"
+                                      aria-pressed={durum === d}
+                                      disabled={!yazabilir}
+                                      title={yazabilir ? undefined : 'Yalnız ödevi veren öğretmen işaretler'}
+                                      onClick={() => durum !== d && isaretle(hw, std.id, d)}
+                                      className={durumDugmesi(durum === d, d)}
+                                    >
+                                      {ODEV_DURUM[d].ad}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <ShowMoreBar remaining={ogrSayfa.remaining} total={ogrSayfa.total} shown={ogrSayfa.visible.length} onMore={ogrSayfa.showMore} onAll={ogrSayfa.showAll} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <ShowMoreBar remaining={sayfa.remaining} total={sayfa.total} shown={sayfa.visible.length} onMore={sayfa.showMore} onAll={sayfa.showAll} />
+        </div>
+      )}
+
+      {veliPanel && (
+        <VeliyeGonder
+          hws={veliPanel}
+          students={students}
+          classes={classes}
+          teslimler={teslimler}
+          onClose={() => setVeliPanel(null)}
+          onGonderildi={() => {
+            setOzetSurum((n) => n + 1);
+            setSecilenler(new Set());
+          }}
+        />
+      )}
+    </div>
   );
 }
 export default OdevKontrol;

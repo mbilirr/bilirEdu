@@ -65,6 +65,7 @@ export function defaultCheckNote(status: HomeworkCheckStatus): string {
     case 'eksik': return 'Eksik ödev';
     case 'yapmadi': return 'Ödev yapılmadı';
     case 'izinli': return 'İzinli';
+    case 'getirmedi': return 'Ödev getirilmedi'; // Aşama 624
     default: return 'Derse gelmedi';
   }
 }

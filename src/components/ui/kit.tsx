@@ -395,6 +395,8 @@ export const Modal: React.FC<{
   /** başlığın yanında yazı yerine ekran okuyucuya söylenecek ad (başlıksız pencere) */
   ariaLabel?: string;
   tamEkran?: boolean;
+  /** Aşama 624: kısa işler için sağdan açılan panel (≥640px); telefonda alttan levha */
+  yan?: boolean;
 }> = ({
   open,
   onClose,
@@ -415,6 +417,7 @@ export const Modal: React.FC<{
   kapatma = true,
   ariaLabel,
   tamEkran = false,
+  yan = false,
 }) => {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -430,7 +433,7 @@ export const Modal: React.FC<{
 
   return createPortal(
     <div
-      className={cx('ui-modal-zemin fixed inset-0 flex items-end sm:items-center justify-center p-0', !tamEkran && 'sm:p-4', layerClass)}
+      className={cx('ui-modal-zemin fixed inset-0 flex items-end justify-center p-0', yan ? 'sm:items-stretch sm:justify-end' : 'sm:items-center', !tamEkran && !yan && 'sm:p-4', layerClass)}
       onMouseDown={(e) => {
         zemindeBasti.current = e.target === e.currentTarget;
       }}
@@ -449,7 +452,11 @@ export const Modal: React.FC<{
         aria-label={!title ? ariaLabel : undefined}
         className={cx(
           'ui-modal-panel w-full bg-surface text-fg border border-line shadow-pop flex flex-col outline-none',
-          tamEkran ? 'h-dvh rounded-none' : cx('max-h-[92dvh] rounded-t-2xl sm:rounded-2xl', yukseklik === 'tam' && 'h-[92dvh]', MODAL_GENISLIK[size])
+          tamEkran
+            ? 'h-dvh rounded-none'
+            : yan
+              ? 'ui-modal-yan max-h-[92dvh] rounded-t-2xl sm:max-h-none sm:h-dvh sm:rounded-none sm:rounded-l-2xl sm:max-w-md'
+              : cx('max-h-[92dvh] rounded-t-2xl sm:rounded-2xl', yukseklik === 'tam' && 'h-[92dvh]', MODAL_GENISLIK[size])
         )}
       >
         {(title || icon) && (
@@ -482,7 +489,7 @@ export const Modal: React.FC<{
         <div className={cx('flex-1 min-h-0 overflow-y-auto', govdeClass)}>{children}</div>
         {/* Aşama 190: ui-modal-footer, içindeki düğmeleri eşit boy yapar (index.css) */}
         {footer && (
-          <div className={cx('ui-modal-footer shrink-0 flex flex-wrap justify-end gap-2 px-5 py-3 border-t border-line bg-surface-2/60', !tamEkran && 'sm:rounded-b-2xl')}>
+          <div className={cx('ui-modal-footer shrink-0 flex flex-wrap justify-end gap-2 px-5 py-3 border-t border-line bg-surface-2/60', !tamEkran && !yan && 'sm:rounded-b-2xl')}>
             {footer}
           </div>
         )}

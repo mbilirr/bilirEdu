@@ -930,7 +930,7 @@ export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'>, bugu
   if (o.kontrol === 'yapti') return 'yapti';
   if (o.kontrol === 'eksik') return 'eksik';
   if (o.kontrol === 'izinli') return 'izinli';
-  if (o.kontrol === 'yapmadi' || o.kontrol === 'gelmedi') return 'yapmadi';
+  if (o.kontrol === 'yapmadi' || o.kontrol === 'gelmedi' || o.kontrol === 'getirmedi') return 'yapmadi'; // Aşama 624: getirmedi
   if (o.durum === 'on_time' || o.durum === 'late') return 'teslim';
   return o.son >= bugun ? 'bekliyor' : 'yapmadi';
 }

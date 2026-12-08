@@ -67,8 +67,8 @@ export function odevRozeti(hw: Homework, sub: HomeworkSubmission | undefined, no
     if (sub?.status === 'late') return { label: 'Gecikmeli Teslim', emoji: '\u26A0\uFE0F', badgeClass: uyari };
     return { label: sub?.status === 'on_time' ? 'Zamanında Teslim Edildi' : 'Tamamlandı', emoji: '\u{1F31F}', badgeClass: iyi };
   }
-  if (cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi')
-    return { label: cs === 'yapmadi' ? 'Yapılmadı' : cs === 'eksik' ? 'Eksik' : 'Gelmedi', emoji: '\u{1F6A8}', badgeClass: kotu };
+  if (cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi' || cs === 'getirmedi') // Aşama 624: getirmedi
+    return { label: cs === 'yapmadi' ? 'Yapılmadı' : cs === 'eksik' ? 'Eksik' : cs === 'getirmedi' ? 'Getirilmedi' : 'Gelmedi', emoji: '\u{1F6A8}', badgeClass: kotu };
   if (st === 'overdue') return { label: 'Teslim Edilmedi (Gecikti)', emoji: '\u{1F6A8}', badgeClass: kotu };
   const due = parseLocalDateTime(hw.dueDate);
   if (due && due.getTime() - nowMs <= 48 * 3600000) return { label: 'Yaklaşıyor (Son 48s)', emoji: '\u23F3', badgeClass: uyari };
@@ -78,7 +78,7 @@ export function odevRozeti(hw: Homework, sub: HomeworkSubmission | undefined, no
 export function homeworkStateFor(hw: Homework, sub: HomeworkSubmission | undefined, nowMs: number): StudentHomeworkState {
   const cs = sub?.checkStatus;
   if (cs === 'izinli') return 'excused';
-  const negative = cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi';
+  const negative = cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi' || cs === 'getirmedi'; // Aşama 624
   if (sub && !negative && (cs === 'yapti' || sub.status === 'on_time' || sub.status === 'late')) return 'done';
   const due = parseLocalDateTime(hw.dueDate);
   if (due && due.getTime() < nowMs) return 'overdue';

@@ -157,9 +157,10 @@ export interface Homework {
   classId?: string;
   submissions?: HomeworkSubmission[];
   updatedAt?: string;
+  kontrolBittiAt?: string; // Aşama 624: öğretmen "Kontrolü bitir" dedi (homeworks.kontrol_bitti_at)
 }
 
-export type HomeworkCheckStatus = 'yapti' | 'yapmadi' | 'eksik' | 'izinli' | 'gelmedi';
+export type HomeworkCheckStatus = 'yapti' | 'yapmadi' | 'eksik' | 'izinli' | 'gelmedi' | 'getirmedi'; // Aşama 624: getirmedi
 
 export interface HomeworkSubmission {
   id: string;
