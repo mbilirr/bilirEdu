@@ -9,7 +9,7 @@
 // ============================================================================
 import type { ClassGroup, Student } from '../../types';
 import { foldTr, type OptikRow } from './optik';
-import { validTc } from '../tcApi';
+import { validTc } from '../tcDogrula'; // Aşama 632: saf denetim (Supabase yüklenmez)
 
 export interface RowGroup {
   key: string;
@@ -95,6 +95,14 @@ export function nameSimilarity(a: string, b: string): number {
   const long = x.length < y.length ? y : x;
   if (short.length >= 10 && (long.startsWith(short) || long.split(' ').reverse().join(' ').startsWith(short))) best = Math.max(best, 0.95);
   return best;
+}
+
+/** Aşama 632: aynı numaralı iki satırın adı aynı öğrenciye ait olabilir mi (optik okuma kusurlarına toleranslı).
+ *  Ad okunamamışsa (çok kısa / boş) numara yeterli sayılır. */
+const AD_UYUM_ESIGI = 0.6;
+export function adUyar(a: string, b: string): boolean {
+  if (normName(a).replace(/[ ?]/g, '').length < 3 || normName(b).replace(/[ ?]/g, '').length < 3) return true;
+  return nameSimilarity(a, b) >= AD_UYUM_ESIGI;
 }
 
 /** Sözel ve sayısal dosyalardaki satırları öğrenci başına birleştirir */
@@ -192,31 +200,76 @@ export function groupRows(rows: OptikRow[]): RowGroup[] {
     }
   });
 
+  // Aşama 632: grup anahtarları tekil kalır (taslak hafızası anahtarla tutulur)
+  const anahtarlar = new Set(groups.map((g) => g.key));
+  const anahtar = (k: string) => {
+    const s = anahtarlar.has(k) ? `${k}:${groups.length}` : k;
+    anahtarlar.add(s);
+    return s;
+  };
+
   // 2) TC'siz (ya da TC'si hatalı) numaralı satırlar
+  // Aşama 632: numara tek başına yetmez, aynı numaralı satırlarda ad da tutmalı. Sütunu kayan ya da yanlış kodlanan
+  // numara başka öğrencinin numarasına düşerse (ör. "0003621" → 00036) o satır numaranın sahibine eklenmez;
+  // numaranın sahibi TC'li satır, yoksa en çok oturumu birleşen satırdır. Öteki satırlar 3. adımda ada göre yerini bulur.
+  type Kume = { g: RowGroup; n: string; rows: OptikRow[]; tc: boolean; kopya: boolean };
+  const kumeler: Kume[] = [];
+  const kumeOf = new Map<string, Kume[]>();
+  const kumeListe = (n: string) => {
+    let list = kumeOf.get(n);
+    if (!list) {
+      list = (byNumber.get(n) || []).map((g) => ({ g, n, rows: [], tc: true, kopya: false }));
+      kumeOf.set(n, list);
+    }
+    return list;
+  };
   rows.forEach((r, i) => {
     if (ids[i]) return;
     const n = normNumber(r.number);
     if (!n) return;
-    const list = byNumber.get(n) || [];
-    const free = list.filter((g) => !overlaps(g, r));
-    if (free.length === 1) merge(free[0], r);
-    else if (list.length && !free.length) {
-      // Aynı numara aynı derste iki kez: ayrı satır olarak bırakılır, kullanıcı karar verir
-      const ng = fresh(r, `n:${n}:${groups.length}`);
-      ng.warnings.push(`Aynı numara (${r.number}) birden fazla satırda var.`);
-      list[0].warnings.push(`Aynı numara (${r.number}) birden fazla satırda var.`);
-      groups.push(ng);
-    } else {
-      // Hiç yoksa yeni satır; birden fazla uygun satır varsa tahmin edilmez (öğretmen onayına düşer)
-      const ng = fresh(r, list.length ? `n:${n}:${groups.length}` : `n:${n}`);
-      if (list.length) ng.warnings.push(`Aynı numara (${r.number}) birden fazla öğrencide var.`);
-      groups.push(ng);
-      addNumber(ng, n);
+    const list = kumeListe(n);
+    const adli = list.filter((k) => !k.kopya && adUyar(k.g.name, r.name));
+    const bos = adli.filter((k) => !overlaps(k.g, r));
+    if (bos.length === 1) {
+      merge(bos[0].g, r);
+      bos[0].rows.push(r);
+      return;
     }
+    const ng = fresh(r, '');
+    let kopya = false;
+    if (bos.length > 1) {
+      // Birden fazla uygun satır varsa tahmin edilmez (öğretmen onayına düşer)
+      ng.warnings.push(`Aynı numara (${r.number}) birden fazla öğrencide var.`);
+      kopya = true;
+    } else if (adli.length) {
+      // Aynı numara ve aynı ad aynı derste iki kez: ayrı satır olarak bırakılır, kullanıcı karar verir
+      ng.warnings.push(`Aynı numara (${r.number}) birden fazla satırda var.`);
+      adli[0].g.warnings.push(`Aynı numara (${r.number}) birden fazla satırda var.`);
+      kopya = true;
+    }
+    const k: Kume = { g: ng, n, rows: [r], tc: false, kopya };
+    list.push(k);
+    kumeler.push(k);
   });
-  // 3) Numarasız ve TC'siz satırlar: aynı ada sahip ve dersleri çakışmayan bir satıra eklenir
-  rows.forEach((r, i) => {
-    if (ids[i] || normNumber(r.number)) return;
+  const ertelenen: OptikRow[] = [];
+  for (const k of kumeler) {
+    const list = kumeOf.get(k.n) || [];
+    const adaylar = list.filter((x) => !x.kopya);
+    const sahip = adaylar.find((x) => x.tc) || adaylar.reduce<Kume | null>((en, x) => (!en || x.g.sources.length > en.g.sources.length ? x : en), null);
+    if (!k.kopya && sahip && sahip !== k) {
+      ertelenen.push(...k.rows); // Aşama 632: numara başka adla kodlanmış satırın; ada göre aranır
+      continue;
+    }
+    k.g.key = anahtar(`n:${k.n}`);
+    groups.push(k.g);
+    addNumber(k.g, k.n);
+  }
+
+  // 3) Numarasız ve TC'siz satırlar (Aşama 632: + numarası başka öğrenciyle çakışan satırlar):
+  // aynı ada sahip ve dersleri çakışmayan bir satıra eklenir
+  const adaGore = [...rows.filter((r, i) => !ids[i] && !normNumber(r.number)), ...ertelenen];
+  for (const r of adaGore) {
+    const cakisan = !!normNumber(r.number);
     let best: RowGroup | null = null;
     let bestSim = 0;
     for (const g of groups) {
@@ -227,9 +280,15 @@ export function groupRows(rows: OptikRow[]): RowGroup[] {
         best = g;
       }
     }
-    if (best && bestSim >= 0.9) merge(best, r);
-    else groups.push(fresh(r, `a:${normName(r.name)}:${groups.length}`));
-  });
+    if (best && bestSim >= 0.9) {
+      merge(best, r);
+      if (cakisan) best.warnings.push(`${src(r)}: numara (${r.number}) başka öğrencinin satırıyla çakıştı; ada göre bu öğrenciye eklendi.`);
+    } else {
+      const ng = fresh(r, anahtar(cakisan ? `n:${normNumber(r.number)}` : `a:${normName(r.name)}:${groups.length}`));
+      if (cakisan) ng.warnings.push(`Numara (${r.number}) başka adla kodlanmış satırda da var; ad tutmadığı için ayrı tutuldu.`);
+      groups.push(ng);
+    }
+  }
   return groups;
 }
 
