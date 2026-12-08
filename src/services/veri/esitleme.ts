@@ -1870,8 +1870,60 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   /** Aşama 595: öğretmen ekranında mesaj / not / yoklama bu eğitim yılından okunur. Öğrenci kendi kayıtlarının hepsini görür. */
   protected yilPenceresi(sutun: 'date' | 'created_at'): ((q: any) => any) | undefined {
     if (this.getAuthSession()?.role === 'student') return undefined;
+    if (this.gecmisYillarAcik) return undefined; // Aşama 639: öğretmen "Geçmiş yılları göster" dedi (bu oturum)
     const bas = egitimYiliBasi();
     return (q: any) => q.gte(sutun, bas);
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Aşama 639: GEÇMİŞ YILLAR (Mustafa, 9 Ara). 595'ten beri öğretmen mesaj / not / yoklamayı yalnız bu eğitim
+  // yılından görüyordu; eski yıla ulaşmanın yolu yoktu. Öğretmen sayfadaki "Geçmiş yılları göster"e basınca bu
+  // oturumda pencere kalkar ve üç tablo bir kez tam okunur (sonraki yenilemeler de tam pencereyle). Uygulama
+  // yeniden açılınca eski hâline döner (her açılışta eski yıllar inmez; 595'in hız kazancı korunur).
+  // Düğme yalnız eski yıl kaydı VARSA görünür: tablo başına tek satırlık, oturumda bir kez sorulan küçük okuma.
+  // ---------------------------------------------------------------------------------------------------------------
+  protected gecmisYillarAcik = false;
+  private gecmisVarSorusu = new Map<string, Promise<boolean>>();
+
+  public gecmisYillarGosteriliyor(): boolean {
+    return this.gecmisYillarAcik;
+  }
+
+  /** Bu eğitim yılından önce, kullanıcının görebildiği en az bir kayıt var mı (öğrencide her zaman hayır) */
+  public gecmisYilKaydiVarMi(tablolar: Array<'messages' | 'grades' | 'attendance'>): Promise<boolean> {
+    if (this.getAuthSession()?.role === 'student') return Promise.resolve(false);
+    const bas = egitimYiliBasi();
+    const sor = (t: 'messages' | 'grades' | 'attendance'): Promise<boolean> => {
+      const k = `${t}|${bas}`;
+      let p = this.gecmisVarSorusu.get(k);
+      if (!p) {
+        const sutun = t === 'messages' ? 'created_at' : 'date';
+        p = (async () => {
+          if (!(await hasCloudSession())) return false;
+          const { data, error } = await supabase.from(t).select('id').lt(sutun, bas).limit(1);
+          if (error) {
+            this.gecmisVarSorusu.delete(k); // hata saklanmaz; sonraki açılışta yeniden sorulur
+            return false;
+          }
+          return Array.isArray(data) && data.length > 0;
+        })();
+        this.gecmisVarSorusu.set(k, p);
+      }
+      return p;
+    };
+    return Promise.all(tablolar.map(sor)).then((r) => r.some(Boolean));
+  }
+
+  protected gecmisYillariKapat(): void {
+    this.gecmisYillarAcik = false;
+    this.gecmisVarSorusu.clear();
+  }
+
+  /** Geçmiş yılların mesaj, not ve yoklamasını bu oturumda indirir */
+  public async gecmisYillariYukle(): Promise<void> {
+    if (this.gecmisYillarAcik) return;
+    this.gecmisYillarAcik = true;
+    await Promise.all([this.syncAttendanceFromSupabase(false), this.syncGradesFromSupabase(false), this.syncMessagesFromSupabase(false)]);
   }
 
   protected soruIsaretiIlerlet(rows: any[] | null | undefined): void {
@@ -2226,6 +2278,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     const yeni = this.portalAktif;
     if (eski === yeni) return;
     this.portalNesli++;
+    this.gecmisYillariKapat(); // Aşama 639: başka portalda geçmiş yıllar yeniden istenir
     this.portalGorunumleri.set(eski || '', this.portalGorunumunuAl());
     const g = this.portalGorunumleri.get(yeni || '');
     this.portalGorunumleri.delete(yeni || '');

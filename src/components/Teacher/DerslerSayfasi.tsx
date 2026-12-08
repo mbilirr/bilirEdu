@@ -7,6 +7,7 @@ import { lazyNamed } from '../../lib/lazyLoad';
 import { useQuickFocus, setQuickFocus } from '../../lib/quickFocus';
 import { AttendanceRecord, ClassGroup, GradeRecord, Student } from '../../types';
 import { DersProgramim } from './DersProgramim';
+import { GecmisYillarSeridi } from '../Common/GecmisYillarSeridi'; // Aşama 639
 import { dataService } from '../../services/dataService';
 
 // ============================================================================
@@ -95,9 +96,13 @@ export const DerslerSayfasi: React.FC<{
       ) : bolum === 'program' ? (
         <DersProgramim />
       ) : (
-        <Suspense fallback={<p className="text-xs text-muted">Yükleniyor…</p>}>
-          <GradeAttendance students={students} classes={classes} grades={grades} attendance={attendance} />
-        </Suspense>
+        <>
+          {/* Aşama 639: eski eğitim yılının not ve yoklamaları (varsa) */}
+          <GecmisYillarSeridi tablolar={['grades', 'attendance']} id="ders-gecmis-yillar" />
+          <Suspense fallback={<p className="text-xs text-muted">Yükleniyor…</p>}>
+            <GradeAttendance students={students} classes={classes} grades={grades} attendance={attendance} />
+          </Suspense>
+        </>
       )}
     </div>
   );

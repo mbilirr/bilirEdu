@@ -24,6 +24,7 @@ import { dataService } from '../../services/dataService';
 import { profilResmi } from '../../lib/profilResmi';
 import { useHistoryState } from '../../lib/useHistoryState';
 import { useQuickFocus } from '../../lib/quickFocus';
+import { GecmisYillarSeridi } from '../Common/GecmisYillarSeridi'; // Aşama 639
 import { taslakAnahtari, taslakOku, taslakSil, taslakYaz } from '../../lib/taslak'; // Aşama 344
 
 // Aşama 111: kurumun tüm mesajlarını gören (genel yönetici, idare, Rehberlik) için süzgeçler.
@@ -187,6 +188,9 @@ export const TeacherMessages: React.FC<TeacherMessagesProps> = ({ messages }) =>
       {section === 'announce' && <TeacherAnnouncements />}
       {section === 'parents' && dataService.canSendParentAnnouncements() && <ParentAnnouncements />}
       {section === 'etutNotes' && dataService.canSeeEtutNotesTab() && <EtutNotesInbox notes={etutNotes} />}
+
+      {/* Aşama 639: eski eğitim yılının mesajları (varsa) */}
+      {section === 'inbox' && <GecmisYillarSeridi tablolar={['messages']} id="mesaj-gecmis-yillar" />}
 
       {/* Main Split Inbox View */}
       {section === 'inbox' && (

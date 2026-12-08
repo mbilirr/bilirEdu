@@ -1531,6 +1531,7 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
     this.questionLoadPromises = new Map();
     this.portalGorunumleri.clear(); // Aşama 510: çıkışta saklanan portal görünümleri de silinir
     this.portalNesli++; // Aşama 510: çıkıştan önce başlamış okumaların sonucu yazılmaz
+    this.gecmisYillariKapat(); // Aşama 639: geçmiş yıl görünümü çıkışta kapanır
     this.pendingApplicationCount = 0;
     this.basitSifreId = null; // Aşama 145
     // Uygulama oturumu kapanınca Supabase oturumu da kapansın.
