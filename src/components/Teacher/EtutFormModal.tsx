@@ -684,6 +684,8 @@ const EtutFormContent: React.FC<Props> = ({
               date: day,
               recurrenceGroupId: groupId,
               mailMode: scheduledMail ? (sendMail ? 'scheduled' : 'off') : undefined,
+              // Aşama 626: kopya / tekrar ileri tarihte: veli SMS'i tanımdan 15 dk sonra değil, etüt günü gider
+              etutGunuBildir: isCopy || occurrences.length > 1 ? true : undefined,
             });
             created.push(e);
           } catch {

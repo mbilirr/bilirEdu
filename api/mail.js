@@ -1513,6 +1513,7 @@ async function ogretmenTelefonlari(emails) {
   }
   return out;
 }
+const ETUT_VELI_GECIKMELI = new Set(['etut-created', 'etut-scheduled']); // Aşama 626
 async function sendPolicySms(items, policy) {
   const pm = await policyMod();
   const sm = await smsMod();
@@ -1530,7 +1531,8 @@ async function sendPolicySms(items, policy) {
     const role = it.role === 'ogrenci' ? 'ogrenci' : 'ogretmen';
     if (role === 'ogrenci' && it.studentId) {
       const toStudent = allowed(policy, cat, 'ogrenci', 'sms');
-      const toVeli = allowed(policy, cat, 'veli', 'sms');
+      // Aşama 626: yeni / zamanlanmış etütte veli SMS'i burada gitmez; 15 dk sonra (kopyada etüt günü) actionEtutVeliSms gönderir
+      const toVeli = allowed(policy, cat, 'veli', 'sms') && !ETUT_VELI_GECIKMELI.has(it.event);
       if (toStudent || toVeli) want.push({ it, toStudent, toVeli });
     } else if (role === 'ogretmen' && allowed(policy, cat, 'ogretmen', 'sms') && isEmail(it.to)) {
       want.push({ it, toTeacher: true });
@@ -5430,6 +5432,92 @@ async function actionDersVeliDers(req, deadline) {
   return out;
 }
 
+// Aşama 626: ETÜT VELİ SMS'LERİ (otomatik, Supabase zamanlayıcısı "etut-veli-sms-1dk" yalnız iş varken çağırır).
+//  * Bilgi: etüt tanımlandıktan 15 dk sonra (kopya / tekrar etütte etüt günü, başlangıçtan 1 saat önce) etütteki
+//    öğrencilerin velilerine; öğrenci sonradan eklenirse yalnız eklenenlere. İzin: Etüt › Veli › SMS.
+//  * Yoklama: etüt bitince + 5 dk, "Gelmedi" / "Geç kaldı" olanın velisine (aynı gün). İzin: Yoklama › Veli › SMS.
+// Zamanı ve kimin beklediğini veritabanı söyler (etut_veli_sms_tara). Dönen her kayıt (gönderilsin ya da izin kapalı,
+// telefon yok, kurum dondurulmuş olsun) işaretlenir; böylece zamanlayıcı aynı işi tekrar tekrar sormaz.
+// SMS'te öğrenci adı yok (kural); aynı numaraya aynı etüt için tek SMS (kardeşler).
+function etutVeliBilgiSms(e, url) {
+  const konu = clean(e.konu).slice(0, 60);
+  const yer = clean(e.yer).slice(0, 40);
+  return `Öğrenciniz için etüt: ${clean(e.ders)}${konu ? ` (${konu})` : ''}, ${trDate(e.tarih, clean(e.saat))}${yer ? `, ${yer}` : ''}. Ayrıntı: ${String(url).replace(/\/+$/, '')}`.slice(0, 300);
+}
+function etutVeliYoklamaSms(y, status) {
+  const saat = clean(y.saat);
+  return `Öğrenciniz bugün${saat ? ` saat ${saat}` : ''} ${clean(y.ders)} etüdüne ${status === 'late' ? 'geç kaldı' : 'gelmedi'}. Bilgi için okul idaresiyle görüşebilirsiniz.`.slice(0, 300);
+}
+async function actionEtutVeliSms(req, deadline) {
+  const out = { bilgi: 0, yoklama: 0, sms: 0, failed: 0, limited: 0 };
+  let list = null;
+  try {
+    list = await rest('rpc/etut_veli_sms_tara', { token: 'service', method: 'POST', body: {} });
+  } catch (err) {
+    if (err && (err.status === 404 || err.code === 'PGRST202' || err.code === '42883')) return out; // 626 SQL kurulu değil
+    throw err;
+  }
+  const bilgi = Array.isArray(list && list.bilgi) ? list.bilgi.filter((e) => e && e.etut_id) : [];
+  const yoklama = Array.isArray(list && list.yoklama) ? list.yoklama.filter((e) => e && e.etut_id) : [];
+  if (!bilgi.length && !yoklama.length) return out;
+  const pm = await policyMod();
+  const sm = await smsMod();
+  const policy = pm ? await pm.loadPolicy(rest) : null;
+  const smsHazir = !!(pm && sm && sm.smsConfigured());
+  const bilgiIzin = smsHazir && pm.allowed(policy, 'etut', 'veli', 'sms');
+  const yoklamaIzin = smsHazir && pm.allowed(policy, 'yoklama', 'veli', 'sms');
+  const url = appUrl(req);
+  const dondurulmus = new Map();
+  const kurumAcik = async (kid) => {
+    if (!KURUM_ID_RE.test(String(kid || ''))) return false;
+    if (!dondurulmus.has(kid)) dondurulmus.set(kid, await dondurma.kurumDondurulmus(okuServis, kid).catch(() => false));
+    return !dondurulmus.get(kid);
+  };
+  const ids = [];
+  for (const e of bilgi) for (const s of Array.isArray(e.ogrenciler) ? e.ogrenciler : []) ids.push(String(s));
+  for (const y of yoklama) for (const k of Array.isArray(y.kayitlar) ? y.kayitlar : []) if (k && k.student_id) ids.push(String(k.student_id));
+  const veliler = (bilgiIzin || yoklamaIzin) && ids.length ? await studentParentsMap(ids) : new Map();
+  const jobs = [];
+  const isaret = [];
+  const bitenBilgi = [];
+  const telefonlar = (sid) => {
+    const st = veliler.get(String(sid));
+    return ((st && st.parents) || []).map((p) => p && p.phone).filter(Boolean);
+  };
+  for (const e of bilgi) {
+    const gonder = bilgiIzin && (await kurumAcik(String(e.kurum_id || '')));
+    const text = gonder ? etutVeliBilgiSms(e, url) : '';
+    for (const sid of Array.isArray(e.ogrenciler) ? e.ogrenciler.map(String) : []) {
+      isaret.push({ etut_id: String(e.etut_id), student_id: sid, tur: 'bilgi' });
+      if (gonder) for (const phone of telefonlar(sid)) jobs.push({ event: 'etut-veli-bilgi', refId: String(e.etut_id), role: 'veli', phone, text, once: true });
+    }
+    bitenBilgi.push(String(e.etut_id));
+    out.bilgi++;
+  }
+  for (const y of yoklama) {
+    const gonder = yoklamaIzin && (await kurumAcik(String(y.kurum_id || '')));
+    for (const k of Array.isArray(y.kayitlar) ? y.kayitlar : []) {
+      if (!k || !k.student_id) continue;
+      const sid = String(k.student_id);
+      const status = k.status === 'late' ? 'late' : 'absent';
+      isaret.push({ etut_id: String(y.etut_id), student_id: sid, tur: 'yoklama' });
+      if (gonder) for (const phone of telefonlar(sid)) jobs.push({ event: 'etut-veli-yoklama', refId: `${y.etut_id}|${status}`, role: 'veli', phone, text: etutVeliYoklamaSms(y, status), once: true });
+      out.yoklama++;
+    }
+  }
+  if (jobs.length && Date.now() < deadline) {
+    const r = await sm.dispatchSms(rest, jobs);
+    out.sms = (r.sent || 0) + (r.dry || 0);
+    out.failed = r.failed || 0;
+    out.limited = r.limited || 0;
+    if (r.errors && r.errors.length) console.error('[sms] etüt veli', r.errors.join(' | '));
+  } else if (jobs.length) {
+    return out; // süre bitti: işaretlenmez, bir sonraki dakikada yeniden denenir (gönderilenler sms_log ile tekrar gitmez)
+  }
+  await rest('rpc/etut_veli_sms_isaretle', { token: 'service', method: 'POST', body: { p_bilgi: bitenBilgi, p_kayitlar: isaret } });
+  return out;
+}
+
 // Aşama 232: DEVAMSIZLIK SINIRI UYARISI. Günde bir kez (son ders + gecikme dakikası geçince, ders_sinir_tara) kurumun
 // özürsüz devamsızlık günü sınıra yaklaşan ("kala" gün) ya da sınıra ulaşan öğrencileri bulunur:
 //  * idareye TEK özet e-posta (alıcılar: Yoklama uyarı e-postaları, boşsa Müdür Yardımcıları),
@@ -8251,7 +8339,7 @@ export default async function handler(req, res) {
       if (randIcs) return await randevuIcsAc(req, res, String(randIcs));
       const task = (req.query && req.query.task) || new URL(req.url, 'http://x').searchParams.get('task');
       const isCron = /vercel-cron/i.test(String(req.headers['user-agent'] || ''));
-      if (task !== 'reminders' && task !== 'etut-reminders' && !isCron) return res.status(200).json({ ok: true, service: 'mail' });
+      if (task !== 'reminders' && task !== 'etut-reminders' && task !== 'etut-veli-sms' && !isCron) return res.status(200).json({ ok: true, service: 'mail' });
       const e = env();
       // Aşama 20: zamanlanmış görevler artık yalnızca CRON_SECRET ile çalışır (secret yoksa kapalı kalır)
       if (!e.cronSecret) {
@@ -8262,6 +8350,8 @@ export default async function handler(req, res) {
       }
       if (!e.service) return res.status(503).json({ ok: false, error: 'SUPABASE_SERVICE_ROLE_KEY eksik' });
       const cronDeadline = Date.now() + CRON_TIME_BUDGET_MS; // Aşama 153
+      // Aşama 626: etüt veli SMS'leri (zamanlayıcı her dakika, yalnız gönderilecek iş varken çağırır)
+      if (task === 'etut-veli-sms') return res.status(200).json({ ok: true, ...(await actionEtutVeliSms(req, cronDeadline)) });
       // Aşama 19: etüt e-postaları (Supabase zamanlayıcısı her 10 dakikada çağırır); Aşama 22: plan raporları da
       if (task === 'etut-reminders') {
         const er = await actionEtutReminders(req, cronDeadline);

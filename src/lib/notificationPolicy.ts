@@ -42,13 +42,15 @@ export const POLICY_CATEGORIES: {
     id: 'etut',
     label: 'Etüt',
     hint: 'Yeni etüt, değişiklik, iptal, etüt hatırlatması',
+    hints: { veli: 'Etüt bilgisi SMS: etüt tanımlandıktan 15 dk sonra; ileri tarihe kopyalanan / tekrarlanan etütte etüt günü (başlangıçtan 1 saat önce)' }, // Aşama 626
     channels: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
   },
   {
     id: 'yoklama',
     label: 'Yoklama hatırlatması', // Aşama 230 · Aşama 391: ders yoklaması hatırlatması "Ders yoklaması" satırına taşındı
     hint: 'Etüt yoklama bağlantısı ve "etüt yoklaması alınmadı" hatırlatması (öğretmene)',
-    channels: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
+    hints: { veli: 'Etüt bitince 5 dk sonra "Gelmedi" / "Geç kaldı" olan öğrencinin velisine SMS' }, // Aşama 626
+    channels: { ogrenci: [], veli: ['sms'], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
   },
   // Aşama 223: ders yoklamasından veliye gün sonu tek özet (varsayılan kapalı) · Aşama 231: ders sonu bildirimi · Aşama 232: devamsızlık sınırı uyarısı
   // Aşama 391: ders programı yoklamasının bütün gönderimleri tek satırda (veli + öğretmen / idare)

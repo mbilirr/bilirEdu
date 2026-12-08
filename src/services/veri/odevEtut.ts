@@ -85,6 +85,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
         createdByName: etut.createdByName || null,
         recurrenceGroupId: etut.recurrenceGroupId || null,
         mailMode: etut.mailMode || undefined,
+        etutGunuBildir: etut.etutGunuBildir || undefined, // Aşama 626
       });
 
       const cleanDate = etut.date ? etut.date.trim().split('T')[0] : '';
