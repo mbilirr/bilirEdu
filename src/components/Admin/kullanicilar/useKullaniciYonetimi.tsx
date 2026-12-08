@@ -288,7 +288,9 @@ export function useKullaniciYonetimi({
       : dataService.canManageTeacherAccount({ id: u.id, isAdmin: u.isAdmin, kurumId: u.kurumId });
 
   // Route Guard: Sadece yöneticiler erişebilir
-  const isSuperAdmin = dataService.yoneticiKaydi(currentAdmin) && dataService.canAccessUserManagement(); // Aşama 243: portal
+  // Aşama 635: giriş kuralı isTeacherAdmin (İdare portalında Müdür / Müdür Yrd. rolüyle kurum yöneticisi, veritabanındaki is_kurum_admin
+  // ile aynı). yoneticiKaydi yalnız "kurum yöneticisi" işaretine baktığı ve İdare portalında onu gizlediği için Müdür de kilitleniyordu.
+  const isSuperAdmin = dataService.isTeacherAdmin(currentAdmin) && dataService.canAccessUserManagement(); // Aşama 243: portal
 
   // Aşama 354d: yetkisiz ekran artık ana dosyada çizilir (kancalar her zaman aynı sırada çalışır)
 
