@@ -1295,8 +1295,8 @@ function drawPageFrames(k: PdfKit, runningHeader: string, footerLeft: string, re
 const CHART_W = 1600;
 const CHART_H = 520;
 const CHART_RATIO = CHART_H / CHART_W;
-const CHART_ACCENT = '#4f46e5';
-const CHART_ACCENT_SOFT = '#c7d2fe';
+const CHART_ACCENT = '#1f2a44'; // Aşama 638: lacivert (eski indigo)
+const CHART_ACCENT_SOFT = '#cbd5e8';
 const CHART_TARGET = '#b25109';
 const chartFont = (weight: string, px: number) => `${weight} ${px}px Arial, "Liberation Sans", "Helvetica Neue", "Segoe UI", sans-serif`;
 

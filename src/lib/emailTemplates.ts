@@ -113,14 +113,14 @@ biliredu
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; margin: 0; padding: 20px; color: #334155; }
     .email-container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
-    .header { background: linear-gradient(135deg, #4338ca 0%, #312e81 100%); padding: 32px 24px; text-align: center; color: #ffffff; }
+    .header { background: linear-gradient(135deg, #1f2a44 0%, #0f172a 100%); padding: 32px 24px; text-align: center; color: #ffffff; }
     .badge { display: inline-block; background: rgba(255,255,255,0.2); backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.3); padding: 4px 12px; border-radius: 9999px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
     .header h1 { margin: 0; font-size: 22px; font-weight: 800; }
-    .header p { margin: 8px 0 0; font-size: 13px; color: #c7d2fe; }
+    .header p { margin: 8px 0 0; font-size: 13px; color: #cbd5e8; }
     .content { padding: 32px 24px; }
     .greeting { font-size: 16px; font-weight: 600; color: #1e293b; margin-bottom: 16px; }
     .intro { font-size: 14px; line-height: 1.6; color: #475569; margin-bottom: 24px; }
-    .card { background: #f8fafc; border-left: 4px solid #4f46e5; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
+    .card { background: #f8fafc; border-left: 4px solid #1f2a44; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
     .card-row { display: flex; margin-bottom: 12px; font-size: 13px; }
     .card-row:last-child { margin-bottom: 0; }
     .card-label { font-weight: 700; color: #475569; width: 140px; flex-shrink: 0; }
@@ -129,7 +129,7 @@ biliredu
     .description-box { background: #f1f5f9; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; color: #334155; line-height: 1.6; }
     .outcomes-list { margin: 12px 0 0; padding-left: 20px; font-size: 12px; color: #475569; }
     .outcomes-list li { margin-bottom: 6px; }
-    .cta-btn { display: block; width: 100%; text-align: center; background: #4f46e5; color: #ffffff !important; text-decoration: none; padding: 14px 20px; border-radius: 10px; font-weight: 700; font-size: 14px; margin: 24px 0 16px; box-sizing: border-box; }
+    .cta-btn { display: block; width: 100%; text-align: center; background: #1f2a44; color: #ffffff !important; text-decoration: none; padding: 14px 20px; border-radius: 10px; font-weight: 700; font-size: 14px; margin: 24px 0 16px; box-sizing: border-box; }
     .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px 24px; text-align: center; font-size: 11px; color: #94a3b8; }
     .teacher-sig { font-weight: 700; color: #334155; font-size: 13px; margin-top: 4px; }
   </style>
@@ -439,7 +439,7 @@ Eğitim Portalı Yönetimi
         </div>
         <div class="cred-row">
           <span class="cred-label">Kullanıcı Adı:</span>
-          <span class="cred-value" style="color: #2563eb;">${hp.username}</span>
+          <span class="cred-value" style="color: #0e7490;">${hp.username}</span>
         </div>
         <div class="cred-row">
           <span class="cred-label">Kayıtlı E-posta:</span>

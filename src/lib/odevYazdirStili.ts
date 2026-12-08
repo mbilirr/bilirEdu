@@ -8,7 +8,7 @@ export const ODEV_YAZDIR_STILI = `
           .header h4 { margin: 0; font-size: 12pt; color: #475569; }
           .meta-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 15px; margin-bottom: 20px; }
           .meta-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11pt; }
-          .section-title { font-size: 13pt; font-weight: bold; color: #4338ca; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; margin-top: 25px; margin-bottom: 12px; }
+          .section-title { font-size: 13pt; font-weight: bold; color: #1f2a44; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; margin-top: 25px; margin-bottom: 12px; }
           .description-box { font-size: 11pt; line-height: 1.8; background: #ffffff; border: 1px solid #e2e8f0; padding: 15px; border-radius: 6px; }
           .outcomes-list { padding-left: 20px; margin: 10px 0; }
           .outcomes-list li { margin-bottom: 6px; font-size: 10.5pt; color: #334155; }

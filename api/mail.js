@@ -585,7 +585,7 @@ function endTime(time, minutes) {
 }
 
 // Aşama 601: üst şerit hücresinin başı; kurum rengi seçildiyse teslimde (deliver) seritStili ile değiştirilir
-const SERIT_TD = '<td style="background:#4f46e5;padding:18px 24px;';
+const SERIT_TD = '<td style="background:#1f2a44;padding:18px 24px;';
 function layout({ heading, greeting, intro, rows = [], extraHtml = '', extraText = '', buttonLabel, url, footer, compact = false, onizleme = '' }) {
   const e = env();
   // Aşama 453: compact = daha küçük başlık ve yazı (etüt konu e-postası)
@@ -613,7 +613,7 @@ ${greeting ? `<p style="margin:0 0 8px;font-size:${pSize}px;color:#334155">${esc
 ${intro ? `<p style="margin:0 0 16px;font-size:${pSize}px;line-height:1.6;color:#334155">${esc(intro)}</p>` : ''}
 ${rowsHtml ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #eef0f5;border-radius:12px;border-collapse:separate;overflow:hidden">${rowsHtml}</table>` : ''}
 ${extraHtml}
-${url && buttonLabel ? `<p style="margin:20px 0 4px"><a href="${esc(url)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px">${esc(buttonLabel)}</a></p>` : ''}
+${url && buttonLabel ? `<p style="margin:20px 0 4px"><a href="${esc(url)}" style="display:inline-block;background:#1f2a44;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px">${esc(buttonLabel)}</a></p>` : ''}
 </td></tr>
 <tr><td style="padding:16px 24px 22px;color:#94a3b8;font-size:12px;line-height:1.5">${esc(footer || 'Bu e-posta biliredu tarafından otomatik gönderilmiştir.')}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -785,7 +785,7 @@ function teacherStudentListBlock(students, attUrl) {
       return (
         `<tr><td style="padding:6px 8px 6px 0;font-size:13px;color:#334155;border-bottom:1px solid #e2e8f0">${i + 1}. ${esc(name)}</td>` +
         `<td style="padding:6px 0;text-align:right;border-bottom:1px solid #e2e8f0;white-space:nowrap">` +
-        `<a href="${esc(link)}" style="display:inline-block;padding:4px 10px;border-radius:999px;background:#eef2ff;color:#4338ca;font-size:12px;font-weight:700;text-decoration:none">Not yaz</a></td></tr>`
+        `<a href="${esc(link)}" style="display:inline-block;padding:4px 10px;border-radius:999px;background:#e6eaf2;color:#1f2a44;font-size:12px;font-weight:700;text-decoration:none">Not yaz</a></td></tr>`
       );
     })
     .join('');
@@ -4957,7 +4957,7 @@ async function actionEtutKonuTara(req, deadline) {
             `<tr><td style="padding:12px 14px;${i ? 'border-top:1px solid #eef0f5' : ''}">` +
             `<div style="font-size:12px;color:#64748b;margin-bottom:3px">${esc(k.zaman)}</div>` +
             `<div style="font-size:14px;font-weight:700;line-height:1.4;color:#0f172a">${esc(k.konu)}</div>` +
-            `<div style="font-size:12px;font-weight:600;color:#4f46e5;margin-top:4px">${esc(k.ozet)}</div>` +
+            `<div style="font-size:12px;font-weight:600;color:#1f2a44;margin-top:4px">${esc(k.ozet)}</div>` +
             (k.ogr ? `<div style="font-size:12px;line-height:1.55;color:#475569;margin-top:2px">${esc(k.ogr)}</div>` : '') +
             (k.ogrt ? `<div style="font-size:12px;color:#64748b;margin-top:6px">Etüt öğretmeni: <span style="font-weight:600;color:#334155">${esc(k.ogrt)}</span></div>` : '') +
             '</td></tr>',
@@ -6933,7 +6933,7 @@ function planTableBlock(weekStart, items, withStatus) {
   const html = days
     .map(
       (x) =>
-        `<p style="margin:16px 0 6px;font-size:13px;font-weight:700;color:#3730a3">${esc(x.name)} · ${esc(planDateText(weekStart, x.d))}</p>` +
+        `<p style="margin:16px 0 6px;font-size:13px;font-weight:700;color:#1f2a44">${esc(x.name)} · ${esc(planDateText(weekStart, x.d))}</p>` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e3e6ef;border-radius:10px;border-collapse:separate;overflow:hidden">` +
         x.list
           .map(
@@ -7965,7 +7965,7 @@ function planReportMail(group, students, plans, items) {
 
   // Toplu karne (sınıf ya da seçili öğrenciler)
   const usedDays = PLAN_DAY_NAMES.map((_, d) => d).filter((d) => rows.some((r) => r.list.some((i) => i.day === d)));
-  const th = (t) => `<th style="padding:6px 4px;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:700;border-bottom:1px solid #c7d2fe;text-align:center">${esc(t)}</th>`;
+  const th = (t) => `<th style="padding:6px 4px;background:#e6eaf2;color:#1f2a44;font-size:11px;font-weight:700;border-bottom:1px solid #cbd5e8;text-align:center">${esc(t)}</th>`;
   const cell = (dn, dt) => {
     if (!dt) return `<td style="padding:6px 4px;font-size:12px;color:#cbd5e1;text-align:center;border-bottom:1px solid #eef0f5">–</td>`;
     const c = dn === dt ? '#047857' : dn === 0 ? '#b91c1c' : '#b45309';
@@ -7973,7 +7973,7 @@ function planReportMail(group, students, plans, items) {
   };
   const tableHtml =
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border:1px solid #e3e6ef;border-radius:10px;border-collapse:separate;overflow:hidden">` +
-    `<tr><th style="padding:6px 8px;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:700;border-bottom:1px solid #c7d2fe;text-align:left">Öğrenci</th>${usedDays.map((d) => th(planDayShort(group.week_start, d))).join('')}${th('Toplam')}</tr>` +
+    `<tr><th style="padding:6px 8px;background:#e6eaf2;color:#1f2a44;font-size:11px;font-weight:700;border-bottom:1px solid #cbd5e8;text-align:left">Öğrenci</th>${usedDays.map((d) => th(planDayShort(group.week_start, d))).join('')}${th('Toplam')}</tr>` +
     rows
       .map(
         (r) =>
@@ -8238,7 +8238,7 @@ async function sifreSinirAsildi(to) {
 function sifreMail(hesaplar, url) {
   const tek = hesaplar.length === 1;
   const btn = (href, label) =>
-    `<p style="margin:12px 0 4px"><a href="${esc(href)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px">${esc(label)}</a></p>`;
+    `<p style="margin:12px 0 4px"><a href="${esc(href)}" style="display:inline-block;background:#1f2a44;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px">${esc(label)}</a></p>`;
   const extraHtml = tek
     ? ''
     : hesaplar.map((h) => `<p style="margin:16px 0 0;font-size:13px;color:#334155"><b>${esc(h.kurum)}</b> · ${esc(h.username)}</p>${btn(h.link, 'Bu hesabın şifresini yenile')}`).join('');

@@ -174,12 +174,12 @@ export const CHART_LINE_CURSOR = { stroke: 'var(--color-line-strong)', strokeWid
 
 /** Grafik renkleri */
 // Aşama 637: günlük grafik de daire grafiğinin 7 renginden (index.css --seri-*): ulaştı yeşil, altında kehribar,
-// 0 soru pembe-kırmızı, hedef çizgisi indigo, hedefsiz gün gri. Eskiden lacivert + mavi (klasik mavi-mor görünüm).
+// 0 soru kırmızı, hedef çizgisi indigo, hedefsiz gün gri. Eskiden lacivert + mavi (klasik mavi-mor görünüm).
 export const CHART_COLORS = {
   met: 'var(--seri-3)',
   below: 'var(--seri-4)',
-  zero: 'var(--seri-7)',
-  target: 'var(--seri-10)',
+  zero: 'var(--color-danger)', // Aşama 637: 0 soru kırmızı (eksik yazısıyla aynı)
+  target: 'var(--color-brand)', // Aşama 638: hedef çentiği lacivert (mavi-mor yok)
   noTarget: 'var(--color-line-strong)', // Aşama 637: hedef verilmeyen gün = daire grafiğinin "Diğer" grisi (koyu gri sütun baskındı)
 };
 

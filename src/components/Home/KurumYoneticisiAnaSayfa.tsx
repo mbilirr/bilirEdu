@@ -48,7 +48,7 @@ const ROL_RENK: Partial<Record<TeacherRole, string>> = {
   mudur_yardimcisi: 'var(--copper)',
   rehberlik: 'var(--blue)',
   olcme_degerlendirme: 'var(--green)',
-  zumre_baskani: '#6d5bd0',
+  zumre_baskani: '#0e7490', // Aşama 638: mor yerine camgöbeği
   ogretmen: 'var(--line-2)',
   etut_ogretmeni: 'var(--subtle)',
 };

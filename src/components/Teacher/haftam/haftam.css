@@ -6,13 +6,13 @@
 :root {
   /* ders bölümleri */
   --hf-giris: #f59e0b;
-  --hf-islenis: #0ea5e9;
+  --hf-islenis: #0891b2; /* Aşama 638: camgöbeği (eski gök mavisi) */
   --hf-kapanis: #10b981;
   /* kutular */
-  --hf-sor: #8b5cf6;
-  --hf-sor-yazi: #5b21b6;
-  --hf-soyle: #0ea5e9;
-  --hf-soyle-yazi: #075985;
+  --hf-sor: #334155; /* Aşama 638: mor yerine lacivert-gri */
+  --hf-sor-yazi: #1f2a44;
+  --hf-soyle: #0891b2;
+  --hf-soyle-yazi: #155e75;
   --hf-kitap: #f59e0b;
   --hf-kilit: #db2777;
   --hf-kilit-yazi: #9d174d;
@@ -23,15 +23,15 @@
   /* dersler */
   --hf-fen: #0d9488;
   --hf-turkce: #e11d48;
-  --hf-matematik: #2563eb;
+  --hf-matematik: var(--seri-10); /* Aşama 638: ders renkleri tek kaynaktan (lib/dersRenk.ts ile aynı) */
   --hf-sosyal: #ea580c;
-  --hf-ingilizce: #7c3aed;
+  --hf-ingilizce: var(--seri-5);
   --hf-din: #b45309;
-  --hf-diger: #4f46e5;
+  --hf-diger: #64748b;
 }
 :root[data-theme='dark'] {
-  --hf-sor-yazi: #c4b5fd;
-  --hf-soyle-yazi: #7dd3fc;
+  --hf-sor-yazi: #cbd5e8;
+  --hf-soyle-yazi: #67e8f9;
   --hf-kilit-yazi: #f9a8d4;
   --hf-tahta: #0f3324;
 }

@@ -26,6 +26,7 @@ import {
 import { Etut, Student, ClassGroup } from '../../types';
 import { createGoogleCalendarUrlForEtut, downloadIcsFile } from '../../lib/calendar';
 import { isEtutAttendanceMissing } from '../../lib/etutTiming';
+import { dersStil } from '../../lib/dersRenk'; // Aşama 638
 import { ETUT_STATUS_STYLE, etutTeacherNames, getEtutStatus, periodShort, subjectDot, subjectShort, teacherShort } from '../../lib/etutStatus';
 import { EtutStatusLegend } from './EtutStatusLegend';
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
@@ -403,7 +404,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
         className={`w-full text-left border-l-4 px-1.5 py-1 hover:bg-surface-2 cursor-pointer ${st.accent}`}
       >
         <span className="flex items-center gap-1 min-w-0 text-xs leading-tight">
-          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${subjectDot(etut.subject)}`} />
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${subjectDot(etut.subject)}`} style={dersStil(etut.subject)} />
           <span className="font-bold text-fg truncate">{subjectShort(etut.subject)}</span>
           {/* Aşama 405: "7D S:15:30" yerine sade saat; ders saati alt satırda "7. ders" */}
           {withTime && etut.time && <span className="font-semibold tabular-nums text-fg-2 shrink-0">{etut.time.slice(0, 5)}</span>}
@@ -477,7 +478,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
       >
         <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${subjectDot(etut.subject)}`} />
+            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${subjectDot(etut.subject)}`} style={dersStil(etut.subject)} />
             <span className="font-bold text-fg truncate">{etut.subject}</span>
             {etut.lessonPeriod && etut.lessonPeriod !== 'Ders' && (
               <span className="text-2xs font-bold px-1.5 py-0.5 rounded bg-surface-2 text-fg-2">{etut.lessonPeriod}</span>

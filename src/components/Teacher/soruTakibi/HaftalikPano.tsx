@@ -220,7 +220,7 @@ export function HaftalikPano() {
                             formatter={(val: unknown) => String(Number(val) || 0)}
                           />
                           {weeklyAnalytics.days.map((entry, index) => {
-                            // Gece mavisi (#1e3a8a), hedefe ulaştıysa lacivert, 0 ise belirgin turuncu/rose
+                            // Renkler CHART_COLORS'tan (ortak.tsx)
                             const isZero = entry.totalQuestions === 0;
                             const gh = gun(entry.dateStr); // Aşama 527: tek kaynak
                             const noTarget = gh.goal <= 0;

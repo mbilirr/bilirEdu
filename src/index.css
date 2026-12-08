@@ -88,10 +88,13 @@
   --color-muted: #5b6679;
   --color-subtle: #667184; /* Aşama 463: okunur en soluk yazı (zeminde 4,5:1; eski #94a0b4 2,6:1) */
 
-  --color-brand: #4f46e5;
-  --color-brand-hover: #4338ca;
-  --color-brand-soft: #eef0ff;
-  --color-brand-fg: #4338ca;
+  /* Aşama 638 (Mustafa: "mavi mor renk hiç istemiyorum, lacivert olabilir"): RENKLERİN TEK YERİ burası.
+     Vurgu = lacivert mürekkep (ana düğme, seçili menü/sekme, bağlantı, odak); seçili zemin nötr gri-lacivert;
+     bilgi = camgöbeği. Tamam yeşil, eksik kehribar, hata kırmızı. Sayfa dosyalarında ham renk yazılmaz. */
+  --color-brand: #1f2a44;
+  --color-brand-hover: #151d31;
+  --color-brand-soft: #e6eaf2;
+  --color-brand-fg: #1f2a44;
 
   --color-success: #0f8a5f;
   --color-success-soft: #dff5ec;
@@ -102,9 +105,9 @@
   --color-danger: #be123c;
   --color-danger-soft: #fde8ee;
   --color-danger-fg: #be123c;
-  --color-info: #0284c7;
-  --color-info-soft: #e6f4fb;
-  --color-info-fg: #0369a1;
+  --color-info: #0e7490; /* Aşama 638: camgöbeği (eski gök mavisi #0284c7) */
+  --color-info-soft: #e2f3f6;
+  --color-info-fg: #0e7490;
 
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px -8px rgb(15 23 42 / 0.1);
   --shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06);
@@ -153,10 +156,11 @@
   /* Aşama 602: GECE CANLILIĞI. Dolgular Odak'ın gece renkleri (gündüzün orta tonu gece mat ve okunmaz kalıyordu);
      dolgu üstündeki beyaz yazı gece koyu yazıya döner (aşağıda @layer base). Yumuşak zeminler = renk %16 + yüzey:
      zeminden ayrışır (1,26–1,41), üstündeki renkli yazı 4,6:1 ve üstü. */
-  --color-brand: #818cf8;
-  --color-brand-hover: #a5b4fc;
-  --color-brand-soft: #252e4e;
-  --color-brand-fg: #939dfb; /* Aşama 623: yumuşak indigo zeminde 5,2:1 */
+  /* Aşama 638: gece vurgusu açık lacivert-gri (dolgu açık, üstündeki yazı koyu: --on-fill) */
+  --color-brand: #dbe3f2;
+  --color-brand-hover: #ffffff;
+  --color-brand-soft: #243150;
+  --color-brand-fg: #eef2fa;
 
   --color-success: #34d399;
   --color-success-soft: #19393f;
@@ -167,9 +171,9 @@
   --color-danger: #fb7185;
   --color-danger-soft: #392a3c;
   --color-danger-fg: #fd8a9a; /* Aşama 623: kırmızı çipte 5,9:1 */
-  --color-info: #38bdf8;
-  --color-info-soft: #1a364e;
-  --color-info-fg: #38bdf8;
+  --color-info: #22d3ee; /* Aşama 638: camgöbeği */
+  --color-info-soft: #163843;
+  --color-info-fg: #22d3ee;
 
   /* Aşama 602: gece kart üst kenarında ince ışık; gölge koyu zeminde görünmediği için kart zeminden ayrışsın */
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 6px 20px -6px rgb(0 0 0 / 0.45);
@@ -179,18 +183,20 @@
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
-  --chart-1: #1e3a8a; /* grafiklerde ana çubuk / çizgi rengi */
+  --chart-1: #1f2a44; /* grafiklerde ana çubuk / çizgi rengi — Aşama 638: lacivert (eski gece mavisi) */
   --on-fill: #fff; /* Aşama 602: renkli dolgu (indigo, yeşil, sarı, kırmızı) üstündeki yazı */
   /* Aşama 618: grafik seri renkleri (koçluk gelişim eğrisi, ders payları); beyaz üstünde ince çizgi için 600 tonları */
-  --seri-1: #2563eb; --seri-2: #e11d48; --seri-3: #059669; --seri-4: #d97706; --seri-5: #7c3aed; --seri-6: #0891b2;
-  --seri-7: #db2777; --seri-8: #65a30d; --seri-9: #ea580c; --seri-10: #4f46e5; --seri-11: #0d9488; --seri-12: #c026d3;
+  /* Aşama 638 (Mustafa: bütün sistemde mavi-mor yok): seri-1 arduvaz, seri-5 turuncu, seri-9 kahve, seri-10 lacivert, seri-12 taş.
+     Daire grafiği ve ders renkleri bunlardan: lacivert, camgöbeği, yeşil, kehribar, pembe, turuncu, Diğer gri. */
+  --seri-1: #475569; --seri-2: #e11d48; --seri-3: #059669; --seri-4: #d97706; --seri-5: #ea580c; --seri-6: #0891b2;
+  --seri-7: #db2777; --seri-8: #65a30d; --seri-9: #92400e; --seri-10: #1f2a44; --seri-11: #0d9488; --seri-12: #78716c;
 }
 :root[data-theme="dark"] {
-  --chart-1: #818cf8;
+  --chart-1: #cbd5e8; /* Aşama 638 */
   --on-fill: #090e1a; /* Aşama 602: gece dolgular açık tonda; üstündeki yazı koyu (6,4–11,5:1) */
   /* Aşama 618: gece seri renkleri 400 tonları (koyu zeminde parlak, göz yormayan) */
-  --seri-1: #60a5fa; --seri-2: #fb7185; --seri-3: #34d399; --seri-4: #fbbf24; --seri-5: #a78bfa; --seri-6: #22d3ee;
-  --seri-7: #f472b6; --seri-8: #a3e635; --seri-9: #fb923c; --seri-10: #818cf8; --seri-11: #2dd4bf; --seri-12: #e879f9;
+  --seri-1: #94a3b8; --seri-2: #fb7185; --seri-3: #34d399; --seri-4: #fbbf24; --seri-5: #fb923c; --seri-6: #22d3ee;
+  --seri-7: #f472b6; --seri-8: #a3e635; --seri-9: #c08457; --seri-10: #a9b8d6; --seri-11: #2dd4bf; --seri-12: #a8a29e; /* Aşama 638 */
 }
 
 /* Aşama 637: SORU TAKİBİ PALETİ — Soru Takibi'nin bütün bölümleri (öğretmen + öğrenci, pencereleri dahil) yalnız daire
@@ -198,10 +204,7 @@
    mor ve gri (Diğer). Tek yer: anlam renkleri bu kapsamda --seri-* renklerine bağlanır; sayfa dosyalarında renk yazılmaz.
    Kapsam sınıfı: QuestionTrackingView, StudentQuestionModule kökü ve pencerelerin layerClass'ı. */
 .soru-paleti {
-  --color-brand: var(--seri-10);
-  --color-brand-soft: color-mix(in oklab, var(--seri-10) 13%, var(--color-surface));
-  --color-brand-fg: color-mix(in oklab, var(--seri-10) 82%, var(--color-fg));
-  --color-brand-hover: color-mix(in oklab, var(--seri-10) 85%, var(--color-fg));
+  /* Aşama 638: vurgu ve grafik ana rengi sitenin laciverti (mavi-mor yok); burada yalnız durum renkleri eşlenir */
   --color-info: var(--seri-6);
   --color-info-soft: color-mix(in oklab, var(--seri-6) 13%, var(--color-surface));
   --color-info-fg: color-mix(in oklab, var(--seri-6) 78%, var(--color-fg));
@@ -211,10 +214,7 @@
   --color-warning: var(--seri-4);
   --color-warning-soft: color-mix(in oklab, var(--seri-4) 14%, var(--color-surface));
   --color-warning-fg: color-mix(in oklab, var(--seri-4) 72%, var(--color-fg));
-  --color-danger: var(--seri-7);
-  --color-danger-soft: color-mix(in oklab, var(--seri-7) 13%, var(--color-surface));
-  --color-danger-fg: color-mix(in oklab, var(--seri-7) 80%, var(--color-fg));
-  --chart-1: var(--seri-10);
+  /* Aşama 637: hata/eksik rengi sitenin kırmızısı kalır (Mustafa: "eksik yazısı kırmızı olsun") */
 }
 
 @layer base {
@@ -596,7 +596,7 @@
 
 .animate-beacon {
   position: relative;
-  box-shadow: 0 0 10px 2px rgba(129, 140, 248, 0.55);
+  box-shadow: 0 0 10px 2px rgba(34, 211, 238, 0.5); /* Aşama 638: camgöbeği ışık (eski indigo) */
 }
 .animate-beacon::after {
   content: '';
@@ -604,7 +604,7 @@
   inset: -2px;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.55), 0 0 22px 6px rgba(129, 140, 248, 0.7);
+  box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.55), 0 0 22px 6px rgba(34, 211, 238, 0.6);
   animation: beaconGlow 1.4s ease-in-out infinite;
   will-change: opacity, transform;
 }
@@ -653,12 +653,12 @@
 
 @keyframes studentGlowPurple {
   0%, 100% {
-    box-shadow: 0 0 12px 3px rgba(168, 85, 247, 0.5), 0 0 0 2px rgba(255, 255, 255, 0.4);
+    box-shadow: 0 0 12px 3px rgba(249, 115, 22, 0.5), 0 0 0 2px rgba(255, 255, 255, 0.4); /* Aşama 638: mor yerine turuncu */
     filter: brightness(1);
     transform: translateY(0) scale(1);
   }
   50% {
-    box-shadow: 0 0 35px 12px rgba(147, 51, 234, 0.95), 0 0 65px 22px rgba(192, 132, 252, 0.75), 0 0 0 4px rgba(243, 232, 255, 0.95);
+    box-shadow: 0 0 35px 12px rgba(234, 88, 12, 0.9), 0 0 65px 22px rgba(251, 146, 60, 0.7), 0 0 0 4px rgba(255, 237, 213, 0.95);
     filter: brightness(1.25);
     transform: translateY(-2px) scale(1.02);
   }
@@ -1508,11 +1508,11 @@ html[data-scrolling] .animate-beacon::after {
   /* koyuda düz turuncu zemin kahverengiye döner: soldan sağa sönen ışık */
   --veli-kiz-zemin: linear-gradient(90deg, rgba(251, 138, 60, 0.2), rgba(251, 138, 60, 0.05) 40%, rgba(251, 138, 60, 0.02));
   /* koyuda koyu lacivert görünmez: aynı ailenin parlak tonu */
-  --veli-erkek: #5b8cff;
-  --veli-erkek-zemin: linear-gradient(90deg, rgba(91, 140, 255, 0.2), rgba(91, 140, 255, 0.05) 40%, rgba(91, 140, 255, 0.02));
+  --veli-erkek: #8ea3d4; /* Aşama 638: gece açık lacivert (eski parlak mavi #5b8cff) */
+  --veli-erkek-zemin: linear-gradient(90deg, rgba(142, 163, 212, 0.2), rgba(142, 163, 212, 0.05) 40%, rgba(142, 163, 212, 0.02));
   /* koyuda renk ada da geçer: canlı ama göz yormayan açık ton */
   --veli-kiz-ad: #fdba74;
-  --veli-erkek-ad: #a9c1ff;
+  --veli-erkek-ad: #c9d4ec;
 }
 @layer components {
   .veli-satir {

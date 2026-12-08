@@ -42,10 +42,11 @@ export const ETUT_STATUS_STYLE: Record<EtutStatus, EtutStatusStyle> = {
   upcoming: {
     label: 'Yaklaşan',
     hint: 'Henüz başlamadı',
-    card: 'bg-sky-50 border-sky-200 dark:bg-sky-500/10 dark:border-sky-500/30',
-    accent: 'border-l-sky-500',
-    chip: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200',
-    dot: 'bg-sky-500',
+    // Aşama 638: gök mavisi yerine sitenin bilgi rengi (camgöbeği, index.css)
+    card: 'bg-info-soft border-info/30',
+    accent: 'border-l-info',
+    chip: 'bg-info-soft text-info-fg',
+    dot: 'bg-info',
   },
   live: {
     label: 'Devam ediyor',
@@ -75,24 +76,10 @@ export const ETUT_STATUS_STYLE: Record<EtutStatus, EtutStatusStyle> = {
 
 export const ETUT_STATUS_ORDER: EtutStatus[] = ['upcoming', 'live', 'done', 'past'];
 
-// Ders adına göre küçük renkli nokta (kartı ders rengine boyamadan dersi ayırt etmek için)
-const SUBJECT_DOTS = [
-  'bg-indigo-500',
-  'bg-cyan-500',
-  'bg-orange-500',
-  'bg-fuchsia-500',
-  'bg-lime-600',
-  'bg-rose-500',
-  'bg-teal-500',
-  'bg-violet-500',
-  'bg-yellow-500',
-  'bg-pink-500',
-];
-export function subjectDot(subject?: string): string {
-  const s = String(subject || '').trim().toLocaleLowerCase('tr-TR');
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return SUBJECT_DOTS[h % SUBJECT_DOTS.length];
+// Ders adına göre küçük renkli nokta. Aşama 638: renk tek kaynaktan (lib/dersRenk.ts; her ekranda aynı ders aynı renk).
+//  Sınıf 'ders-dolgu' + style={dersStil(ders)} birlikte kullanılır.
+export function subjectDot(_subject?: string): string {
+  return 'ders-dolgu';
 }
 
 // Etüdü veren öğretmen ad(lar)ı (çoklu öğretmen desteği). Atanmamışsa boş liste.

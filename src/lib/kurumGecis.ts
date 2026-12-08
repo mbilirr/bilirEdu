@@ -186,7 +186,7 @@ function perdeAc(yazi = 'Hesap açılıyor…'): void {
     ic.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px';
     const halka = document.createElement('span');
     halka.style.cssText =
-      'width:28px;height:28px;border-radius:50%;border:3px solid color-mix(in srgb,var(--color-brand,#4f46e5) 22%,transparent);border-top-color:var(--color-brand,#4f46e5);animation:hgp-don .8s linear infinite';
+      'width:28px;height:28px;border-radius:50%;border:3px solid color-mix(in srgb,var(--color-brand,#1f2a44) 22%,transparent);border-top-color:var(--color-brand,#1f2a44);animation:hgp-don .8s linear infinite';
     const st = document.createElement('style');
     st.textContent = '@keyframes hgp-don{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#' + PERDE_ID + ' span{animation:none!important}}';
     const t = document.createElement('span');

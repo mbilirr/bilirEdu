@@ -4,21 +4,21 @@
    Ölçüler --ak-rem biriminde. Düğmeler 32 px, genişlik 96 / 112 / 128 px.
    ============================================================================ */
 .ak.ak-ogrt {
-  --info: #0284c7;
-  --ink: #121633; --ink-2: #1b2150; --ink-fg: #eef0ff; --ink-muted: #a5adcf;
+  --info: #0e7490; /* Aşama 638: camgöbeği */
+  --ink: #16213a; --ink-2: #22304f; --ink-fg: #eef2fa; --ink-muted: #a6b2c8; /* Aşama 638: lacivert */
   --r-xl: calc(1.75 * var(--ak-rem));
 }
-:root[data-theme="dark"] .ak.ak-ogrt { --info: #38bdf8; --ink: #1e2370; --ink-2: #2b3094; } /* Aşama 602: gece kahraman kartı zeminden ayrışır (1,23 → 1,4), daha doygun indigo */
+:root[data-theme="dark"] .ak.ak-ogrt { --info: #22d3ee; --ink: #1c2a4a; --ink-2: #273a62; } /* Aşama 638: gece lacivert kahraman kartı (eski doygun indigo) */
 .ak-ogrt .tnum { font-variant-numeric: tabular-nums; }
 
 /* düğmeler: birincil (lacivert, Aşama 602) ve koyu kart üstünde beyaz */
 .ak-ogrt .ak-btn.primary { background: var(--fg); border-color: var(--fg); color: var(--canvas); box-shadow: 0 calc(0.375 * var(--ak-rem)) calc(1 * var(--ak-rem)) calc(-0.5 * var(--ak-rem)) rgb(15 23 42 / .35); } /* Aşama 602: ana düğme sitenin her yerinde lacivert (Kural 10.4); indigo yalnız seçili/vurgu */
-.ak-ogrt .ak-btn.on-ink { background: #fff; border-color: #fff; color: #121633; }
+.ak-ogrt .ak-btn.on-ink { background: #fff; border-color: #fff; color: #16213a; }
 :root[data-theme="dark"] .ak-ogrt .ak-btn.primary { box-shadow: none; } /* Aşama 602 */
 .ak-ogrt .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); }
 @media (hover: hover) and (pointer: fine) {
   .ak-ogrt .ak-btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 86%, var(--brand)); border-color: var(--fg); } /* Aşama 602 */
-  .ak-ogrt .ak-btn.on-ink:not(:disabled):hover { border-color: #fff; background: #eef0ff; }
+  .ak-ogrt .ak-btn.on-ink:not(:disabled):hover { border-color: #fff; background: #e6eaf2; }
 }
 .og-acts { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); flex-wrap: wrap; }
 .og-count { min-width: calc(1.375 * var(--ak-rem)); height: calc(1.375 * var(--ak-rem)); padding: 0 calc(0.4375 * var(--ak-rem)); border-radius: calc(0.6875 * var(--ak-rem)); display: inline-grid; place-items: center; font-size: calc(0.75 * var(--ak-rem)); font-weight: 700; background: var(--danger-soft); color: var(--danger-fg); }
@@ -39,14 +39,14 @@
 .ak-ogrt .od-note.ok { border-style: solid; border-color: color-mix(in srgb, var(--success) 35%, var(--line)); background: var(--success-soft); }
 
 /* ---- ŞİMDİ kartı (günün tek odağı) ---- */
-.og-now { position: relative; overflow: hidden; border-radius: var(--r-xl); padding: calc(1.5 * var(--ak-rem)); color: var(--ink-fg); background: radial-gradient(120% 140% at 0% 0%, var(--ink-2) 0%, var(--ink) 55%); box-shadow: 0 calc(1.875 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.875 * var(--ak-rem)) rgb(18 22 51 / .55), inset 0 1px 0 rgb(255 255 255 / .06); display: grid; grid-template-columns: 1.1fr 1fr; gap: calc(2 * var(--ak-rem)); }
+.og-now { position: relative; overflow: hidden; border-radius: var(--r-xl); padding: calc(1.5 * var(--ak-rem)); color: var(--ink-fg); background: radial-gradient(120% 140% at 0% 0%, var(--ink-2) 0%, var(--ink) 55%); box-shadow: 0 calc(1.875 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.875 * var(--ak-rem)) rgb(22 33 58 / .55), inset 0 1px 0 rgb(255 255 255 / .06); display: grid; grid-template-columns: 1.1fr 1fr; gap: calc(2 * var(--ak-rem)); }
 .og-now.tek { grid-template-columns: 1fr; }
 .og-now::before { content: ""; position: absolute; inset: 0; opacity: .07; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.og-now::after { content: ""; position: absolute; width: calc(26.25 * var(--ak-rem)); height: calc(26.25 * var(--ak-rem)); right: calc(-8.75 * var(--ak-rem)); top: calc(-12.5 * var(--ak-rem)); border-radius: 50%; background: radial-gradient(circle, rgb(99 102 241 / .45), transparent 65%); pointer-events: none; }
+.og-now::after { content: ""; position: absolute; width: calc(26.25 * var(--ak-rem)); height: calc(26.25 * var(--ak-rem)); right: calc(-8.75 * var(--ak-rem)); top: calc(-12.5 * var(--ak-rem)); border-radius: 50%; background: radial-gradient(circle, rgb(34 211 238 / .45), transparent 65%); pointer-events: none; }
 .og-now > * { position: relative; z-index: 1; min-width: 0; }
 /* Aşama 602: gece kart kenarında ince indigo ışık ve daha canlı parıltı */
-:root[data-theme="dark"] .og-now { box-shadow: inset 0 0 0 1px rgb(129 140 248 / .22), 0 calc(1.875 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.875 * var(--ak-rem)) rgb(0 0 0 / .6); }
-:root[data-theme="dark"] .og-now:not(.calm):not(.evening)::after { background: radial-gradient(circle, rgb(129 140 248 / .42), transparent 65%); }
+:root[data-theme="dark"] .og-now { box-shadow: inset 0 0 0 1px rgb(34 211 238 / .22), 0 calc(1.875 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.875 * var(--ak-rem)) rgb(0 0 0 / .6); }
+:root[data-theme="dark"] .og-now:not(.calm):not(.evening)::after { background: radial-gradient(circle, rgb(34 211 238 / .42), transparent 65%); }
 .og-now.calm { background: radial-gradient(120% 140% at 0% 0%, #1d3b35 0%, #122622 60%); }
 .og-now.calm::after { background: radial-gradient(circle, rgb(52 211 153 / .35), transparent 65%); }
 .og-now.evening { background: radial-gradient(120% 140% at 0% 0%, #2a2146 0%, #151129 60%); }
@@ -58,7 +58,7 @@
 .og-now h3 { margin: calc(0.75 * var(--ak-rem)) 0 calc(0.25 * var(--ak-rem)); font: 400 clamp(calc(1.875 * var(--ak-rem)), 3.6vw, calc(2.625 * var(--ak-rem)))/1.05 var(--serif); color: #fff; overflow-wrap: anywhere; }
 .og-now .meta { color: var(--ink-muted); font-size: calc(0.8125 * var(--ak-rem)); }
 .og-prog { margin: calc(1.25 * var(--ak-rem)) 0 calc(1 * var(--ak-rem)); height: calc(0.375 * var(--ak-rem)); border-radius: calc(0.1875 * var(--ak-rem)); background: rgb(255 255 255 / .1); overflow: hidden; }
-.og-prog i { display: block; height: 100%; width: 100%; border-radius: calc(0.1875 * var(--ak-rem)); background: linear-gradient(90deg, #818cf8, #fbbf24); transform-origin: left; transition: transform 1.2s var(--out); }
+.og-prog i { display: block; height: 100%; width: 100%; border-radius: calc(0.1875 * var(--ak-rem)); background: linear-gradient(90deg, #22d3ee, #fbbf24); transform-origin: left; transition: transform 1.2s var(--out); }
 .og-now-row { display: flex; align-items: center; gap: calc(0.75 * var(--ak-rem)); flex-wrap: wrap; margin-top: calc(1.25 * var(--ak-rem)); }
 .og-prog + .og-now-row { margin-top: 0; }
 .og-now-row .rem { font-size: calc(0.8125 * var(--ak-rem)); color: var(--ink-muted); }

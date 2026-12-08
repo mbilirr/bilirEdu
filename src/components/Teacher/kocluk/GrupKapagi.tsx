@@ -14,12 +14,12 @@ export interface KapakTemasi {
   vurgu: string;
 }
 export const KAPAKLAR: KapakTemasi[] = [
-  { id: 'hedef', ad: 'Hedef', zemin: ['#1e1b4b', '#0f172a'], vurgu: '#818cf8' },
-  { id: 'zirve', ad: 'Zirve', zemin: ['#0f2a43', '#0b1220'], vurgu: '#38bdf8' },
-  { id: 'yildiz', ad: 'Yıldız', zemin: ['#2a1650', '#0f172a'], vurgu: '#c4b5fd' },
+  { id: 'hedef', ad: 'Hedef', zemin: ['#1f2a44', '#0f172a'], vurgu: '#cbd5e8' }, // Aşama 638: lacivert (eski indigo)
+  { id: 'zirve', ad: 'Zirve', zemin: ['#0c3440', '#0b1220'], vurgu: '#22d3ee' }, // Aşama 638: camgöbeği
+  { id: 'yildiz', ad: 'Yıldız', zemin: ['#1f2a44', '#0f172a'], vurgu: '#fbbf24' }, // Aşama 638: mor yerine lacivert + altın
   { id: 'dalga', ad: 'Dalga', zemin: ['#0b3b3a', '#0b1220'], vurgu: '#5eead4' },
-  { id: 'kristal', ad: 'Kristal', zemin: ['#3b1d4a', '#111827'], vurgu: '#f0abfc' },
-  { id: 'safak', ad: 'Şafak', zemin: ['#4a2511', '#1b1330'], vurgu: '#fbbf24' },
+  { id: 'kristal', ad: 'Kristal', zemin: ['#3a1a2e', '#111827'], vurgu: '#f9a8d4' }, // Aşama 638: mor yerine gül
+  { id: 'safak', ad: 'Şafak', zemin: ['#4a2511', '#1a1410'], vurgu: '#fbbf24' },
 ];
 
 /** Kimlikten kararlı sıra (aynı kimlik = aynı kapak) */

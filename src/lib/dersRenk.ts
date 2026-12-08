@@ -4,18 +4,18 @@ import type React from 'react';
 // çifti hazır) derse SABİT bağlanır: aynı ders her ekranda aynı renktir (daire grafiği, ders çubukları, haftalık plan
 // görev kartları, Zümreler). Eskiden daire grafiği rengi sıraya göre, plan etiketi adın harflerinden (8 ham Tailwind
 // rengi) seçiliyordu; aynı ders iki ekranda iki renk oluyordu.
-// Haftam paletiyle aynı yön: Fen camgöbeği, Türkçe pembe-kırmızı, Matematik indigo, Sosyal/İnkılap kehribar,
-// İngilizce mor, Din yeşil. Listede olmayan ders adına göre 6 renkten birine düşer (her zaman aynısı); 'Diğer' gri.
+// Haftam paletiyle aynı yön: Fen camgöbeği, Türkçe pembe-kırmızı, Matematik lacivert, Sosyal/İnkılap kehribar,
+// İngilizce turuncu (Aşama 638: mavi-mor yok), Din yeşil. Listede olmayan ders adına göre 6 renkten birine düşer (her zaman aynısı); 'Diğer' gri.
 // ============================================================================
 
 /** 7 renk: 6 ders rengi + Diğer (gri). Değerler CSS değişkenidir; koyu temada kendiliğinden açık ton olur. */
 export const DERS_RENKLERI = [
-  'var(--seri-10)', // indigo
+  'var(--seri-10)', // lacivert
   'var(--seri-6)', // camgöbeği
   'var(--seri-3)', // yeşil
   'var(--seri-4)', // kehribar
   'var(--seri-7)', // pembe
-  'var(--seri-5)', // mor
+  'var(--seri-5)', // turuncu
 ] as const;
 export const DIGER_RENK = 'var(--color-line-strong)';
 
