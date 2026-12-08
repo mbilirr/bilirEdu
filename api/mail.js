@@ -3964,7 +3964,7 @@ async function actionEtutYoklamaOzet(req, deadline) {
       await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: 'etut' }); // alıcı yok: her turda yeniden denenmesin
       continue;
     }
-    if (await aktGonder(kurumId, items, deadline, out)) await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: 'etut' });
+    if (await aktGonder(kurumId, items, deadline, out, { etutYonetim: 'hep' })) await ozetRpc('yoklama_ozet_isaretle', { p_kurum: kurumId, p_tarih: tarih, p_tur: 'etut' });
   }
   return out;
 }
@@ -4060,7 +4060,7 @@ async function actionNoAttendanceAlerts(req, deadline) {
   }
   if (!items.length) return out;
   const owner = { authId: null, name: '', email: '' };
-  const sender = await resolveSender(owner);
+  const sender = await resolveSender(owner, { etutYonetim: 'hep' }); // Aşama 634: etüt e-postaları "<Kurum> Yönetim" adıyla (konu, konu değişti, yoklama özeti de)
   const summary = await deliver(sender, owner, items, deadline);
   if (summary) {
     out.sent = summary.sent || 0;
@@ -4992,7 +4992,7 @@ async function actionEtutKonuTara(req, deadline) {
       },
     ];
     out.grup++;
-    if (await aktGonder(kurumId, items, deadline, out)) {
+    if (await aktGonder(kurumId, items, deadline, out, { etutYonetim: 'hep' })) { // Aşama 634: etüt konusu e-postası "<Kurum> Yönetim" adıyla
       await etutRpc('etut_konu_isaretle', {
         p_grup: grup,
         p_kurum: kurumId,
@@ -5154,7 +5154,7 @@ async function actionEtutKonuSave(body, req, deadline) {
           }),
         },
       ];
-      await aktGonder(c.kurumId, items, deadline, { sent: 0, failed: 0, skipped: 0 });
+      await aktGonder(c.kurumId, items, deadline, { sent: 0, failed: 0, skipped: 0 }, { etutYonetim: 'hep' }); // Aşama 634
     } catch (err) {
       console.error('[mail] etüt konusu değişti bildirimi hatası', err && err.message);
     }
