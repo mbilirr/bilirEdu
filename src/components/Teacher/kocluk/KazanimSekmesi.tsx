@@ -90,11 +90,16 @@ export const KazanimSekmesi: React.FC<{ grupId: string; ogrenciId: string; planO
           Son {veri.exams.length} deneme · {aralik}
         </p>
       </div>
+      {/* Aşama 628: deneme karnesi parçaları B alanında */}
       {gorunum === 'takip' ? (
-        <KazanimTakipView exams={veri.exams} results={veri.results} bank={bank} bankLoading={bank === undefined} />
+        <div className="karne-b">
+          <KazanimTakipView exams={veri.exams} results={veri.results} bank={bank} bankLoading={bank === undefined} />
+        </div>
       ) : (
         <>
-          <CalismaPlaniView exams={veri.exams} results={veri.results} editable={!!planOgrenci} onTransfer={planOgrenci ? (l) => setAktar(l) : undefined} />
+          <div className="karne-b">
+            <CalismaPlaniView exams={veri.exams} results={veri.results} editable={!!planOgrenci} onTransfer={planOgrenci ? (l) => setAktar(l) : undefined} />
+          </div>
           {!planOgrenci && <p className="text-xs text-muted">Önerileri öğrencinin haftalık planına grubun koçu aktarır.</p>}
         </>
       )}

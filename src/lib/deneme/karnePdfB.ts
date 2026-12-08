@@ -6,6 +6,7 @@
 // karnePdf.ts çizim döngüsü bu işlevleri çağırır; y imleci bağlam nesnesinde taşınır.
 // ============================================================================
 import type { jsPDF } from 'jspdf';
+import { KB_ACIK as KB, SEVIYE_ZEMIN_ACIK } from './karneRenk'; // Aşama 628
 import { LEVEL_INFO, levelOf, type Level } from './analiz';
 import type { BirlesikDers, BirlesikSatir } from './kazanimBirlesik';
 
@@ -19,7 +20,7 @@ export interface PdfCtx {
   M: number;
   TOP: number;
   y: number;
-  /** vurgu rengi: kurum logosunun ana rengi (logo yoksa turuncu) */
+  /** vurgu rengi. Aşama 628: B'nin orman yeşili (logo rengi yalnız başlık şeridinde) */
   vurgu: RGB;
 }
 
@@ -35,17 +36,19 @@ export interface IsiNoktaData {
   dersler: Array<{ ad: string; renk: RGB; genelOran: number; satirlar: Array<{ ad: string; hucre: Array<number | null>; genel: number }>; genel: Array<number | null> }>;
 }
 
-const FG: RGB = [17, 24, 39];
-const FG2: RGB = [55, 65, 81];
-const MUTED: RGB = [107, 114, 128];
-const SOFT: RGB = [156, 163, 175];
-const LINE: RGB = [229, 231, 235];
-const TRACK: RGB = [241, 242, 244];
-const OK: RGB = [22, 163, 74];
-const BAD: RGB = [220, 38, 38];
-const SINIF: RGB = [148, 163, 184];
-const LV_FILL: Record<Level, RGB> = { iyi: [220, 252, 231], tekrar: [219, 234, 254], etut: [254, 237, 213], kritik: [254, 226, 226] };
-const LV_TEXT: Record<Level, RGB> = { iyi: [21, 128, 61], tekrar: [29, 78, 216], etut: [180, 83, 9], kritik: [185, 28, 28] };
+// Aşama 628: renkler B (karneRenk.ts): yeşil iyi / öğrenci, mandalina dikkat, gri-yeşil karşılaştırma
+const FG: RGB = KB.yazi;
+const FG2: RGB = KB.yazi2;
+const MUTED: RGB = KB.soluk;
+const SOFT: RGB = KB.ort;
+const LINE: RGB = KB.cizgi;
+const TRACK: RGB = KB.izgara;
+const OK: RGB = KB.ana;
+const BAD: RGB = KB.kotu;
+const SINIF: RGB = KB.ort;
+const ACIK: RGB = [246, 249, 246];
+const LV_FILL: Record<Level, RGB> = SEVIYE_ZEMIN_ACIK;
+const LV_TEXT: Record<Level, RGB> = { iyi: KB.ana, tekrar: [31, 110, 76], etut: KB.vurguYazi, kritik: KB.kotu };
 const lvRgb = (r: number) => LEVEL_INFO[levelOf(r)].rgb;
 const tint = (c: RGB, k: number): RGB => [Math.round(255 - (255 - c[0]) * k), Math.round(255 - (255 - c[1]) * k), Math.round(255 - (255 - c[2]) * k)];
 const fmt1 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '-' : (Math.round(v * 10) / 10).toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
@@ -188,7 +191,7 @@ export function drawKazanimKart(c: PdfCtx, dersler: BirlesikDers[], n: number): 
     // ad ve özet
     const tx = x + PAD + 14.4;
     T.font(9.2, true);
-    T.ink(d.renk);
+    T.ink(FG); // Aşama 628: ders adı okunur renkte (ders rengi halkada ve şeritte)
     T.text(devam ? `${d.ad} (devam)` : d.ad, tx, y0 + 7.6);
     T.font(6.4);
     T.ink(MUTED);
@@ -245,7 +248,7 @@ export function drawKazanimKart(c: PdfCtx, dersler: BirlesikDers[], n: number): 
         T.font(4.6, true);
         for (const q of s.bu.sorular) {
           if (qx + 3.1 > lx0 + 3.2 + labelW) break;
-          T.fill(q.mark === 'D' ? OK : q.mark === 'Y' ? BAD : [203, 213, 225]);
+          T.fill(q.mark === 'D' ? OK : q.mark === 'Y' ? BAD : SOFT);
           doc.roundedRect(qx, yy - 2, 3.1, 2.7, 0.6, 0.6, 'F');
           T.ink([255, 255, 255]);
           T.text(String(q.no), qx + 1.55, yy + 0.05, { align: 'center' });
@@ -395,7 +398,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     const step = hi - lo <= 125 ? 25 : hi - lo <= 250 ? 50 : 100;
     T.font(5.8);
     for (let v = Math.ceil(lo / step) * step; v <= hi + 0.01; v += step) {
-      T.draw([238, 240, 243]);
+      T.draw(TRACK);
       doc.setLineWidth(0.15);
       doc.line(L, Y(v), Rr, Y(v));
       T.ink(SOFT);
@@ -433,12 +436,13 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     T.font(6, true);
     D.forEach((d, i) => {
       if (d.puan === null || !d.tam) return; // Aşama 627
-      T.fill([255, 255, 255]);
+      // Aşama 628: son nokta dolu; sayı yalnız son noktada (3 ya da daha az denemede hepsinde), okunur renkte
+      T.fill(i === n - 1 ? c.vurgu : [255, 255, 255]);
       T.draw(c.vurgu);
       doc.setLineWidth(0.45);
-      doc.circle(X(i), Y(d.puan), 0.95, 'FD');
-      if (n <= 8 || i === n - 1 || i === 0) {
-        T.ink(c.vurgu);
+      doc.circle(X(i), Y(d.puan), i === n - 1 ? 1.25 : 0.95, 'FD');
+      if (n <= 3 || i === n - 1) {
+        T.ink(FG);
         const up = d.sinifOrt === null || d.puan >= d.sinifOrt;
         // Aşama 442: ilk / son noktanın yazısı eksen sayılarının ve kartın dışına taşmasın
         const yw = doc.getTextWidth(c.t(fmt1(d.puan)));
@@ -492,12 +496,12 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
   // Aşama 627: değişim ilk ve son TAM denemeden (yarım puan değişime girmez)
   const tamlar = D.filter((d) => d.tam && d.puan !== null);
   const deg = tamlar.length >= 2 ? tamlar[tamlar.length - 1].puan! - tamlar[0].puan! : null;
-  stat(1, 'Ortalama puan', fmt1(g.ortalama), FG, deg === null ? `${n} deneme` : `${n} denemede ${deg >= 0 ? '+' : '-'}${fmt1(Math.abs(deg))} değişim`, [248, 250, 252]);
+  stat(1, 'Ortalama puan', fmt1(g.ortalama), FG, deg === null ? `${n} deneme` : `${n} denemede ${deg >= 0 ? '+' : '-'}${fmt1(Math.abs(deg))} değişim`, ACIK);
   if (g.hedef !== null && last.puan !== null) {
     const p = Math.round((last.puan / g.hedef) * 100);
     const kalan = g.hedef - last.puan;
-    stat(2, `Hedef ${fmt1(g.hedef)}`, `%${Math.min(100, p)}`, kalan <= 0 ? OK : FG, kalan > 0 ? `${fmt1(kalan)} puan kaldı` : `Hedefin ${fmt1(-kalan)} puan üstünde`, [248, 250, 252], p);
-  } else stat(2, 'Son toplam net', fmt2(last.toplamNet), FG, `Sınıf sırası ${last.sinifSira}`, [248, 250, 252]);
+    stat(2, `Hedef ${fmt1(g.hedef)}`, `%${Math.min(100, p)}`, kalan <= 0 ? OK : FG, kalan > 0 ? `${fmt1(kalan)} puan kaldı` : `Hedefin ${fmt1(-kalan)} puan üstünde`, ACIK, p);
+  } else stat(2, 'Son toplam net', fmt2(last.toplamNet), FG, `Sınıf sırası ${last.sinifSira}`, ACIK);
   c.y = y0 + R1 + 3;
 
   // ---------------------------------------------------------- 2. satır: son 5 denemenin kartları
@@ -543,12 +547,15 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
   g.dersler.forEach((d, i) => {
     const x = c.M + 3 + (i % cols) * (sw + 2.4);
     const yy = py0 + 8 + Math.floor(i / cols) * (smH + 2.4);
-    T.draw([238, 240, 243]);
+    T.draw(TRACK);
     doc.setLineWidth(0.2);
     doc.roundedRect(x, yy, sw, smH, 1.8, 1.8, 'S');
     T.font(7, true);
-    T.ink(d.renk);
-    T.text(d.ad, x + 2.4, yy + 4.4);
+    // Aşama 628: ders rengi küçük karede, ad okunur renkte
+    T.fill(d.renk);
+    doc.roundedRect(x + 2.4, yy + 2.4, 2.2, 2.2, 0.5, 0.5, 'F');
+    T.ink(FG);
+    T.text(d.ad, x + 5.4, yy + 4.4);
     const nv = d.netler.filter((v): v is number => v !== null);
     const lastN = nv.length ? nv[nv.length - 1] : null;
     const firstN = nv.length ? nv[0] : null;
@@ -574,7 +581,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     const X = (k: number) => (n === 1 ? (L + Rr) / 2 : L + ((Rr - L) * k) / (n - 1));
     T.font(5);
     for (const v of [0, Math.round(top / 2), top]) {
-      T.draw([243, 244, 246]);
+      T.draw(TRACK);
       doc.setLineWidth(0.15);
       doc.line(L, Y(v), Rr, Y(v));
       T.ink(SOFT);
@@ -589,7 +596,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
         if (a !== null && b !== null) doc.line(X(k - 1), Y(a), X(k), Y(b));
       }
     };
-    seg(d.sinifNetler, [203, 213, 225], 0.35);
+    seg(d.sinifNetler, SOFT, 0.35);
     seg(d.netler, d.renk, 0.6);
     d.netler.forEach((v, k) => {
       if (v === null) return;
@@ -611,11 +618,11 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
   const restW = (CW - nameW) / (head.length - 1);
   const xs = head.map((_, i) => (i === 0 ? c.M + 3 : c.M + nameW + restW * (i - 1) + restW / 2));
   const drawHead = () => {
-    T.fill([248, 250, 252]);
+    T.fill(ACIK);
     doc.rect(c.M, c.y, CW, 6, 'F');
     T.font(5.8, true);
     head.forEach((h, i) => {
-      T.ink(i >= 1 && i <= g.dersler.length ? g.dersler[i - 1].renk : MUTED);
+      T.ink(i >= 1 && i <= g.dersler.length ? FG2 : MUTED); // Aşama 628: ders başlığı okunur renkte
       T.text(h, xs[i], c.y + 4, { align: i === 0 ? 'left' : 'center' });
     });
     T.font(5);
@@ -632,7 +639,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
       T.newPage();
       drawHead();
     }
-    T.draw([243, 244, 246]);
+    T.draw(TRACK);
     doc.setLineWidth(0.15);
     doc.line(c.M, c.y, c.M + CW, c.y);
     T.font(6.4, true);
@@ -702,7 +709,7 @@ export function drawIsiNokta(c: PdfCtx, g: IsiNoktaData): void {
       T.fill(d.renk);
       doc.circle(c.M + 4.4, c.y + 4.4, 1.2, 'F');
       T.font(8.6, true);
-      T.ink(d.renk);
+      T.ink(FG); // Aşama 628
       const nm = devam ? `${d.ad} (devam)` : d.ad;
       T.text(nm, c.M + 7, c.y + 5.4);
       const nmW = doc.getTextWidth(c.t(nm));
@@ -745,10 +752,10 @@ export function drawIsiNokta(c: PdfCtx, g: IsiNoktaData): void {
         header(true);
       }
       if (r.toplam) {
-        T.fill([248, 250, 252]);
+        T.fill(ACIK);
         doc.rect(c.M + 0.3, c.y, CW - 0.6, rh, 'F');
       }
-      T.draw([243, 244, 246]);
+      T.draw(TRACK);
       doc.setLineWidth(0.15);
       doc.line(c.M + 0.5, c.y, c.M + CW - 0.5, c.y);
       const mid = c.y + rh / 2;
@@ -764,17 +771,18 @@ export function drawIsiNokta(c: PdfCtx, g: IsiNoktaData): void {
           return;
         }
         if (v === null) {
-          T.draw([209, 213, 219]);
+          T.draw(LINE);
           doc.setLineWidth(0.2);
           doc.setLineDashPattern([0.6, 0.5], 0);
           doc.circle(x, mid, R, 'S');
           doc.setLineDashPattern([], 0);
           return;
         }
-        T.fill(lvRgb(v));
+        // Aşama 628: yumuşak seviye zemini, okunur koyu yazı (ekrandaki hücre gibi)
+        T.fill(LV_FILL[levelOf(v)]);
         doc.circle(x, mid, R, 'F');
         T.font(v === 100 ? 4.4 : 5, true);
-        T.ink([255, 255, 255]);
+        T.ink(FG);
         T.text(String(v), x, mid + 0.85, { align: 'center' });
       });
       // gidişat

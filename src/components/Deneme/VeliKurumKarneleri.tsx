@@ -7,7 +7,8 @@ import type { KarneEtut } from '../../services/denemeService';
 import { LGS_PERCENTILE_NOTE } from '../../lib/deneme/lgsYuzdelik';
 import { LGS_BANDS, TIER_INFO, priorityAdvice, type KurumOzet, type PriorityKarne, type PriorityTier, type VeliKarneData } from '../../lib/deneme/veliKurumKarne';
 // Aşama 272: birleştirilmiş karnenin tasarım dili (ortak)
-import { DersAd, DersBaslik, Fark, KBolum, KCizgi, KGrafikKart, KKutu, KNot, KT, KarneBant, SeviyeCubuk, SeviyeNokta, YESIL, Yuzde, dersRgb, rgb, tint, useVurgu, type RGB } from './KarneTasarim';
+import { DersAd, DersBaslik, Fark, KBolum, KCizgi, KGrafikKart, KKutu, KNot, KT, KarneBant, SeviyeCubuk, SeviyeNokta, YESIL, Yuzde, dersRgb, rgb, tint, useTemaKoyu, useVurgu, type RGB } from './KarneTasarim';
+import { SEVIYE_ACIK, dagilimRenkleri, dagilimYazi } from '../../lib/deneme/karneRenk'; // Aşama 628
 
 // ============================================================================
 // Aşama 56: Veli Karnesi, Öncelikli Konu Karnesi, Kurum Özeti (ekran)
@@ -54,10 +55,8 @@ export const VeliKarneView: React.FC<{
 }> = ({ data: d, studentName, className, note, onNote, teacherName, etutler }) => {
   if (!d) return <p className="text-sm text-muted">Seçilen kapsamda deneme sonucu yok.</p>;
   const et = etutOzeti(etutler, d.lastExam.examDate);
-  const side: Array<[string, string]> = [
-    ['Sınıf sırası', d.rank ? `${d.rank.cls} / ${d.rank.clsCount}` : '—'],
-    ['Okul sırası', d.rank ? `${d.rank.overall} / ${d.rank.overallCount}` : '—'],
-  ];
+  // Aşama 628: veliye giden karnede sıralama yok (Mustafa 8 Ara): sınıf/okul sırası yerine öğrencinin kendi sonucu
+  const side: Array<[string, string]> = [['Toplam net', fmtNet(d.last.totalNet)]];
   if (d.lgs) side.push([`LGS ${d.lgs.year} dilimi`, d.lgs.text]);
   return (
     <div className="space-y-4" id="veli-karnesi">
@@ -201,7 +200,8 @@ export const VeliKarneView: React.FC<{
 
 // ============================================================================ Öncelikli Konu Karnesi
 const TIER_TON: Record<PriorityTier, 'danger' | 'warning' | 'info'> = { 1: 'danger', 2: 'warning', 3: 'info' };
-const TIER_RENK: Record<PriorityTier, RGB> = { 1: [220, 38, 38], 2: [217, 119, 6], 3: [37, 99, 235] };
+// Aşama 628: öncelik renkleri B (kritik koyu mandalina, takviye mandalina, tekrar yeşil)
+const TIER_RENK: Record<PriorityTier, RGB> = { 1: SEVIYE_ACIK.kritik, 2: SEVIYE_ACIK.etut, 3: SEVIYE_ACIK.tekrar };
 
 export const OncelikKarneView: React.FC<{ pk: PriorityKarne }> = ({ pk }) => {
   const tiers: PriorityTier[] = [1, 2, 3];
@@ -300,6 +300,8 @@ export const OncelikKarneView: React.FC<{ pk: PriorityKarne }> = ({ pk }) => {
 // ============================================================================ Kurum Özeti
 export const KurumOzetView: React.FC<{ k: KurumOzet | null; scopeLabel: string }> = ({ k, scopeLabel }) => {
   const vurgu = useVurgu();
+  const koyu = useTemaKoyu(); // Aşama 628
+  const dlg = dagilimRenkleri(LGS_BANDS.length, koyu);
   if (!k) return <p className="text-sm text-muted">Seçilen denemelerde sonuç yok.</p>;
   const s = k.summary;
   const withBands = k.perExam.filter((p) => p.bands);
@@ -345,8 +347,9 @@ export const KurumOzetView: React.FC<{ k: KurumOzet | null; scopeLabel: string }
                         const n = p.bands![i];
                         if (!n || !total) return null;
                         const w = (n / total) * 100;
+                        // Aşama 628: yeşil → mandalina ölçeği temaya göre; koyu dolguda açık, açık dolguda koyu yazı
                         return (
-                          <span key={b.label} className="flex h-full items-center justify-center text-3xs font-bold text-white" style={{ width: `${w}%`, background: rgb(b.rgb) }} title={`${b.label}: ${n} öğrenci`}>
+                          <span key={b.label} className="flex h-full items-center justify-center text-3xs font-bold" style={{ width: `${w}%`, background: rgb(dlg[i]), color: rgb(dagilimYazi(i, LGS_BANDS.length, koyu)) }} title={`${b.label}: ${n} öğrenci`}>
                             {w >= 7 ? n : ''}
                           </span>
                         );
@@ -440,8 +443,7 @@ export const KurumOzetView: React.FC<{ k: KurumOzet | null; scopeLabel: string }
                   <td className={KT.tdc}>
                     {c.rank ? (
                       <span
-                        className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-black tabular-nums', c.rank <= 3 ? 'text-white' : 'bg-surface-2 text-fg-2')}
-                        style={c.rank <= 3 ? { background: rgb(tint(vurgu, c.rank === 1 ? 1 : c.rank === 2 ? 0.7 : 0.45)) } : undefined}
+                        className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-black tabular-nums', c.rank === 1 ? 'bg-success text-white' : c.rank <= 3 ? 'bg-success-soft text-success-fg' : 'bg-surface-2 text-fg-2') /* Aşama 628 */}
                       >
                         {c.rank}
                       </span>

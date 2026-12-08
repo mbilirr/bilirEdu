@@ -1138,6 +1138,8 @@ export const DenemeKarne: React.FC<{
       </div>
 
       {error && <p role="alert" className="text-sm font-semibold text-danger-fg bg-danger-soft rounded-xl px-3 py-2">{error}</p>}
+      {/* Aşama 628: karne çıktısı B alanında (orman yeşili ve mandalina; yalnız bu alanın içinde) */}
+      <div className={ready && scoped.length > 0 && !loading && hasData ? 'karne-b space-y-3' : undefined}>
       {!ready ? (
         <p className="text-sm text-muted">{mode === 'ogrenci' ? 'Karnesini görmek için bir öğrenci seçin.' : 'Karnesini görmek için bir sınıf seçin.'}</p>
       ) : scoped.length === 0 ? (
@@ -1194,6 +1196,7 @@ export const DenemeKarne: React.FC<{
       ) : (
         <CompareView exams={fullExams} results={results} />
       )}
+      </div>
       {/* Aşama 502b: öğrenci karnesinin sonunda katılmadığı denemeler (tek sayfa karnede not "Değerlendirme" içinde) */}
       {ready && hasData && !loading && mode === 'ogrenci' && !isTek && <KatilmadigiNot not={ogr.not} />}
       {student && transfer && (

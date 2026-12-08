@@ -160,6 +160,8 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
               })}
             </div>
           )}
+          {/* Aşama 628: karne B alanında */}
+          <div className="karne-b space-y-3">
           {tur === 'kazanim' ? (
             <KazanimTakipView exams={scoped} results={kapsam.results} bank={bank} bankLoading={bank === undefined} />
           ) : tur === 'plan' ? (
@@ -177,6 +179,7 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
             onDetailExamChange={setDetailExamId}
           />
           )}
+          </div>
           <KatilmadigiNot not={kapsam.not} />
         </>
       )}

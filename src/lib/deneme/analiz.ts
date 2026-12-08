@@ -3,6 +3,7 @@
 // Konu / kazanım / alt kazanım başarı yüzdeleri, seviye ve öneriler, gelişim ve hedef hesabı.
 // Başarı yüzdesi = doğru / soru sayısı (boş ve yanlış başarısız sayılır).
 // ============================================================================
+import { SEVIYE_ACIK } from './karneRenk'; // Aşama 628: seviye renkleri B (yeşil → mandalina), tek kaynak
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { LGS_SCORING, LGS_SUBJECTS, markOf, oturumaGirdi, round2, tamOturum, type ExamSubject, type ScoringSettings, subjectsOfExams } from './lgs';
 import { isBadKonu } from './kazanimBank';
@@ -10,11 +11,11 @@ import { isBadKonu } from './kazanimBank';
 export type Level = 'iyi' | 'tekrar' | 'etut' | 'kritik';
 
 export const LEVEL_INFO: Record<Level, { label: string; advice: string; tone: 'success' | 'info' | 'warning' | 'danger'; rgb: [number, number, number] }> = {
-  iyi: { label: 'Başarılı', advice: 'Konu kazanılmış; düzenli tekrarla korunmalı.', tone: 'success', rgb: [16, 150, 105] },
-  tekrar: { label: 'Tekrar', advice: 'Konu tekrarı yapılmalı, soru çözüm taktik ve yöntemleri çalışılmalı.', tone: 'info', rgb: [37, 99, 235] },
+  iyi: { label: 'Başarılı', advice: 'Konu kazanılmış; düzenli tekrarla korunmalı.', tone: 'success', rgb: SEVIYE_ACIK.iyi },
+  tekrar: { label: 'Tekrar', advice: 'Konu tekrarı yapılmalı, soru çözüm taktik ve yöntemleri çalışılmalı.', tone: 'info', rgb: SEVIYE_ACIK.tekrar },
   // Aşama 53c: %30–49 aralığının adı "Takviye" (etüt / takviye çalışması gerektirir)
-  etut: { label: 'Takviye', advice: 'Takviye çalışması (etüt) yapılmalı, soru çözümüyle pekiştirilmeli.', tone: 'warning', rgb: [217, 119, 6] },
-  kritik: { label: 'Kritik', advice: 'Konu anlaşılmamış: konu yeniden anlatılmalı ve yoğun soru çözümü yapılmalı.', tone: 'danger', rgb: [220, 38, 38] },
+  etut: { label: 'Takviye', advice: 'Takviye çalışması (etüt) yapılmalı, soru çözümüyle pekiştirilmeli.', tone: 'warning', rgb: SEVIYE_ACIK.etut },
+  kritik: { label: 'Kritik', advice: 'Konu anlaşılmamış: konu yeniden anlatılmalı ve yoğun soru çözümü yapılmalı.', tone: 'danger', rgb: SEVIYE_ACIK.kritik },
 };
 
 /** %70 ve üstü başarılı; %50-70 tekrar; %30-50 etüt; %30 altı kritik */

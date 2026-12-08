@@ -6,6 +6,7 @@
 // Yeni veri okunmaz: mevcut deneme özeti (summary) ve öğrencinin sonuçları kullanılır.
 // Çizimi karnePdf.ts yapar ('tekSayfa' bloğu).
 // ============================================================================
+import { DERS_ACIK, DERS_YEDEK } from './karneRenk'; // Aşama 628
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { examKarneData, percentile } from './karneDetay';
 import { kitapcikEtiketi, ortalamaPuani, puanAdi, round2, tamOturum } from './lgs';
@@ -13,19 +14,9 @@ import { isLgsExam, lgsPercentiles } from './lgsYuzdelik';
 import { denemeKarneAdi, denemeKisaAd } from './karneAdi';
 
 /** Ders renkleri (başlık mor değil; her ders kendi rengini kullanır) */
-export const TEK_DERS_RENK: Record<string, [number, number, number]> = {
-  tr: [225, 29, 72],
-  sos: [217, 119, 6],
-  din: [5, 150, 105],
-  ing: [8, 145, 178],
-  mat: [37, 99, 235],
-  fen: [124, 58, 237],
-};
-const YEDEK_RENK: Array<[number, number, number]> = [
-  [71, 85, 105],
-  [190, 24, 93],
-  [13, 148, 136],
-];
+// Aşama 628: ders renkleri B takımına geçti (karneRenk.ts; eski takımda Matematik ve Fen renk körü gözde aynıydı)
+export const TEK_DERS_RENK: Record<string, [number, number, number]> = DERS_ACIK;
+const YEDEK_RENK: Array<[number, number, number]> = DERS_YEDEK;
 /** Aşama 135: dersin rengi (tek sayfa ve birleştirilmiş karnede aynı) */
 export const dersRengi = (key: string, i: number): [number, number, number] => TEK_DERS_RENK[key] || YEDEK_RENK[i % YEDEK_RENK.length];
 /** Kısa ders adı (tablo, grafik ve kazanım başlığı). Aşama 141: birleştirilmiş karnenin kazanım kartlarında da */

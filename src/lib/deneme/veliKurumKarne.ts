@@ -5,6 +5,7 @@
 //  * Kurum Özeti (yönetici): katılım, kurum ortalaması, LGS yüzdelik dağılımı, sınıfların sırası.
 // Hesaplar kayıtlı sonuçlardan yapılır; öğrenci verisi dışarı gönderilmez.
 // ============================================================================
+import { dagilimRenkleri } from './karneRenk'; // Aşama 628
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import type { Student } from '../../types';
 import { LGS_SCORING, round2, type ExamSubject, subjectsOfExams } from './lgs';
@@ -14,6 +15,8 @@ import { LGS_YEARS, isLgsExam, lgsPercentileFor, lgsPercentiles, type LgsPercent
 import { NO_TOPIC, kazanimTracking, suggestedQuestionCount, type KazRow, type KazSubject } from './kazanimKarne';
 import { dersSonucu, ortalamaPuani, oturumaGirdi, tamOturum } from './lgs';
 import { dersRengi, kisaAd } from './tekSayfaKarne';
+/** Aşama 628: LGS dilim renkleri (PDF ve açık tema) */
+const DLG5 = dagilimRenkleri(5);
 
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -192,7 +195,7 @@ export function veliKarneData(examsAll: DenemeExam[], results: DenemeResult[], t
   const change = lastP !== null && prevP !== null ? round2(lastP - prevP) : null;
   const rank = last.stats.rank ? { cls: last.stats.rank.cls, clsCount: last.stats.rank.clsCount, overall: last.stats.rank.overall, overallCount: last.stats.rank.overallCount } : null;
   const parts: string[] = [`Son denemede (${lastExam.name}) ${typeof last.score === 'number' ? `${String(round2(last.score)).replace('.', ',')} puan aldı` : 'sonucu var'}`];
-  if (rank) parts.push(`sınıfında ${rank.clsCount} öğrenci arasında ${rank.cls}. oldu`);
+  // Aşama 628: veliye giden karnede sıralama yok (Mustafa 8 Ara; başka öğrenciyle kıyas yapılmaz)
   if (change !== null && Math.abs(change) >= 0.5) parts.push(change > 0 ? `bir önceki denemeye göre ${String(Math.abs(change)).replace('.', ',')} puan yükseldi` : `bir önceki denemeye göre ${String(Math.abs(change)).replace('.', ',')} puan düştü`);
   const avg = avgOf(scores);
   return {
@@ -300,11 +303,12 @@ export interface LgsBand {
 }
 /** LGS yüzdelik dilim aralıkları (en iyiden) */
 export const LGS_BANDS: LgsBand[] = [
-  { label: 'İlk %1', max: 1, rgb: [5, 122, 85] },
-  { label: '%1 - 5', max: 5, rgb: [16, 185, 129] },
-  { label: '%5 - 10', max: 10, rgb: [14, 165, 233] },
-  { label: '%10 - 25', max: 25, rgb: [245, 158, 11] },
-  { label: '%25 ve sonrası', max: 101, rgb: [225, 29, 72] },
+  // Aşama 628: koyu yeşilden mandalinaya tek yön (karneRenk.ts; ekran koyu temada kendi tonlarını kullanır)
+  { label: 'İlk %1', max: 1, rgb: DLG5[0] },
+  { label: '%1 - 5', max: 5, rgb: DLG5[1] },
+  { label: '%5 - 10', max: 10, rgb: DLG5[2] },
+  { label: '%10 - 25', max: 25, rgb: DLG5[3] },
+  { label: '%25 ve sonrası', max: 101, rgb: DLG5[4] },
 ];
 
 export interface KurumExamRow {

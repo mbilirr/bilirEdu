@@ -3,7 +3,8 @@
 // 8. sınıf birleştirilmiş öğrenci karnesinin (Aşama 141, B tasarımı) yazı, kutu, tablo, sütun, renk ve
 // grafik dili bütün karnelerde (5-6-7-8; öğrenci, veli, sınıf, branş, kurum) bu dosyadan gelir.
 // Yalnız görünüm: hesaplar ve işleyiş lib/deneme altındadır.
-// Grafikler satır içi SVG ile çizilir (grafik kütüphanesi yüklenmez); kurum logosunun rengi vurgu rengidir.
+// Grafikler satır içi SVG ile çizilir (grafik kütüphanesi yüklenmez).
+// Aşama 628: renkler B (lib/deneme/karneRenk.ts + karneB.css); kurum logosunun rengi yalnız başlık şeridinde.
 // ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
@@ -14,25 +15,37 @@ import { LEVEL_INFO, levelOf, type Level } from '../../lib/deneme/analiz';
 import { getKurumBrand } from '../../lib/kurumBrand';
 import { kurumRenkHazirla, kurumRenkOnbellek, seritRenk, type KurumRenk } from '../../lib/kurumRenk';
 import { dersRengi } from '../../lib/deneme/tekSayfaKarne';
+import { DERS_KOYU, KB_ACIK, SEVIYE_ACIK, SEVIYE_KOYU, palet, temaKoyu } from '../../lib/deneme/karneRenk'; // Aşama 628
+import './karneB.css'; // Aşama 628: B renkleri yalnız .karne-b alanında
 
 export type RGB = [number, number, number];
 export const rgb = (c: RGB, a?: number) => (a === undefined ? `rgb(${c[0]} ${c[1]} ${c[2]})` : `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`);
 export const tint = (c: RGB, k: number): RGB => [Math.round(255 - (255 - c[0]) * k), Math.round(255 - (255 - c[1]) * k), Math.round(255 - (255 - c[2]) * k)];
-export const lvRgb = (r: number) => LEVEL_INFO[levelOf(r)].rgb;
+/** Aşama 628: seviye rengi temaya göre (koyu temada kendi tonları; PDF LEVEL_INFO'nun açık tonlarını kullanır) */
+export const lvRgb = (r: number): RGB => (temaKoyu() ? SEVIYE_KOYU : SEVIYE_ACIK)[levelOf(r)];
 export const LV_TEXT: Record<Level, string> = { iyi: 'text-success-fg', tekrar: 'text-info-fg', etut: 'text-warning-fg', kritik: 'text-danger-fg' };
 export const LV_CHIP: Record<Level, string> = { iyi: 'ui-chip ui-chip-success', tekrar: 'ui-chip ui-chip-info', etut: 'ui-chip ui-chip-warning', kritik: 'ui-chip ui-chip-danger' };
 export const LV_ORDER: Level[] = ['iyi', 'tekrar', 'etut', 'kritik'];
 export const LV_RANGE: Record<Level, string> = { iyi: '%70+', tekrar: '%50-69', etut: '%30-49', kritik: '%30 altı' };
-/** Dersin karnedeki rengi (tek sayfa ve birleştirilmiş karneyle aynı) */
-export const dersRgb = (key: string, i = 0): RGB => dersRengi(key, i);
-/** Karşılaştırma çizgisi (sınıf / kurum ortalaması) ve hedef rengi */
-export const GRI: RGB = [148, 163, 184];
-export const YESIL: RGB = [22, 163, 74];
-export const KIRMIZI: RGB = [220, 38, 38];
-/** Kurum logosu yoksa vurgu (B tasarımıyla aynı) */
-const VURGU_YOK: RGB = [79, 70, 229];
+/** Dersin karnedeki rengi (tek sayfa ve birleştirilmiş karneyle aynı). Aşama 628: koyu temada koyu takım */
+export const dersRgb = (key: string, i = 0): RGB => (temaKoyu() && DERS_KOYU[key]) || dersRengi(key, i);
+/** Karşılaştırma çizgisi (sınıf / kurum ortalaması) ve hedef rengi. Aşama 628: B (gri-yeşil, orman yeşili, koyu mandalina) */
+export const GRI: RGB = KB_ACIK.ort;
+export const YESIL: RGB = KB_ACIK.ana;
+export const KIRMIZI: RGB = KB_ACIK.kotu;
 
-// =============================================================================== Kurum rengi
+// =============================================================================== Tema ve kurum rengi
+/** Aşama 628: tema değişince grafikler yeniden çizilsin (renkler SVG'ye sayı olarak yazılır) */
+export function useTemaKoyu(): boolean {
+  const [k, setK] = useState(temaKoyu);
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const mo = new MutationObserver(() => setK(temaKoyu()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
+  return k;
+}
 function useKurumRenk(): KurumRenk | null {
   const logo = getKurumBrand().logo;
   const [r, setR] = useState<KurumRenk | null>(() => kurumRenkOnbellek(logo) || null);
@@ -45,10 +58,11 @@ function useKurumRenk(): KurumRenk | null {
   }, [logo]);
   return r;
 }
-/** Kurum logosunun ana rengi (PDF ile aynı); logo yoksa marka rengi */
+/** Aşama 628: grafiklerin ve vurgunun rengi B'nin orman yeşili (logo rengi artık yalnız başlıktaki şeritte).
+ *  Adı ve dönüş türü aynı kaldı; tema değişince yeniden hesaplanır. */
 export function useVurgu(): RGB {
-  const r = useKurumRenk();
-  return useMemo(() => (r ? seritRenk(r).zemin : VURGU_YOK), [r]);
+  const koyu = useTemaKoyu();
+  return useMemo(() => palet(koyu).ana, [koyu]);
 }
 /** SVG grafik kutunun gerçek genişliğinde çizilir; yazılar geniş ekranda büyümez */
 export function useGenislik(varsayilan: number): [React.RefObject<HTMLDivElement | null>, number] {
@@ -67,8 +81,12 @@ export function useGenislik(varsayilan: number): [React.RefObject<HTMLDivElement
   return [ref, w];
 }
 
-// =============================================================================== Başlık bandı
-/** Karnenin üst bandı: kurum logosunun renkleriyle (logo yoksa marka mavisi), sağda puan dairesi ve küçük kutular */
+// =============================================================================== Başlık
+/**
+ * Aşama 628: karnenin başlığı B düzeninde. Beyaz kart; üstte kurum logosunun renginde 4 px şerit ve logo kutusu
+ * (Mustafa 8 Ara: logo rengi imza olarak kalır, puanı ve grafikleri boyamaz). Altında büyük rakamlı kutular:
+ * ilk kutu (daire) orman yeşili dolgulu, yan kutular beyaz. Parametreler eskisiyle aynı.
+ */
 export const KarneBant: React.FC<{
   ust: string;
   baslik: string;
@@ -78,47 +96,50 @@ export const KarneBant: React.FC<{
   yan: Array<[string, string]>;
 }> = ({ ust, baslik, alt, cipler, daire, yan }) => {
   const kRenk = useKurumRenk();
-  const renk = useMemo(() => (kRenk ? seritRenk(kRenk) : null), [kRenk]);
-  const cip = renk ? { background: rgb(renk.cip) } : undefined;
-  const kutu = renk ? { background: rgb(renk.kutu) } : undefined;
+  const brand = getKurumBrand();
+  const logoRenk = useMemo(() => (kRenk ? seritRenk(kRenk).zemin : null), [kRenk]);
+  const bas = (brand.name || 'K')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toLocaleUpperCase('tr-TR'))
+    .join('');
+  const cip = cipler.filter(Boolean);
   return (
-    <div
-      className={cx('relative overflow-hidden rounded-2xl text-white shadow-lg', !renk && 'bg-gradient-to-br from-indigo-700 via-brand to-sky-600')}
-      style={renk ? { background: `linear-gradient(120deg, ${rgb(renk.zemin)}, ${rgb(renk.zemin)} 55%, ${rgb(renk.zemin2)})` } : undefined}
-    >
-      {renk && <div className="absolute inset-x-0 bottom-0 h-1.5" style={{ background: rgb(renk.cizgi) }} aria-hidden />}
-      <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10" aria-hidden />
-      <div className="absolute -bottom-20 right-24 h-44 w-44 rounded-full bg-white/5" aria-hidden />
-      <div className="relative grid gap-4 p-5 sm:grid-cols-[1fr_auto] sm:items-center">
-        <div className="min-w-0">
-          <p className={cx('text-xs font-bold uppercase tracking-[0.2em]', renk ? 'text-white' : 'text-white/70')}>{ust}</p>
-          <h3 className="mt-1 truncate text-xl font-extrabold leading-tight sm:text-2xl">{baslik}</h3>
-          <p className="text-sm text-white/85">{alt}</p>
-          <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-            {cipler.filter(Boolean).map((c, i) => (
-              <span key={i} style={cip} className={cx('rounded-full bg-white/15 px-2.5 py-1', i === 0 && 'font-semibold')}>
+    <div className="kb-bas" style={logoRenk ? ({ '--kb-logo': rgb(logoRenk) } as React.CSSProperties) : undefined}>
+      <div className="kb-bas-ust">
+        <div className="kb-logo" aria-hidden>
+          {brand.logo ? <img src={brand.logo} alt="" /> : bas}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="kb-eyebrow">{ust}</p>
+          <h3 className="kb-baslik truncate">{baslik}</h3>
+          <p className="text-xs text-muted">{alt}</p>
+        </div>
+        {cip.length > 0 && (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {cip.map((c, i) => (
+              <span key={i} className="kb-cip">
                 {c}
               </span>
             ))}
           </div>
+        )}
+      </div>
+      <div className="kb-kpi">
+        <div className="kb-k ana">
+          <p className="kb-k-l">{daire.etiket}</p>
+          <p className="kb-k-v">{daire.deger}</p>
+          {daire.alt && <p className="kb-k-d">{daire.alt}</p>}
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex h-28 w-28 shrink-0 flex-col items-center justify-center rounded-full bg-white text-brand-fg shadow-xl ring-4 ring-white/30">
-            <span className="text-2xs font-bold uppercase tracking-wider text-muted">{daire.etiket}</span>
-            <span className="mt-0.5 text-2xl font-black leading-none tabular-nums" style={renk ? { color: rgb(renk.cip) } : undefined}>
-              {daire.deger}
-            </span>
-            {daire.alt && <span className="mt-0.5 text-2xs text-muted">{daire.alt}</span>}
+        {yan.map(([k, v]) => (
+          <div key={k} className="kb-k">
+            <p className="kb-k-l">{k}</p>
+            <p className="kb-k-v" style={{ fontSize: v.length > 12 ? 18 : undefined }}>
+              {v}
+            </p>
           </div>
-          <div className="grid gap-1.5 text-xs">
-            {yan.map(([k, v]) => (
-              <div key={k} className={cx('rounded-xl px-3 py-1.5', !renk && 'bg-white/15')} style={kutu}>
-                <p className={cx('text-2xs uppercase tracking-wider', renk ? 'text-white' : 'text-white/70')}>{k}</p>
-                <p className="font-bold tabular-nums">{v}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+        ))}
       </div>
     </div>
   );
@@ -191,7 +212,7 @@ const TON_KUTU: Record<Ton, string> = {
   info: 'border-info/30 bg-info-soft',
   warning: 'border-warning/30 bg-warning-soft',
   danger: 'border-danger/30 bg-danger-soft',
-  muted: 'border-line bg-surface-2/50',
+  muted: 'border-line bg-surface', // Aşama 628: B'de kutular beyaz
 };
 const TON_YAZI: Record<Ton, string> = { success: 'text-success-fg', info: 'text-info-fg', warning: 'text-warning-fg', danger: 'text-danger-fg', muted: 'text-fg' };
 
@@ -205,18 +226,24 @@ export const KKutu: React.FC<{
   className?: string;
   children?: React.ReactNode;
 }> = ({ etiket, deger, alt, ton, vurgu, className, children }) => {
-  const v = useVurgu();
+  // Aşama 628: B kutusu — vurgu kutusu orman yeşili dolgulu (kb-k ana), diğerleri beyaz; sayı büyük ve sade
+  if (vurgu)
+    return (
+      <div className={cx('kb-k ana', className)}>
+        <p className="kb-k-l flex items-center gap-1">{etiket}</p>
+        <p className="kb-k-v" style={{ fontSize: 24 }}>
+          {deger}
+        </p>
+        {children}
+        {alt && <div className="kb-k-d">{alt}</div>}
+      </div>
+    );
   return (
-    <div
-      className={cx('rounded-2xl border p-3', vurgu ? 'border-line' : TON_KUTU[ton || 'muted'], className)}
-      style={vurgu ? { background: rgb(v, 0.07) } : undefined}
-    >
-      <p className={cx('ui-eyebrow flex items-center gap-1', ton && ton !== 'muted' && TON_YAZI[ton])}>{etiket}</p>
-      <p className={cx('text-2xl font-black leading-tight tabular-nums', !vurgu && TON_YAZI[ton || 'muted'])} style={vurgu ? { color: rgb(v) } : undefined}>
-        {deger}
-      </p>
+    <div className={cx('rounded-[14px] border p-3', TON_KUTU[ton || 'muted'], className)}>
+      <p className={cx('flex items-center gap-1 text-xs text-muted', ton && ton !== 'muted' && TON_YAZI[ton])}>{etiket}</p>
+      <p className={cx('text-2xl font-bold leading-tight tracking-tight tabular-nums', TON_YAZI[ton || 'muted'])}>{deger}</p>
       {children}
-      {alt && <p className="text-xs text-muted">{alt}</p>}
+      {alt && <div className="text-xs text-muted">{alt}</div>}
     </div>
   );
 };
@@ -225,27 +252,31 @@ export const KKutu: React.FC<{
 /** Karne tablolarının sınıfları (birleştirilmiş karnenin deneme tablosu) */
 export const KT = {
   tablo: 'w-full text-left text-xs text-fg-2',
-  bas: 'bg-surface-2/60 text-xs uppercase tracking-wider text-muted',
+  bas: 'border-b border-line text-xs text-muted', // Aşama 628: B — zeminsiz, büyük harfsiz başlık
   th: 'px-3 py-2 font-semibold',
   thc: 'px-2 py-2 text-center font-semibold',
   govde: 'divide-y divide-line',
   satir: 'hover:bg-surface-2/30',
   td: 'px-3 py-1.5',
   tdc: 'px-2 py-1.5 text-center tabular-nums',
-  toplam: 'bg-surface-2/50 font-bold text-fg',
+  toplam: 'bg-surface-2/60 font-bold text-fg',
   /** kaydırmalı tablolarda yapışkan ilk sütun */
   yapisik: 'sticky left-0 z-10 bg-surface',
 };
-/** Tablonun ders sütun başlığı: ders renginde, altında küçük açıklama */
+/** Tablonun ders sütun başlığı. Aşama 628: yazı okunur renkte, yanında ders renginde küçük kare */
 export const DersBaslik: React.FC<{ ad: string; renk: RGB; alt?: string; className?: string }> = ({ ad, renk, alt, className }) => (
-  <th className={cx(KT.thc, className)} style={{ color: rgb(renk) }}>
-    {ad}
+  <th className={cx(KT.thc, className)}>
+    <span className="kb-ders justify-center font-semibold">
+      <i style={{ background: rgb(renk) }} aria-hidden />
+      {ad}
+    </span>
     {alt && <span className="block text-3xs font-normal normal-case tracking-normal text-muted">{alt}</span>}
   </th>
 );
-/** Ders adı (satır başı): ders renginde kalın */
+/** Ders adı (satır başı). Aşama 628: okunur renkte kalın, solda ders renginde küçük kare */
 export const DersAd: React.FC<{ ad: React.ReactNode; renk: RGB; className?: string }> = ({ ad, renk, className }) => (
-  <span className={cx('font-bold', className)} style={{ color: rgb(renk) }}>
+  <span className={cx('kb-ders', className)}>
+    <i style={{ background: rgb(renk) }} aria-hidden />
     {ad}
   </span>
 );
@@ -292,15 +323,12 @@ export const SeviyeCubuk: React.FC<{ v: number; kurum?: number | null; renk?: RG
   </div>
 );
 /** Isı tablosu hücresi: seviye renginde daire, içinde yüzde; boşsa kesikli boş daire (sorulmadı) */
+// Aşama 628: daire yerine yumuşak zeminli hücre (yeşil → mandalina), sayı hep okunur renkte; adı ve parametreleri aynı
 export const IsiDaire: React.FC<{ v: number | null; title?: string; kucuk?: boolean }> = ({ v, title, kucuk }) =>
   v === null ? (
-    <span className={cx('mx-auto block rounded-full border border-dashed border-line', kucuk ? 'h-3.5 w-3.5' : 'h-6 w-6')} title={title || 'Sorulmadı'} />
+    <span className={cx('kb-hucre bos mx-auto', kucuk && 'kucuk')} title={title || 'Sorulmadı'} />
   ) : (
-    <span
-      className={cx('mx-auto flex items-center justify-center rounded-full font-extrabold text-white tabular-nums', kucuk ? 'h-3.5 w-3.5' : 'h-6 w-6 text-3xs')}
-      style={{ background: rgb(lvRgb(v)) }}
-      title={title}
-    >
+    <span className={cx('kb-hucre mx-auto', `kb-sv-${levelOf(v)}`, kucuk && 'kucuk')} title={title}>
       {kucuk ? '' : v}
     </span>
   );
@@ -310,6 +338,10 @@ export const Fark: React.FC<{ v: number | null | undefined; bicim: (n: number) =
   if (Math.abs(v) < esik) return <span className={cx('text-muted tabular-nums', className)}>{ok ? 'sabit' : '0'}</span>;
   return (
     <span className={cx('font-bold tabular-nums', v > 0 ? 'text-success-fg' : 'text-danger-fg', className)}>
+      {/* Aşama 628: yön renk körü gözde de okunsun (▲ ▼) */}
+      <span aria-hidden className="mr-0.5 text-[0.7em]">
+        {v > 0 ? '▲' : '▼'}
+      </span>
       {v > 0 ? '+' : '-'}
       {bicim(Math.abs(v))}
     </span>
@@ -379,6 +411,7 @@ export const KCizgi: React.FC<{
   lejant?: boolean;
 }> = ({ etiketler, seriler, hedef, bicim = sayi, min, max, yukseklik = 230, lejant }) => {
   const vurgu = useVurgu();
+  const P = palet(useTemaKoyu()); // Aşama 628: B renkleri, tema değişince yeniden çizilir
   const [kutu, gen] = useGenislik(520);
   const n = etiketler.length;
   const W = Math.max(260, gen);
@@ -387,7 +420,7 @@ export const KCizgi: React.FC<{
   const R = 14;
   const T = 18;
   const B = etiketler.some((e) => e.alt) ? 32 : 20;
-  const renkOf = (s: Seri) => s.renk || (s.tur === 'karsi' ? GRI : vurgu);
+  const renkOf = (s: Seri) => s.renk || (s.tur === 'karsi' ? P.ort : vurgu);
   const hepsi = [...seriler.flatMap((s) => s.degerler), hedef ? hedef.deger : null].filter((v): v is number => v !== null && Number.isFinite(v));
   if (!n || !hepsi.length) return <div ref={kutu} className="py-16 text-center text-xs text-muted">Gösterilecek veri yok.</div>;
   let lo = min ?? Math.min(...hepsi);
@@ -429,8 +462,8 @@ export const KCizgi: React.FC<{
         ))}
         {hedef && hedef.deger >= lo && hedef.deger <= hi && (
           <g>
-            <line x1={L} x2={W - R} y1={Y(hedef.deger)} y2={Y(hedef.deger)} stroke={rgb(YESIL)} strokeWidth="1.2" strokeDasharray="5 4" />
-            <text x={L + 4} y={Y(hedef.deger) - 4} fontSize="10" fontWeight="700" fill={rgb(YESIL)}>
+            <line x1={L} x2={W - R} y1={Y(hedef.deger)} y2={Y(hedef.deger)} stroke={rgb(P.ana)} strokeWidth="1.2" strokeDasharray="6 5" opacity="0.75" />
+            <text x={L + 4} y={Y(hedef.deger) - 4} fontSize="10" fontWeight="600" fill={rgb(P.soluk)}>
               {hedef.ad}
             </text>
           </g>
@@ -450,7 +483,7 @@ export const KCizgi: React.FC<{
               {s.tur !== 'karsi' &&
                 s.degerler.map((v, i) =>
                   v === null ? null : (
-                    <circle key={i} cx={X(i)} cy={Y(v)} r="2.6" fill={i === n - 1 ? rgb(renkOf(s)) : 'white'} stroke={rgb(renkOf(s))} strokeWidth="1.3">
+                    <circle key={i} cx={X(i)} cy={Y(v)} r="2.6" fill={i === n - 1 ? rgb(renkOf(s)) : rgb(P.kart)} stroke={rgb(renkOf(s))} strokeWidth="1.3">
                       <title>{`${s.ad} · ${etiketler[i].ust}: ${bicim(v)}`}</title>
                     </circle>
                   )
@@ -459,17 +492,19 @@ export const KCizgi: React.FC<{
           ))}
         {ana && (
           <g>
-            <polyline points={cizgi(ana.degerler)} fill="none" stroke={rgb(renkOf(ana))} strokeWidth="2.6" strokeLinejoin="round" />
+            <polyline points={cizgi(ana.degerler)} fill="none" stroke={rgb(renkOf(ana))} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
             {ana.degerler.map((v, i) => {
               if (v === null) return null;
               const k = karsi?.degerler[i] ?? null;
               return (
                 <g key={i}>
-                  <circle cx={X(i)} cy={Y(v)} r="3.6" fill="white" stroke={rgb(renkOf(ana))} strokeWidth="1.8">
+                  {/* Aşama 628: son nokta dolu ve büyük; içi boş noktalar kart renginde (koyu temada beyaz değil) */}
+                  <circle cx={X(i)} cy={Y(v)} r={i === n - 1 ? 5 : 3.6} fill={i === n - 1 ? rgb(renkOf(ana)) : rgb(P.kart)} stroke={i === n - 1 ? rgb(P.kart) : rgb(renkOf(ana))} strokeWidth="2">
                     <title>{`${ana.ad} · ${etiketler[i].ust}: ${bicim(v)}`}</title>
                   </circle>
-                  {(n <= 8 || i === n - 1 || i === 0) && (
-                    <text x={capaX(i)} y={k === null || v >= k ? Y(v) - 8 : Y(v) + 15} textAnchor={capa(i)} fontSize="10.5" fontWeight="800" fill={rgb(renkOf(ana))}>
+                  {/* Aşama 628: her noktada sayı yok; yalnız son değer (ve 3 ya da daha az noktada hepsi), yazı okunur renkte */}
+                  {(n <= 3 || i === n - 1) && (
+                    <text x={capaX(i)} y={k === null || v >= k ? Y(v) - 9 : Y(v) + 16} textAnchor={capa(i)} fontSize="11" fontWeight="700" fill={rgb(P.yazi)}>
                       {bicim(v)}
                     </text>
                   )}
@@ -493,7 +528,7 @@ export const KCizgi: React.FC<{
           )
         )}
       </svg>
-      {lejant && <GrafikLejant ogeler={[...seriler.map((s) => ({ ad: s.ad, renk: renkOf(s), kesik: s.tur === 'karsi' })), ...(hedef ? [{ ad: 'Hedef', renk: YESIL, kesik: true }] : [])]} />}
+      {lejant && <GrafikLejant ogeler={[...seriler.map((s) => ({ ad: s.ad, renk: renkOf(s), kesik: s.tur === 'karsi' })), ...(hedef ? [{ ad: 'Hedef', renk: P.ana, kesik: true }] : [])]} />}
     </div>
   );
 };
@@ -512,6 +547,7 @@ export const KSutun: React.FC<{
   max?: number;
 }> = ({ etiketler, seriler, bicim = sayi, yukseklik = 230, lejant, min, max }) => {
   const vurgu = useVurgu();
+  const P = palet(useTemaKoyu()); // Aşama 628
   const [kutu, gen] = useGenislik(520);
   const n = etiketler.length;
   const W = Math.max(260, gen);
@@ -532,7 +568,7 @@ export const KSutun: React.FC<{
   const grup = (W - L - R) / n;
   const ns = seriler.length;
   const sw = Math.min(34, (grup * 0.7) / ns);
-  const renkOf = (si: number, i: number): RGB => seriler[si].renkler?.[i] || seriler[si].renk || (si === 0 ? vurgu : tint(GRI, si === 1 ? 1 : 0.6));
+  const renkOf = (si: number, i: number): RGB => seriler[si].renkler?.[i] || seriler[si].renk || (si === 0 ? vurgu : si === 1 ? P.ort : P.cizgi);
   const cizgiler: number[] = [];
   for (let v = lo; v <= hi + adim / 2; v += adim) cizgiler.push(Math.round(v * 1000) / 1000);
   const yaz = ns === 1 || n * ns <= 12;
@@ -564,7 +600,7 @@ export const KSutun: React.FC<{
                       <title>{`${s.ad} · ${e.ust}: ${bicim(v)}`}</title>
                     </rect>
                     {yaz && (
-                      <text x={x + sw / 2} y={v >= 0 ? y1 - 4 : y2 + 11} textAnchor="middle" fontSize="9.5" fontWeight="800" fill={rgb(renkOf(si, i))}>
+                      <text x={x + sw / 2} y={v >= 0 ? y1 - 4 : y2 + 11} textAnchor="middle" fontSize="10" fontWeight="700" fill={rgb(P.yazi)}>
                         {bicim(v)}
                       </text>
                     )}
@@ -591,9 +627,9 @@ export const KSutun: React.FC<{
 /** Grafik kartı: kalın başlık, yanında küçük açıklama (birleştirilmiş karnedeki "Puan gelişimi" kartı) */
 export const KGrafikKart: React.FC<{ baslik: string; aciklama?: string; className?: string; children: React.ReactNode }> = ({ baslik, aciklama, className, children }) => (
   <section className={cx('ui-card ui-card-pad', className)}>
-    <p className="mb-1 text-sm font-bold text-fg">
-      {baslik} {aciklama && <span className="text-xs font-normal text-muted">{aciklama}</span>}
-    </p>
+    {/* Aşama 628: B — kalın başlık, altında açıklama */}
+    <p className="text-sm font-bold text-fg">{baslik}</p>
+    {aciklama && <p className="mb-2 text-xs text-muted">{aciklama}</p>}
     {children}
   </section>
 );

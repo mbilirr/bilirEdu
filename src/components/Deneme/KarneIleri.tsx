@@ -269,7 +269,7 @@ export const KazanimTakipView: React.FC<{ exams: DenemeExam[]; results: DenemeRe
                   s.counts[k] > 0 ? (
                     <span
                       key={k}
-                      className={cx('flex h-full items-center justify-center text-3xs font-bold', STATUS_BAR[k], k === 'sorulmadi' ? 'text-muted' : 'text-white')}
+                      className={cx('flex h-full items-center justify-center text-3xs font-bold', STATUS_BAR[k], k === 'sorulmadi' || k === 'gelisiyor' ? 'text-fg' : 'text-white') /* Aşama 628: açık yeşil üstünde koyu yazı */}
                       style={{ width: `${(s.counts[k] / Math.max(1, s.all)) * 100}%` }}
                       title={`${KAZ_STATUS_INFO[k].label}: ${s.counts[k]}`}
                     >
@@ -481,7 +481,7 @@ export const CalismaPlaniView: React.FC<{
                     <tr key={c.row.key} className={cx('align-top', KT.satir, editable && !on && 'opacity-55')}>
                       {editable && (
                         <td className="px-3 py-2">
-                          <input type="checkbox" className="h-4 w-4 accent-[var(--color-brand,#4f46e5)] cursor-pointer" checked={on} onChange={() => toggle(c.row.key)} aria-label={`${c.row.short} seç`} />
+                          <input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)] cursor-pointer" checked={on} onChange={() => toggle(c.row.key)} aria-label={`${c.row.short} seç`} />
                         </td>
                       )}
                       <td className="px-3 py-2 font-bold text-fg tabular-nums">{i + 1}</td>

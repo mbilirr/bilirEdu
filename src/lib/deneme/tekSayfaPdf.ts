@@ -6,24 +6,26 @@
 // ============================================================================
 import type { jsPDF } from 'jspdf';
 import type { KurumBrand } from '../kurumBrand';
+import { DAGILIM_ACIK, KB_ACIK as KB } from './karneRenk'; // Aşama 628
 import type { KurumRenk } from '../kurumRenk';
 import { TEK_KACAN_ORAN, type TekDers, type TekSayfaData } from './tekSayfaKarne';
 
 type RGB = [number, number, number];
-const FG: RGB = [15, 23, 42];
-const FG2: RGB = [51, 65, 85];
-const MUTED: RGB = [100, 116, 139];
-const SUBTLE: RGB = [148, 163, 184];
-const LINE: RGB = [227, 230, 238];
-const BG2: RGB = [245, 246, 250];
-const OK: RGB = [5, 150, 105];
-const BAD: RGB = [220, 38, 38];
-const WARN: RGB = [217, 119, 6];
-const INFO: RGB = [37, 99, 235];
-const EMPTY: RGB = [203, 213, 225];
-const BAD_SOFT: RGB = [253, 236, 236];
-const SINIF_GRI: RGB = [148, 163, 184]; // Aşama 141: puan gelişiminde sınıf ortalaması (kurum ortalaması kalktı)
-const TREND: RGB = [15, 118, 110];
+// Aşama 628: renkler B (karneRenk.ts): yeşil iyi / öğrenci, mandalina dikkat, gri-yeşil karşılaştırma
+const FG: RGB = KB.yazi;
+const FG2: RGB = KB.yazi2;
+const MUTED: RGB = KB.soluk;
+const SUBTLE: RGB = KB.ort;
+const LINE: RGB = KB.cizgi;
+const BG2: RGB = [246, 249, 246];
+const OK: RGB = KB.ana;
+const BAD: RGB = KB.kotu;
+const WARN: RGB = KB.vurguYazi;
+const INFO: RGB = [31, 110, 76];
+const EMPTY: RGB = KB.ort;
+const BAD_SOFT: RGB = KB.vurguZ;
+const SINIF_GRI: RGB = KB.ort; // Aşama 141: puan gelişiminde sınıf ortalaması (kurum ortalaması kalktı)
+const TREND: RGB = KB.ana;
 
 const fmt2 = (n: number | null | undefined) =>
   n === null || n === undefined || !Number.isFinite(n) ? '-' : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -87,8 +89,8 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
     }
     return y + 6.1;
   };
-  // Aşama 135: logo varsa üst şerit logonun canlı renkleri (mavi/mor değil); yoksa ders renkleri
-  const colors: RGB[] = kRenk ? (kRenk.vurgu2.join() === kRenk.vurgu.join() ? [kRenk.vurgu] : [kRenk.vurgu, kRenk.vurgu2]) : d.dersler.map((x) => x.color);
+  // Aşama 628: üstte tek ince şerit, kurum logosunun renginde (imza); logo yoksa B yeşili
+  const colors: RGB[] = [kRenk ? kRenk.vurgu : KB.ana];
 
   // ------------------------------------------------------------------ 1. Başlık
   let y = 7;
@@ -355,14 +357,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
     const gw = yzW - 14 - 18;
     const span = Math.min(8.2, (tH - 6.1 - 3 - 15) / Math.max(1, d.yuzdelik.length));
     const pos = (v: number) => Math.min(1, Math.max(0, (Math.log10(Math.max(0.01, v)) + 2) / 4));
-    const stops: RGB[] = [
-      [5, 150, 105],
-      [34, 197, 94],
-      [132, 204, 22],
-      [234, 179, 8],
-      [249, 115, 22],
-      [239, 68, 68],
-    ];
+    const stops: RGB[] = DAGILIM_ACIK; // Aşama 628: yeşil → mandalina
     for (const p of d.yuzdelik) {
       font(7.6, true);
       ink(FG);
@@ -392,7 +387,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
     ink(MUTED);
     ['%0,01', '%0,1', '%1', '%10', '%100'].forEach((l, i) => text(l, gx + (gw * i) / 4, yy + 0.8, { align: i === 0 ? 'left' : i === 4 ? 'right' : 'center' }));
     yy += 2.4;
-    draw([207, 213, 226]);
+    draw(LINE);
     doc.setLineDashPattern([0.8, 0.6], 0);
     doc.line(yx + 2.6, yy, yx + yzW - 2.6, yy);
     doc.setLineDashPattern([], 0);
@@ -445,7 +440,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
     font(4.8);
     for (let v = 0; v <= top2; v += step) {
       const yy = pb - ((pb - pt) * v) / top2;
-      draw([238, 240, 244]);
+      draw(KB.izgara);
       doc.line(pl, yy, pr, yy);
       ink(SUBTLE);
       text(String(v), pl - 1, yy + 0.8, { align: 'right' });
@@ -497,7 +492,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
       const X = (i: number) => (pts.length === 1 ? (pl + pr) / 2 : pl + 5 + ((pr - pl - 8) * i) / (pts.length - 1));
       font(4.8);
       for (let v = mn; v <= mx; v += st) {
-        draw([238, 240, 244]);
+        draw(KB.izgara);
         doc.line(pl, Y(v), pr + 3, Y(v));
         ink(SUBTLE);
         text(String(v), pl - 1.5, Y(v) + 0.8, { align: 'right' });
@@ -543,7 +538,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
           doc.circle(X(i), Y(p.score), last ? 0.95 : 0.7, 'FD');
           doc.setLineWidth(0.2);
           font(4.7, true);
-          ink(TREND);
+          ink(FG); // Aşama 628: sayı okunur renkte
           text(fmt1(p.score), X(i), kurumUstte ? Y(p.score) + 2.7 : Y(p.score) - 1.6, { align: 'center' });
           // Aşama 140: puanın üstünde denemenin kısa adı (Hız, Aday, Özdebir…)
           if (p.kisa) {
@@ -562,7 +557,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
   {
     const x0 = M + 2 * chW + 4.8;
     let yy = card(x0, y, evW, gH, 'Değerlendirme') + 3.6;
-    const toneC: Record<string, RGB> = { success: OK, danger: BAD, warning: WARN, info: [51, 65, 85] };
+    const toneC: Record<string, RGB> = { success: OK, danger: BAD, warning: WARN, info: FG2 };
     for (const it of d.degerlendirme.slice(0, 4)) {
       fill(toneC[it.tone]);
       doc.circle(x0 + 3.2, yy - 0.8, 0.7, 'F');
@@ -665,7 +660,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
           fill(BAD_SOFT);
           doc.rect(x0 + 0.1, yy, colW - 0.2, qH, 'F');
         } else if (q.mark === 'B') {
-          fill([248, 250, 252]);
+          fill(BG2);
           doc.rect(x0 + 0.1, yy, colW - 0.2, qH, 'F');
         }
         const by = yy + qH / 2 + fs * 0.12;
@@ -683,7 +678,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
         fill(q.mark === 'D' ? OK : q.mark === 'Y' ? BAD : EMPTY);
         doc.circle(mx, my, r, 'F');
         doc.setLineWidth(Math.max(0.18, r * 0.24));
-        draw(q.mark === 'B' ? [71, 85, 105] : [255, 255, 255]);
+        draw(q.mark === 'B' ? MUTED : [255, 255, 255]);
         if (q.mark === 'D') {
           doc.line(mx - r * 0.5, my + r * 0.02, mx - r * 0.12, my + r * 0.42);
           doc.line(mx - r * 0.12, my + r * 0.42, mx + r * 0.55, my - r * 0.4);
@@ -704,7 +699,7 @@ export function drawTekSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, d
         ink(MUTED);
         text(q.kurumRate === null ? '-' : String(q.kurumRate), cP, by, { align: 'right' });
         yy += qH;
-        draw([238, 240, 244]);
+        draw(KB.izgara);
         doc.line(x0 + 0.3, yy, x0 + colW - 0.3, yy);
       }
       yy += SEC_GAP;

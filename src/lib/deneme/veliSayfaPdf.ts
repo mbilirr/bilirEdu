@@ -7,6 +7,7 @@
 // ============================================================================
 import type { jsPDF } from 'jspdf';
 import type { KurumBrand } from '../kurumBrand';
+import { KB_ACIK as KB } from './karneRenk'; // Aşama 628
 import type { KurumRenk } from '../kurumRenk';
 import type { VeliKarneData } from './veliKurumKarne';
 
@@ -25,17 +26,18 @@ export interface VeliSayfaData {
   katilmadi?: string;
 }
 
-const FG: RGB = [15, 23, 42];
-const FG2: RGB = [51, 65, 85];
-const MUTED: RGB = [100, 116, 139];
-const SOFT: RGB = [148, 163, 184];
-const LINE: RGB = [226, 232, 240];
-const BG: RGB = [248, 250, 252];
-const OK: RGB = [5, 150, 105];
-const OK_SOFT: RGB = [236, 253, 245];
-const WARN: RGB = [217, 119, 6];
-const WARN_SOFT: RGB = [255, 247, 237];
-const BAD: RGB = [220, 38, 38];
+// Aşama 628: renkler B (karneRenk.ts): yeşil iyi / öğrenci, mandalina dikkat
+const FG: RGB = KB.yazi;
+const FG2: RGB = KB.yazi2;
+const MUTED: RGB = KB.soluk;
+const SOFT: RGB = KB.ort;
+const LINE: RGB = KB.cizgi;
+const BG: RGB = [246, 249, 246];
+const OK: RGB = KB.ana;
+const OK_SOFT: RGB = KB.anaZ;
+const WARN: RGB = KB.vurguYazi;
+const WARN_SOFT: RGB = KB.vurguZ;
+const BAD: RGB = KB.kotu;
 
 const mix = (c: RGB, w: number): RGB => [Math.round(c[0] + (255 - c[0]) * w), Math.round(c[1] + (255 - c[1]) * w), Math.round(c[2] + (255 - c[2]) * w)];
 const fmt = (n: number | null | undefined, dec = 2) =>
@@ -63,9 +65,11 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
   const H = doc.internal.pageSize.getHeight();
   const M = 10;
   const CW = W - 2 * M;
-  const KOYU: RGB = kRenk ? kRenk.koyu : [30, 41, 99];
-  const VURGU: RGB = kRenk ? kRenk.vurgu : [79, 70, 229];
-  const VURGU2: RGB = kRenk ? kRenk.vurgu2 : [14, 165, 233];
+  // Aşama 628: başlık ve vurgular B; kurum logosunun rengi yalnız başlıktaki ince şeritte (imza)
+  const KOYU: RGB = KB.yazi;
+  const VURGU: RGB = KB.ana;
+  const VURGU2: RGB = KB.vurgu;
+  const LOGO: RGB = kRenk ? kRenk.vurgu : KB.ana;
   const fill = (c: RGB) => doc.setFillColor(c[0], c[1], c[2]);
   const draw = (c: RGB) => doc.setDrawColor(c[0], c[1], c[2]);
   const ink = (c: RGB) => doc.setTextColor(c[0], c[1], c[2]);
@@ -115,13 +119,13 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
   // ================================================================== 1. Başlık bandı
   let y = M;
   const bandH = 38;
-  fill(KOYU);
-  doc.roundedRect(M, y, CW, bandH, 4, 4, 'F');
-  // canlı ama sakin: bandın altında kurum renklerinde ince iki renkli şerit
-  fill(VURGU);
-  doc.rect(M + 4, y + bandH - 1.6, (CW - 8) / 2, 1.6, 'F');
-  fill(VURGU2);
-  doc.rect(M + 4 + (CW - 8) / 2, y + bandH - 1.6, (CW - 8) / 2, 1.6, 'F');
+  // Aşama 628: B başlığı — beyaz kart, üstte kurum logosunun renginde ince şerit
+  fill([255, 255, 255]);
+  draw(LINE);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(M, y, CW, bandH, 4, 4, 'FD');
+  fill(LOGO);
+  doc.roundedRect(M + 4, y, CW - 8, 1.2, 0.6, 0.6, 'F');
   // logo + kurum
   let lx = M + 6;
   if (brand.logo) {
@@ -132,7 +136,8 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
       const lw = r >= 1 ? s : s * r;
       const lh = r >= 1 ? s / r : s;
       fill([255, 255, 255]);
-      doc.roundedRect(lx - 1.2, y + 5.3, 13.4, 13.4, 2.5, 2.5, 'F');
+      draw(LINE);
+      doc.roundedRect(lx - 1.2, y + 5.3, 13.4, 13.4, 2.5, 2.5, 'FD');
       doc.addImage(brand.logo, brand.logo.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', lx + (s - lw) / 2, y + 6.5 + (s - lh) / 2, lw, lh, 'veli-logo', 'FAST');
       lx += 16;
     } catch {
@@ -140,14 +145,14 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
     }
   }
   font(7, true);
-  ink(mix(KOYU, 0.75));
+  ink(MUTED);
   doc.text(fit(buyukHarf(brand.name || 'Okulumuz'), 92), lx, y + 9.6);
   font(7.4);
-  ink([255, 255, 255]);
+  ink(MUTED);
   doc.text(t('Veli Bilgilendirme Karnesi'), lx, y + 14.6);
   // öğrenci adı
   font(19, true);
-  ink([255, 255, 255]);
+  ink(FG);
   doc.text(fit(adGuzel(v.studentName), 112), M + 6, y + 26.5);
   // çipler: sınıf · deneme · tarih
   font(6.6, true);
@@ -156,28 +161,26 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
     const lab = fit(c, 52);
     const cw = doc.getTextWidth(lab) + 5;
     if (cx + cw > M + 128) break;
-    fill(mix(KOYU, 0.2));
+    fill(KB.izgara);
     doc.roundedRect(cx, y + 29.6, cw, 5, 2.5, 2.5, 'F');
-    ink([255, 255, 255]);
+    ink(FG);
     doc.text(lab, cx + 2.5, y + 33.1);
     cx += cw + 1.6;
   }
   // puan dairesi
   const pcx = M + CW - 30;
   const pcy = y + bandH / 2;
-  fill([255, 255, 255]);
+  // Aşama 628: son puan orman yeşili dolgulu dairede
+  fill(VURGU);
   doc.circle(pcx, pcy, 14.5, 'F');
-  draw(VURGU);
-  doc.setLineWidth(1.1);
-  doc.circle(pcx, pcy, 12.6, 'S');
   font(5.8, true);
-  ink(MUTED);
+  ink([255, 255, 255]);
   doc.text(t('SON PUAN'), pcx, pcy - 4.6, { align: 'center' });
   font(14.5, true);
-  ink(FG);
+  ink([255, 255, 255]);
   doc.text(t(fmt(d.last.score)), pcx, pcy + 1.6, { align: 'center' });
   font(6);
-  ink(MUTED);
+  ink([255, 255, 255]);
   doc.text('/ 500', pcx, pcy + 5.6, { align: 'center' });
   // değişim hapı
   if (d.change !== null && Math.abs(d.change) >= 0.5) {
@@ -194,13 +197,13 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
 
   // ================================================================== 2. Dört sayı kutusu
   const tiles: Array<{ l: string; v: string; s: string; c: RGB }> = [];
-  tiles.push({ l: 'Sınıf sırası', v: d.rank ? `${d.rank.cls} / ${d.rank.clsCount}` : '-', s: v.className ? `${v.className} sınıfında` : 'sınıfında', c: VURGU });
-  tiles.push({ l: 'Okul sırası', v: d.rank ? `${d.rank.overall} / ${d.rank.overallCount}` : '-', s: 'bu denemeye girenler arasında', c: VURGU2 });
-  if (d.lgs) tiles.push({ l: `LGS ${d.lgs.year} dilimi`, v: d.lgs.text, s: 'Türkiye geneli, tahmini', c: [124, 58, 237] });
-  else tiles.push({ l: 'Toplam net', v: fmt(d.last.totalNet), s: 'son denemede', c: [124, 58, 237] });
-  tiles.push({ l: d.exams.length > 1 ? `${d.exams.length} deneme ortalaması` : 'Sınıf ortalaması', v: fmt(d.exams.length > 1 ? d.avgScore : d.clsAvg), s: 'puan', c: [13, 148, 136] });
+  // Aşama 628: veliye giden karnede sıralama yok (Mustafa 8 Ara): sınıf/okul sırası yerine öğrencinin kendi sonuçları
+  tiles.push({ l: 'Toplam net', v: fmt(d.last.totalNet), s: 'son denemede', c: VURGU });
+  if (d.lgs) tiles.push({ l: `LGS ${d.lgs.year} dilimi`, v: d.lgs.text, s: 'Türkiye geneli, tahmini', c: FG2 });
+  if (d.exams.length > 1) tiles.push({ l: 'Sınıf ortalaması', v: fmt(d.clsAvg), s: 'son denemede, puan', c: SOFT });
+  tiles.push({ l: d.exams.length > 1 ? `${d.exams.length} deneme ortalaması` : 'Sınıf ortalaması', v: fmt(d.exams.length > 1 ? d.avgScore : d.clsAvg), s: 'puan', c: VURGU });
   const tg = 3;
-  const tw = (CW - tg * 3) / 4;
+  const tw = (CW - tg * (tiles.length - 1)) / tiles.length;
   const th = 17;
   tiles.forEach((k, i) => {
     const x = M + i * (tw + tg);
@@ -224,7 +227,7 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
   const cumle: string[] = [];
   const lastScore = typeof d.last.score === 'number' ? d.last.score : null;
   cumle.push(
-    `${ad}, ${d.lastExam.name} denemesinden ${lastScore !== null ? `${fmt(lastScore)} puan aldı` : 'sonuç aldı'}${d.rank ? ` ve sınıfında ${d.rank.clsCount} öğrenci arasında ${d.rank.cls}. oldu` : ''}.`
+    `${ad}, ${d.lastExam.name} denemesinden ${lastScore !== null ? `${fmt(lastScore)} puan aldı` : 'sonuç aldı'}.` // Aşama 628: sıralama yok
   );
   if (d.change !== null && Math.abs(d.change) >= 0.5) cumle.push(`Bir önceki denemeye göre puanı ${fmt(Math.abs(d.change))} ${d.change > 0 ? 'yükseldi' : 'düştü'}.`);
   if (d.clsAvg !== null || d.kurumAvg !== null) cumle.push(`Bu denemede sınıf ortalaması ${fmt(d.clsAvg)}, okul ortalaması ${fmt(d.kurumAvg)} puan.`);
@@ -280,7 +283,7 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
     const step = hi - lo <= 125 ? 25 : hi - lo <= 250 ? 50 : 100;
     font(5.6);
     for (let g = Math.ceil(lo / step) * step; g <= hi + 0.01; g += step) {
-      draw([238, 242, 247]);
+      draw(KB.izgara);
       doc.setLineWidth(0.2);
       doc.line(L, Y(g), Rr, Y(g));
       ink(SOFT);
@@ -351,7 +354,7 @@ export function drawVeliSayfa(doc: jsPDF, F: string, t: (s: unknown) => string, 
   ds.forEach((x, i) => {
     const ry = y + 12 + i * rowH;
     font(6.8, true);
-    ink(x.color);
+    ink(FG); // Aşama 628: ders adı okunur renkte (ders rengi çubukta)
     doc.text(fit(x.ad, 22), dx + 5, ry + 2.6);
     font(6.6, true);
     ink(FG);

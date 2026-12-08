@@ -10,11 +10,12 @@ import type { BirlesikDers } from '../../lib/deneme/kazanimBirlesik';
 import type { GelisimPanoData, IsiNoktaData } from '../../lib/deneme/karnePdfB';
 import { InfoTip } from '../ui/Compact'; // Aşama 215
 // Aşama 272: renk, seviye, vurgu ve açıklama ortak tasarım dosyasından (bütün karneler aynı dili kullanır)
-import { LV_CHIP, LV_ORDER, LV_TEXT, SeviyeLejant as Legend, lvRgb, rgb, tint, useGenislik, useVurgu, type RGB } from './KarneTasarim';
+import { IsiDaire, LV_CHIP, LV_ORDER, LV_TEXT, SeviyeLejant as Legend, lvRgb, rgb, tint, useGenislik, useTemaKoyu, useVurgu, type RGB } from './KarneTasarim';
+import { SEVIYE_ACIK, SEVIYE_KOYU, palet, temaKoyu } from '../../lib/deneme/karneRenk'; // Aşama 628
 
 const fmt1 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '-' : (Math.round(v * 10) / 10).toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 const fmt2 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '-' : (Math.round(v * 100) / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 }));
-const MARK_BG: Record<'D' | 'Y' | 'B', string> = { D: 'bg-success', Y: 'bg-danger', B: 'bg-slate-300' };
+const MARK_BG: Record<'D' | 'Y' | 'B', string> = { D: 'bg-success', Y: 'bg-danger', B: 'bg-line-strong' }; // Aşama 628: B (boş = gri-yeşil)
 
 // =============================================================================== 1) Kazanım kartları
 const Ring: React.FC<{ v: number; c: RGB }> = ({ v, c }) => {
@@ -37,7 +38,7 @@ const DersKart: React.FC<{ d: BirlesikDers; n: number }> = ({ d, n }) => (
     <div className="flex items-center gap-3 px-3 py-2.5">
       <Ring v={d.bu ? d.bu.rate : (d.toplamRate ?? 0)} c={d.renk} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-extrabold" style={{ color: rgb(d.renk) }}>
+        <p className="text-sm font-extrabold text-fg">
           {d.ad}
         </p>
         {d.bu && (
@@ -67,7 +68,7 @@ const DersKart: React.FC<{ d: BirlesikDers; n: number }> = ({ d, n }) => (
           <li key={s.konu} className="grid grid-cols-[1fr_6.5rem_2.75rem] items-center gap-2 px-3 py-1.5">
             <div className="min-w-0">
               <p className="flex items-start gap-1.5 text-xs leading-snug text-fg-2">
-                <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: rgb(LEVEL_INFO[s.durum].rgb) }} title={LEVEL_INFO[s.durum].label} />
+                <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: rgb((temaKoyu() ? SEVIYE_KOYU : SEVIYE_ACIK)[s.durum]) }} title={LEVEL_INFO[s.durum].label} />
                 <span>{s.konu}</span>
               </p>
               {s.altlar.length > 0 && <p className="pl-3.5 text-2xs text-muted truncate">Alt: {s.altlar.map((a) => `${a.ad} %${a.rate}`).join(' · ')}</p>}
@@ -131,6 +132,7 @@ export const KazanimKartlari: React.FC<{ dersler: BirlesikDers[]; n: number }> =
 
 // =============================================================================== 2) Gelişim panosu
 const PuanGrafik: React.FC<{ g: GelisimPanoData; vurgu: RGB }> = ({ g, vurgu }) => {
+  const P = palet(useTemaKoyu()); // Aşama 628
   // Aşama 627: yarım (eksik oturumlu) puan çizgiye girmez; o denemede çizgi boşluk bırakır
   const D = g.denemeler.map((d) => (d.tam ? d : { ...d, puan: null }));
   const n = D.length;
@@ -172,20 +174,21 @@ const PuanGrafik: React.FC<{ g: GelisimPanoData; vurgu: RGB }> = ({ g, vurgu }) 
       ))}
       {g.hedef !== null && g.hedef >= lo && g.hedef <= hi && (
         <g>
-          <line x1={L} x2={W - R} y1={Y(g.hedef)} y2={Y(g.hedef)} stroke="rgb(22 163 74)" strokeWidth="1.2" strokeDasharray="5 4" />
-          <text x={L + 4} y={Y(g.hedef) - 4} fontSize="10" fontWeight="700" fill="rgb(22 163 74)">
+          <line x1={L} x2={W - R} y1={Y(g.hedef)} y2={Y(g.hedef)} stroke={rgb(P.ana)} strokeWidth="1.2" strokeDasharray="6 5" opacity="0.75" />
+          <text x={L + 4} y={Y(g.hedef) - 4} fontSize="10" fontWeight="600" fill={rgb(P.soluk)}>
             Hedef {fmt1(g.hedef)}
           </text>
         </g>
       )}
-      <polyline points={line(D.map((d) => d.sinifOrt))} fill="none" stroke="rgb(148 163 184)" strokeWidth="1.5" strokeDasharray="4 3" />
-      <polyline points={line(D.map((d) => d.puan))} fill="none" stroke={rgb(vurgu)} strokeWidth="2.6" strokeLinejoin="round" />
+      <polyline points={line(D.map((d) => d.sinifOrt))} fill="none" stroke={rgb(P.ort)} strokeWidth="1.6" strokeDasharray="4 4" />
+      <polyline points={line(D.map((d) => d.puan))} fill="none" stroke={rgb(vurgu)} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
       {D.map((d, i) =>
         d.puan === null ? null : (
           <g key={i}>
-            <circle cx={X(i)} cy={Y(d.puan)} r="3.6" fill="white" stroke={rgb(vurgu)} strokeWidth="1.8" />
-            {(n <= 8 || i === n - 1 || i === 0) && (
-              <text x={X(i)} y={d.sinifOrt === null || d.puan >= d.sinifOrt ? Y(d.puan) - 8 : Y(d.puan) + 15} textAnchor="middle" fontSize="10.5" fontWeight="800" fill={rgb(vurgu)}>
+            <circle cx={X(i)} cy={Y(d.puan)} r={i === n - 1 ? 5 : 3.6} fill={i === n - 1 ? rgb(vurgu) : rgb(P.kart)} stroke={i === n - 1 ? rgb(P.kart) : rgb(vurgu)} strokeWidth="2" />
+            {/* Aşama 628: her noktada sayı yok; son değer (3 ya da daha az denemede hepsi), okunur renkte */}
+            {(n <= 3 || i === n - 1) && (
+              <text x={X(i)} y={d.sinifOrt === null || d.puan >= d.sinifOrt ? Y(d.puan) - 9 : Y(d.puan) + 16} textAnchor={i === n - 1 && n > 1 ? 'end' : 'middle'} fontSize="11" fontWeight="700" fill={rgb(P.yazi)}>
                 {fmt1(d.puan)}
               </text>
             )}
@@ -210,6 +213,7 @@ const PuanGrafik: React.FC<{ g: GelisimPanoData; vurgu: RGB }> = ({ g, vurgu }) 
 };
 
 const NetMini: React.FC<{ d: GelisimPanoData['dersler'][number]; n: number }> = ({ d, n }) => {
+  const P = palet(useTemaKoyu()); // Aşama 628
   const [kutu, gen] = useGenislik(200);
   const W = Math.max(160, gen);
   const H = 96;
@@ -230,7 +234,10 @@ const NetMini: React.FC<{ d: GelisimPanoData['dersler'][number]; n: number }> = 
   return (
     <div className="rounded-xl border border-line p-2">
       <div className="flex items-baseline justify-between gap-2 text-xs">
-        <b style={{ color: rgb(d.renk) }}>{d.ad}</b>
+        <b className="kb-ders">
+          <i style={{ background: rgb(d.renk) }} aria-hidden />
+          {d.ad}
+        </b>
         <span className="tabular-nums">
           <b className="text-fg">{fmt1(nv.length ? nv[nv.length - 1] : null)}</b>{' '}
           {fark !== null && <span className={cx('text-2xs font-bold', Math.abs(fark) < 0.05 ? 'text-muted' : fark > 0 ? 'text-success-fg' : 'text-danger-fg')}>{Math.abs(fark) < 0.05 ? 'sabit' : `${fark > 0 ? '+' : '-'}${fmt1(Math.abs(fark))}`}</span>}
@@ -246,9 +253,9 @@ const NetMini: React.FC<{ d: GelisimPanoData['dersler'][number]; n: number }> = 
             </text>
           </g>
         ))}
-        <polyline points={line(d.sinifNetler)} fill="none" stroke="rgb(203 213 225)" strokeWidth="1.3" />
+        <polyline points={line(d.sinifNetler)} fill="none" stroke={rgb(P.ort)} strokeWidth="1.3" strokeDasharray="3 3" />
         <polyline points={line(d.netler)} fill="none" stroke={rgb(d.renk)} strokeWidth="2" strokeLinejoin="round" />
-        {d.netler.map((v, i) => (v === null ? null : <circle key={i} cx={X(i)} cy={Y(v)} r="2.6" fill={i === n - 1 ? rgb(d.renk) : 'white'} stroke={rgb(d.renk)} strokeWidth="1.3" />))}
+        {d.netler.map((v, i) => (v === null ? null : <circle key={i} cx={X(i)} cy={Y(v)} r="2.6" fill={i === n - 1 ? rgb(d.renk) : rgb(P.kart)} stroke={rgb(d.renk)} strokeWidth="1.3" />))}
         {n <= 8 &&
           d.netler.map((_, i) => (
             <text key={`x${i}`} x={X(i)} y={H - 2} textAnchor="middle" fontSize="8" className="fill-muted">
@@ -284,12 +291,11 @@ export const GelisimPano: React.FC<{ data: GelisimPanoData }> = ({ data: g }) =>
           <PuanGrafik g={g} vurgu={vurgu} />
         </section>
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-          <div className="rounded-2xl border border-line p-3" style={{ background: rgb(vurgu, 0.07) }}>
-            <p className="ui-eyebrow">Son puan</p>
-            <p className="text-2xl font-black tabular-nums" style={{ color: rgb(vurgu) }}>
-              {fmt1(last.puan)}
-            </p>
-            <p className="text-xs text-muted">{dlt === null ? last.ad : `Önceki denemeye göre ${dlt >= 0 ? '+' : '-'}${fmt1(Math.abs(dlt))}`}</p>
+          {/* Aşama 628: B — son puan orman yeşili dolgulu kutu */}
+          <div className="kb-k ana">
+            <p className="kb-k-l">Son puan</p>
+            <p className="kb-k-v">{fmt1(last.puan)}</p>
+            <p className="kb-k-d">{dlt === null ? last.ad : `Önceki denemeye göre ${dlt >= 0 ? '+' : '-'}${fmt1(Math.abs(dlt))}`}</p>
           </div>
           <div className="rounded-2xl border border-line bg-surface-2/50 p-3">
             <p className="ui-eyebrow">Ortalama puan</p>
@@ -350,7 +356,7 @@ export const GelisimPano: React.FC<{ data: GelisimPanoData }> = ({ data: g }) =>
             <tr>
               <th className="px-3 py-2 text-left font-semibold">Deneme</th>
               {g.dersler.map((d) => (
-                <th key={d.ad} className="px-2 py-2 text-center font-semibold" style={{ color: rgb(d.renk) }}>
+                <th key={d.ad} className="px-2 py-2 text-center font-semibold text-fg">
                   {d.kisa}
                   <span className="block text-3xs font-normal normal-case tracking-normal text-muted">D / Y / Net</span>
                 </th>
@@ -416,7 +422,7 @@ export const IsiNokta: React.FC<{ data: IsiNoktaData; adlar: string[]; fazla?: n
     <Legend />
     {data.dersler.map((d) => (
       <div key={d.ad} className="overflow-hidden rounded-2xl border border-line">
-        <p className="flex items-center gap-2 px-3 pt-2.5 text-sm font-extrabold" style={{ color: rgb(d.renk) }}>
+        <p className="flex items-center gap-2 px-3 pt-2.5 text-sm font-extrabold text-fg">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: rgb(d.renk) }} />
           {d.ad}
           <span className="text-xs font-normal text-muted">
@@ -445,11 +451,9 @@ export const IsiNokta: React.FC<{ data: IsiNoktaData; adlar: string[]; fazla?: n
                   {r.hucre.map((v, i) => (
                     <td key={i} className="px-1 py-1 text-center">
                       {v === null ? (
-                        <span className="mx-auto block h-6 w-6 rounded-full border border-dashed border-line" title="Sorulmadı" />
+                        <IsiDaire v={null} />
                       ) : (
-                        <span className="mx-auto flex h-6 w-6 items-center justify-center rounded-full text-3xs font-extrabold text-white tabular-nums" style={{ background: rgb(lvRgb(v)) }}>
-                          {v}
-                        </span>
+                        <IsiDaire v={v} /> /* Aşama 628: ortak hücre (yeşil → mandalina zemin) */
                       )}
                     </td>
                   ))}

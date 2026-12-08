@@ -1,0 +1,294 @@
+/* ============================================================================
+   Aşama 628: DENEME KARNELERİ · B (Orman ve mandalina)
+   Renkler yalnız .karne-b alanının içinde tanımlanır (giriş ekranındaki .auth-v2 gibi); sitenin geri kalanı değişmez.
+   Değerler lib/deneme/karneRenk.ts ile aynıdır (PDF oradan çizer). Kural: yeşil = iyi / öğrenci, mandalina = dikkat.
+   index.css'e dokunulmaz (623 ve 624 aynı dosyayı değiştiriyor).
+   HIZ: yalnız renk değişkenleri; animasyon yok.
+   ============================================================================ */
+:root {
+  --kb-zemin: #eef3ee;
+  --kb-kart: #ffffff;
+  --kb-yazi: #10241b;
+  --kb-yazi2: #31463c;
+  --kb-soluk: #5f7268;
+  --kb-cizgi: #dde7df;
+  --kb-cizgi2: #c9d7cd;
+  --kb-izgara: #e6eee8;
+  --kb-ana: #12855a;
+  --kb-ana-z: #dff2e8;
+  --kb-ana-yazi: #ffffff;
+  --kb-vurgu: #ef7d22;
+  --kb-vurgu-z: #fde9dc;
+  --kb-vurgu-yazi: #a8480a;
+  --kb-ort: #96aa9e;
+  --kb-kotu: #c2410c;
+  --kb-tekrar-yazi: #1f6e4c;
+  --kb-tekrar: #6fbf94;
+  --kb-golge: 0 1px 2px rgb(16 36 27 / 0.04), 0 6px 20px -10px rgb(16 36 27 / 0.12);
+}
+:root[data-theme='dark'] {
+  --kb-zemin: #0a0f0c;
+  --kb-kart: #141b16;
+  --kb-yazi: #eaf4ee;
+  --kb-yazi2: #c8d6cd;
+  --kb-soluk: #93a89b;
+  --kb-cizgi: #24302a;
+  --kb-cizgi2: #34443b;
+  --kb-izgara: #1b241e;
+  --kb-ana: #3fae7c;
+  --kb-ana-z: #183427;
+  --kb-ana-yazi: #0a0f0c;
+  --kb-vurgu: #e0802f;
+  --kb-vurgu-z: #382618;
+  --kb-vurgu-yazi: #f0a25e;
+  --kb-ort: #506258;
+  --kb-kotu: #f0915a;
+  --kb-tekrar-yazi: #7fcfa3;
+  --kb-tekrar: #2a7d58;
+  --kb-golge: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+}
+
+/* Karne alanı: sitenin renk adları bu alanın içinde B'ye bağlanır (yeşil olumlu, mandalina dikkat, mavi/kırmızı yok) */
+.karne-b {
+  --color-canvas: var(--kb-zemin);
+  --color-surface: var(--kb-kart);
+  --color-surface-2: var(--kb-izgara);
+  --color-surface-3: var(--kb-cizgi);
+  --color-line: var(--kb-cizgi);
+  --color-line-strong: var(--kb-cizgi2);
+  --color-fg: var(--kb-yazi);
+  --color-fg-2: var(--kb-yazi2);
+  --color-muted: var(--kb-soluk);
+  --color-brand: var(--kb-ana);
+  --color-brand-hover: var(--kb-ana);
+  --color-brand-soft: var(--kb-ana-z);
+  --color-brand-fg: var(--kb-ana);
+  --color-success: var(--kb-ana);
+  --color-success-soft: var(--kb-ana-z);
+  --color-success-fg: var(--kb-ana);
+  /* Tekrar (%50-69): açık yeşil aile; yazısı okunur koyu yeşil */
+  --color-info: var(--kb-tekrar);
+  --color-info-soft: var(--kb-ana-z);
+  --color-info-fg: var(--kb-tekrar-yazi);
+  --color-warning: var(--kb-vurgu);
+  --color-warning-soft: var(--kb-vurgu-z);
+  --color-warning-fg: var(--kb-vurgu-yazi);
+  --color-danger: var(--kb-kotu);
+  --color-danger-soft: var(--kb-vurgu-z);
+  --color-danger-fg: var(--kb-vurgu-yazi);
+  background: var(--kb-zemin);
+  color: var(--kb-yazi);
+  border-radius: 28px;
+  padding: 14px;
+}
+@media (max-width: 640px) {
+  .karne-b {
+    border-radius: 20px;
+    padding: 8px;
+  }
+}
+.karne-b .ui-card {
+  background: var(--kb-kart);
+  border-color: var(--kb-cizgi);
+  border-radius: 22px;
+  box-shadow: var(--kb-golge);
+}
+.karne-b .ui-input,
+.karne-b .ui-field {
+  background: var(--kb-kart);
+}
+
+/* ---------------------------------------------------------------- Başlık (KarneBant): beyaz kart, üstte logonun ince şeridi */
+.kb-bas {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--kb-cizgi);
+  border-radius: 24px;
+  background: var(--kb-kart);
+  box-shadow: var(--kb-golge);
+}
+.kb-bas::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--kb-logo, var(--kb-ana));
+}
+.kb-bas-ust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 18px 20px 14px;
+}
+.kb-logo {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--kb-logo, var(--kb-ana));
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+.kb-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+.kb-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kb-soluk);
+}
+.kb-baslik {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--kb-yazi);
+}
+.kb-cip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--kb-izgara);
+  color: var(--kb-yazi);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kb-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 14px 20px 18px;
+  background: var(--kb-zemin);
+  border-top: 1px solid var(--kb-cizgi);
+}
+.kb-k {
+  min-width: 0;
+  border: 1px solid var(--kb-cizgi);
+  border-radius: 14px;
+  background: var(--kb-kart);
+  padding: 12px 14px;
+}
+.kb-k-l {
+  font-size: 11.5px;
+  color: var(--kb-soluk);
+}
+.kb-k-v {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--kb-yazi);
+}
+.kb-k-v small {
+  margin-left: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--kb-soluk);
+}
+.kb-k-d {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--kb-soluk);
+}
+.kb-k.ana {
+  border-color: var(--kb-ana);
+  background: var(--kb-ana);
+}
+.kb-k.ana :is(.kb-k-l, .kb-k-v, .kb-k-d, small) {
+  color: var(--kb-ana-yazi);
+}
+.kb-k.ana :is(.kb-k-l, .kb-k-d, small) {
+  opacity: 0.88;
+}
+@media (max-width: 640px) {
+  .kb-kpi {
+    grid-template-columns: 1fr 1fr;
+    padding: 12px;
+  }
+  .kb-kpi .kb-k.ana {
+    grid-column: 1 / -1;
+  }
+  .kb-bas-ust {
+    padding: 16px 14px 12px;
+  }
+}
+
+/* ---------------------------------------------------------------- Yüzde hücresi (ısı tablosu): yumuşak zemin, okunur sayı */
+.kb-hucre {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-yazi);
+}
+.kb-hucre.kucuk {
+  min-width: 0.9rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  padding: 0;
+  border-radius: 4px;
+}
+.kb-hucre.bos {
+  border: 1px dashed var(--kb-cizgi2);
+  color: var(--kb-soluk);
+}
+.kb-sv-iyi {
+  background: #bfe3cf;
+}
+.kb-sv-tekrar {
+  background: #e3f1e8;
+}
+.kb-sv-etut {
+  background: #fbe0c8;
+}
+.kb-sv-kritik {
+  background: #f3b27a;
+}
+:root[data-theme='dark'] .kb-sv-iyi {
+  background: #1f4a36;
+}
+:root[data-theme='dark'] .kb-sv-tekrar {
+  background: #1e3228;
+}
+:root[data-theme='dark'] .kb-sv-etut {
+  background: #4a3527;
+}
+:root[data-theme='dark'] .kb-sv-kritik {
+  background: #6e3e1e;
+}
+
+/* Ders işareti: ders adının yanında küçük renkli kare (yazı her zaman okunur renkte) */
+.kb-ders {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--kb-yazi);
+}
+.kb-ders > i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 3px;
+}

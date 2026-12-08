@@ -9,6 +9,7 @@ import type { VeliSayfaData } from './veliSayfaPdf'; // Aşama 442
 import type { BirlesikDers } from './kazanimBirlesik';
 import { drawGelisimPano, drawIsiNokta, drawKazanimKart, type GelisimPanoData, type IsiNoktaData, type PdfCtx } from './karnePdfB'; // Aşama 141
 import { kurumRenkHazirla, seritRenk } from '../kurumRenk';
+import { KB_ACIK as KB, SEVIYE_ACIK } from './karneRenk'; // Aşama 628
 
 export type PdfTone = 'success' | 'info' | 'warning' | 'danger' | 'muted';
 
@@ -93,27 +94,24 @@ export type PdfBlock =
   | { kind: 'gelisimPano'; data: GelisimPanoData }
   | { kind: 'isiNokta'; data: IsiNoktaData };
 
-// Aşama 272: bütün karneler birleştirilmiş karnenin (B) diliyle: koyu yazı, gri çizgi, kurum rengi vurgu
-const B_FG: [number, number, number] = [17, 24, 39];
-const B_FG2: [number, number, number] = [55, 65, 81];
-const B_MUTED: [number, number, number] = [107, 114, 128];
-const B_SOFT: [number, number, number] = [156, 163, 175];
-const B_LINE: [number, number, number] = [229, 231, 235];
-const B_TRACK: [number, number, number] = [241, 242, 244];
-const B_SURFACE: [number, number, number] = [249, 250, 251];
+// Aşama 272: bütün karneler birleştirilmiş karnenin diliyle. Aşama 628: renkler B (karneRenk.ts; yeşil iyi, mandalina dikkat)
+const B_FG: [number, number, number] = KB.yazi;
+const B_FG2: [number, number, number] = KB.yazi2;
+const B_MUTED: [number, number, number] = KB.soluk;
+const B_SOFT: [number, number, number] = KB.ort;
+const B_LINE: [number, number, number] = KB.cizgi;
+const B_TRACK: [number, number, number] = KB.izgara;
+const B_SURFACE: [number, number, number] = [246, 249, 246];
 /** Aşama 272: karşılaştırma dizileri (sınıf, kurum…) gri tonlarda; ilk dizi kurum renginde */
 const tintB = (c: [number, number, number], k: number): [number, number, number] => [Math.round(255 - (255 - c[0]) * k), Math.round(255 - (255 - c[1]) * k), Math.round(255 - (255 - c[2]) * k)];
-const B_GRI: Array<[number, number, number]> = [
-  [148, 163, 184],
-  [203, 213, 225],
-  [100, 116, 139],
-];
+const B_GRI: Array<[number, number, number]> = [KB.ort, [196, 211, 201], [110, 128, 118]];
+/** Aşama 628: ton yazıları B (olumlu yeşil, tekrar koyu yeşil, uyarı ve kötü okunur mandalina) */
 const TONE_TEXT: Record<PdfTone, [number, number, number]> = {
-  success: [21, 128, 61],
-  info: [29, 78, 216],
-  warning: [180, 83, 9],
-  danger: [185, 28, 28],
-  muted: [100, 116, 139],
+  success: KB.ana,
+  info: [31, 110, 76],
+  warning: KB.vurguYazi,
+  danger: KB.kotu,
+  muted: KB.soluk,
 };
 
 /** Aşama 101: toplu karnede bir öğrencinin bölümü (kendi blokları ve sayfa alt yazısı) */
@@ -130,12 +128,9 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
   // Aşama 135: karne şeritleri kurum logosunun CANLI renkleriyle (mavi/mor değil; logo yoksa eski mavi)
   const kRenk = await kurumRenkHazirla(getKurumBrand().logo);
   const renk = kRenk ? seritRenk(kRenk) : null;
-  const zemin = renk ? renk.zemin : ([67, 56, 202] as [number, number, number]);
-  const zemin2 = renk ? renk.zemin2 : ([79, 70, 229] as [number, number, number]);
-  const cipRenk = renk ? renk.cip : ([99, 102, 241] as [number, number, number]);
-  const kutuRenk = renk ? renk.kutu : ([99, 102, 241] as [number, number, number]);
-  // Aşama 272: grafiklerde ve başlıklarda vurgu = kurum rengi (logo yoksa indigo)
-  const vurgu: [number, number, number] = renk ? renk.zemin : [79, 70, 229];
+  // Aşama 628: grafiklerde ve kutularda vurgu B'nin orman yeşili; logo rengi yalnız başlıktaki ince şerit ve sayfa başı çizgisi
+  const vurgu: [number, number, number] = KB.ana;
+  const logoRenk: [number, number, number] = renk ? renk.zemin : KB.ana;
   // 3'ten çok dizi (ör. sınıflar) kurum renginin koyudan açığa tonlarıyla ayrılır (ekrandaki gibi)
   const diziRenk = (i: number, n = 1, renkler?: Array<[number, number, number]>): [number, number, number] =>
     renkler?.[i] || (n > 3 ? tintB(vurgu, 1 - (0.7 * i) / Math.max(1, n - 1)) : i === 0 ? vurgu : B_GRI[(i - 1) % B_GRI.length]);
@@ -250,7 +245,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
       }
       // ------------------------------------------------------------------- Aşama 141: B tasarımı blokları
       if (b.kind === 'kazanimKart' || b.kind === 'gelisimPano' || b.kind === 'isiNokta') {
-        const ctx: PdfCtx = { doc, F, t, W, H, M, TOP, y, vurgu: renk ? renk.zemin : [79, 70, 229] };
+        const ctx: PdfCtx = { doc, F, t, W, H, M, TOP, y, vurgu }; // Aşama 628: B yeşili
         if (b.kind === 'kazanimKart') drawKazanimKart(ctx, b.dersler, b.n);
         else if (b.kind === 'gelisimPano') drawGelisimPano(ctx, b.data);
         else drawIsiNokta(ctx, b.data);
@@ -261,75 +256,67 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
       }
       // ------------------------------------------------------------------- Aşama 50: başlık bandı
       if (b.kind === 'hero') {
+        // Aşama 628: B başlığı — beyaz kart, üstte logonun renginde ince şerit; sağda yeşil puan kutusu ve beyaz küçük kutular
         ensure(42);
         const x0 = M;
         const w = W - 2 * M;
         const h = 34;
-        doc.setFillColor(zemin[0], zemin[1], zemin[2]);
-        doc.roundedRect(x0, y, w, h, 4, 4, 'F');
-        doc.setFillColor(zemin2[0], zemin2[1], zemin2[2]);
-        doc.roundedRect(x0 + w - 72, y, 72, h, 4, 4, 'F'); // sağ bölüm (puan ve sıralar) biraz açık ton
-        if (renk) {
-          // Aşama 135: altta kurumun ikinci rengiyle ince çizgi
-          doc.setFillColor(renk.cizgi[0], renk.cizgi[1], renk.cizgi[2]);
-          doc.rect(x0 + 4, y + h - 1.4, w - 8, 1.4, 'F');
-        }
-        if (renk) doc.setTextColor(255, 255, 255);
-        else doc.setTextColor(199, 210, 254);
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(KB.cizgi[0], KB.cizgi[1], KB.cizgi[2]);
+        doc.setLineWidth(0.25);
+        doc.roundedRect(x0, y, w, h, 4, 4, 'FD');
+        doc.setFillColor(logoRenk[0], logoRenk[1], logoRenk[2]);
+        doc.roundedRect(x0 + 4, y, w - 8, 1.1, 0.5, 0.5, 'F');
+        doc.setTextColor(KB.soluk[0], KB.soluk[1], KB.soluk[2]);
         doc.setFont(F, 'bold');
-        doc.setFontSize(7.5);
-        doc.text(t(b.eyebrow.toLocaleUpperCase('tr-TR')), x0 + 6, y + 7);
-        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(7);
+        doc.text(t(b.eyebrow.toLocaleUpperCase('tr-TR')), x0 + 6, y + 8);
+        doc.setTextColor(KB.yazi[0], KB.yazi[1], KB.yazi[2]);
         doc.setFontSize(15);
-        doc.text(t(b.title), x0 + 6, y + 15, { maxWidth: w - 80 });
+        doc.text(t(b.title), x0 + 6, y + 15.5, { maxWidth: w - 84 });
         doc.setFont(F, 'normal');
-        doc.setFontSize(9.5);
-        if (renk) doc.setTextColor(255, 255, 255);
-        else doc.setTextColor(224, 231, 255);
-        doc.text(t(b.sub), x0 + 6, y + 21, { maxWidth: w - 80 });
+        doc.setFontSize(9);
+        doc.setTextColor(KB.soluk[0], KB.soluk[1], KB.soluk[2]);
+        doc.text(t(b.sub), x0 + 6, y + 21, { maxWidth: w - 84 });
         // çipler
-        doc.setFontSize(7.4);
+        doc.setFontSize(7.2);
         let cx0 = x0 + 6;
         for (const c of b.chips.filter(Boolean)) {
           const label = t(c);
           const cw = Math.min(70, doc.getTextWidth(label) + 5);
-          if (cx0 + cw > x0 + w - 78) break;
-          doc.setFillColor(cipRenk[0], cipRenk[1], cipRenk[2]);
-          doc.roundedRect(cx0, y + 24.5, cw, 5.5, 2.5, 2.5, 'F');
-          doc.setTextColor(255, 255, 255);
+          if (cx0 + cw > x0 + w - 82) break;
+          doc.setFillColor(KB.izgara[0], KB.izgara[1], KB.izgara[2]);
+          doc.roundedRect(cx0, y + 24.5, cw, 5.5, 2.75, 2.75, 'F');
+          doc.setTextColor(KB.yazi[0], KB.yazi[1], KB.yazi[2]);
           doc.text(label, cx0 + 2.5, y + 28.3, { maxWidth: cw - 4 });
           cx0 += cw + 2;
         }
-        // puan dairesi
-        const scx = x0 + w - 52;
-        const scy = y + h / 2;
-        doc.setFillColor(255, 255, 255);
-        doc.circle(scx, scy, 13, 'F');
-        doc.setTextColor(100, 116, 139);
+        // puan kutusu (orman yeşili)
+        const px = x0 + w - 76;
+        doc.setFillColor(KB.ana[0], KB.ana[1], KB.ana[2]);
+        doc.roundedRect(px, y + 4, 38, h - 8, 3, 3, 'F');
+        doc.setTextColor(255, 255, 255);
         doc.setFont(F, 'bold');
-        doc.setFontSize(6);
-        doc.text(t(b.scoreLabel.toLocaleUpperCase('tr-TR')), scx, scy - 5, { align: 'center' });
-        doc.setTextColor(zemin[0], zemin[1], zemin[2]);
-        doc.setFontSize(13);
-        doc.text(t(b.score), scx, scy + 1.5, { align: 'center' });
+        doc.setFontSize(6.2);
+        doc.text(t(b.scoreLabel.toLocaleUpperCase('tr-TR')), px + 3.5, y + 10);
+        doc.setFontSize(17);
+        doc.text(t(b.score), px + 3.5, y + 20);
         doc.setFont(F, 'normal');
-        doc.setFontSize(6);
-        doc.setTextColor(100, 116, 139);
-        doc.text('/ 500', scx, scy + 6, { align: 'center' });
+        doc.setFontSize(6.4);
+        doc.text('/ 500', px + 3.5, y + 25.5);
         // sağ kutular
-        const sx = x0 + w - 34;
+        const sx = x0 + w - 35;
         b.side.slice(0, 3).forEach(([k, v], i) => {
-          const yy = y + 4 + i * 9.5;
-          doc.setFillColor(kutuRenk[0], kutuRenk[1], kutuRenk[2]);
-          doc.roundedRect(sx, yy, 30, 8.2, 2, 2, 'F');
-          if (renk) doc.setTextColor(255, 255, 255);
-          else doc.setTextColor(199, 210, 254);
-          doc.setFontSize(5.8);
+          const yy = y + 4 + i * 8.9;
+          doc.setFillColor(KB.zemin[0], KB.zemin[1], KB.zemin[2]);
+          doc.roundedRect(sx, yy, 31, 7.9, 2, 2, 'F');
+          doc.setTextColor(KB.soluk[0], KB.soluk[1], KB.soluk[2]);
+          doc.setFontSize(5.6);
           doc.text(t(k.toLocaleUpperCase('tr-TR')), sx + 2.5, yy + 3);
-          doc.setTextColor(255, 255, 255);
+          doc.setTextColor(KB.yazi[0], KB.yazi[1], KB.yazi[2]);
           doc.setFont(F, 'bold');
-          doc.setFontSize(8.5);
-          doc.text(t(v), sx + 2.5, yy + 7);
+          doc.setFontSize(8.2);
+          doc.text(t(v), sx + 2.5, yy + 6.6);
           doc.setFont(F, 'normal');
         });
         y += h + 5;
@@ -394,7 +381,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
             doc.setTextColor(148, 163, 184);
             doc.text(String(c.no), x + cell / 2, yy + 1.8, { align: 'center' });
             // Aşama 272: B renkleri (birleştirilmiş karnedeki doğru / yanlış yeşil-kırmızısı)
-            const fill: [number, number, number] = c.mark === 'D' ? [22, 163, 74] : c.mark === 'Y' ? [220, 38, 38] : B_TRACK;
+            const fill: [number, number, number] = c.mark === 'D' ? KB.ana : c.mark === 'Y' ? KB.kotu : B_TRACK; // Aşama 628
             doc.setFillColor(fill[0], fill[1], fill[2]);
             doc.setDrawColor(B_LINE[0], B_LINE[1], B_LINE[2]);
             doc.roundedRect(x, yy + 2.6, cell, cell, 1.3, 1.3, c.mark === 'B' ? 'FD' : 'F');
@@ -460,7 +447,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
           }
           doc.setFont(F, 'bold');
           doc.setFontSize(7.6);
-          doc.setTextColor(c[0], c[1], c[2]);
+          doc.setTextColor(TONE_TEXT[it.tone][0], TONE_TEXT[it.tone][1], TONE_TEXT[it.tone][2]); // Aşama 628: açık dolguda okunur yazı
           doc.text(`%${it.rate}`, barX + barW + 2, by + 2.4);
           if (it.right) {
             doc.setFont(F, 'normal');
@@ -479,11 +466,12 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
       // ------------------------------------------------------------------- Aşama 54: yığılmış durum çubukları
       if (b.kind === 'stack') {
         const STACK_FILL: Record<PdfTone, [number, number, number]> = {
-          success: [16, 150, 105],
-          info: [37, 99, 235],
-          warning: [217, 119, 6],
-          danger: [220, 38, 38],
-          muted: [203, 213, 225],
+          // Aşama 628: seviye renkleri B (yeşil → mandalina)
+          success: SEVIYE_ACIK.iyi,
+          info: SEVIYE_ACIK.tekrar,
+          warning: SEVIYE_ACIK.etut,
+          danger: SEVIYE_ACIK.kritik,
+          muted: KB.izgara,
         };
         if (b.title) {
           ensure(12);
@@ -531,7 +519,8 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
               if (w >= 6) {
                 doc.setFont(F, 'bold');
                 doc.setFontSize(6.2);
-                if (p.tone === 'muted') doc.setTextColor(71, 85, 105);
+                // Aşama 628: açık dolgularda (tekrar, takviye, boş) koyu yazı
+                if (c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 > 150) doc.setTextColor(KB.yazi[0], KB.yazi[1], KB.yazi[2]);
                 else doc.setTextColor(255, 255, 255);
                 doc.text(String(p.value), x + w / 2, by + 2.9, { align: 'center' });
               }
@@ -749,14 +738,14 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
               } else if (ci === b.head.length - 1) {
                 const v = String(data.cell.raw ?? '');
                 data.cell.styles.fontStyle = 'bold';
-                data.cell.styles.textColor = v.startsWith('+') ? [22, 163, 74] : v.startsWith('-') ? [220, 38, 38] : B_MUTED;
+                data.cell.styles.textColor = v.startsWith('+') ? KB.ana : v.startsWith('-') ? KB.vurguYazi : B_MUTED; // Aşama 628
               } else if (ci === b.rateColumn) {
                 data.cell.styles.halign = 'right';
               } else if (b.head[ci] === 'Net') {
                 data.cell.styles.fontStyle = 'bold';
                 data.cell.styles.textColor = B_FG;
-              } else if (b.head[ci] === 'D') data.cell.styles.textColor = [22, 163, 74];
-              else if (b.head[ci] === 'Y') data.cell.styles.textColor = [220, 38, 38];
+              } else if (b.head[ci] === 'D') data.cell.styles.textColor = KB.ana;
+              else if (b.head[ci] === 'Y') data.cell.styles.textColor = KB.kotu;
               return;
             }
             // Aşama 272: B — satır boyanmaz, yalnız durum sütunu renkli kalın yazılır
@@ -792,7 +781,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
                   const bw = Math.max(4, c.width - 13);
                   const bx = c.x + 1.8;
                   const by = c.y + c.height / 2 - 1;
-                  const col = rc || [71, 85, 105];
+                  const col = rc || KB.yazi2; // Aşama 628
                   doc.setFillColor(B_TRACK[0], B_TRACK[1], B_TRACK[2]);
                   doc.roundedRect(bx, by, bw, 2, 1, 1, 'F');
                   if (rate > 0) {
@@ -904,7 +893,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
               if (si === 0) {
                 doc.setFont(F, 'bold');
                 doc.setFontSize(6.6);
-                doc.setTextColor(c[0], c[1], c[2]);
+                doc.setTextColor(B_FG[0], B_FG[1], B_FG[2]); // Aşama 628: değer okunur renkte (seri renginde değil)
                 doc.text(v.toLocaleString("tr-TR", { maximumFractionDigits: 2 }), x + bw / 2, y1 - 1, { align: 'center' });
                 doc.setFont(F, 'normal');
               }
@@ -997,7 +986,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
           doc.addImage(brand.logo, logo.fmt, M, 3 + (15 - logo.h) / 2, logo.w, logo.h, 'kurum-logo', 'FAST');
           x = M + logo.w + 3.5;
           // logo ile yazı arasında ince ayraç
-          doc.setDrawColor(226, 232, 240);
+          doc.setDrawColor(KB.cizgi[0], KB.cizgi[1], KB.cizgi[2]);
           doc.setLineWidth(0.3);
           doc.line(x - 1.75, 5, x - 1.75, 16.5);
         } catch {
@@ -1008,7 +997,7 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
       if (brand.name) {
         doc.setFont(F, 'bold');
         doc.setFontSize(12);
-        doc.setTextColor(30, 27, 75);
+        doc.setTextColor(KB.yazi[0], KB.yazi[1], KB.yazi[2]);
         const nm = doc.splitTextToSize(t(brand.name), maxW)[0] || '';
         doc.text(nm, x, 10);
       }
@@ -1020,10 +1009,11 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
       doc.text(t(today), W - M, 10, { align: 'right' });
       // kurum çizgisi: koyu ve açık iki ton
       // Aşama 135: logo varsa başlık altı çizgisi logonun ana rengi (mor değil)
+      // Aşama 628: logo rengi imza olarak burada kalır (logo yoksa B yeşili); ince çizgi B
       if (renk) doc.setFillColor(renk.zemin[0], renk.zemin[1], renk.zemin[2]);
-      else doc.setFillColor(79, 70, 229);
+      else doc.setFillColor(KB.ana[0], KB.ana[1], KB.ana[2]);
       doc.rect(M, 19.6, 34, 0.9, 'F');
-      doc.setFillColor(224, 231, 255);
+      doc.setFillColor(KB.cizgi[0], KB.cizgi[1], KB.cizgi[2]);
       doc.rect(M + 34, 19.9, W - 2 * M - 34, 0.35, 'F');
     }
     doc.setFont(F, 'normal');
