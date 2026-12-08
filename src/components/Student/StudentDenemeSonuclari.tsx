@@ -56,7 +56,7 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
     let alive = true;
     (async () => {
       try {
-        const r = await loadMyDenemeler();
+        const r = await loadMyDenemeler({ anahtar: currentStudent.id, yenile: denemeSurum > 0 || deneme > 0 }); // Aşama 633: oturum içi önbellek; sinyal ve Tekrar dene tazeler
         let tg: number | null = null;
         try {
           tg = await getTarget(currentStudent.id);

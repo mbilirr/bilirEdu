@@ -445,11 +445,48 @@ export async function listResultsLite(examIds: string[]): Promise<DenemeResult[]
 }
 
 /** Öğrenci oturumu: açılmış denemelerdeki kendi sonuçları ve o denemeler */
-export async function loadMyDenemeler(): Promise<{ exams: DenemeExam[]; results: DenemeResult[] }> {
+async function benimDenemelerimiOku(): Promise<{ exams: DenemeExam[]; results: DenemeResult[] }> {
   const results = await listResultsFor({});
   const exams = await getExamsFull(Array.from(new Set(results.map((r) => r.examId))));
   const visible = new Set(exams.map((e) => e.id));
   return { exams, results: results.filter((r) => visible.has(r.examId)) };
+}
+// Aşama 633: öğrencinin denemeleri oturum içinde saklanır. Ana sayfa ve Denemelerim her açılışta bütün denemeleri
+// (soru ve kazanımlarıyla, 30 denemede ~0,75 MB) yeniden indirip çözmüyordu; artık 5 dakika boyunca aynı veri kullanılır.
+// Tazelik: deneme sinyali (349c) gelince ya da "Tekrar dene"de çağıran yenile:true verir; kişi değişince (anahtar) önbellek
+// geçersiz; hata önbelleğe yazılmaz; aynı anda gelen iki istek tek okumaya iner. Ekranların 5 dakikalık okuma kuralıyla aynı süre.
+const BENIM_SURE_MS = 5 * 60 * 1000;
+const BENIM_TABLOLAR = ['deneme_exams', 'deneme_results'] as const;
+let benimOnbellek: { anahtar: string; zaman: number; veri: Promise<{ exams: DenemeExam[]; results: DenemeResult[] }> } | null = null;
+// Saklı veri yaşadığı sürece deneme sinyali dinlenir (öğrenci o an başka sayfadaysa da değişiklik kaçmaz); süre dolunca bırakılır
+let benimBirak: (() => void) | null = null;
+let benimZaman: ReturnType<typeof setTimeout> | null = null;
+function benimOnbellegiSil() {
+  benimOnbellek = null;
+  if (benimZaman) clearTimeout(benimZaman);
+  benimZaman = null;
+  if (benimBirak) benimBirak();
+  benimBirak = null;
+}
+export function loadMyDenemeler(opt: { anahtar?: string; yenile?: boolean } = {}): Promise<{ exams: DenemeExam[]; results: DenemeResult[] }> {
+  const anahtar = opt.anahtar || '';
+  const o = benimOnbellek;
+  if (!opt.yenile && anahtar && o && o.anahtar === anahtar && Date.now() - o.zaman < BENIM_SURE_MS) return o.veri;
+  const veri = benimDenemelerimiOku();
+  if (!anahtar) return veri;
+  benimOnbellegiSil();
+  const kayit = { anahtar, zaman: Date.now(), veri };
+  benimOnbellek = kayit;
+  benimBirak = dataService.tabloDinle(BENIM_TABLOLAR, () => {
+    if (benimOnbellek === kayit) benimOnbellegiSil();
+  });
+  benimZaman = setTimeout(() => {
+    if (benimOnbellek === kayit) benimOnbellegiSil();
+  }, BENIM_SURE_MS);
+  veri.catch(() => {
+    if (benimOnbellek === kayit) benimOnbellegiSil();
+  });
+  return veri;
 }
 
 // ----------------------------------------------------------------------------- Aşama 50: TC parmak izi

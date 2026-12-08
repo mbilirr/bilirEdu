@@ -126,6 +126,8 @@ interface DenemeOzet {
   prevNet: number | null;
   weak: Array<{ key: string; label: string; rate: number }>;
 }
+/** Aşama 633: önbellekteki deneme verisi başına hesaplanmış "Son denemem" özeti (veri değişince yeni nesne gelir, eski silinir) */
+const DENEME_OZET_SAKLI = new WeakMap<object, DenemeOzet | null>();
 
 export const OgrenciAnaSayfa: React.FC<Props> = ({
   student,
@@ -576,12 +578,19 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     (async () => {
       try {
         const [svc, kk, km] = await Promise.all([import('../../services/denemeService'), import('../../lib/deneme/kazanimKarne'), import('../../lib/deneme/karneModel')]);
-        const r = await svc.loadMyDenemeler();
+        const r = await svc.loadMyDenemeler({ anahtar: student.id, yenile: denemeSurum > 0 }); // Aşama 633: oturum içi önbellek
+        // Aşama 633: aynı veri için kazanım hesabı tekrar yapılmaz (ana sayfaya her dönüşte telefon yeniden hesaplamasın)
+        const sakli = DENEME_OZET_SAKLI.get(r);
+        if (sakli !== undefined) {
+          if (alive) setDeneme(sakli);
+          return;
+        }
         const mine = r.results.filter((x) => x.studentId === student.id);
         const exams = r.exams
           .filter((e) => mine.some((x) => x.examId === e.id))
           .sort((a, b) => (a.examDate || '').localeCompare(b.examDate || '') || (a.createdAt || '').localeCompare(b.createdAt || ''));
         if (!exams.length) {
+          DENEME_OZET_SAKLI.set(r, null);
           if (alive) setDeneme(null);
           return;
         }
@@ -601,7 +610,9 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
         } catch {
           weak = [];
         }
-        if (alive) setDeneme({ name: last.name, date: last.examDate, net: netOf(last.id), prevNet: prev ? netOf(prev.id) : null, weak });
+        const ozet: DenemeOzet = { name: last.name, date: last.examDate, net: netOf(last.id), prevNet: prev ? netOf(prev.id) : null, weak };
+        DENEME_OZET_SAKLI.set(r, ozet);
+        if (alive) setDeneme(ozet);
       } catch {
         if (alive) setDeneme(null);
       }
