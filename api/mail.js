@@ -4531,12 +4531,13 @@ async function talepBildirimIsaretle(id, op) {
   }
 }
 // Aşama 486: anlık bildirim (Bildirim izinleri › Talepler › Anlık bildirim açıksa; sendToUsers izni kendisi denetler). Hata talebi bozmaz.
-async function talepPush(uids, title, body, tag, dedupe, deadline) {
+// Aşama 636: sekme = bildirimin açacağı alt sayfa ('gelen' karar verecek idare, 'taleplerim' talebi yazan)
+async function talepPush(uids, title, body, tag, dedupe, deadline, sekme = 'gelen') {
   const ids = (Array.isArray(uids) ? uids : [uids]).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { sendToUsers } = await import('./push.js');
-    await sendToUsers(ids, { title, body, url: '/#/teacher/talepler', tag }, { dedupe, deadline, policy: ['talep', 'ogretmen'] });
+    const { sendToUsers, bildirimAdresi } = await import('./push.js');
+    await sendToUsers(ids, { title, body, url: bildirimAdresi('#/teacher/talepler', { ui: { 'talep.sekme': sekme } }), tag }, { dedupe, deadline, policy: ['talep', 'ogretmen'] });
   } catch (err) {
     console.error('[talep] anlık bildirim gönderilemedi', err && err.message);
   }
@@ -4603,7 +4604,7 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
     const sms = onay
       ? `Talebiniz ${rol} ${kararAd} tarafından onaylanmıştır.${birim === 'gitti' ? ' Satın alma birimine iletildi.' : ''}`
       : `Talebiniz ${rol} ${kararAd} tarafından uygun görülmemiştir.${clean(b.karar_notu) ? ` Not: ${clean(b.karar_notu).slice(0, 80)}` : ''}`;
-    await talepPush(b.eden_uid, onay ? 'Talebiniz onaylandı' : 'Talebiniz uygun görülmedi', baslik, `talep-${id}`, `talep-karar:${id}`, deadline);
+    await talepPush(b.eden_uid, onay ? 'Talebiniz onaylandı' : 'Talebiniz uygun görülmedi', baslik, `talep-${id}`, `talep-karar:${id}`, deadline, 'taleplerim');
     items.push({
       event: 'talep-karar',
       refId: id,
@@ -4644,7 +4645,7 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
     const hedefUid = soru ? b.eden_uid : b.alici_uid;
     const hedefAd = soru ? eden : clean(b.alici_ad);
     const baslikMetin = soru ? 'Talebiniz hakkında bilgi istendi' : 'Talebiniz için yanıt geldi';
-    await talepPush(hedefUid, baslikMetin, `${baslik}: ${metin}`.slice(0, 160), `talep-${id}`, `talep-not:${notRef}`, deadline);
+    await talepPush(hedefUid, baslikMetin, `${baslik}: ${metin}`.slice(0, 160), `talep-${id}`, `talep-not:${notRef}`, deadline, soru ? 'taleplerim' : 'gelen');
     items.push({
       event: 'talep-not',
       refId: notRef,
@@ -4672,7 +4673,7 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
     const sms = satin
       ? 'Satın alma talebinizdeki ürünler alınmıştır, satın alma biriminden teslim alabilirsiniz.'
       : `Bildirdiğiniz arıza giderilmiştir: ${baslik.slice(0, 80)}.`;
-    await talepPush(b.eden_uid, satin ? 'Ürünler alındı' : 'Arıza giderildi', baslik, `talep-${id}`, `talep-teslim:${teslimRef}`, deadline);
+    await talepPush(b.eden_uid, satin ? 'Ürünler alındı' : 'Arıza giderildi', baslik, `talep-${id}`, `talep-teslim:${teslimRef}`, deadline, 'taleplerim');
     items.push({
       event: 'talep-teslim',
       refId: teslimRef,

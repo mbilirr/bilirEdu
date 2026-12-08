@@ -17,6 +17,7 @@ import { aciklar, arsivler, filtreleGruplar, uyeOgrencisi, uyeSiniflari, type Ko
 import { koclukGrupEki, koclukUyeListesi } from '../../../services/koclukService';
 import { GrupKarti } from './GrupKarti';
 import { OgrenciSecici } from './OgrenciSecici';
+import type { DosyaSekme } from './OgrenciDosyasi'; // Aşama 636
 
 const yukle = {
   sayfa: () => import('./GrupSayfasi'),
@@ -37,7 +38,7 @@ export const KoclukSayfasi: React.FC = () => {
   const [filtre, setFiltre] = useHistoryState<Filtre>('kocluk.filtre', 'acik');
   const [seciliId, setSeciliId] = useHistoryState<string | null>('kocluk.grup', null); // Aşama 52: geri tuşu gruptan listeye döner
   // Aşama 534: öğrencinin TAM SAYFA dosyası (geri tuşu bir önceki ekrana döner: liste ya da grup)
-  const [ogrSec, setOgrSec] = useHistoryState<{ g: string; o: string } | null>('kocluk.ogrenci', null);
+  const [ogrSec, setOgrSec] = useHistoryState<{ g: string; o: string; s?: DosyaSekme } | null>('kocluk.ogrenci', null); // Aşama 636: s = bildirimden açılan sekme
   const [q, setQ] = useState('');
   const bekleyenQ = useDeferredValue(q);
   const [pencere, setPencere] = useState<{ acik: boolean; grup: KoclukGrup | null }>({ acik: false, grup: null });
@@ -116,7 +117,7 @@ export const KoclukSayfasi: React.FC = () => {
     }
     return (
       <Suspense fallback={<IskeletListe satir={6} />}>
-        <OgrenciTamSayfa grup={g} ogrenciId={ogrSec.o} yazar={duzenleyebilir(g) && !g.arsiv_at} geri={seciliId ? g.ad : 'Koçluk grupları'} onGeri={() => setOgrSec(null)} onDegisti={() => void oku()} />
+        <OgrenciTamSayfa grup={g} ogrenciId={ogrSec.o} ilkSekme={ogrSec.s} yazar={duzenleyebilir(g) && !g.arsiv_at} geri={seciliId ? g.ad : 'Koçluk grupları'} onGeri={() => setOgrSec(null)} onDegisti={() => void oku()} />
       </Suspense>
     );
   }
@@ -209,7 +210,7 @@ export const KoclukSayfasi: React.FC = () => {
 
 // Aşama 534: tam sayfa öğrenci dosyası. Grup sayfasındaki pencereyle aynı içerik (OgrenciPenceresi tamSayfa);
 // soru hedefi bölümü için grubun üye kaydı, Koçluk sekmesi için grup eki (sql/504) okunur.
-const OgrenciTamSayfa: React.FC<{ grup: KoclukGrup; ogrenciId: string; yazar: boolean; geri: string; onGeri: () => void; onDegisti: () => void }> = ({ grup, ogrenciId, yazar, geri, onGeri, onDegisti }) => {
+const OgrenciTamSayfa: React.FC<{ grup: KoclukGrup; ogrenciId: string; ilkSekme?: DosyaSekme; yazar: boolean; geri: string; onGeri: () => void; onDegisti: () => void }> = ({ grup, ogrenciId, ilkSekme, yazar, geri, onGeri, onDegisti }) => {
   const [uyeler, setUyeler] = useState<KoclukUye[] | null>(null);
   const [ekVar, setEkVar] = useState(false);
   useEffect(() => {
@@ -231,7 +232,7 @@ const OgrenciTamSayfa: React.FC<{ grup: KoclukGrup; ogrenciId: string; yazar: bo
   const planAcilir = grup.benim && !grup.arsiv_at && dataService.canEditPlans();
   const planOgrenci = useMemo(() => (planAcilir && uye ? uyeOgrencisi(uye) : null), [planAcilir, uye]);
   return (
-    <OgrenciPenceresi acik grupId={grup.id} ogrenciId={ogrenciId} yazar={yazar} koc={koc} planOgrenci={planOgrenci} ekVar={ekVar} uyariKapatir={yazar} tamSayfa={{ geri, grupAd: grup.ad }} onKapat={onGeri} onDegisti={onDegisti} />
+    <OgrenciPenceresi acik grupId={grup.id} ogrenciId={ogrenciId} ilkSekme={ilkSekme} yazar={yazar} koc={koc} planOgrenci={planOgrenci} ekVar={ekVar} uyariKapatir={yazar} tamSayfa={{ geri, grupAd: grup.ad }} onKapat={onGeri} onDegisti={onDegisti} />
   );
 };
 

@@ -12,6 +12,7 @@ import { HesapSecPencere, BagliHesaplarPencere } from './Auth/HesapSecimi'; // A
 import { bagliHesaplar, bagliKullanilir, gozuBagYonetimi, readBagli, readGecis, sahipKarti } from '../lib/kurumGecis'; // Aşama 256 / 263 / 267
 import { ogretmenMenuOgeleri } from './Layout/SolMenu'; // Aşama 448 · 457: tablet üst sırası sol menüyle aynı gruplar
 import { AltSayfaMenusu } from './Layout/BottomNav'; // Aşama 448
+import { GIDEN_ULASMADI_OLAYI } from '../lib/bildirimHedef'; // Aşama 636
 import { openCommandPalette } from './Layout/aramaPaleti'; // Aşama 597
 import { kisayollariAc } from './Layout/Kisayollar'; // Aşama 316
 import { ThemeToggle, cx } from './ui/kit';
@@ -182,6 +183,16 @@ export const Navbar: React.FC<NavbarProps> = ({
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${kalan ? `?${kalan}` : ''}${window.location.hash}`);
     setGidenFiltre('failed');
     setIsSentCommunicationsOpen(true);
+  }, [isTeacherSession]);
+  // Aşama 636: uygulama açıkken gelen "ulaşmadı" bildirimi (sayfa yeniden yüklenmez; lib/bildirimHedef.ts)
+  useEffect(() => {
+    if (!isTeacherSession) return;
+    const ac = () => {
+      setGidenFiltre('failed');
+      setIsSentCommunicationsOpen(true);
+    };
+    window.addEventListener(GIDEN_ULASMADI_OLAYI, ac);
+    return () => window.removeEventListener(GIDEN_ULASMADI_OLAYI, ac);
   }, [isTeacherSession]);
 
   // Menü dışına tıklanınca veya Esc'e basılınca kapat

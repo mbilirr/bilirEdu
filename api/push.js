@@ -122,6 +122,30 @@ async function chunked(ids, size, fn) {
 }
 
 // ----------------------------------------------------------------------------- Kimlik -> giriş hesabı (auth) eşlemesi
+// Aşama 636: bildirime dokununca açılacak yer. hash = bölüm (#/teacher/etuts); ac = alt sayfa { ui: { anahtar: değer } }
+// ve/veya kayıt odağı { odak: { type, id } }. İstemci yalnız izinli anahtarları uygular (src/lib/bildirimAdres.ts).
+export function bildirimAdresi(hash, ac) {
+  return `/${ac ? `?ac=${encodeURIComponent(JSON.stringify(ac))}` : ''}${hash}`;
+}
+
+// Aşama 636: koç → öğrencinin o koça ait açık grubu (bildirim koçluk dosyasını açsın diye)
+async function kocGrupHaritasi(studentId, koclar) {
+  const harita = new Map();
+  try {
+    const uyelik = await rest(`kocluk_grup_uyeleri?select=grup_id&student_id=eq.${encodeURIComponent(studentId)}&cikis_at=is.null`, { token: 'service' });
+    const ids = uniq((uyelik || []).map((u) => u.grup_id));
+    if (!ids.length) return harita;
+    const gruplar = await rest(`kocluk_gruplari?select=id,koc_id&id=in.${inList(ids)}&arsiv_at=is.null&koc_id=in.${inList(koclar)}`, { token: 'service' });
+    for (const g of gruplar || []) if (g && g.koc_id && !harita.has(g.koc_id)) harita.set(g.koc_id, g.id);
+  } catch {
+    /* grup okunamazsa bildirim Koçluk grupları listesini açar */
+  }
+  return harita;
+}
+function koclukAdresi(grupId, studentId, sekme) {
+  return bildirimAdresi('#/teacher/students', { ui: grupId ? { 'students.tab': 'kocluk', 'kocluk.ogrenci': { g: grupId, o: studentId, s: sekme } } : { 'students.tab': 'kocluk' } });
+}
+
 export async function studentAuthIds(studentIds) {
   const ids = uniq(studentIds);
   if (!ids.length) return [];
@@ -497,7 +521,7 @@ async function tickNoAttendance(now, deadline) {
       out,
       await sendToUsers(
         tch,
-        { title: 'Etüt yoklaması alınmadı', body: `${shortTr(e.date)} ${etutLine(e)} — yoklamayı girmeyi unutmayın.`, url: '/#/teacher/etuts', tag: `noatt-${e.id}` },
+        { title: 'Etüt yoklaması alınmadı', body: `${shortTr(e.date)} ${etutLine(e)} — yoklamayı girmeyi unutmayın.`, url: bildirimAdresi('#/teacher/etuts', { ui: { 'etut.view': 'attendance' } }), tag: `noatt-${e.id}` },
         { dedupe: `etut-noatt:${e.id}`, deadline, policy: ['yoklama_eksik', 'ogretmen'] } // Aşama 631: kendi izin satırı
       )
     );
@@ -900,7 +924,7 @@ async function tickDersYoklama(now, deadline) {
       out,
       await sendToUsers(
         tch,
-        { title: 'Ders yoklaması bekliyor', body: `${dersSatiri(d)} yoklaması bekliyor.`, url: '/#/teacher/grades', tag: `ders-${d.class_id}-${d.tarih}-${d.sira}` },
+        { title: 'Ders yoklaması bekliyor', body: `${dersSatiri(d)} yoklaması bekliyor.`, url: bildirimAdresi('#/teacher/grades', { odak: { type: 'ders', id: `${d.class_id}|${d.tarih}|${d.sira}` } }), tag: `ders-${d.class_id}-${d.tarih}-${d.sira}` },
         { dedupe: `ders-hatirlat:${d.class_id}|${d.tarih}|${d.sira}`, deadline, policy: ['yoklama', 'ogretmen'] }
       )
     );
@@ -931,7 +955,7 @@ async function dersHatirlatElle(caller, body, deadline) {
   if (!tch.length) return { ok: false, error: 'Dersin öğretmeninin giriş hesabı yok.' };
   const r = await sendToUsers(
     tch,
-    { title: 'Ders yoklaması bekliyor', body: `${dersSatiri({ ...d, sira })} yoklamasını alın (idare hatırlattı).`, url: '/#/teacher/grades', tag: `ders-${classId}-${tarih}-${sira}` },
+    { title: 'Ders yoklaması bekliyor', body: `${dersSatiri({ ...d, sira })} yoklamasını alın (idare hatırlattı).`, url: bildirimAdresi('#/teacher/grades', { odak: { type: 'ders', id: `${classId}|${tarih}|${sira}` } }), tag: `ders-${classId}-${tarih}-${sira}` },
     { dedupe: `ders-hatirlat-elle:${classId}|${tarih}|${sira}`, deadline, policy: ['yoklama', 'ogretmen'] }
   );
   if (r.sent > 0) return { ok: true, ...r, message: 'Öğretmene bildirim gönderildi.' };
@@ -979,7 +1003,7 @@ async function tickVeli(now, deadline) {
       out,
       await sendToUsers(
         alicilar,
-        { title: 'Yeni veli notu', body: `Size ${n} veli görüşme notu yönlendirildi.`, url, tag: 'veli-yonlendirme' },
+        { title: 'Yeni veli notu', body: `Size ${n} veli görüşme notu yönlendirildi.`, url: bildirimAdresi(url.slice(1), { ui: { 'veli.sekme': 'gelen' } }), tag: 'veli-yonlendirme' },
         { deadline, policy: ['veli_iletisim', 'ogretmen'] }
       )
     );
@@ -1064,7 +1088,7 @@ export async function notifyVeliToplantiBitti(caller, body, deadline) {
     {
       title: `Veli toplantısı: ${clip(b.ogretmen_ad || 'Öğretmen', 40)} masasını kapattı`,
       body: `${Number(b.gelen) || 0} veliyle görüştü · ${Number(b.aktarilan) || 0} not aktarıldı`,
-      url: '/#/teacher/veli_iletisim',
+      url: bildirimAdresi('#/teacher/veli_iletisim', { ui: { 'veli.sekme': 'notlar' } }), // Aşama 636
       tag: `veli-bitti-${id}`,
     },
     { dedupe: `veli-bitti:${id}`, deadline, policy: ['veli_iletisim', 'ogretmen'] }
@@ -1110,11 +1134,20 @@ export async function notifyKoclukYanit(caller, body, deadline) {
   const list = (rows || []).filter((r) => r.student_id === caller.studentId && Date.now() - Date.parse(r.created_at) < 10 * 60 * 1000);
   if (!list.length) throw new HttpError(404, 'Mesaj bulunamadı.');
   const users = uniq(list.map((r) => r.koc_id));
-  return sendToUsers(
-    users,
-    { title: `${caller.name || 'Öğrencin'} sana yazdı`, body: String(list[0].metin || '').slice(0, 200), url: '/#/teacher/students', tag: `kocluk-yanit-${paket}` },
-    { dedupe: `kocluk-yanit:${paket}`, deadline, policy: ['mesaj', 'ogretmen'] }
-  );
+  // Aşama 636: koç başına kendi grubundaki öğrenci dosyası, Koçluk sekmesi (yazışma) açılır
+  const grup = await kocGrupHaritasi(caller.studentId, users);
+  let out = EMPTY;
+  for (const koc of users) {
+    out = addOut(
+      out,
+      await sendToUsers(
+        [koc],
+        { title: `${caller.name || 'Öğrencin'} sana yazdı`, body: String(list[0].metin || '').slice(0, 200), url: koclukAdresi(grup.get(koc), caller.studentId, 'kocluk'), tag: `kocluk-yanit-${paket}` },
+        { dedupe: `kocluk-yanit:${paket}`, deadline, policy: ['mesaj', 'ogretmen'] }
+      )
+    );
+  }
+  return out;
 }
 
 // ----------------------------------------------------------------------------- Aşama 620: koçluk öğrencisi ilerlemesi
@@ -1147,7 +1180,7 @@ export async function notifyKoclukIlerleme(caller, body, deadline) {
   const uyelik = await rest(`kocluk_grup_uyeleri?select=grup_id&student_id=eq.${encodeURIComponent(sid)}&cikis_at=is.null`, { token: 'service' }).catch(() => []);
   const grupIds = uniq((uyelik || []).map((u) => u.grup_id));
   if (!grupIds.length) return { sent: 0, kocYok: true };
-  const gruplar = await rest(`kocluk_gruplari?select=koc_id&id=in.${inList(grupIds)}&arsiv_at=is.null`, { token: 'service' }).catch(() => []);
+  const gruplar = await rest(`kocluk_gruplari?select=id,koc_id&id=in.${inList(grupIds)}&arsiv_at=is.null`, { token: 'service' }).catch(() => []);
   const koclar = uniq((gruplar || []).map((g) => g.koc_id));
   if (!koclar.length) return { sent: 0, kocYok: true };
   // 15 sn'de en çok bir (art arda işaretlemede bildirim yağmuru olmasın; tag sayesinde son sayı yerine geçer)
@@ -1180,7 +1213,14 @@ export async function notifyKoclukIlerleme(caller, body, deadline) {
   }
   const st = await rest(`students?select=name&id=eq.${encodeURIComponent(sid)}`, { token: 'service' }).catch(() => []);
   const ad = (st && st[0] && st[0].name) || caller.name || '';
-  return sendToUsers(koclar, { ...koclukIlerlemeMetni(tur, ad, veri), url: '/#/teacher/students', tag: `kocluk-${tur}-${sid}-${now.date}` }, { deadline, policy: ['kocluk', 'ogretmen'] });
+  // Aşama 636: koç başına kendi grubundaki öğrenci dosyası; soru girdiyse Soru, plan işaretlediyse Plan sekmesi
+  const metin = koclukIlerlemeMetni(tur, ad, veri);
+  const grup = new Map((gruplar || []).filter((g) => g && g.koc_id && g.id).map((g) => [g.koc_id, g.id]));
+  let out = EMPTY;
+  for (const koc of koclar) {
+    out = addOut(out, await sendToUsers([koc], { ...metin, url: koclukAdresi(grup.get(koc), sid, tur === 'plan' ? 'plan' : 'soru'), tag: `kocluk-${tur}-${sid}-${now.date}` }, { deadline, policy: ['kocluk', 'ogretmen'] }));
+  }
+  return out;
 }
 
 export async function notifyMessageReply(caller, body, deadline) {
@@ -1270,7 +1310,7 @@ export async function notifyMessageNew(caller, body, deadline) {
   }
   return sendToUsers(
     users,
-    { title: `Yeni öğrenci mesajı: ${m.student_name || 'Öğrenci'}`, body: `${m.student_class ? `${m.student_class} · ` : ''}${m.subject || ''}: ${m.text || ''}`, url: '/#/teacher/messages', tag: `msg-${id}` },
+    { title: `Yeni öğrenci mesajı: ${m.student_name || 'Öğrenci'}`, body: `${m.student_class ? `${m.student_class} · ` : ''}${m.subject || ''}: ${m.text || ''}`, url: bildirimAdresi('#/teacher/messages', { ui: { 'messages.section': 'inbox' } }), tag: `msg-${id}` },
     { dedupe: `msg-new:${id}`, deadline, policy: ['mesaj', 'ogretmen'] }
   );
 }

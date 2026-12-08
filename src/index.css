@@ -791,7 +791,12 @@ body {
 }
 
 /* Prevent iOS Safari auto-zoom on input focus by ensuring 16px base font on mobile */
-@media screen and (max-width: 768px) {
+/* Aşama 636: KÖK NEDEN (telefonda alt menü ekranın ortasına kayıyordu): türü yazılmamış (101 kutu), tel, url ve
+   tarih-saat kutuları bu kuralın dışındaydı. iPhone 16 px'ten küçük yazılı kutuya dokununca sayfayı kendiliğinden
+   büyütür ve geri küçültmez; büyümüş sayfada sabit alt menü görünen alanın ortasında kalır ve kaydırınca kayar.
+   Artık yazı yazılan BÜTÜN kutular kapsanır (işaret kutusu, düğme vb. hariç). Yatay telefonda da (kısa ekran) geçerli. */
+@media screen and (max-width: 768px), screen and (pointer: coarse) and (max-height: 500px) {
+  input:not([type]),
   input[type="text"],
   input[type="email"],
   input[type="password"],
@@ -799,6 +804,11 @@ body {
   input[type="date"],
   input[type="time"],
   input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
   select,
   textarea,
   /* Aşama 282: açılır liste gibi çalışan düğmeler (öğretmen / öğrenci / ders seçici) telefonda yanındaki listelerle aynı punto */

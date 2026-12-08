@@ -22,7 +22,7 @@
 // Ortam değişkenleri: mevcut SUPABASE_* , VAPID_* , SMS_* (yeni zorunlu ayar yok; TURNSTILE_SECRET_KEY isteğe bağlı).
 // ============================================================================
 
-import { pushEnv, sendToUsers } from './push.js';
+import { bildirimAdresi, pushEnv, sendToUsers } from './push.js'; // Aşama 636: bildirimAdresi ('#yonetim' hiçbir bölüme denk gelmiyordu, ana sayfa açılıyordu)
 import { dispatchSms } from './_sms.js';
 import { dondurulmusDisinda } from './_dondurma.js'; // Aşama 368
 import { createHmac } from 'node:crypto'; // Aşama 439
@@ -138,7 +138,7 @@ async function yoneticilereBildir(e, k) {
   if (k.bildirim) {
     const uids = alicilar.map((a) => a && a.uid).filter((x) => typeof x === 'string' && x);
     isler.push(
-      sendToUsers(uids, { title: 'Hatalı giriş uyarısı', body: metin, url: '/#yonetim', tag: `giris-kilit-${k.kilit_id}` }, { dedupe: `giris-kilit:${k.kilit_id}`, deadline: Date.now() + 8000 }).catch(
+      sendToUsers(uids, { title: 'Hatalı giriş uyarısı', body: metin, url: bildirimAdresi('#/teacher/user_management', { odak: { type: 'yonetim', id: 'genel' } }), tag: `giris-kilit-${k.kilit_id}` }, { dedupe: `giris-kilit:${k.kilit_id}`, deadline: Date.now() + 8000 }).catch(
         (err) => console.error('[giris] bildirim', err && err.message)
       )
     );

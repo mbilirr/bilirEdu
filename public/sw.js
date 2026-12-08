@@ -9,6 +9,7 @@
 
 const ASSET_CACHE = 'biliredu-assets-v1';
 const ASSET_MAX = 160;
+const HEDEF_CACHE = 'biliredu-bildirim-hedef'; // Aşama 636: bildirim hedefi (src/lib/bildirimHedef.ts ile aynı ad)
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) =>
@@ -130,13 +131,27 @@ self.addEventListener('notificationclick', (event) => {
       const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const c of list) {
         if (new URL(c.url).origin === self.location.origin && 'focus' in c) {
+          // Aşama 636: açık uygulamaya hedef mesajla iletilir; uygulama sayfayı yeniden yüklemeden bölümü açar
+          // (src/lib/bildirimHedef.ts). Eskiden c.navigate vardı: iPhone'da ve kontrolsüz sekmede sessizce
+          // çalışmıyordu, uygulama yalnız öne gelip son sayfada kalıyordu.
           try {
-            await c.navigate(target);
+            c.postMessage({ tip: 'bildirim-hedef', url: target });
           } catch {
-            /* bazı tarayıcılar navigate'e izin vermez; yalnızca öne getirilir */
+            /* mesaj gidemezse yalnız öne getirilir */
           }
-          return c.focus();
+          try {
+            return await c.focus();
+          } catch {
+            return undefined;
+          }
         }
+      }
+      // Aşama 636: uygulama kapalı. iPhone açılışta adresi kaybedebildiği için hedef 60 sn önbellekte bekler.
+      try {
+        const cache = await caches.open(HEDEF_CACHE);
+        await cache.put('/__bildirim-hedef', new Response(JSON.stringify({ url: target, at: Date.now() }), { headers: { 'Content-Type': 'application/json' } }));
+      } catch {
+        /* önbellek yoksa adres yeterli */
       }
       return self.clients.openWindow(target);
     })()

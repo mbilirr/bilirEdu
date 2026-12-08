@@ -36,7 +36,7 @@ const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 cl
 const DOSYA_TABLOLARI = ['deneme_results', 'deneme_exams', 'ders_yoklama_oturum', 'kocluk'] as const; // Aşama 526 (modül düzeyinde sabit)
 const CANLI_YEDEK_MS = 60_000; // görünürken dakikada bir (ödev / etüt / soru sinyali başka kurumdan gelmeyebilir)
 
-export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; tamSayfa?: { geri: string; grupAd?: string } | null; planOgrenci?: Student | null; onTamSayfa?: (() => void) | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, yazar, koc, ekVar, surum = 0, uyariKapatir = false, tamSayfa = null, planOgrenci = null, onTamSayfa = null, onKapat, onDegisti }) => {
+export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenciId: string | null; ilkSekme?: DosyaSekme; yazar: boolean; koc?: { ogrenci: Student; siniflar: ClassGroup[] } | null; ekVar?: boolean; surum?: number; uyariKapatir?: boolean; tamSayfa?: { geri: string; grupAd?: string } | null; planOgrenci?: Student | null; onTamSayfa?: (() => void) | null; onKapat: () => void; onDegisti: () => void }> = ({ acik, grupId, ogrenciId, ilkSekme, yazar, koc, ekVar, surum = 0, uyariKapatir = false, tamSayfa = null, planOgrenci = null, onTamSayfa = null, onKapat, onDegisti }) => {
   const [a, setA] = useState<KoclukAyrinti | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [hedef, setHedef] = useState('');
@@ -91,13 +91,13 @@ export const OgrenciPenceresi: React.FC<{ acik: boolean; grupId: string; ogrenci
     if (!acik) return;
     setA(null);
     setKapat(null);
-    setSekme('ozet');
+    setSekme(ilkSekme || 'ozet'); // Aşama 636: bildirimden gelince ilgili sekme (yoksa / kapalıysa Özet)
     setDosya(null);
     setDosyaHata(null);
     dosyaBas.current = null;
     void oku();
     void okuDosya();
-  }, [acik, oku, okuDosya]);
+  }, [acik, oku, okuDosya, ilkSekme]);
 
   // Aşama 526: CANLI — sinyal gelince, sekmeye dönünce ve görünürken dakikada bir ikisi birlikte yeniden okunur
   const yenile = useCallback(() => {

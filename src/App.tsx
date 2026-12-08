@@ -4,6 +4,7 @@ import { Navbar } from './components/Navbar';
 import { AramaPaleti } from './components/Layout/aramaPaleti'; // Aşama 597: pencere tembel
 import { Kisayollar } from './components/Layout/Kisayollar'; // Aşama 316
 import { TeacherBottomNav } from './components/Layout/BottomNav';
+import { bildirimHedefiBaslat } from './lib/bildirimHedef'; // Aşama 636
 import { gezildiYaz } from './lib/gezilen'; // Aşama 616
 import { anaSayfaTuru } from './components/Home/anaSayfaSecimi'; // Aşama 244
 import { findTeacherNav } from './components/Layout/navItems';
@@ -281,6 +282,10 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // Aşama 636: bildirime dokununca ilgili bölüm (açık uygulamada da) — çalışanın mesajı, açılış adresi, bekleyen hedef
+  const oturumVar = !!authSession;
+  useEffect(() => (oturumVar ? bildirimHedefiBaslat() : undefined), [oturumVar]);
 
   // Açılışta: uygulama oturumu var ama Supabase oturumu yoksa (süresi dolmuş vb.) çıkış yap,
   // böylece kullanıcı yetkisiz (anon) istek atan "hayalet" bir oturumda kalmaz.
