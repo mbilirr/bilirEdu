@@ -407,6 +407,19 @@ export const oturumaGirdi = (r: OturumBilgisi, sub: { session: string }) => !r.s
  */
 export const tamOturum = (r: OturumBilgisi) => !r.stats?.missing?.length;
 
+// Aşama 627: karnelerin tek kapısı. Bütün karne üreticileri dersin sonucunu ve ortalamaya girecek puanı bu iki
+// işlevle okur; girmediği oturumun dersi hiçbir karnede 0 net / "hepsi boş" sayılmaz (kural 289'un karnelere uygulanması).
+type DersSonucBilgisi = { stats?: { missing?: string[]; subjects?: Record<string, SubjectStat> } | null };
+/** Dersin sonucu; öğrenci o dersin oturumuna girmediyse undefined */
+export const dersSonucu = (r: DersSonucBilgisi, sub: { key: string; session: string }): SubjectStat | undefined =>
+  oturumaGirdi(r, sub) ? r.stats?.subjects?.[sub.key] : undefined;
+/** Ortalamaya / değişime giren puan: bütün oturumlara girdiyse puanı, değilse null (yarım puan karnede görünür, ortalamaya girmez) */
+export const ortalamaPuani = (r: OturumBilgisi & { score?: number | null }): number | null =>
+  tamOturum(r) && typeof r.score === 'number' && Number.isFinite(r.score) ? r.score : null;
+/** Ortalamaya giren toplam net (ortalamaPuani ile aynı kural) */
+export const ortalamaNeti = (r: OturumBilgisi & { totalNet?: number | null }): number | null =>
+  tamOturum(r) && typeof r.totalNet === 'number' && Number.isFinite(r.totalNet) ? r.totalNet : null;
+
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const sayilar = (xs: Array<number | null | undefined>) => xs.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
 

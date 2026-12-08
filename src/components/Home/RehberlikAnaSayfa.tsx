@@ -18,6 +18,7 @@ import {
   type RehberlikDersOzet,
 } from '../../services/dersService';
 import { listResultsLite, sonDenemeler } from '../../services/denemeService';
+import { tamOturum } from '../../lib/deneme/lgs'; // Aşama 627
 import { rehberlikPlanOzet, type PlanOzeti } from '../../services/studyPlanService';
 import { getEtutStatus } from '../../lib/etutStatus';
 import { etutTeacherNames, NO_TEACHER_LABEL } from '../../lib/etutStatus';
@@ -226,6 +227,7 @@ export const RehberlikAnaSayfa: React.FC<Props> = ({ currentTeacher, students: t
         const m = new Map<string, Array<{ examId: string; tarih: string; net: number; dersler: Record<string, number> }>>();
         for (const r of rs) {
           if (r.totalNet === null || !Number.isFinite(r.totalNet)) continue;
+          if (!tamOturum(r)) continue; // Aşama 627: yarım (eksik oturumlu) deneme net gidişatına girmez (sıralama kuralı 289)
           const dersler: Record<string, number> = {};
           for (const [k, v] of Object.entries(r.stats?.subjects || {})) if (Number.isFinite(Number(v?.net))) dersler[k] = Number(v.net);
           const l = m.get(r.studentId) || [];

@@ -8,7 +8,7 @@
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { examKarneData, percentile } from './karneDetay';
-import { kitapcikEtiketi, puanAdi, round2 } from './lgs';
+import { kitapcikEtiketi, ortalamaPuani, puanAdi, round2, tamOturum } from './lgs';
 import { isLgsExam, lgsPercentiles } from './lgsYuzdelik';
 import { denemeKarneAdi, denemeKisaAd } from './karneAdi';
 
@@ -182,16 +182,19 @@ export function tekSayfaData(
   const gelisim = upto.slice(-GELISIM_SAYI).map((e) => ({
     name: shortName(e),
     kisa: denemeKisaAd(e),
-    score: byExam.get(e.id)?.score ?? null,
+    score: (() => { const r = byExam.get(e.id); return r ? ortalamaPuani(r) : null; })(), // Aşama 627: yarım puan gelişim çizgisine girmez
     sinif: (() => {
       const cid = byExam.get(e.id)?.classId;
       const c = cid ? (e.summary.classes || {})[cid] : undefined;
       return c && typeof c.avgScore === 'number' ? c.avgScore : null;
     })(),
   }));
-  const prev = upto.length > 1 ? byExam.get(upto[upto.length - 2].id)?.score ?? null : null;
+  // Aşama 627: bu denemede bir oturuma girmediyse yarım puanla önceki denemeye fark, yüzdelik ve sınıfla kıyas yapılmaz
+  const tam = tamOturum(result);
+  const prevR = upto.length > 1 ? byExam.get(upto[upto.length - 2].id) : undefined;
+  const prev = tam && prevR ? ortalamaPuani(prevR) : null;
 
-  const yuzdelik = isLgsExam(exam) ? lgsPercentiles(k.score).map((p) => ({ year: p.year, value: p.value, below: p.below })) : [];
+  const yuzdelik = tam && isLgsExam(exam) ? lgsPercentiles(k.score).map((p) => ({ year: p.year, value: p.value, below: p.below })) : [];
 
   // Kısa değerlendirme (yalnız var olan veriden)
   const degerlendirme: TekSayfaData['degerlendirme'] = [];
@@ -205,7 +208,7 @@ export function tekSayfaData(
   const kacan = dersler.reduce((a, d) => a + d.sorular.filter((q) => q.kacan).length, 0);
   if (kacan) degerlendirme.push({ tone: 'warning', label: 'Dikkat:', text: `Kurumun çoğunluğunun doğru yaptığı ${kacan} soru kaçırıldı (turuncu nokta).` });
   // Aşama 141: karşılaştırma yalnız sınıf ortalamasıyla (kurum ortalaması karneden kalktı)
-  if (k.score !== null && k.clsAvgScore !== null) {
+  if (tam && k.score !== null && k.clsAvgScore !== null) {
     const fs = round2(k.score - k.clsAvgScore);
     const fmt = (n: number) => Math.abs(n).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     degerlendirme.push({ tone: 'info', label: 'Puan:', text: `Sınıf ortalamasının ${fmt(fs)} puan ${fs >= 0 ? 'üzerinde' : 'altında'}.` });

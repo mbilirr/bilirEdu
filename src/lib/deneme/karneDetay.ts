@@ -6,7 +6,7 @@
 // (sınıf/kurum değerleri denemenin kişisel bilgi içermeyen özetindendir).
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { markOf, round2, subjectsOfExams, type ExamSubject } from './lgs';
+import { markOf, oturumaGirdi, round2, subjectsOfExams, type ExamSubject } from './lgs';
 import { topicLabels } from './analiz';
 
 export type Mark = 'D' | 'Y' | 'B';
@@ -70,7 +70,8 @@ export function examKarneData(exam: DenemeExam, result: DenemeResult): ExamKarne
 
   for (const s of subs) {
     const qs = exam.questions[s.key] || [];
-    if (!qs.length) continue;
+    // Aşama 627: girmediği oturumun dersi karnede yer almaz (veli karnesiyle aynı; 0 net / boş sayılmaz)
+    if (!qs.length || !oturumaGirdi(result, s)) continue;
     const ans = result.answers[s.key] || '';
     const rates = qRates[s.key] || [];
     const answers: AnswerCell[] = qs.map((q, i) => {

@@ -3,7 +3,7 @@ import { Award, CheckCircle2, ChevronDown, ChevronRight, CircleSlash, Target, XC
 import { cx } from '../ui/kit';
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from '../../lib/deneme/analiz';
-import { examScoring, fmtNet, kitapcikEtiketi, fmtScore, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
+import { examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
 import { HEAT_MAX_EXAMS, dateRange, dateTr, denemeEtiketleri, gelisimPanoData, isiNoktaData, usedSubjects } from '../../lib/deneme/karneModel';
 import { averageKarneData, type KarneData } from '../../lib/deneme/karneOrtalama';
 import { examKarneData, percentile } from '../../lib/deneme/karneDetay';
@@ -180,6 +180,8 @@ export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; cla
   const { exam, subjects, topics, rank } = data;
   // Aşama 92: ortalama karnede D / Y / B ortalamadır (ondalıklı)
   const avg = data.avg;
+  // Aşama 627: bir oturuma girmediği denemede yarım puan sınıfla kıyaslanmaz, yüzdeliğe çevrilmez
+  const yarim = !avg && !tamOturum(data.result);
   const N = (v: number) => (avg ? fmtNet(v) : v);
   const pct = percentile(rank);
   // Aşama 141: kurum ortalamaları karneden kalktı (sınıf ortalaması, kurum sırası ve yüzdelik kalır)
@@ -245,14 +247,14 @@ export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; cla
           deger={N(data.totals.b)}
           alt="işaretlenmeyen"
         />
-        <KKutu className="col-span-2 lg:col-span-1" etiket="Sınıf ortalamasına göre" deger={<Delta v={data.score !== null && data.clsAvgScore !== null ? data.score - data.clsAvgScore : null} digits="score" />}>
+        <KKutu className="col-span-2 lg:col-span-1" etiket="Sınıf ortalamasına göre" deger={<Delta v={!yarim && data.score !== null && data.clsAvgScore !== null ? data.score - data.clsAvgScore : null} digits="score" />}>
           <p className="text-xs text-muted">Sınıf ort. {fmtScore(data.clsAvgScore)}</p>
           {data.kurumMaxScore !== null && <p className="text-xs text-muted">En yüksek {fmtScore(data.kurumMaxScore)}</p>}
         </KKutu>
       </div>
 
       {/* Aşama 51: geçmiş LGS yıllarına göre Türkiye geneli yüzdelik dilim */}
-      <LgsPercentileStrip exam={exam} score={data.score} />
+      <LgsPercentileStrip exam={exam} score={yarim ? null : data.score} />
 
       {/* Ders tablosu */}
       <KBolum tablo baslik="Ders sonuçları" aciklama={avg ? `${avg.n} denemenin ortalaması; sınıf ortalamasıyla` : 'Öğrencinin neti, sınıf ortalamasıyla'}>
@@ -524,8 +526,9 @@ export const StudentKarneView: React.FC<{
   if (!exams.length) return <p className="text-sm text-muted">Seçilen kapsamda deneme sonucu yok.</p>;
   const last = rByExam.get(exams[exams.length - 1].id)!;
   const pickDetail = (id: string) => (onDetailExamChange ? onDetailExamChange(id) : setLocalDetail(id));
-  const scores = exams.map((e) => rByExam.get(e.id)?.score ?? 0);
-  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+  // Aşama 627: ortalama PDF ile aynı işlevden (puanı olmayan ya da yarım puanlı deneme 0 sayılmaz, ortalamaya girmez)
+  const scores = exams.map((e) => { const r = rByExam.get(e.id); return r ? ortalamaPuani(r) : null; }).filter((v): v is number => v !== null);
+  const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
   const gap = targetGap(last.score, target, examScoring(exams[exams.length - 1])); // Aşama 271
   return (
     <div className="space-y-4">

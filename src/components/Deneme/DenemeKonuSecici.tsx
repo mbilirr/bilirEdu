@@ -7,7 +7,7 @@ import { getExamsFull, listExams, listResultsFor, type DenemeExam, type DenemeRe
 import { topicLabels } from '../../lib/deneme/analiz';
 import { isBadKonu } from '../../lib/deneme/kazanimBank';
 import { guessSubjectKey } from '../../lib/deneme/optik';
-import { markOf, sinifNo, subjectsForGrade } from '../../lib/deneme/lgs';
+import { markOf, oturumaGirdi, sinifNo, subjectsForGrade } from '../../lib/deneme/lgs';
 import { gradeOf } from '../../lib/teacherGrades';
 
 // ============================================================================
@@ -201,6 +201,9 @@ export const DenemeKonuSecici: React.FC<{
     for (const r of results) {
       const ex = exMap.get(r.examId);
       if (!ex || !studentIds.has(r.studentId)) continue;
+      // Aşama 627: dersin oturumuna girmeyen öğrenci bu konuda 'başarısız' sayılmaz
+      const ders = ex.subjects.find((x) => x.key === subjectKey);
+      if (ders && !oturumaGirdi(r, ders)) continue;
       const ans = r.answers[subjectKey] || '';
       let n = 0;
       let d = 0;

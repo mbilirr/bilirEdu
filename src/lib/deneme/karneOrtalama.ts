@@ -6,7 +6,7 @@
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { examKarneData, type ExamKarneData, type SubjectRow, type TopicRow } from './karneDetay';
-import { round2 } from './lgs';
+import { round2, tamOturum } from './lgs';
 
 export interface AvgInfo {
   n: number; // deneme sayısı
@@ -95,8 +95,9 @@ export function averageKarneData(exams: DenemeExam[], results: DenemeResult[], s
     result: last.result,
     subjects,
     topics,
-    score: r2(mean(per.map((p) => p.score))),
-    totalNet: r2(mean(per.map((p) => p.totalNet))),
+    // Aşama 627: ortalama puan / toplam net yalnız bütün oturumlarına girdiği denemelerden
+    score: r2(mean(per.filter((p) => tamOturum(p.result)).map((p) => p.score))),
+    totalNet: r2(mean(per.filter((p) => tamOturum(p.result)).map((p) => p.totalNet))),
     clsAvgScore: r2(mean(per.map((p) => p.clsAvgScore))),
     kurumAvgScore: r2(mean(per.map((p) => p.kurumAvgScore))),
     kurumMaxScore: maxes.length ? Math.max(...maxes) : null,

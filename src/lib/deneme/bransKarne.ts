@@ -8,7 +8,7 @@
 //  Hız: tek geçişte Map ile kurulur (öğrenci × deneme döngüsünde arama yok).
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { fmtScore, round2 } from './lgs';
+import { fmtScore, oturumaGirdi, round2 } from './lgs';
 import { netVsKurumTone } from './sinifKarne';
 import { dateRange, dateTr, examShort } from './karneModel';
 import type { PdfBlock, PdfTone } from './karnePdf';
@@ -77,10 +77,12 @@ export function bransGelisim(
   for (const s of roster) rowMap.set(s.id, blank(s.id, s.name, s.no || ''));
   const noOf = new Map(roster.map((s) => [s.id, s.no || ''] as const));
 
+  // Aşama 627: dersin oturumu (denemeden); öğrenci o oturuma girmediyse neti '-' (0 değil)
+  const oturumOf = new Map(exams.map((e) => [e.id, e.subjects.find((x) => x.key === subject.key)?.session || ''] as const));
   for (const r of results) {
     const i = idx.get(r.examId);
     if (i === undefined) continue;
-    const net = r.stats?.subjects?.[subject.key]?.net;
+    const net = oturumaGirdi(r, { session: oturumOf.get(r.examId) || '' }) ? r.stats?.subjects?.[subject.key]?.net : undefined;
     let row = rowMap.get(r.studentId);
     if (!row) {
       row = blank(r.studentId, r.studentName, noOf.get(r.studentId) || r.optik?.number || '');

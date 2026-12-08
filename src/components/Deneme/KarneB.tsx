@@ -131,7 +131,8 @@ export const KazanimKartlari: React.FC<{ dersler: BirlesikDers[]; n: number }> =
 
 // =============================================================================== 2) Gelişim panosu
 const PuanGrafik: React.FC<{ g: GelisimPanoData; vurgu: RGB }> = ({ g, vurgu }) => {
-  const D = g.denemeler;
+  // Aşama 627: yarım (eksik oturumlu) puan çizgiye girmez; o denemede çizgi boşluk bırakır
+  const D = g.denemeler.map((d) => (d.tam ? d : { ...d, puan: null }));
   const n = D.length;
   const [kutu, gen] = useGenislik(520);
   const W = Math.max(280, gen);
@@ -268,8 +269,9 @@ export const GelisimPano: React.FC<{ data: GelisimPanoData }> = ({ data: g }) =>
   const last = D[n - 1];
   const prev = n >= 2 ? D[n - 2] : null;
   const dlt = last.puan !== null && prev && prev.puan !== null ? last.puan - prev.puan : null;
-  const first = D.find((d) => d.puan !== null);
-  const deg = first && last.puan !== null && n >= 2 ? last.puan - first.puan! : null;
+  // Aşama 627: değişim ilk ve son TAM denemeden (PDF ile aynı)
+  const tamlar = D.filter((d) => d.tam && d.puan !== null);
+  const deg = tamlar.length >= 2 ? tamlar[tamlar.length - 1].puan! - tamlar[0].puan! : null;
   const hedefP = g.hedef !== null && last.puan !== null ? Math.round((last.puan / g.hedef) * 100) : null;
   const kart = D.slice(-5);
   return (

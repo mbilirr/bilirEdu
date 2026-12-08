@@ -24,7 +24,8 @@ export interface PdfCtx {
 }
 
 export interface GelisimPanoData {
-  denemeler: Array<{ ad: string; kisa: string; tarih: string; puan: number | null; sinifOrt: number | null; sinifSira: string; kurumSira: string; toplamNet: number | null; netler: Array<string> }>;
+  /** Aşama 627: tam = bütün oturumlara girdi; yarım puan kartta görünür, çizgiye / değişime / ortalamaya girmez */
+  denemeler: Array<{ ad: string; kisa: string; tarih: string; puan: number | null; tam: boolean; sinifOrt: number | null; sinifSira: string; kurumSira: string; toplamNet: number | null; netler: Array<string> }>;
   hedef: number | null;
   ortalama: number | null;
   dersler: Array<{ ad: string; kisa: string; renk: RGB; soru: number; netler: Array<number | null>; sinifNetler: Array<number | null> }>;
@@ -344,7 +345,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     doc.setLineWidth(0.2);
     doc.roundedRect(x, y, w, h, 2.2, 2.2, 'FD');
   };
-  const scores = D.map((d) => d.puan);
+  const scores = D.map((d) => (d.tam ? d.puan : null)); // Aşama 627
   const valid = scores.filter((v): v is number => v !== null);
   const last = D[n - 1];
   const prev = n >= 2 ? D[n - 2] : null;
@@ -377,7 +378,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     const X = (i: number) => L + ((Rr - L) * i) / (n - 1);
     const Y = (v: number) => Bt - ((v - lo) / (hi - lo)) * (Bt - Tp);
     // alan dolgusu (öğrenci)
-    const pts = D.map((d, i) => (d.puan === null ? null : ([X(i), Y(d.puan)] as [number, number]))).filter((p): p is [number, number] => !!p);
+    const pts = D.map((d, i) => (d.puan === null || !d.tam ? null : ([X(i), Y(d.puan)] as [number, number]))).filter((p): p is [number, number] => !!p); // Aşama 627
     if (pts.length >= 2) {
       T.fill(tint(c.vurgu, 0.12));
       const rel: number[][] = [];
@@ -425,13 +426,13 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     doc.setLineWidth(0.8);
     T.draw(c.vurgu);
     for (let i = 1; i < n; i++) {
-      const a = D[i - 1].puan;
-      const b = D[i].puan;
+      const a = D[i - 1].tam ? D[i - 1].puan : null; // Aşama 627
+      const b = D[i].tam ? D[i].puan : null;
       if (a !== null && b !== null) doc.line(X(i - 1), Y(a), X(i), Y(b));
     }
     T.font(6, true);
     D.forEach((d, i) => {
-      if (d.puan === null) return;
+      if (d.puan === null || !d.tam) return; // Aşama 627
       T.fill([255, 255, 255]);
       T.draw(c.vurgu);
       doc.setLineWidth(0.45);
@@ -488,8 +489,9 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
   };
   const dlt = last.puan !== null && prev?.puan !== null && prev ? last.puan - prev.puan! : null;
   stat(0, 'Son puan', fmt1(last.puan), c.vurgu, dlt === null ? last.ad : `Önceki denemeye göre ${dlt >= 0 ? '+' : '-'}${fmt1(Math.abs(dlt))}`, tint(c.vurgu, 0.07));
-  const first = D.find((d) => d.puan !== null);
-  const deg = first && last.puan !== null && n >= 2 ? last.puan - first.puan! : null;
+  // Aşama 627: değişim ilk ve son TAM denemeden (yarım puan değişime girmez)
+  const tamlar = D.filter((d) => d.tam && d.puan !== null);
+  const deg = tamlar.length >= 2 ? tamlar[tamlar.length - 1].puan! - tamlar[0].puan! : null;
   stat(1, 'Ortalama puan', fmt1(g.ortalama), FG, deg === null ? `${n} deneme` : `${n} denemede ${deg >= 0 ? '+' : '-'}${fmt1(Math.abs(deg))} değişim`, [248, 250, 252]);
   if (g.hedef !== null && last.puan !== null) {
     const p = Math.round((last.puan / g.hedef) * 100);

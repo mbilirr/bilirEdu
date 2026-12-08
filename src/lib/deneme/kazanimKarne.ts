@@ -12,7 +12,7 @@
 //  * Madde analizi: soru başına doğru/yanlış/boş, şık dağılımı (çeldirici), kurum farkı, ayırt edicilik.
 // ============================================================================
 import type { BankRow, DenemeExam, DenemeResult } from '../../services/denemeService';
-import { examScoring, markOf, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
+import { dersSonucu, examScoring, markOf, ortalamaNeti, ortalamaPuani, oturumaGirdi, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
 import { LEVEL_INFO, levelOf, topicLabels } from './analiz';
 import { bankSubjectKey, codeKey, isBadKonu } from './kazanimBank';
 
@@ -150,6 +150,7 @@ export function kazanimTracking(exams: DenemeExam[], results: DenemeResult[], su
     for (const ex of used) {
       if (!ex.subjects.some((s) => s.key === sub.key)) continue;
       const r = rByExam.get(ex.id)!;
+      if (!oturumaGirdi(r, sub)) continue; // Aşama 627: girmediği oturumun soruları kazanımda 'boş' sayılmaz
       const ans = r.answers[sub.key] || '';
       order.push(ex.id);
       (ex.questions[sub.key] || []).forEach((q: ExamQuestion, i: number) => {
@@ -228,7 +229,7 @@ export function kazanimTracking(exams: DenemeExam[], results: DenemeResult[], su
       row.status = statusOf(row.rate, row.lastRate);
       row.lostNet = round2(row.lostNet);
       row.lostPoints = round2(row.lostNet * sub.coef * lastScoring.perWeighted);
-      row.perExamLoss = examCount ? round2(row.lostPoints / examCount) : 0;
+      row.perExamLoss = order.length ? round2(row.lostPoints / order.length) : 0; // Aşama 627: yalnız dersin oturumuna girdiği denemeler
       row.fewData = row.questions < 3;
     }
     // Kazanım bankasından sorulmamış kazanımlar (yalnızca kodlu kazanımlar eşleşebildiğinde)
@@ -439,7 +440,7 @@ export function selectedAverages(exams: DenemeExam[], results: DenemeResult[], s
   if (!used.length) return null;
   const rows: AverageRow[] = [];
   for (const s of subjects) {
-    const xs = used.map((e) => ({ e, r: rByExam.get(e.id)!, x: rByExam.get(e.id)!.stats.subjects?.[s.key] })).filter((v) => !!v.x);
+    const xs = used.map((e) => ({ e, r: rByExam.get(e.id)!, x: dersSonucu(rByExam.get(e.id)!, s) })).filter((v) => !!v.x); // Aşama 627
     if (!xs.length) continue;
     const nets = xs.map((v) => v.x!.net);
     const cls = xs
@@ -463,7 +464,8 @@ export function selectedAverages(exams: DenemeExam[], results: DenemeResult[], s
       rate: d + y + b ? Math.round((d / (d + y + b)) * 100) : 0,
     });
   }
-  const scored = used.map((e) => ({ e, s: rByExam.get(e.id)!.score })).filter((v): v is { e: DenemeExam; s: number } => typeof v.s === 'number');
+  // Aşama 627: yarım (eksik oturumlu) puan ortalamaya, en iyi / en kötüye ve değişime girmez
+  const scored = used.map((e) => ({ e, s: ortalamaPuani(rByExam.get(e.id)!) })).filter((v): v is { e: DenemeExam; s: number } => typeof v.s === 'number');
   const clsScores = used
     .map((e) => {
       const r = rByExam.get(e.id)!;
@@ -476,7 +478,7 @@ export function selectedAverages(exams: DenemeExam[], results: DenemeResult[], s
   return {
     n: used.length,
     rows,
-    totalNet: round2(avgOf(used.map((e) => rByExam.get(e.id)!.totalNet ?? 0)) ?? 0),
+    totalNet: round2(avgOf(used.map((e) => ortalamaNeti(rByExam.get(e.id)!)).filter((v): v is number => v !== null)) ?? 0), // Aşama 627
     score: scored.length ? round2(avgOf(scored.map((v) => v.s))!) : null,
     clsScore: clsScores.length ? round2(avgOf(clsScores)!) : null,
     kurumScore: kurScores.length ? round2(avgOf(kurScores)!) : null,
@@ -566,12 +568,15 @@ export const fmtDisc = (d: number | null) => (d === null ? '-' : d.toFixed(2).re
 /**
  * Soru analizi. `results`: incelenen grup (sınıf ya da kurum), `allResults`: kurumun bütün sonuçları (karşılaştırma için).
  */
-export function itemAnalysis(exam: DenemeExam, results: DenemeResult[], allResults: DenemeResult[]): ItemSubject[] {
+export function itemAnalysis(exam: DenemeExam, resultsHam: DenemeResult[], allResultsHam: DenemeResult[]): ItemSubject[] {
   const out: ItemSubject[] = [];
-  const isGroup = results.length !== allResults.length;
+  const isGroup = resultsHam.length !== allResultsHam.length;
   for (const s of exam.subjects) {
     const qs = exam.questions[s.key] || [];
     if (!qs.length) continue;
+    // Aşama 627: oturuma girmeyenler sorunun paydasına girmez ('çok boş bırakılmış' ve oranlar yalnız girenlerden)
+    const results = resultsHam.filter((r) => oturumaGirdi(r, s));
+    const allResults = allResultsHam.filter((r) => oturumaGirdi(r, s));
     // şıklar: anahtarda ya da cevaplarda E varsa E de gösterilir
     const letters = new Set(['A', 'B', 'C', 'D']);
     for (const q of qs) if (q.answer === 'E') letters.add('E');

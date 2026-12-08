@@ -6,7 +6,7 @@
 // Bütün hesaplar kayıtlı cevaplar ve deneme özetlerinden yapılır; yeni veri ya da SQL gerekmez.
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { markOf, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
+import { dersSonucu, markOf, ortalamaNeti, ortalamaPuani, oturumaGirdi, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
 import { topicLabels } from './analiz';
 import { NO_TOPIC, codeCompare, kazKey, shortKazanim } from './kazanimKarne';
 
@@ -98,11 +98,12 @@ export function classCombined(examsAll: DenemeExam[], results: DenemeResult[], s
 
   const perExam: ClassExamRow[] = exams.map((e) => {
     const rs = byExam.get(e.id) || [];
-    const scores = rs.map((r) => r.score).filter((v): v is number => typeof v === 'number');
+    // Aşama 627: sınıf ortalaması deneme özetiyle aynı kural (289): yarım puan ve girilmeyen oturumun dersi ortalamaya girmez
+    const scores = rs.map(ortalamaPuani).filter((v): v is number => v !== null);
     const avgNet: Record<string, number | null> = {};
     const kurumNet: Record<string, number | null> = {};
     for (const s of subs) {
-      const v = avgOf(rs.map((r) => r.stats.subjects?.[s.key]?.net).filter((x): x is number => typeof x === 'number'));
+      const v = avgOf(rs.map((r) => dersSonucu(r, s)?.net).filter((x): x is number => typeof x === 'number'));
       avgNet[s.key] = v === null ? null : round2(v);
       const k = e.summary.avgNet?.[s.key];
       kurumNet[s.key] = typeof k === 'number' ? k : null;
@@ -119,7 +120,7 @@ export function classCombined(examsAll: DenemeExam[], results: DenemeResult[], s
       n: rs.length,
       avgScore: avgScore === null ? null : round2(avgScore),
       avgTotalNet: (() => {
-        const v = avgOf(rs.map((r) => r.totalNet).filter((x): x is number => typeof x === 'number'));
+        const v = avgOf(rs.map(ortalamaNeti).filter((x): x is number => x !== null)); // Aşama 627
         return v === null ? null : round2(v);
       })(),
       maxScore: scores.length ? Math.max(...scores) : null,
@@ -156,8 +157,9 @@ export function classCombined(examsAll: DenemeExam[], results: DenemeResult[], s
         sMap.set(r.studentId, s);
       }
       s.name = r.studentName || s.name;
-      s.scores[i] = typeof r.score === 'number' ? r.score : null;
-      s.nets[i] = typeof r.totalNet === 'number' ? r.totalNet : null;
+      // Aşama 627: yarım puan öğrencinin ortalamasına, ilk/son değişimine ve 'en çok düşen'e girmez ('-' = sıralama dışı)
+      s.scores[i] = ortalamaPuani(r);
+      s.nets[i] = ortalamaNeti(r);
     }
   });
   const students = Array.from(sMap.values());
@@ -337,6 +339,7 @@ export function kazanimClassHeat(examsAll: DenemeExam[], results: DenemeResult[]
         row.questions++;
         row._ex.add(ex.id);
         for (const r of rs) {
+          if (!oturumaGirdi(r, sub)) continue; // Aşama 627: girmediği oturumun sorusu ısı haritasında 'boş' sayılmaz
           const ck = classKeyOf(r);
           const m = markOf((r.answers[sub.key] || '')[i], q);
           const cell = (row.cells[ck] = row.cells[ck] || newCell());

@@ -12,7 +12,7 @@ import { LEVEL_INFO, levelOf } from './analiz';
 import { isBadKonu } from './kazanimBank';
 import { LGS_YEARS, isLgsExam, lgsPercentileFor, lgsPercentiles, type LgsPercentile } from './lgsYuzdelik';
 import { NO_TOPIC, kazanimTracking, suggestedQuestionCount, type KazRow, type KazSubject } from './kazanimKarne';
-import { oturumaGirdi } from './lgs';
+import { dersSonucu, ortalamaPuani, oturumaGirdi, tamOturum } from './lgs';
 import { dersRengi, kisaAd } from './tekSayfaKarne';
 
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -157,7 +157,8 @@ export function veliKarneData(examsAll: DenemeExam[], results: DenemeResult[], t
   const lastExam = exams[exams.length - 1];
   const last = rByExam.get(lastExam.id)!;
   const prev = exams.length > 1 ? rByExam.get(exams[exams.length - 2].id) : undefined;
-  const scores = exams.map((e) => rByExam.get(e.id)!.score).filter((v): v is number => typeof v === 'number');
+  // Aşama 627: ortalama, değişim, yüzdelik ve gidişat yalnız bütün oturumlarına girdiği denemelerden (yarım puan karnede yazılır)
+  const scores = exams.map((e) => ortalamaPuani(rByExam.get(e.id)!)).filter((v): v is number => v !== null);
   const clsOf = (e: DenemeExam, r: DenemeResult) => (r.classId ? (e.summary.classes || {})[r.classId]?.avgScore ?? null : null);
   const subs = subjects.filter((s) => exams.some((e) => e.subjects.some((x) => x.key === s.key)));
   const tracking: KazSubject[] = kazanimTracking(exams, results, subs);
@@ -185,8 +186,10 @@ export function veliKarneData(examsAll: DenemeExam[], results: DenemeResult[], t
       };
     });
   const lgsYear = LGS_YEARS.find((c) => !c.estimate);
-  const lgs = isLgsExam(lastExam) && lgsYear ? lgsPercentileFor(last.score, lgsYear) : null;
-  const change = prev && typeof prev.score === 'number' && typeof last.score === 'number' ? round2(last.score - prev.score) : null;
+  const lgs = isLgsExam(lastExam) && lgsYear && tamOturum(last) ? lgsPercentileFor(last.score, lgsYear) : null;
+  const lastP = ortalamaPuani(last);
+  const prevP = prev ? ortalamaPuani(prev) : null;
+  const change = lastP !== null && prevP !== null ? round2(lastP - prevP) : null;
   const rank = last.stats.rank ? { cls: last.stats.rank.cls, clsCount: last.stats.rank.clsCount, overall: last.stats.rank.overall, overallCount: last.stats.rank.overallCount } : null;
   const parts: string[] = [`Son denemede (${lastExam.name}) ${typeof last.score === 'number' ? `${String(round2(last.score)).replace('.', ',')} puan aldı` : 'sonucu var'}`];
   if (rank) parts.push(`sınıfında ${rank.clsCount} öğrenci arasında ${rank.cls}. oldu`);
@@ -196,15 +199,15 @@ export function veliKarneData(examsAll: DenemeExam[], results: DenemeResult[], t
     exams,
     lastExam,
     last,
-    prevScore: prev && typeof prev.score === 'number' ? prev.score : null,
+    prevScore: lastP !== null ? prevP : null, // Aşama 627
     change,
     avgScore: avg === null ? null : round2(avg),
     clsAvg: clsOf(lastExam, last),
     kurumAvg: typeof lastExam.summary.avgScore === 'number' ? lastExam.summary.avgScore : null,
     rank,
     lgs,
-    lgsAll: isLgsExam(lastExam) ? lgsPercentiles(last.score) : [],
-    trend: exams.slice(-5).map((e) => ({ exam: e, score: rByExam.get(e.id)!.score, clsAvg: clsOf(e, rByExam.get(e.id)!) })),
+    lgsAll: isLgsExam(lastExam) && tamOturum(last) ? lgsPercentiles(last.score) : [], // Aşama 627
+    trend: exams.slice(-5).map((e) => ({ exam: e, score: ortalamaPuani(rByExam.get(e.id)!), clsAvg: clsOf(e, rByExam.get(e.id)!) })),
     strong: pickDiverse(konular.strong, 3),
     improve: pickDiverse(konular.improve, 3),
     dersler,
@@ -370,17 +373,18 @@ export function kurumOzet(examsAll: DenemeExam[], results: DenemeResult[], stude
   const regCount = active.length;
   const perExam: KurumExamRow[] = exams.map((e) => {
     const rs = byExam.get(e.id) || [];
-    const sc = rs.map((r) => r.score).filter((v): v is number => typeof v === 'number');
+    // Aşama 627: kurum özeti deneme özetiyle aynı kural (yarım puan ve girilmeyen ders ortalamaya / banda girmez)
+    const sc = rs.map(ortalamaPuani).filter((v): v is number => v !== null);
     const avgNet: Record<string, number | null> = {};
     for (const s of subs) {
-      const v = avgOf(rs.map((r) => r.stats.subjects?.[s.key]?.net).filter((x): x is number => typeof x === 'number'));
+      const v = avgOf(rs.map((r) => dersSonucu(r, s)?.net).filter((x): x is number => typeof x === 'number'));
       avgNet[s.key] = v === null ? null : round2(v);
     }
     let bands: number[] | null = null;
     if (isLgsExam(e) && lgsCurve) {
       bands = LGS_BANDS.map(() => 0);
       for (const r of rs) {
-        const b = bandOf(typeof r.score === 'number' ? r.score : null);
+        const b = bandOf(ortalamaPuani(r));
         if (b >= 0) bands[b]++;
       }
     }
@@ -412,7 +416,7 @@ export function kurumOzet(examsAll: DenemeExam[], results: DenemeResult[], stude
     const rs = results.filter((r) => (r.classId || '-') === id);
     const per = exams.map((e) => {
       const list = rs.filter((r) => r.examId === e.id);
-      const sc = list.map((r) => r.score).filter((v): v is number => typeof v === 'number');
+      const sc = list.map(ortalamaPuani).filter((v): v is number => v !== null); // Aşama 627
       const a = avgOf(sc);
       // denemedeki sıra (deneme özetindeki sınıf ortalamalarına göre)
       const order = Object.entries(e.summary.classes || {})
@@ -437,7 +441,7 @@ export function kurumOzet(examsAll: DenemeExam[], results: DenemeResult[], stude
       change: valid.length >= 2 ? round2(valid[valid.length - 1].avg! - valid[0].avg!) : null,
       avgRank: ranks.length ? round2(avgOf(ranks)!) : null,
       rank: 0,
-      top1: isLgsExam(lastExam) ? lastRs.filter((r) => bandOf(typeof r.score === 'number' ? r.score : null) === 0).length : 0,
+      top1: isLgsExam(lastExam) ? lastRs.filter((r) => bandOf(ortalamaPuani(r)) === 0).length : 0,
     };
   });
   const withData = classes.filter((c) => c.avgScore !== null).sort((a, b) => (b.avgScore ?? 0) - (a.avgScore ?? 0));

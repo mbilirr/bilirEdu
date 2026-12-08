@@ -4,7 +4,7 @@
 // ============================================================================
 import type { DenemeExam, DenemeResult, KarneEtut } from '../../services/denemeService';
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from './analiz';
-import { examScoring, fmtNet, kitapcikEtiketi, fmtScore, puanAdi, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
+import { dersSonucu, examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, puanAdi, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
 import type { PdfBlock, PdfTone } from './karnePdf';
 import { examKarneData, percentile } from './karneDetay';
 import { averageKarneData, type KarneData } from './karneOrtalama';
@@ -128,6 +128,8 @@ export function examKarneBlocks(data: KarneData, studentName: string, className:
   const { exam, subjects, topics, rank } = data;
   // Aşama 92: ortalama karne (D / Y / B ortalamadır; cevap çizelgesi yoktur)
   const avg = data.avg;
+  // Aşama 627: yarım puan (bir oturuma girmedi) sınıfla kıyaslanmaz, yüzdeliğe çevrilmez (ekranla aynı)
+  const yarim = !avg && !tamOturum(data.result);
   const N = (v: number) => (avg ? fmtNet(v) : v);
   const pct = percentile(rank);
   const clsTotal = subjects.reduce((a, s) => a + (s.clsAvgNet ?? 0), 0);
@@ -140,7 +142,7 @@ export function examKarneBlocks(data: KarneData, studentName: string, className:
   ];
   if (pct !== null) side.push(['Kurum içi yüzdelik', `%${pct}`]);
   // Aşama 51: geçmiş LGS yıllarına göre Türkiye geneli yüzdelik tahmini
-  const lgsP = isLgsExam(exam) ? lgsPercentiles(data.score) : [];
+  const lgsP = isLgsExam(exam) && !yarim ? lgsPercentiles(data.score) : [];
   const lgsBlocks: PdfBlock[] = lgsP.length
     ? [
         {
@@ -175,7 +177,7 @@ export function examKarneBlocks(data: KarneData, studentName: string, className:
         { label: avg ? 'Ort. yanlış' : 'Yanlış', value: String(N(data.totals.y)), sub: '3 yanlış 1 doğruyu götürür', tone: 'danger' },
         { label: avg ? 'Ort. boş' : 'Boş', value: String(N(data.totals.b)), tone: 'muted' },
         ...(data.clsAvgScore !== null
-          ? [{ label: 'Sınıf ort. puan', value: fmtScore(data.clsAvgScore), sub: `Fark ${diff(data.score, data.clsAvgScore, fmtScore)}`, tone: 'info' as const }]
+          ? [{ label: 'Sınıf ort. puan', value: fmtScore(data.clsAvgScore), sub: `Fark ${diff(yarim ? null : data.score, data.clsAvgScore, fmtScore)}`, tone: 'info' as const }]
           : []),
       ],
     },
@@ -303,7 +305,8 @@ export function studentKarneBlocks(inp: StudentKarneInput): PdfBlock[] {
   const rByExam = new Map(inp.results.map((r) => [r.examId, r]));
   const subs = usedSubjects(exams);
   const last = exams.length ? rByExam.get(exams[exams.length - 1].id) || null : null;
-  const scores = exams.map((e) => rByExam.get(e.id)?.score ?? null);
+  // Aşama 627: ortalama yalnız bütün oturumlarına girdiği denemelerden (ekran KarneViews ile aynı işlev)
+  const scores = exams.map((e) => { const r = rByExam.get(e.id); return r ? ortalamaPuani(r) : null; });
   const valid = scores.filter((s): s is number => s !== null);
   const avg = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
   const gap = targetGap(last?.score ?? null, inp.target, examScoring(exams[exams.length - 1])); // Aşama 271
@@ -380,12 +383,14 @@ export function gelisimPanoData(exams: DenemeExam[], rByExam: Map<string, Deneme
         kisa: kisa[i],
         tarih: dateTr(e.examDate).slice(0, 5),
         puan: r.score,
+        tam: tamOturum(r), // Aşama 627
         sinifOrt: cls(e)?.avgScore ?? null,
         sinifSira: rk ? `${rk.cls}/${rk.clsCount}` : '-',
         kurumSira: rk ? `${rk.overall}/${rk.overallCount}` : '-',
         toplamNet: r.totalNet,
         netler: subs.map((s) => {
-          const x = r.stats.subjects?.[s.key];
+          const x = dersSonucu(r, s); // Aşama 627: girmediği oturumun dersi '0/0/0' değil 'girmedi'
+          if (!x && r.stats.subjects?.[s.key]) return 'girmedi';
           return x ? `${x.d}/${x.y}/${fmtNet(x.net)}` : '-';
         }),
       };
@@ -395,7 +400,7 @@ export function gelisimPanoData(exams: DenemeExam[], rByExam: Map<string, Deneme
       kisa: s.short,
       renk: dersRengi(s.key, i),
       soru: s.count,
-      netler: exams.map((e) => rByExam.get(e.id)?.stats.subjects?.[s.key]?.net ?? null),
+      netler: exams.map((e) => { const r = rByExam.get(e.id); return r ? dersSonucu(r, s)?.net ?? null : null; }), // Aşama 627: girmediyse çizgide boşluk
       sinifNetler: exams.map((e) => {
         const v = cls(e)?.avgNet?.[s.key];
         return typeof v === 'number' ? v : null;
