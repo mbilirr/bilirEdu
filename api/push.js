@@ -498,11 +498,54 @@ async function tickNoAttendance(now, deadline) {
       await sendToUsers(
         tch,
         { title: 'Etüt yoklaması alınmadı', body: `${shortTr(e.date)} ${etutLine(e)} — yoklamayı girmeyi unutmayın.`, url: '/#/teacher/etuts', tag: `noatt-${e.id}` },
-        { dedupe: `etut-noatt:${e.id}`, deadline, policy: ['yoklama', 'ogretmen'] }
+        { dedupe: `etut-noatt:${e.id}`, deadline, policy: ['yoklama_eksik', 'ogretmen'] } // Aşama 631: kendi izin satırı
       )
     );
+    await ogretmeneYoklamaSms(e); // Aşama 631
   }
   return out;
+}
+
+// Aşama 631: etüt yoklaması alınmadıysa etüdün öğretmen(ler)ine SMS (e-posta değil), telefon bildirimiyle aynı turda.
+// İzin: Bildirim izinleri › "Etüt yoklaması alınmadı" › Öğretmen › SMS (varsayılan açık). Etüt başına bir kez (sms_log).
+// Telefon korumalı teacher_contacts'tan; dış (kayıtsız) etüt öğretmeninin telefonu yok. Dondurulmuş kurumda gitmez.
+let smsModCache;
+async function smsMod() {
+  if (smsModCache === undefined) {
+    try {
+      smsModCache = await import('./_sms.js');
+    } catch (err) {
+      console.error('[push] api/_sms.js yüklenemedi:', err && err.message);
+      smsModCache = null;
+    }
+  }
+  return smsModCache;
+}
+async function ogretmeneYoklamaSms(e) {
+  try {
+    const pm = await policyMod();
+    const sm = await smsMod();
+    if (!pm || !sm || !sm.smsConfigured()) return;
+    if (!pm.allowed(await pm.loadPolicy(rest), 'yoklama_eksik', 'ogretmen', 'sms')) return;
+    const ids = uniq(e.teacherIds).filter((id) => !id.startsWith('ext-'));
+    if (!ids.length) return;
+    const ogretmenler = (await rest(`teachers?select=id,kurum_id,status&id=in.${inList(ids)}`, { token: 'service' })) || [];
+    const acik = [];
+    for (const t of ogretmenler) {
+      if (t.status && t.status !== 'approved') continue;
+      if (t.kurum_id && (await dondurma.kurumDondurulmus(okuServis, t.kurum_id))) continue;
+      acik.push(String(t.id));
+    }
+    if (!acik.length) return;
+    const tel = (await rest(`teacher_contacts?select=teacher_id,phone&teacher_id=in.${inList(acik)}`, { token: 'service' })) || [];
+    const text = `Etüt yoklaması girilmedi: ${shortTr(e.date)} ${etutLine(e)}. Lütfen yoklamayı girin: https://www.biliredu.com`.slice(0, 300);
+    const jobs = tel.filter((r) => r && r.phone).map((r) => ({ event: 'etut-noatt-ogretmen', refId: String(e.id), role: 'ogretmen', phone: String(r.phone), text, once: true }));
+    if (!jobs.length) return;
+    const r = await sm.dispatchSms(rest, jobs);
+    if (r.errors && r.errors.length) console.error('[sms] yoklama alınmadı', r.errors.join(' | '));
+  } catch (err) {
+    console.error('[push] yoklama SMS hatası', err && err.message); // bildirim turu etkilenmez
+  }
 }
 
 async function homeworkPending(hw) {

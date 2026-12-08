@@ -6,7 +6,7 @@
 // Sunucudaki kopya: api/_notifyPolicy.js — kategori / kanal listesi iki dosyada AYNI tutulmalıdır.
 // ============================================================================
 
-export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep' | 'iletilemedi' | 'kocluk'; // Aşama 620: kocluk // Aşama 511: ulaşmayan e-posta · Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
+export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep' | 'iletilemedi' | 'kocluk' | 'yoklama_eksik'; // Aşama 631: yoklama_eksik // Aşama 620: kocluk // Aşama 511: ulaşmayan e-posta · Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
 export type PolicyRecipient = 'ogrenci' | 'veli' | 'ogretmen';
 export type PolicyChannel = 'email' | 'push' | 'sms' | 'whatsapp';
 
@@ -42,15 +42,22 @@ export const POLICY_CATEGORIES: {
     id: 'etut',
     label: 'Etüt',
     hint: 'Yeni etüt, değişiklik, iptal, etüt hatırlatması',
-    hints: { veli: 'Etüt bilgisi SMS: etüt tanımlandıktan 15 dk sonra; ileri tarihe kopyalanan / tekrarlanan etütte etüt günü (başlangıçtan 1 saat önce)' }, // Aşama 626
+    hints: { veli: 'Veliye etüt bilgisi (e-posta ve SMS aynı anda): etüt tanımlandıktan 15 dk sonra; ileri tarihe kopyalanan / tekrarlanan etütte etüt günü (başlangıçtan 1 saat önce)' }, // Aşama 626 · Aşama 631: e-posta da
     channels: { ogrenci: ['email', 'push', 'sms', 'whatsapp'], veli: ['email', 'sms', 'whatsapp'], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
   },
   {
     id: 'yoklama',
     label: 'Yoklama hatırlatması', // Aşama 230 · Aşama 391: ders yoklaması hatırlatması "Ders yoklaması" satırına taşındı
-    hint: 'Etüt yoklama bağlantısı ve "etüt yoklaması alınmadı" hatırlatması (öğretmene)',
-    hints: { veli: 'Etüt bitince 5 dk sonra "Gelmedi" / "Geç kaldı" olan öğrencinin velisine SMS' }, // Aşama 626
-    channels: { ogrenci: [], veli: ['sms'], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
+    hint: 'Etüt yoklama bağlantısı (öğretmene) ve idareye günlük etüt yoklama özeti', // Aşama 631: "alınmadı" hatırlatması kendi satırında
+    hints: { veli: 'Etüt bitince 5 dk sonra "Gelmedi" / "Geç kaldı" olan öğrencinin velisine (e-posta ve SMS aynı anda)' }, // Aşama 626 · Aşama 631: e-posta da
+    channels: { ogrenci: [], veli: ['email', 'sms'], ogretmen: ['email', 'push', 'sms', 'whatsapp'] },
+  },
+  // Aşama 631: öğretmen etüt yoklamasını girmediyse etüdün öğretmenine SMS (e-posta yok), varsayılan açık
+  {
+    id: 'yoklama_eksik',
+    label: 'Etüt yoklaması alınmadı',
+    hint: 'Etüt bitişinden 15 dk sonra yoklama girilmemişse etüdün öğretmenine SMS ve telefon bildirimi (e-posta gitmez)',
+    channels: { ogrenci: [], veli: [], ogretmen: ['push', 'sms'] },
   },
   // Aşama 223: ders yoklamasından veliye gün sonu tek özet (varsayılan kapalı) · Aşama 231: ders sonu bildirimi · Aşama 232: devamsızlık sınırı uyarısı
   // Aşama 391: ders programı yoklamasının bütün gönderimleri tek satırda (veli + öğretmen / idare)
@@ -153,7 +160,8 @@ export function defaultPolicy(): NotificationPolicy {
     out[c.id] = { ogrenci: {}, veli: {}, ogretmen: {} };
     for (const r of POLICY_RECIPIENTS) {
       for (const ch of c.channels[r.id]) {
-        out[c.id][r.id][ch] = c.id === 'talep' ? ch === 'sms' || ch === 'push' : r.id !== 'veli' && (ch === 'email' || ch === 'push'); // Aşama 456: talepte SMS açık, e-posta kapalı başlar
+        // Aşama 456: talepte SMS açık, e-posta kapalı başlar · Aşama 631: "Etüt yoklaması alınmadı" da SMS + bildirim açık
+        out[c.id][r.id][ch] = c.id === 'talep' || c.id === 'yoklama_eksik' ? ch === 'sms' || ch === 'push' : r.id !== 'veli' && (ch === 'email' || ch === 'push');
       }
     }
   }
@@ -170,6 +178,7 @@ export function normalizePolicy(raw: unknown): NotificationPolicy {
         let v = src?.[c.id]?.[r.id]?.[ch];
         // Aşama 391: eski kayıtta ders yoklaması hatırlatması "Yoklama hatırlatması" izniyle gidiyordu; seçim korunur
         if (v === undefined && c.id === 'devamsizlik' && r.id === 'ogretmen' && ch === 'push') v = src?.yoklama?.ogretmen?.push;
+        if (v === undefined && c.id === 'yoklama_eksik' && r.id === 'ogretmen' && ch === 'push') v = src?.yoklama?.ogretmen?.push; // Aşama 631
         if (typeof v === 'boolean') base[c.id][r.id][ch] = v;
       }
     }

@@ -74,7 +74,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet', 'odev-sonuc-veli']); // Aşama 624: ödev sonucu (öğrenci + sonuç başına bir kez) // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet', 'odev-sonuc-veli', 'etut-veli-bilgi', 'etut-veli-yoklama']); // Aşama 631: veli etüt e-postaları bir kez // Aşama 624: ödev sonucu (öğrenci + sonuç başına bir kez) // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -1513,7 +1513,7 @@ async function ogretmenTelefonlari(emails) {
   }
   return out;
 }
-const ETUT_VELI_GECIKMELI = new Set(['etut-created', 'etut-scheduled']); // Aşama 626
+const ETUT_VELI_GECIKMELI = new Set(['etut-created', 'etut-scheduled']); // Aşama 626: veli SMS'i · Aşama 631: veli e-postası da actionEtutVeliSms'te
 async function sendPolicySms(items, policy) {
   const pm = await policyMod();
   const sm = await smsMod();
@@ -2517,7 +2517,7 @@ async function applyMailPolicy(items, sms) {
     const cat = MAIL_EVENT_CATEGORY[it.event];
     const role = it.role === 'ogrenci' ? 'ogrenci' : it.role === 'veli' ? 'veli' : 'ogretmen';
     if (allowed(policy, cat, role, 'email')) out.push(it);
-    if (cat && role === 'ogrenci' && it.studentId && !it.noVeliCopy && allowed(policy, cat, 'veli', 'email')) veliFor.push(it);
+    if (cat && role === 'ogrenci' && it.studentId && !it.noVeliCopy && !ETUT_VELI_GECIKMELI.has(it.event) && allowed(policy, cat, 'veli', 'email')) veliFor.push(it); // Aşama 631: yeni etütte veli e-postası SMS'le birlikte (15 dk sonra)
   }
   if (veliFor.length) {
     const map = await studentParentsMap(veliFor.map((it) => it.studentId));
@@ -5439,6 +5439,8 @@ async function actionDersVeliDers(req, deadline) {
 // Zamanı ve kimin beklediğini veritabanı söyler (etut_veli_sms_tara). Dönen her kayıt (gönderilsin ya da izin kapalı,
 // telefon yok, kurum dondurulmuş olsun) işaretlenir; böylece zamanlayıcı aynı işi tekrar tekrar sormaz.
 // SMS'te öğrenci adı yok (kural); aynı numaraya aynı etüt için tek SMS (kardeşler).
+// Aşama 631: veli E-POSTASI da aynı zamanda gider (izin: Etüt / Yoklama hatırlatması › Veli › E-posta, aç/kapa).
+// Öğretmen e-postası ve öğretmen SMS'i değişmedi: ikisi birlikte (deliver → sendPolicySms) eski zamanında gider.
 function etutVeliBilgiSms(e, url) {
   const konu = clean(e.konu).slice(0, 60);
   const yer = clean(e.yer).slice(0, 40);
@@ -5447,6 +5449,101 @@ function etutVeliBilgiSms(e, url) {
 function etutVeliYoklamaSms(y, status) {
   const saat = clean(y.saat);
   return `Öğrenciniz bugün${saat ? ` saat ${saat}` : ''} ${clean(y.ders)} etüdüne ${status === 'late' ? 'geç kaldı' : 'gelmedi'}. Bilgi için okul idaresiyle görüşebilirsiniz.`.slice(0, 300);
+}
+// Aşama 631: veliye etüt bilgisi (öğrenciye giden etüt e-postasının veli kopyası) ve etüt devamsızlığı e-postası.
+// Kurum başına tek gönderim, gönderen "<Kurum> Yönetim" (601). Dönen: hepsi bitti mi (süre yetmediyse false).
+async function etutVeliEpostalari({ bilgi, yoklama, veliler, kurumAcik, url, deadline, out }) {
+  const kurumlar = new Map();
+  const ekle = (kid, it) => {
+    if (!kurumlar.has(kid)) kurumlar.set(kid, []);
+    kurumlar.get(kid).push(it);
+  };
+  const veliAdresleri = (sid) => {
+    const st = veliler.get(String(sid));
+    const seen = new Set();
+    return ((st && st.parents) || []).filter((p) => {
+      const em = String((p && p.email) || '').trim().toLowerCase();
+      if (!isEmail(em) || seen.has(em)) return false;
+      seen.add(em);
+      return true;
+    });
+  };
+  if (bilgi.length) {
+    const etutIds = bilgi.map((e) => String(e.etut_id));
+    const views = new Map();
+    for (const row of (await restEtuts(`id=in.${inList(etutIds)}`)) || []) if (row && row.id) views.set(String(row.id), etutView(row));
+    const people = views.size ? await loadEtutPeople([...views.values()].map((v) => ({ ...v, studentIds: [] }))) : null;
+    for (const e of bilgi) {
+      const kid = String(e.kurum_id || '');
+      const etut = views.get(String(e.etut_id));
+      if (!etut || !people || !(await kurumAcik(kid))) continue;
+      await etutMailBilgiBagla(etut);
+      const teachers = etut.teacherIds.map((id) => people.teacherOf(id, etut.teacherIds.length === 1 ? etut.teacherName : null)).filter(Boolean);
+      const teacherName = teachers.length ? teachers.map((t) => t.name).join(', ') : etut.teacherName || 'Öğretmen';
+      for (const sid of Array.isArray(e.ogrenciler) ? e.ogrenciler.map(String) : []) {
+        const st = veliler.get(sid);
+        if (!st) continue;
+        const ogr = {
+          event: 'etut-veli-bilgi',
+          refId: `${e.etut_id}|${sid}`, // kardeşler: her öğrencinin e-postası ayrı
+          refTitle: `${clean(etut.subject)} – ${clean(etut.topic)}`.slice(0, 200),
+          to: '',
+          toName: clean(st.name),
+          role: 'ogrenci',
+          studentId: sid,
+          smsYok: true, // SMS'i actionEtutVeliSms gönderdi
+          ...etutStudentMail(etut, { name: st.name }, teacherName, url),
+        };
+        for (const p of veliAdresleri(sid)) ekle(kid, veliCopy(ogr, p, clean(st.name)));
+      }
+    }
+  }
+  for (const y of yoklama) {
+    const kid = String(y.kurum_id || '');
+    if (!(await kurumAcik(kid))) continue;
+    const tarih = istanbulNow().date;
+    for (const k of Array.isArray(y.kayitlar) ? y.kayitlar : []) {
+      if (!k || !k.student_id) continue;
+      const sid = String(k.student_id);
+      const st = veliler.get(sid);
+      if (!st) continue;
+      const ad = clean(st.name);
+      const durum = k.status === 'late' ? 'etüde geç kaldı' : 'etüde gelmedi';
+      const subject = `Etüt devamsızlığı: ${ad} – ${trDate(tarih)}`;
+      for (const p of veliAdresleri(sid)) {
+        const who = clean(p.name) || 'Sayın Veli';
+        ekle(kid, {
+          event: 'etut-veli-yoklama',
+          refId: `${y.etut_id}|${sid}`,
+          refTitle: subject,
+          to: String(p.email).trim(),
+          toName: `${who} (${ad} velisi)`.slice(0, 120),
+          role: 'veli',
+          smsYok: true,
+          subject,
+          ...layout({
+            heading: 'Etüt devamsızlığı',
+            greeting: `${who},`,
+            intro: `${ad} bugün (${trDate(tarih)})${clean(y.saat) ? ` saat ${clean(y.saat)}` : ''} ${clean(y.ders)} ${durum}.`,
+            rows: [['Etüt', clean(y.ders)], ['Saat', clean(y.saat)], ['Durum', k.status === 'late' ? 'Geç kaldı' : 'Gelmedi']],
+            buttonLabel: 'Sisteme git',
+            url,
+            footer: 'Bu bilgi etüt bitince bir kez gönderilir. Bir yanlışlık olduğunu düşünüyorsanız okul idaresiyle görüşün.',
+          }),
+        });
+      }
+    }
+  }
+  let tamam = true;
+  for (const [kurumId, items] of kurumlar) {
+    if (Date.now() > deadline) return false;
+    const owner = { authId: null, name: '', email: '', kurumId };
+    const sender = await resolveSender(owner, { etutYonetim: 'hep' }); // Aşama 601: "<Kurum> Yönetim"
+    const summary = await deliver(sender, owner, items, deadline);
+    out.eposta = (out.eposta || 0) + ((summary && summary.sent) || 0);
+    if (summary && (summary.remaining || 0) > 0) tamam = false;
+  }
+  return tamam;
 }
 async function actionEtutVeliSms(req, deadline) {
   const out = { bilgi: 0, yoklama: 0, sms: 0, failed: 0, limited: 0 };
@@ -5466,6 +5563,8 @@ async function actionEtutVeliSms(req, deadline) {
   const smsHazir = !!(pm && sm && sm.smsConfigured());
   const bilgiIzin = smsHazir && pm.allowed(policy, 'etut', 'veli', 'sms');
   const yoklamaIzin = smsHazir && pm.allowed(policy, 'yoklama', 'veli', 'sms');
+  const bilgiEposta = !!pm && pm.allowed(policy, 'etut', 'veli', 'email'); // Aşama 631
+  const yoklamaEposta = !!pm && pm.allowed(policy, 'yoklama', 'veli', 'email'); // Aşama 631
   const url = appUrl(req);
   const dondurulmus = new Map();
   const kurumAcik = async (kid) => {
@@ -5476,7 +5575,7 @@ async function actionEtutVeliSms(req, deadline) {
   const ids = [];
   for (const e of bilgi) for (const s of Array.isArray(e.ogrenciler) ? e.ogrenciler : []) ids.push(String(s));
   for (const y of yoklama) for (const k of Array.isArray(y.kayitlar) ? y.kayitlar : []) if (k && k.student_id) ids.push(String(k.student_id));
-  const veliler = (bilgiIzin || yoklamaIzin) && ids.length ? await studentParentsMap(ids) : new Map();
+  const veliler = (bilgiIzin || yoklamaIzin || bilgiEposta || yoklamaEposta) && ids.length ? await studentParentsMap(ids) : new Map();
   const jobs = [];
   const isaret = [];
   const bitenBilgi = [];
@@ -5513,6 +5612,11 @@ async function actionEtutVeliSms(req, deadline) {
     if (r.errors && r.errors.length) console.error('[sms] etüt veli', r.errors.join(' | '));
   } else if (jobs.length) {
     return out; // süre bitti: işaretlenmez, bir sonraki dakikada yeniden denenir (gönderilenler sms_log ile tekrar gitmez)
+  }
+  // Aşama 631: veli e-postaları (SMS'le aynı tur); gönderilemeyen kalırsa işaretlenmez, sonraki dakikada mail_log tekrarı eler
+  if (bilgiEposta || yoklamaEposta) {
+    const tamam = await etutVeliEpostalari({ bilgi: bilgiEposta ? bilgi : [], yoklama: yoklamaEposta ? yoklama : [], veliler, kurumAcik, url, deadline, out });
+    if (!tamam) return out;
   }
   await rest('rpc/etut_veli_sms_isaretle', { token: 'service', method: 'POST', body: { p_bilgi: bitenBilgi, p_kayitlar: isaret } });
   return out;
