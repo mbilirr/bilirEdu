@@ -1,7 +1,7 @@
 import React from 'react';
 import { CalendarClock, CheckCircle2, Heart, Lightbulb, MessageSquareText, Sparkles, Target, Trophy } from 'lucide-react';
 import { cx } from '../ui/kit';
-import { fmtNet, fmtScore } from '../../lib/deneme/lgs';
+import { fmtNet, fmtOrtNet, fmtScore } from '../../lib/deneme/lgs';
 import { ETUT_DURUM_YAZI, KARNE_ETUT_SATIR, VELI_IPUCLARI, dateRange, dateTr, denemeEtiketleri, etutOzeti } from '../../lib/deneme/karneModel';
 import type { KarneEtut } from '../../services/denemeService';
 import { LGS_PERCENTILE_NOTE } from '../../lib/deneme/lgsYuzdelik';
@@ -398,10 +398,10 @@ export const KurumOzetView: React.FC<{ k: KurumOzet | null; scopeLabel: string }
                 </td>
                 {k.subjects.map((x) => (
                   <td key={x.key} className={KT.tdc}>
-                    {fmtNet(p.avgNet[x.key])}
+                    {fmtOrtNet(p.avgNet[x.key])}
                   </td>
                 ))}
-                <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtNet(p.avgTotalNet)}</td>
+                <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtOrtNet(p.avgTotalNet)}</td>
                 <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtScore(p.avgScore)}</td>
                 <td className={cx(KT.tdc, 'font-semibold text-success-fg')}>{fmtScore(p.maxScore)}</td>
                 <td className={cx(KT.td, 'whitespace-nowrap')}>

@@ -7,7 +7,7 @@ import { InfoTip } from '../ui/Compact'; // Aşama 189
 import type { ClassGroup, Student } from '../../types';
 import { dataService } from '../../services/dataService';
 import { getExam, isDraftExam, isSetupError, listExams, updateExamInfo, type DenemeExam } from '../../services/denemeService';
-import { DENEME_SINIFLARI, fmtNet, fmtScore } from '../../lib/deneme/lgs';
+import { DENEME_SINIFLARI, fmtOrtNet, fmtScore } from '../../lib/deneme/lgs';
 import { dateTr } from '../../lib/deneme/karneModel';
 import type { DenemeWizardProps } from './DenemeWizard';
 import { DenemeSonuclar } from './DenemeSonuclar';
@@ -28,6 +28,23 @@ const denemeYear = (e: DenemeExam) => (e.examDate ? currentAcademicYear(new Date
 const denemeGrade = (e: DenemeExam) => String(parseInt(String(e.grade), 10) || e.grade || '');
 const denemeSelectCls = 'ui-field w-full sm:w-36 text-xs'; // Aşama 283: ortak açılır liste görünümü
 const DENEME_PAGE = 15;
+/** Aşama 630: deneme bilgilerini düzenle düğmesi (satırın son sütununda, her satırda aynı yerde) */
+function DuzenleDugme<T extends { name: string }>({ e, onEdit }: { e: T; onEdit: (e: T) => void }) {
+  return (
+    <button
+      type="button"
+      className="ui-btn ui-btn-ghost ui-btn-icon shrink-0"
+      aria-label={`${e.name} bilgilerini düzenle`}
+      title="Deneme adını, tarihini ve yayınevini düzenle"
+      onClick={(ev) => {
+        ev.stopPropagation();
+        onEdit(e);
+      }}
+    >
+      <Pencil className="w-3.5 h-3.5" />
+    </button>
+  );
+}
 
 // Aşama 271: sayfa bir sınıf düzeyine göre çalışır ("Sınıf seçiniz"); seçim bu tarayıcıda hatırlanır
 const SINIF_KEY = 'deneme.sinif';
@@ -543,7 +560,10 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
             {shownExams.length === 0 ? (
               <p className="px-4 py-8 text-sm text-muted text-center">Seçili süzgeçlere uygun deneme yok.</p>
             ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Aşama 630: 901 px ve üstünde tablo; kalem her satırda aynı sütunda (son sütun), ortalama net 2 hane,
+                alt satırda yayınevi ve ders sayısı (ders adları üstüne gelince) */}
+            <div className="hidden overflow-x-auto min-[901px]:block">
               <table className="w-full text-left text-xs text-fg-2">
                 <thead className="bg-surface-2/60 uppercase tracking-wider text-muted border-b border-line">
                   <tr>
@@ -564,31 +584,14 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
                       onClick={() => setView(isDraftExam(e) ? { kind: 'draft', id: e.id } : { kind: 'detail', id: e.id })}
                     >
                       <td className="px-4 py-2.5">
-                        <div className="flex items-start gap-1.5">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-fg">{e.name}</p>
-                            <p className="text-xs text-muted">{[e.publisher, e.subjects.map((s) => s.short).join(' · ')].filter(Boolean).join(' — ')}</p>
-                            {isDraftExam(e) && <span className="ui-chip ui-chip-warning mt-1 sm:hidden">Taslak · {e.draftInfo!.step}. adım</span>}
-                          </div>
-                          {!readOnly && (
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn-ghost ui-btn-icon shrink-0 -my-1"
-                            aria-label={`${e.name} bilgilerini düzenle`}
-                            title="Deneme adını, tarihini ve yayınevini düzenle"
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              openEdit(e);
-                            }}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          )}
-                        </div>
+                        <p className="font-semibold text-fg">{e.name}</p>
+                        <p className="text-xs text-muted" title={e.subjects.map((x) => x.short).join(' · ')}>
+                          {[e.publisher, `${e.subjects.length} ders`].filter(Boolean).join(' · ')}
+                        </p>
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{dateTr(e.examDate)}</td>
                       <td className="px-3 py-2.5 text-center tabular-nums">{e.summary.count ?? 0}</td>
-                      <td className="px-3 py-2.5 text-center tabular-nums">{fmtNet(e.summary.avgTotalNet)}</td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">{fmtOrtNet(e.summary.avgTotalNet)}</td>
                       <td className="px-3 py-2.5 text-center tabular-nums font-bold text-fg">{fmtScore(e.summary.avgScore)}</td>
                       <td className="px-3 py-2.5">
                         {isDraftExam(e) ? (
@@ -599,14 +602,52 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
                           <span className={cx('ui-chip', e.published ? 'ui-chip-success' : 'ui-chip-neutral')}>{e.published ? 'Öğrencilere açık' : 'Kapalı'}</span>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <ChevronRight className="w-4 h-4 inline text-subtle" />
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center justify-end gap-1">
+                          {!readOnly && <DuzenleDugme e={e} onEdit={openEdit} />}
+                          <ChevronRight className="w-4 h-4 text-subtle" />
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {/* Aşama 630: telefon ve dar tablet — tablo sıkışmasın diye kart satırı */}
+            <ul className="divide-y divide-line min-[901px]:hidden">
+              {pagedExams.visible.map((e) => (
+                <li key={e.id} className="flex items-start gap-2 px-4 py-3">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => setView(isDraftExam(e) ? { kind: 'draft', id: e.id } : { kind: 'detail', id: e.id })}
+                  >
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-semibold text-fg">{e.name}</span>
+                      {isDraftExam(e) ? (
+                        <span className="ui-chip ui-chip-warning shrink-0">Taslak · {e.draftInfo!.step}. adım</span>
+                      ) : (
+                        <span className={cx('ui-chip shrink-0', e.published ? 'ui-chip-success' : 'ui-chip-neutral')}>{e.published ? 'Açık' : 'Kapalı'}</span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted">{[dateTr(e.examDate), e.publisher].filter(Boolean).join(' · ')}</span>
+                    <span className="mt-2 grid grid-cols-3 gap-2 text-xs text-muted">
+                      <span>
+                        <b className="block text-sm tabular-nums text-fg">{e.summary.count ?? 0}</b>öğrenci
+                      </span>
+                      <span>
+                        <b className="block text-sm tabular-nums text-fg">{fmtOrtNet(e.summary.avgTotalNet)}</b>ort. net
+                      </span>
+                      <span>
+                        <b className="block text-sm tabular-nums text-fg">{fmtScore(e.summary.avgScore)}</b>ort. puan
+                      </span>
+                    </span>
+                  </button>
+                  {!readOnly && <DuzenleDugme e={e} onEdit={openEdit} />}
+                </li>
+              ))}
+            </ul>
+            </>
             )}
             <ShowMoreBar
               id="deneme-list-more"

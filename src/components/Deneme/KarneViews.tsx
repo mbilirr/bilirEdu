@@ -3,7 +3,7 @@ import { Award, CheckCircle2, ChevronDown, ChevronRight, CircleSlash, Target, XC
 import { cx } from '../ui/kit';
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from '../../lib/deneme/analiz';
-import { examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
+import { examScoring, fmtNet, fmtOrtNet, fmtScore, kitapcikEtiketi, ortalamaPuani, ortPuanAdi, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
 import { HEAT_MAX_EXAMS, dateRange, dateTr, denemeEtiketleri, gelisimPanoData, isiNoktaData, usedSubjects } from '../../lib/deneme/karneModel';
 import { averageKarneData, type KarneData } from '../../lib/deneme/karneOrtalama';
 import { examKarneData, percentile } from '../../lib/deneme/karneDetay';
@@ -211,7 +211,7 @@ export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; cla
             ? [avg.scopeLabel, `${avg.n} denemenin ortalaması`, avg.range]
             : [exam.name, dateTr(exam.examDate), exam.publisher, kitapcikEtiketi(data.result, true) ? `${kitapcikEtiketi(data.result, true)} kitapçığı` : '']
         }
-        daire={{ etiket: avg ? `Ort. ${puanAdi(exam.grade).toLocaleLowerCase('tr-TR')}` : puanAdi(exam.grade), deger: fmtScore(data.score), alt: '/ 500' }}
+        daire={{ etiket: avg ? ortPuanAdi(exam.grade) : puanAdi(exam.grade), deger: fmtScore(data.score), alt: '/ 500' }}
         yan={yan}
       />
 
@@ -286,7 +286,7 @@ export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; cla
                 <td className={KT.td}>
                   <RateBar rate={s.rate} />
                 </td>
-                {hasCls && <td className={KT.tdc}>{fmtNet(s.clsAvgNet)}</td>}
+                {hasCls && <td className={KT.tdc}>{fmtOrtNet(s.clsAvgNet)}</td>}
                 {hasCls && (
                   <td className={KT.tdc}>
                     <Delta v={s.clsAvgNet !== null ? s.net - s.clsAvgNet : null} />
@@ -722,10 +722,10 @@ export const CompareView: React.FC<{ exams: DenemeExam[]; results: DenemeResult[
                 <td className={KT.tdc}>{c.count}</td>
                 {subs.map((s) => (
                   <td key={s.key} className={KT.tdc}>
-                    {fmtNet(c.avgNet[s.key])}
+                    {fmtOrtNet(c.avgNet[s.key])}
                   </td>
                 ))}
-                <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtNet(c.avgTotalNet)}</td>
+                <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtOrtNet(c.avgTotalNet)}</td>
                 <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtScore(c.avgScore)}</td>
               </tr>
             ))}

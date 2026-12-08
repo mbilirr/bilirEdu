@@ -4,7 +4,7 @@
 // ============================================================================
 import type { DenemeExam, DenemeResult, KarneEtut } from '../../services/denemeService';
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from './analiz';
-import { dersSonucu, examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, puanAdi, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
+import { dersSonucu, examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, ortPuanAdi, puanAdi, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
 import type { PdfBlock, PdfTone } from './karnePdf';
 import { examKarneData, percentile } from './karneDetay';
 import { averageKarneData, type KarneData } from './karneOrtalama';
@@ -165,7 +165,7 @@ export function examKarneBlocks(data: KarneData, studentName: string, className:
       sub: className || data.result.className || '',
       chips: avg ? [avg.scopeLabel, `${avg.n} denemenin ortalaması`, avg.range] : [exam.name, dateTr(exam.examDate), exam.publisher, kitapcikEtiketi(data.result, true) ? `${kitapcikEtiketi(data.result, true)} kitapçığı` : ''],
       score: fmtScore(data.score),
-      scoreLabel: avg ? `Ort. ${puanAdi(exam.grade).toLocaleLowerCase('tr-TR')}` : puanAdi(exam.grade), // Aşama 271
+      scoreLabel: avg ? ortPuanAdi(exam.grade) : puanAdi(exam.grade), // Aşama 271
       side,
     },
     {

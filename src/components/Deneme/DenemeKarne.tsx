@@ -52,6 +52,8 @@ import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 // ============================================================================
 
 type Mode = 'ogrenci' | 'sinif' | 'karsilastirma' | 'isi' | 'kurum';
+/** Aşama 630: toplu gönderim başlığında karne türünün ekrandaki sekme adı */
+const TUR_ETIKET: Record<KarneTur, string> = { genel: 'Genel karne', tek: 'Tek sayfa karne', kazanim: 'Kazanım takibi', plan: 'Çalışma planı', oncelik: 'Öncelikli konular', veli: 'Veli karnesi' };
 // Aşama 55: sınıf karnesinin türü
 type SinifTur = 'genel' | 'birlesik' | 'brans'; // Aşama 130: brans = branş (ders) şube gelişim karnesi
 type PdfOrientation = 'portrait' | 'landscape';
@@ -436,9 +438,10 @@ const TopluKarneGonder: React.FC<{
     <div className="rounded-2xl border border-brand/25 bg-brand-soft/40 p-3 space-y-2" id="karne-toplu">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-bold text-fg">
-          {cls ? (downloadOnly ? 'Sınıfa toplu indir' : 'Sınıfa toplu gönder') : 'Tüm sınıflara toplu gönder'}: {label}
+          {/* Aşama 630: "tüm sınıflar" iki kez yazılmaz; tür adı seçili sekmeyle aynı */}
+          {downloadOnly ? 'Toplu indirme' : 'Toplu gönderim'} · {label}
         </span>
-        <span className="text-xs text-muted">{downloadOnly ? 'Her öğrenci ayrı sayfada' : 'Her öğrenciye yalnızca kendi karnesi gider'} · Tür: {TUR_NAME[tur]}</span>
+        <span className="text-xs text-muted">{downloadOnly ? 'Her öğrenci ayrı sayfada' : 'Her öğrenciye yalnız kendi karnesi gider'} · {TUR_ETIKET[tur]}</span>
       </div>
       {confirmRevoke ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -1141,7 +1144,11 @@ export const DenemeKarne: React.FC<{
       {/* Aşama 628: karne çıktısı B alanında (orman yeşili ve mandalina; yalnız bu alanın içinde) */}
       <div className={ready && scoped.length > 0 && !loading && hasData ? 'karne-b space-y-3' : undefined}>
       {!ready ? (
-        <p className="text-sm text-muted">{mode === 'ogrenci' ? 'Karnesini görmek için bir öğrenci seçin.' : 'Karnesini görmek için bir sınıf seçin.'}</p>
+        // Aşama 630: boş durum kartın içinde, ortada
+        <div className="ui-card ui-card-pad flex flex-col items-center justify-center gap-1 py-10 text-center">
+          <p className="text-sm font-semibold text-fg">{mode === 'ogrenci' ? 'Öğrenci seçin' : 'Sınıf seçin'}</p>
+          <p className="text-xs text-muted">{mode === 'ogrenci' ? 'Seçtiğiniz öğrencinin karnesi burada açılır.' : 'Seçtiğiniz sınıfın karnesi burada açılır.'}</p>
+        </div>
       ) : scoped.length === 0 ? (
         <p className="text-sm text-muted">Kapsamda deneme yok. {scope === 'custom' ? 'Yukarıdan deneme seçin.' : ''}</p>
       ) : loading ? (

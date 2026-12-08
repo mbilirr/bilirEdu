@@ -210,6 +210,14 @@ export function puanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettin
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 export const fmtNet = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? '-' : (Math.round(n * 100) / 100).toLocaleString('tr-TR'));
+/** Aşama 630: ortalama puanın adı ("Ort. LGS puanı", "Ort. deneme puanı"): kısaltma (LGS) büyük harf kalır */
+export const ortPuanAdi = (grade: unknown) => {
+  const ad = puanAdi(grade);
+  return `Ort. ${/^[A-ZÇĞİÖŞÜ]{2,}/.test(ad) ? ad : ad.charAt(0).toLocaleLowerCase('tr-TR') + ad.slice(1)}`;
+};
+/** Aşama 630: ortalama net her yerde puan gibi 2 hane (45,80 · 48,00); tek öğrencinin neti fmtNet ile kalır */
+export const fmtOrtNet = (n: number | null | undefined) =>
+  n === null || n === undefined || !Number.isFinite(n) ? '-' : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const fmtScore = (n: number | null | undefined) =>
   n === null || n === undefined || !Number.isFinite(n) ? '-' : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

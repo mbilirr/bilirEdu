@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Flame, LayoutGrid, Medal, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { Segmented, cx } from '../ui/kit';
-import { fmtNet, fmtScore } from '../../lib/deneme/lgs';
+import { fmtNet, fmtOrtNet, fmtScore } from '../../lib/deneme/lgs';
 import { dateRange, dateTr, denemeEtiketleri } from '../../lib/deneme/karneModel';
 import {
   HEAT_MIN_TOTAL,
@@ -172,11 +172,11 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
                     <td key={x.key} className={cx(KT.tdc, 'whitespace-nowrap text-fg-2')} title={`${x.name}: sınıf ${fmtNet(p.avgNet[x.key])} · kurum ${fmtNet(p.kurumNet[x.key])}`}>
                       {/* Aşama 629: renk yalnız küçük noktada, sayı okunur renkte */}
                       <span className={cx('mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle', t === 'success' ? 'bg-success' : t ? 'bg-warning' : 'bg-transparent')} aria-hidden />
-                      {fmtNet(p.avgNet[x.key])}
+                      {fmtOrtNet(p.avgNet[x.key])}
                     </td>
                   );
                 })}
-                <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtNet(p.avgTotalNet)}</td>
+                <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtOrtNet(p.avgTotalNet)}</td>
                 <td className={cx(KT.tdc, 'font-bold text-fg')}>{fmtScore(p.avgScore)}</td>
                 <td className={cx(KT.tdc, 'text-muted')}>{fmtScore(p.kurumScore)}</td>
                 <td className={KT.tdc}>
