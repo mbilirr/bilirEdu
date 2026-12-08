@@ -45,6 +45,7 @@ import { StudyPlanSendModal } from './StudyPlanSendModal';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { MultiCheckSelect } from './MultiCheckSelect';
 import { subjectTone } from './StudyPlanManager';
+import { dersStil } from '../../lib/dersRenk'; // Aşama 637
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici';
 import { planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
 import { usePlanCanli } from '../../lib/planCanli';
@@ -377,9 +378,10 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
     const yetkili = canSubject(g.subject);
     const y = yapti.get(g.id);
     return (
-      <article key={g.id} data-plan-gorev={g.id} data-subject={g.subject} className="rounded-xl border border-line bg-surface p-2.5 space-y-1.5">
+      // Aşama 637: ders rengi tek kaynaktan (lib/dersRenk.ts): solda ince şerit + etiket + soru sayısı aynı renk
+      <article key={g.id} data-plan-gorev={g.id} data-subject={g.subject} className="ders-serit rounded-xl border border-line bg-surface p-2.5 pl-3 space-y-1.5" style={dersStil(g.subject)}>
         <div className="flex items-start justify-between gap-2">
-          <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold min-w-0 truncate', subjectTone(g.subject))} title={g.subject}>
+          <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold min-w-0 truncate', subjectTone())} title={g.subject}>
             {g.subject}
           </span>
           {yetkili && (
@@ -401,7 +403,7 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
         )}
         {g.note && <p className="text-xs text-fg-2 whitespace-pre-wrap break-words">{g.note}</p>}
         {g.questionCount > 0 && (
-          <p className="inline-flex items-center gap-1 rounded-full bg-brand-soft text-brand-fg px-2 py-0.5 text-xs font-bold" data-plan-qcount>
+          <p className="ders-cip inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums" data-plan-qcount>
             {g.questionCount} soru
           </p>
         )}

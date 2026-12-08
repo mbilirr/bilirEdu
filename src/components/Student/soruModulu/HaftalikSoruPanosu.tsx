@@ -7,6 +7,7 @@ import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
 import { targetDayStatusText, weekGoalLegendText, type TargetDayRow } from '../../../utils/targetDays';
 import { shortTurkishDate, CELL_LABEL, CHART_ANIMATE, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, WeeklyChartLegend } from './ortak';
 import { useSoruModuluBaglam } from './useSoruModulu';
+import { dersStil } from '../../../lib/dersRenk'; // Aşama 637
 
 export function HaftalikSoruPanosu() {
   const { activeStudent, activeTab, chartsReady, chartVisualType, setChartVisualType, todayIso, isNarrow, shortDayLabels, weekOffset, setWeekOffset, setIsWeekModalOpen, allLogs, openTodayEntry, weeklyAnalytics, canGoPreviousWeek, canGoNextWeek, handlePreviousWeek, handleNextWeek, activeTargets, dailyQuestionTarget, generalTargetRes, subjectTargetRows, dayGoalRow, dayGoal, gun, chartDays, maxDayGoal, yAxisWidth, CHART_MARGIN, renderLookerTooltip } = useSoruModuluBaglam();
@@ -441,21 +442,20 @@ export function HaftalikSoruPanosu() {
                 </h4>
                 {weeklyAnalytics.subjectBreakdown.length > 0 ? (
                   <div className="space-y-3">
-                    {weeklyAnalytics.subjectBreakdown.map((sub, i) => (
+                    {weeklyAnalytics.subjectBreakdown.map((sub) => (
                       <div key={sub.subject} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-fg">{sub.subject}</span>
-                          <span className="font-bold text-brand-fg">
-                            {sub.count} Soru (%{sub.percentage})
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-fg min-w-0">
+                            <span className="ders-dolgu w-2 h-2 rounded-full shrink-0" style={dersStil(sub.subject)} />
+                            <span className="truncate">{sub.subject}</span>
+                          </span>
+                          <span className="font-bold text-fg tabular-nums shrink-0">
+                            {sub.count} Soru <span className="text-muted font-semibold">%{sub.percentage}</span>
                           </span>
                         </div>
                         <div className="w-full bg-surface-2 rounded-full h-2 overflow-hidden">
-                          <div
-                            className={`h-2 rounded-full ${
-                              i === 0 ? 'bg-fg' : i === 1 ? 'bg-brand' : 'bg-[var(--chart-1)]'
-                            }`}
-                            style={{ width: `${sub.percentage}%` }}
-                          />
+                          {/* Aşama 637: dersin rengi (öğretmen ekranıyla aynı, lib/dersRenk.ts) */}
+                          <div className="ders-dolgu h-2 w-full rounded-full origin-left" style={{ ...dersStil(sub.subject), transform: `scaleX(${Math.min(1, sub.percentage / 100)})` }} />
                         </div>
                       </div>
                     ))}

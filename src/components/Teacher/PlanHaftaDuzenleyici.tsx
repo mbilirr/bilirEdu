@@ -8,6 +8,7 @@ import { ListChecks, Plus, Target } from 'lucide-react';
 import { cx, Segmented } from '../ui/kit';
 import { dateOfDay, planDayName, shortDayLabel } from '../../services/studyPlanService';
 import { normalizeSubject } from '../../lib/subjects';
+import { dersStil } from '../../lib/dersRenk'; // Aşama 637
 
 export interface DuzenleyiciGorev {
   key: string;
@@ -164,8 +165,12 @@ function SoruIzgarasi({
             const satirTop = hucreler.reduce((a, l) => a + l.reduce((b, g) => b + (g.questionCount || 0), 0), 0);
             return (
               <tr key={s} data-ders={s} className="group">
-                <td className="px-4 py-1.5 border-b border-line font-semibold text-fg-2 truncate max-w-44" title={s}>
-                  {s}
+                <td className="px-4 py-1.5 border-b border-line font-semibold text-fg-2 max-w-44" title={s}>
+                  {/* Aşama 637: ders rengi noktası (görev kartı ve Soru Takibi ile aynı renk) */}
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="ders-dolgu w-2 h-2 rounded-full shrink-0" style={dersStil(s)} />
+                    <span className="truncate">{s}</span>
+                  </span>
                 </td>
                 {hucreler.map((l, d) => (
                   <td key={d} className="px-1 py-1.5 border-b border-line text-center">

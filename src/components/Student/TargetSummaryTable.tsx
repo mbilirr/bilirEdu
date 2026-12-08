@@ -23,7 +23,13 @@ import { loadSentPlanItemsInRange, type DatedPlanItem } from '../../services/stu
 // (computeTargetDays + weekDayGoal), bu yüzden sayılar her yerde birebir aynıdır.
 // ============================================================================
 
-const GUN = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const GUN = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+// Aşama 637: gün adı TARİHTEN (getDay). Eskiden hafta başından sırayla Pzt… yazılıyordu; Cuma'dan başlayan haftada
+// 4 Ara (Cuma) "Pzt" görünüyordu (235/519'dan beri hafta öğretmenin plan gününden başlar).
+const gunAdi = (ymd: string) => {
+  const d = parseYmd(ymd);
+  return d ? GUN[d.getDay()] : '';
+};
 const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 
 const parseYmd = (s: string) => {
@@ -153,11 +159,10 @@ export const TargetSummaryTable: React.FC<{
     const plan = planItems.filter((it) => it.date === d);
     const planSubjects = new Set(plan.map((it) => normalizeSubject(it.subject)));
     const offPlan = rec ? Array.from(rec.bySubject.keys()).filter((s) => s && !planSubjects.has(s)) : [];
-    const dayIdx = days.indexOf(d);
     return (
       <div className="space-y-1">
         <div className="text-xs font-semibold text-muted pb-1 border-b border-line">
-          {GUN[dayIdx] || ''} {shortDate(d)}
+          {gunAdi(d)} {shortDate(d)}
         </div>
         {plan.length === 0 && offPlan.length === 0 ? (
           <p className="text-muted">Plan yok</p>
@@ -234,13 +239,13 @@ export const TargetSummaryTable: React.FC<{
               <th scope="col" className="sticky left-0 z-10 bg-surface-2 text-left font-semibold px-3 py-2.5 min-w-[220px]">
                 Hedef
               </th>
-              {days.map((d, i) => (
+              {days.map((d) => (
                 <th
                   key={d}
                   scope="col"
                   className={cx('font-semibold px-1.5 py-2.5 text-center whitespace-nowrap', d === today && 'text-info-fg')}
                 >
-                  <span className="block">{GUN[i]}</span>
+                  <span className="block">{gunAdi(d)}</span>
                   <span className="block text-2xs font-normal text-muted">{shortDate(d)}</span>
                 </th>
               ))}

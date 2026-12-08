@@ -46,6 +46,7 @@ import { StudyPlanUnsendModal } from './StudyPlanUnsendModal';
 import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import type { PlanGroupKind } from '../../services/studyPlanService';
 import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kayıt
+import { dersStil } from '../../lib/dersRenk'; // Aşama 637
 import { planGonder, planiAcIste, planSil } from '../../services/dersPlaniService';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
@@ -68,25 +69,13 @@ import { StudentSearchSelect } from '../Common/StudentSearchSelect'; // Aşama 5
 //  * Plan öğrenciye ödev olarak gönderilir, PDF / Excel olarak indirilir, başka öğrencilere/haftalara uygulanır.
 // ============================================================================
 
-const SUBJECT_TONES = [
-  'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
-  'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
-  'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25',
-  'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25',
-  'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
-  'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25',
-  'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25',
-  'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25',
-];
 // Aşama 52: gün kutuları (öğrenci ve sınıf görünümü ortak)
 //  - Kutu genişliği en az 15rem; ekrana sığdığı kadar kutu yan yana gelir (geniş ekranda 3-4).
 //  - Ekran küçülünce kutu yayılıp uzun bir şerit olmaz: en-boy oranı kare kalır, görevler kutunun içinde kayar.
 
-export const subjectTone = (subject: string) => {
-  let h = 0;
-  for (const ch of subject) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return SUBJECT_TONES[h % SUBJECT_TONES.length];
-};
+// Aşama 637: ders etiketi rengi tek kaynaktan (lib/dersRenk.ts, daire grafiğinin 7 rengi). Eskiden adın harflerinden
+// 8 ham Tailwind rengi seçiliyordu; aynı ders Soru Takibi'nde başka renkteydi. Kullanım: className={subjectTone()} style={dersStil(ders)}
+export const subjectTone = () => 'ders-cip';
 
 const STORE_KEY = 'edu_plan_student_v1';
 const MODE_KEY = 'edu_plan_mode_v1';
@@ -576,15 +565,11 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   const gorevKarti = (it: PlanItem) => {
     const editable = canSubject(it.subject) && !it.kaynakGorev; // Aşama 538: sınıf planındaki görev sınıf planından değişir
     return (
-      <article key={it.id} data-plan-item={it.id} data-subject={it.subject} className="rounded-xl border border-line bg-surface p-2.5 space-y-1.5">
+      // Aşama 637: kart solunda ders renginde ince şerit; "Yaptı" alt satıra indi (ders adı artık kesilmiyor: "Matema…")
+      <article key={it.id} data-plan-item={it.id} data-subject={it.subject} className="ders-serit rounded-xl border border-line bg-surface p-2.5 pl-3 space-y-1.5" style={dersStil(it.subject)}>
         <div className="flex items-start justify-between gap-2">
-          <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold min-w-0 truncate', subjectTone(it.subject))} title={it.subject}>{it.subject}</span>
+          <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold min-w-0 truncate', subjectTone())} title={it.subject}>{it.subject}</span>
           <span className="flex items-center gap-0.5 shrink-0">
-            {it.doneAt && (
-              <span className="inline-flex items-center gap-0.5 text-2xs font-bold text-success-fg mr-1" data-done title="Öğrenci yaptı olarak işaretledi">
-                <Check className="w-3 h-3" /> Yaptı
-              </span>
-            )}
             {editable && (
               <>
                 <button type="button" aria-label="Görevi düzenle" title="Düzenle" data-edit className="ui-btn-mini" onClick={() => setTaskModal({ mode: 'edit', item: it, day: it.day })}>
@@ -604,11 +589,22 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
           </p>
         )}
         {it.note && <p className="text-xs text-fg-2 whitespace-pre-wrap break-words">{it.note}</p>}
-        {it.questionCount > 0 && (
-            <p className="inline-flex items-center gap-1 rounded-full bg-brand-soft text-brand-fg px-2 py-0.5 text-xs font-bold" data-plan-qcount>
-              {it.questionCount} soru
-            </p>
-          )}
+        {(it.questionCount > 0 || it.doneAt) && (
+          <div className="flex items-center justify-between gap-2">
+            {it.questionCount > 0 ? (
+              <p className="ders-cip inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums" data-plan-qcount>
+                {it.questionCount} soru
+              </p>
+            ) : (
+              <span />
+            )}
+            {it.doneAt && (
+              <span className="inline-flex items-center gap-0.5 text-2xs font-bold text-success-fg" data-done title="Öğrenci yaptı olarak işaretledi">
+                <Check className="w-3 h-3" /> Yaptı
+              </span>
+            )}
+          </div>
+        )}
         {(it.createdByName || it.kaynakGorev) && (
           <p className="text-2xs text-subtle" data-sinif-plani={it.kaynakGorev ? '1' : undefined}>
             {[it.kaynakGorev ? 'Sınıf Planı' : '', it.createdByName].filter(Boolean).join(' · ')}

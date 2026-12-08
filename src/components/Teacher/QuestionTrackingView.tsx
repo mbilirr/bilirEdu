@@ -48,7 +48,7 @@ export const QuestionTrackingView: React.FC<QuestionTrackingViewProps> = (props)
 
   return (
     <SoruTakibiBaglam.Provider value={s}>
-      <div className="space-y-6">
+      <div className="soru-paleti space-y-6">{/* Aşama 637: Soru Takibi paleti (index.css) */}
         <SoruTakibiUst />
 
         <Suspense fallback={<IskeletListe satir={6} />}>

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BookOpen, CalendarCheck, Minus, PieChart as PieIcon, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
+import { dersStil } from '../../../lib/dersRenk'; // Aşama 637
 import { loadSentPlanItemsInRange, type DatedPlanItem } from '../../../services/studyPlanService';
 import { usePlanCanli } from '../../../lib/planCanli';
 import { useSoruTakibiBaglam } from './useSoruTakibi';
@@ -309,7 +310,8 @@ export function HaftaKartlari() {
                     </span>
                   </div>
                   <div className="mt-1 h-1 rounded-full bg-surface-2 overflow-hidden">
-                    <div className={`h-full w-full rounded-full origin-left transition-transform duration-500 ${ok ? 'bg-success' : 'bg-brand'}`} style={{ transform: `scaleX(${Math.min(1, x.oran)})` }} /* Aşama 618: transform */ />
+                    {/* Aşama 637: çubuk dersin rengi (daire grafiğiyle aynı); tamamlanan ders yazısı yeşil kalır */}
+                    <div className="ders-dolgu h-full w-full rounded-full origin-left transition-transform duration-500" style={{ ...dersStil(x.ad), transform: `scaleX(${Math.min(1, x.oran)})` }} /* Aşama 618: transform */ />
                   </div>
                 </li>
               );

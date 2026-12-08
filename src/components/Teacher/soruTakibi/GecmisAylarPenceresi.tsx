@@ -10,6 +10,7 @@ export function GecmisAylarPenceresi() {
     <>
       {isMonthModalOpen && activeStudent && (
         <Modal
+          layerClass="z-(--z-pencere) soru-paleti" // Aşama 637: Soru Takibi paleti
           open
           id="month-picker-modal-content"
           onClose={() => setIsMonthModalOpen(false)}

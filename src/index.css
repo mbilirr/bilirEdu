@@ -193,6 +193,30 @@
   --seri-7: #f472b6; --seri-8: #a3e635; --seri-9: #fb923c; --seri-10: #818cf8; --seri-11: #2dd4bf; --seri-12: #e879f9;
 }
 
+/* Aşama 637: SORU TAKİBİ PALETİ — Soru Takibi'nin bütün bölümleri (öğretmen + öğrenci, pencereleri dahil) yalnız daire
+   grafiğinin 7 rengini kullanır: indigo (vurgu), camgöbeği (bilgi), yeşil (tamam), kehribar (eksik), pembe (0 / kötü),
+   mor ve gri (Diğer). Tek yer: anlam renkleri bu kapsamda --seri-* renklerine bağlanır; sayfa dosyalarında renk yazılmaz.
+   Kapsam sınıfı: QuestionTrackingView, StudentQuestionModule kökü ve pencerelerin layerClass'ı. */
+.soru-paleti {
+  --color-brand: var(--seri-10);
+  --color-brand-soft: color-mix(in oklab, var(--seri-10) 13%, var(--color-surface));
+  --color-brand-fg: color-mix(in oklab, var(--seri-10) 82%, var(--color-fg));
+  --color-brand-hover: color-mix(in oklab, var(--seri-10) 85%, var(--color-fg));
+  --color-info: var(--seri-6);
+  --color-info-soft: color-mix(in oklab, var(--seri-6) 13%, var(--color-surface));
+  --color-info-fg: color-mix(in oklab, var(--seri-6) 78%, var(--color-fg));
+  --color-success: var(--seri-3);
+  --color-success-soft: color-mix(in oklab, var(--seri-3) 13%, var(--color-surface));
+  --color-success-fg: color-mix(in oklab, var(--seri-3) 78%, var(--color-fg));
+  --color-warning: var(--seri-4);
+  --color-warning-soft: color-mix(in oklab, var(--seri-4) 14%, var(--color-surface));
+  --color-warning-fg: color-mix(in oklab, var(--seri-4) 72%, var(--color-fg));
+  --color-danger: var(--seri-7);
+  --color-danger-soft: color-mix(in oklab, var(--seri-7) 13%, var(--color-surface));
+  --color-danger-fg: color-mix(in oklab, var(--seri-7) 80%, var(--color-fg));
+  --chart-1: var(--seri-10);
+}
+
 @layer base {
   /* Sayfa zemini: hafif doku (nokta deseni + üstte yumuşak ışık) */
   html {
@@ -481,6 +505,21 @@
   /* Etiket / rozet */
   .ui-chip {
     @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-5 whitespace-nowrap;
+  }
+  /* Aşama 637: ders rengi tek kaynak (lib/dersRenk.ts → style --ders). Çip: yumuşak zemin + okunur yazı; çubuk: dolu */
+  .ders-cip {
+    background-color: color-mix(in oklab, var(--ders, var(--color-line-strong)) 14%, var(--color-surface));
+    color: color-mix(in oklab, var(--ders, var(--color-line-strong)) 72%, var(--color-fg));
+    border-color: color-mix(in oklab, var(--ders, var(--color-line-strong)) 30%, transparent);
+  }
+  .ders-dolgu {
+    background-color: var(--ders, var(--color-line-strong));
+  }
+  .ders-yazi {
+    color: color-mix(in oklab, var(--ders, var(--color-line-strong)) 72%, var(--color-fg));
+  }
+  .ders-serit {
+    box-shadow: inset 3px 0 0 var(--ders, var(--color-line-strong));
   }
   .ui-chip-neutral {
     @apply bg-surface-2 text-fg-2;

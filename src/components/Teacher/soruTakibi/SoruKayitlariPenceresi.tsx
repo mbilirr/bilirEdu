@@ -13,6 +13,7 @@ export function SoruKayitlariPenceresi() {
     <>
       {isManageLogsModalOpen && activeStudent && (
         <Modal
+          layerClass="z-(--z-pencere) soru-paleti" // Aşama 637: Soru Takibi paleti
           open
           id="modal-manage-logs-content"
           onClose={() => setIsManageLogsModalOpen(false)}

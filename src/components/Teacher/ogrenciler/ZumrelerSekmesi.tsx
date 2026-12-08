@@ -16,6 +16,7 @@ import { zumreOzetOku, type ZumreOzeti } from '../../../services/zumreService';
 import { trBugun } from '../../../lib/trSaat';
 import { donemAraligi, type Donem360 } from '../../../lib/ogrenci360';
 import { dersKisa } from '../../../lib/dersKisa';
+import { dersStil, renkStil } from '../../../lib/dersRenk'; // Aşama 637
 import { ogretmenKarnesiAc } from '../../../lib/ogretmenKarnesiAc';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import type { TeacherTabType } from '../../../types';
@@ -48,11 +49,24 @@ const Kutu: React.FC<{ v: React.ReactNode; e: string }> = ({ v, e }) => (
     <div className="text-xs text-muted truncate">{e}</div>
   </div>
 );
-const Kart: React.FC<{ baslik: string; icon: any; ek?: React.ReactNode; alt?: React.ReactNode; className?: string; id: string; children: React.ReactNode }> = ({ baslik, icon, ek, alt, className, id, children }) => (
-  <Panel id={id} title={baslik} icon={icon} actions={ek} className={cx('flex flex-col h-full min-w-0', className)} bodyClassName="flex flex-col gap-2.5 flex-1 min-w-0">
-    {children}
-    {alt && <div className="mt-auto pt-1 text-xs text-muted min-w-0">{alt}</div>}
-  </Panel>
+// Aşama 637: her kartın simgesi daire grafiğinin 7 renginden biri (renk sırası `renk`); zemin sade, renk simgede.
+// Kartın içindeki ders çipleri ve çubuklar DERSİN rengini alır (lib/dersRenk.ts): aynı ders her ekranda aynı renk.
+const RENKLI_SIMGE = new Map<any, React.FC<{ className?: string }>>();
+const renkliSimge = (Icon: any) => {
+  let c = RENKLI_SIMGE.get(Icon);
+  if (!c) {
+    c = ({ className }) => <Icon className={cx(className, 'ders-yazi')} />;
+    RENKLI_SIMGE.set(Icon, c);
+  }
+  return c;
+};
+const Kart: React.FC<{ baslik: string; icon: any; renk: number; ek?: React.ReactNode; alt?: React.ReactNode; className?: string; id: string; children: React.ReactNode }> = ({ baslik, icon, renk, ek, alt, className, id, children }) => (
+  <div className="contents" style={renkStil(renk)}>
+    <Panel id={id} title={baslik} icon={renkliSimge(icon)} tone="neutral" actions={ek} className={cx('flex flex-col h-full min-w-0', className)} bodyClassName="flex flex-col gap-2.5 flex-1 min-w-0">
+      {children}
+      {alt && <div className="mt-auto pt-1 text-xs text-muted min-w-0">{alt}</div>}
+    </Panel>
+  </div>
 );
 const Bos: React.FC<{ yazi: string }> = ({ yazi }) => <p className="flex-1 grid place-items-center text-xs text-muted text-center py-4">{yazi}</p>;
 
@@ -182,7 +196,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch">
         {/* Üyeler ve dersler (geniş) */}
         <Kart
-          id="zumre-uyeler"
+          id="zumre-uyeler" renk={0}
           baslik="Üyeler ve dersler"
           icon={Users}
           className="lg:col-span-2"
@@ -199,7 +213,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                   <li key={u.id} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] items-center gap-3 py-2 min-w-0">
                     <div className="min-w-0">
                       {karneAcik ? (
-                        <button type="button" className="ui-link text-sm font-semibold truncate max-w-full" onClick={() => ogretmenKarnesiAc(u.id, u.ad)} title={`${u.ad} · çalışma karnesi`}>
+                        <button type="button" className="ui-link text-sm font-semibold text-fg truncate max-w-full" onClick={() => ogretmenKarnesiAc(u.id, u.ad)} title={`${u.ad} · çalışma karnesi`}>
                           {u.ad}
                         </button>
                       ) : (
@@ -209,7 +223,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                       )}
                       <span className="flex items-center gap-1.5 text-xs text-muted min-w-0">
                         <span className="truncate">{u.brans || '—'}</span>
-                        {u.baskan && <span className="ui-chip ui-chip-brand shrink-0 px-1.5 py-0 text-[0.6875rem]">Zümre bşk.</span>}
+                        {u.baskan && <span className="ui-chip ders-cip shrink-0 px-1.5 py-0 text-[0.6875rem]">Zümre bşk.</span>}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1 min-w-0">
@@ -217,7 +231,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                         <span className="text-xs text-subtle">Ders ataması yok</span>
                       ) : (
                         u.dersler.slice(0, 10).map((d) => (
-                          <span key={`${d.sinif}|${d.ders}`} className="ui-chip ui-chip-neutral px-1.5 py-0 text-[0.6875rem] tabular-nums" title={`${d.sinif} · ${d.ders}`}>
+                          <span key={`${d.sinif}|${d.ders}`} className="ui-chip ders-cip px-1.5 py-0 text-[0.6875rem] tabular-nums" style={dersStil(d.ders)} title={`${d.sinif} · ${d.ders}`}>
                             {d.sinif} {dersKisa(d.ders)}
                           </span>
                         ))
@@ -239,7 +253,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
         </Kart>
 
         {etut && (
-          <Kart id="zumre-etut" baslik="Etütler" icon={GraduationCap} ek={<span className="text-xs text-muted">{DONEMLER.find((x) => x.value === donem)?.label}</span>} alt={<span className="flex items-center justify-between gap-2"><span>Yoklaması alınan: {sayi(etut.yoklama)} / {sayi(etut.toplam)} etüt</span>{git('etuts', 'Etütler')}</span>}>
+          <Kart id="zumre-etut" renk={1} baslik="Etütler" icon={GraduationCap} ek={<span className="text-xs text-muted">{DONEMLER.find((x) => x.value === donem)?.label}</span>} alt={<span className="flex items-center justify-between gap-2"><span>Yoklaması alınan: {sayi(etut.yoklama)} / {sayi(etut.toplam)} etüt</span>{git('etuts', 'Etütler')}</span>}>
             <div className="grid grid-cols-3 gap-1.5">
               <Kutu v={sayi(etut.toplam)} e="Etüt" />
               <Kutu v={sayi(etut.ogrenci)} e="Öğrenci" />
@@ -254,7 +268,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                     <span className="min-w-0">
                       <span className="block truncate text-fg-2">{d.d}</span>
                       <span className="mt-1 block h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                        <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.round((d.n / Math.max(1, etut.toplam)) * 100)}%` }} />
+                        <span className="ders-dolgu block h-full rounded-full" style={{ ...dersStil(d.d), width: `${Math.round((d.n / Math.max(1, etut.toplam)) * 100)}%` }} />
                       </span>
                     </span>
                     <span className="tabular-nums text-muted">{d.n}</span>
@@ -266,7 +280,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
         )}
 
         {deneme && (
-          <Kart id="zumre-deneme" baslik="Deneme ortalaması" icon={BarChart3} ek={<span className="text-xs text-muted">son denemeler</span>} alt={<span className="flex items-center justify-between gap-2"><span className="truncate">Yayımlanmış denemeler · net ort. / soru</span>{git('deneme', 'Deneme analizi')}</span>}>
+          <Kart id="zumre-deneme" renk={2} baslik="Deneme ortalaması" icon={BarChart3} ek={<span className="text-xs text-muted">son denemeler</span>} alt={<span className="flex items-center justify-between gap-2"><span className="truncate">Yayımlanmış denemeler · net ort. / soru</span>{git('deneme', 'Deneme analizi')}</span>}>
             {denemeler.length === 0 ? (
               <Bos yazi="Zümre derslerinde yayımlanmış deneme sonucu yok." />
             ) : (
@@ -285,7 +299,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                       <div key={r.ders} className="mt-1 grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 text-xs" title={`${r.ders}: ${net(r.net)} / ${r.soru} net · ${r.ogrenci} öğrenci`}>
                         <span className="text-fg-2 truncate">{dersKisa(r.ders)}</span>
                         <span className="block h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                          <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(0, Math.min(100, Math.round((r.net / Math.max(1, r.soru)) * 100)))}%` }} />
+                          <span className="ders-dolgu block h-full rounded-full" style={{ ...dersStil(r.ders), width: `${Math.max(0, Math.min(100, Math.round((r.net / Math.max(1, r.soru)) * 100)))}%` }} />
                         </span>
                         <span className="tabular-nums text-fg-2">
                           {net(r.net)} <span className="text-muted">/ {r.soru}</span>
@@ -300,7 +314,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
         )}
 
         {etkinlik && (
-          <Kart id="zumre-etkinlik" baslik="Zümre etkinlikleri" icon={CalendarRange} ek={<span className="text-xs text-muted">{etkinlik.length}</span>} alt={<span className="flex items-center justify-between gap-2"><span className="truncate">Dönem başından 60 gün sonrasına</span>{git('akademik_takvim', 'Akademik takvim')}</span>}>
+          <Kart id="zumre-etkinlik" renk={3} baslik="Zümre etkinlikleri" icon={CalendarRange} ek={<span className="text-xs text-muted">{etkinlik.length}</span>} alt={<span className="flex items-center justify-between gap-2"><span className="truncate">Dönem başından 60 gün sonrasına</span>{git('akademik_takvim', 'Akademik takvim')}</span>}>
             {etkinlik.length === 0 ? (
               <Bos yazi="Akademik takvimde bu zümrenin etkinliği yok." />
             ) : (
@@ -309,7 +323,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                   const gecti = (e.bitis || e.t) < bugun;
                   return (
                     <li key={e.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-2 py-1.5 text-xs">
-                      <span className={cx('tabular-nums', gecti ? 'text-subtle' : 'text-brand-fg font-semibold')}>{trTarih(e.t)}</span>
+                      <span className={cx('tabular-nums', gecti ? 'text-subtle' : 'ders-yazi font-semibold')}>{trTarih(e.t)}</span>
                       <span className="min-w-0">
                         <span className={cx('block truncate', gecti ? 'text-muted' : 'text-fg')} title={e.ad}>
                           {e.ad}
@@ -328,7 +342,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
         )}
 
         {evrak && (
-          <Kart id="zumre-evrak" baslik="Zümre evrakı" icon={FileText} ek={<span className="text-xs text-muted">{sayi(evrak.toplam)} belge</span>} alt={<span className="flex items-center justify-between gap-2"><span>Bu dönemde eklenen: {sayi(evrak.donemde)}</span>{git('archive', 'Arşiv')}</span>}>
+          <Kart id="zumre-evrak" renk={5} baslik="Zümre evrakı" icon={FileText} ek={<span className="text-xs text-muted">{sayi(evrak.toplam)} belge</span>} alt={<span className="flex items-center justify-between gap-2"><span>Bu dönemde eklenen: {sayi(evrak.donemde)}</span>{git('archive', 'Arşiv')}</span>}>
             {Object.keys(evrak.tur).length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {Object.entries(evrak.tur)

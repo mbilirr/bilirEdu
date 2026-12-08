@@ -10,6 +10,7 @@ export function TebrikPenceresi() {
     <>
       {praiseTargetDay && activeStudent && (
         <Modal
+          layerClass="z-(--z-pencere) soru-paleti" // Aşama 637: Soru Takibi paleti
           open
           onClose={() => setPraiseTargetDay(null)}
           size="md"

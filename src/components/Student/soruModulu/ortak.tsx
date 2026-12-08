@@ -169,11 +169,13 @@ export const CHART_BAR_CURSOR = { fill: 'var(--color-surface-3)', opacity: 0.55 
 export const CHART_LINE_CURSOR = { stroke: 'var(--color-line-strong)', strokeWidth: 1.5 };
 
 /** Grafik renkleri */
+// Aşama 637: günlük grafik de daire grafiğinin 7 renginden (index.css --seri-*): ulaştı yeşil, altında kehribar,
+// 0 soru pembe-kırmızı, hedef çizgisi indigo, hedefsiz gün gri. Eskiden lacivert + mavi (klasik mavi-mor görünüm).
 export const CHART_COLORS = {
-  met: 'var(--chart-1)',
-  below: 'var(--color-info)', // Aşama 279: grafik renkleri token'dan (koyu temada da doğru)
-  zero: 'var(--color-danger)',
-  target: 'var(--color-warning)',
+  met: 'var(--seri-3)',
+  below: 'var(--seri-4)',
+  zero: 'var(--seri-7)',
+  target: 'var(--seri-10)',
   noTarget: 'var(--color-subtle)', // hedef verilmeyen günde çözülen sorular
 };
 

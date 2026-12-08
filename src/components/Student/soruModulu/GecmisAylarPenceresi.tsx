@@ -8,6 +8,7 @@ export function GecmisAylarPenceresi() {
   return (
     <>
       <Modal
+        layerClass="z-(--z-pencere) soru-paleti" // Aşama 637: Soru Takibi paleti
         open={isMonthModalOpen}
         onClose={() => setIsMonthModalOpen(false)}
         size="md"

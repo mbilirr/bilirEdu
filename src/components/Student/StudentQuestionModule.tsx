@@ -44,7 +44,7 @@ export const StudentQuestionModule: React.FC<StudentQuestionModuleProps> = (prop
 
   return (
     <SoruModuluBaglam.Provider value={s}>
-      <div className="space-y-6">
+      <div className="soru-paleti space-y-6">{/* Aşama 637: Soru Takibi paleti (index.css) */}
         <SoruModuluUst />
 
         <Suspense fallback={<IskeletListe satir={6} />}>

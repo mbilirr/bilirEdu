@@ -10,6 +10,7 @@ export function GecmisHaftaPenceresi() {
     <>
       {isWeekModalOpen && activeStudent && (
         <Modal
+          layerClass="z-(--z-pencere) soru-paleti" // Aşama 637: Soru Takibi paleti
           open
           id="modal-week-picker-content"
           onClose={() => setIsWeekModalOpen(false)}
