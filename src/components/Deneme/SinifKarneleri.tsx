@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Flame, LayoutGrid, Medal, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { Segmented, cx } from '../ui/kit';
-import { LEVEL_INFO } from '../../lib/deneme/analiz';
 import { fmtNet, fmtScore } from '../../lib/deneme/lgs';
 import { dateRange, dateTr, denemeEtiketleri } from '../../lib/deneme/karneModel';
 import {
@@ -20,7 +19,8 @@ import {
 } from '../../lib/deneme/sinifKarne';
 import { InfoTip } from '../ui/Compact'; // Aşama 215
 // Aşama 272: birleştirilmiş karnenin tasarım dili (ortak)
-import { DersAd, DersBaslik, Fark, Gidis, IsiDaire, KBolum, KCizgi, KGrafikKart, KSutun, KT, KarneBant, KIRMIZI, SeviyeLejant, YESIL, Yuzde, dersRgb, rgb, tint, type RGB } from './KarneTasarim';
+import { DersAd, DersBaslik, Fark, Gidis, IsiDaire, KBolum, KCizgi, KGrafikKart, KT, KarneBant, SeviyeLejant, Yuzde, dersRgb, rgb, useTemaKoyu } from './KarneTasarim';
+import { dagilimRenkleri, dagilimYazi, palet } from '../../lib/deneme/karneRenk'; // Aşama 629
 
 // ============================================================================
 // Aşama 55: Sınıf Birleştirilmiş Karnesi ve Kazanım Isı Haritası (ekran)
@@ -42,20 +42,53 @@ const DeltaPill: React.FC<{ v: number | null; f?: (n: number) => string; classNa
   <Fark v={v} bicim={f} ok={false} className={cx('whitespace-nowrap', className)} />
 );
 
-/** Küçük çizgi grafik (öğrencinin denemelerdeki puanı): yükselen yeşil, düşen kırmızı */
+/** Küçük çizgi grafik (öğrencinin denemelerdeki puanı): yükselen yeşil, düşen mandalina (Aşama 629: B) */
 export const Sparkline: React.FC<{ values: Array<number | null>; width?: number; height?: number }> = ({ values, width = 64 }) => {
+  const P = palet(useTemaKoyu());
   const v = values.filter((x): x is number => x !== null);
   if (v.length < 2) return <span className="text-2xs text-subtle">—</span>;
-  return <Gidis degerler={values} renk={v[v.length - 1] >= v[0] ? YESIL : KIRMIZI} genislik={width} />;
+  return <Gidis degerler={values} renk={v[v.length - 1] >= v[0] ? P.ana : P.vurgu} genislik={width} />;
+};
+
+/** Aşama 629: sınıfın ders ders kuruma göre ortalama net farkı (kapsamdaki denemelerin ortalaması). Sıfır ortada;
+ *  üstü yeşil sağa, altı mandalina sola. Ders rengi yalnız adın yanındaki küçük karede. */
+const DersFarkCubuk: React.FC<{ data: ClassCombined }> = ({ data }) => {
+  const satirlar = data.subjects.map((x, i) => {
+    const ikili = data.perExam
+      .map((p) => [p.avgNet[x.key], p.kurumNet[x.key]] as const)
+      .filter((a): a is readonly [number, number] => typeof a[0] === 'number' && typeof a[1] === 'number');
+    const fark = ikili.length ? ikili.reduce((t, [a, b]) => t + (a - b), 0) / ikili.length : null;
+    return { x, i, fark };
+  });
+  const enBuyuk = Math.max(0.5, ...satirlar.map((r) => Math.abs(r.fark ?? 0)));
+  return (
+    <div className="space-y-2.5 pt-1">
+      {satirlar.map(({ x, i, fark }) => (
+        <div key={x.key} className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-2 text-xs" title={`${x.name}: kuruma göre ${fark === null ? '—' : signed(fark, fmtNet)} net`}>
+          <DersAd ad={x.short} renk={dersRgb(x.key, i)} />
+          <div className="relative h-3.5">
+            <span className="absolute inset-y-0 left-1/2 w-px bg-line-strong" aria-hidden />
+            {fark !== null && (
+              <span
+                className={cx('absolute inset-y-0 rounded-lg', fark >= 0 ? 'bg-success' : 'bg-warning')}
+                style={fark >= 0 ? { left: '50%', width: `${(Math.abs(fark) / enBuyuk) * 50}%` } : { right: '50%', width: `${(Math.abs(fark) / enBuyuk) * 50}%` }}
+              />
+            )}
+          </div>
+          <span className={cx('text-right font-bold tabular-nums', fark === null ? 'text-subtle' : fark >= 0 ? 'text-success-fg' : 'text-warning-fg')}>{fark === null ? '—' : signed(fark, fmtNet)}</span>
+        </div>
+      ))}
+    </div>
+  );
 };
 
 // ============================================================================ Sınıf Birleştirilmiş Karnesi
 type StudentSort = 'ort' | 'degisim' | 'ad';
-/** Puan aralığı renkleri: seviye renkleri (yeşilden kırmızıya) */
-const BAND_RGB: RGB[] = [LEVEL_INFO.iyi.rgb, tint(LEVEL_INFO.iyi.rgb, 0.55), LEVEL_INFO.tekrar.rgb, LEVEL_INFO.etut.rgb, [234, 88, 12], LEVEL_INFO.kritik.rgb];
 
 export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabel: string }> = ({ data, scopeLabel }) => {
   const [sort, setSort] = useState<StudentSort>('ort');
+  const koyu = useTemaKoyu(); // Aşama 629: puan aralığı renkleri temaya göre (yeşil → mandalina)
+  const bandRgb = dagilimRenkleri(SCORE_BANDS.length, koyu);
   const students = useMemo(() => {
     if (!data) return [] as ClassStudentRow[];
     const list = data.students.slice();
@@ -90,8 +123,9 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
       />
 
       {/* Grafikler (Aşama 272: birleştirilmiş karnenin SVG grafikleri) */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <KGrafikKart baslik="Ortalama puan: sınıf ve kurum" aciklama="kalın çizgi sınıf · kesik çizgi kurum ortalaması">
+      {/* Aşama 629 (B): aynı farkı iki kez gösteren iki grafik yerine tek grafik (fark çizgilerin arasındaki alan) + ders ders kurum farkı */}
+      <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+        <KGrafikKart baslik="Ortalama puan: sınıf ve kurum" aciklama={`koyu çizgi ${data.className} · kesik çizgi kurum · aradaki alan fark`}>
           <KCizgi
             etiketler={etiketler}
             seriler={[
@@ -99,19 +133,16 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
               { ad: 'Kurum ort.', tur: 'karsi', degerler: perExam.map((p) => p.kurumScore) },
             ]}
             bicim={(v) => fmtScore(v)}
+            farkAlani
           />
         </KGrafikKart>
-        <KGrafikKart baslik="Kurum ortalamasına göre fark" aciklama="yeşil: sınıf kurumun üstünde · kırmızı: altında (puan)">
-          <KSutun
-            etiketler={etiketler}
-            seriler={[{ ad: 'Fark', degerler: perExam.map((p) => p.diff), renkler: perExam.map((p) => ((p.diff ?? 0) >= 0 ? YESIL : KIRMIZI)) }]}
-            bicim={(v) => signed(v)}
-          />
+        <KGrafikKart baslik="Ders ders kuruma göre fark" aciklama="denemelerin ortalama net farkı · sağ yeşil: kurumun üstü · sol mandalina: altı">
+          <DersFarkCubuk data={data} />
         </KGrafikKart>
       </div>
 
       {/* Deneme deneme */}
-      <KBolum tablo baslik="Deneme deneme sınıf sonuçları" aciklama="Ders netlerinde yeşil kurumun üstü, kırmızı altı (dersin soru sayısının %5'i kadar fark)">
+      <KBolum tablo baslik="Deneme deneme sınıf sonuçları" aciklama="Ders netinin yanında yeşil nokta: kurumun belirgin üstü · mandalina nokta: belirgin altı (dersin soru sayısının %5'i kadar fark)">
         <table className={KT.tablo}>
           <thead className={KT.bas}>
             <tr>
@@ -138,7 +169,9 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
                 {subs.map((x) => {
                   const t = netVsKurumTone(p.avgNet[x.key], p.kurumNet[x.key], x.count);
                   return (
-                    <td key={x.key} className={cx(KT.tdc, t ? TONE_TEXT[t] : 'text-fg-2')} title={`${x.name}: sınıf ${fmtNet(p.avgNet[x.key])} · kurum ${fmtNet(p.kurumNet[x.key])}`}>
+                    <td key={x.key} className={cx(KT.tdc, 'whitespace-nowrap text-fg-2')} title={`${x.name}: sınıf ${fmtNet(p.avgNet[x.key])} · kurum ${fmtNet(p.kurumNet[x.key])}`}>
+                      {/* Aşama 629: renk yalnız küçük noktada, sayı okunur renkte */}
+                      <span className={cx('mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle', t === 'success' ? 'bg-success' : t ? 'bg-warning' : 'bg-transparent')} aria-hidden />
                       {fmtNet(p.avgNet[x.key])}
                     </td>
                   );
@@ -209,7 +242,7 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
       <KBolum
         tablo
         baslik="Öğrenci × deneme puan tablosu"
-        aciklama="Yeşil: o denemede sınıf ortalamasının en az 20 puan üstü · Kırmızı: en az 20 puan altı · —: denemeye girmedi"
+        aciklama="Yeşil: o denemede sınıf ortalamasının en az 20 puan üstü · Mandalina: en az 20 puan altı · —: denemeye girmedi"
         sag={
           <Segmented
             size="sm"
@@ -251,10 +284,11 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
                     return (
                       <td
                         key={i}
-                        className={cx('border-b border-line/60 px-1 py-1 text-center tabular-nums', v === null ? 'text-subtle' : t ? TONE_TEXT[t] : 'text-fg')}
+                        className={cx('border-b border-line/60 px-1 py-1 text-center tabular-nums', v === null ? 'text-subtle' : 'text-fg')}
                         title={v === null ? `${exams[i].name}: girmedi` : `${exams[i].name}: ${fmtScore(v)} (sınıf ort. ${fmtScore(perExam[i].avgScore)})`}
                       >
-                        {v === null ? '—' : fmtScore(v)}
+                        {/* Aşama 629: yazı rengi yerine hücre zemini (yeşil üstü, mandalina altı), sayı okunur */}
+                        {v === null ? '—' : <span className={cx('inline-block rounded-lg px-1.5 py-0.5', t === 'success' ? 'bg-success-soft' : t ? 'bg-warning-soft' : '')}>{fmtScore(v)}</span>}
                       </td>
                     );
                   })}
@@ -310,13 +344,13 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
                 <p className="text-xs font-semibold text-fg truncate" title={e.name}>
                   {e.name}
                 </p>
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-2">
+                <div className="flex h-4 w-full gap-0.5 overflow-hidden rounded-lg bg-surface-2">
                   {SCORE_BANDS.map((b, bi) => {
                     const n = data.bands[bi][ei];
                     if (!n || !total) return null;
                     const w = (n / total) * 100;
                     return (
-                      <span key={b.label} className="flex h-full items-center justify-center text-3xs font-bold text-white" style={{ width: `${w}%`, background: rgb(BAND_RGB[bi]) }} title={`${b.label}: ${n} öğrenci`}>
+                      <span key={b.label} className="flex h-full items-center justify-center text-3xs font-bold" style={{ width: `${w}%`, background: rgb(bandRgb[bi]), color: rgb(dagilimYazi(bi, SCORE_BANDS.length, koyu)) }} title={`${b.label}: ${n} öğrenci`}>
                         {w >= 7 ? n : ''}
                       </span>
                     );
@@ -328,7 +362,7 @@ export const ClassCombinedView: React.FC<{ data: ClassCombined | null; scopeLabe
           <div className="flex flex-wrap gap-3 pt-1 text-xs text-fg-2">
             {SCORE_BANDS.map((b, bi) => (
               <span key={b.label} className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: rgb(BAND_RGB[bi]) }} /> {b.label}
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: rgb(bandRgb[bi]) }} /> {b.label}
               </span>
             ))}
           </div>

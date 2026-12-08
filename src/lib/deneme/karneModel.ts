@@ -241,7 +241,7 @@ export function examKarneBlocks(data: KarneData, studentName: string, className:
     {
       kind: 'text',
       tone: 'muted',
-      text: 'Çubuk öğrencinin başarısını, dikey çizgi kurumun başarısını gösterir. Yeşil %70+ başarılı · Mavi %50-69 tekrar · Turuncu %30-49 takviye · Kırmızı %30 altı kritik.',
+      text: 'Çubuk öğrencinin başarısını, dikey çizgi kurumun başarısını gösterir. Koyu yeşil %70+ başarılı · Açık yeşil %50-69 tekrar · Açık mandalina %30-49 takviye · Koyu mandalina %30 altı kritik.',
     }] as PdfBlock[])),
   ];
   if (birlesik) blocks.push(...kazanimKartBlocks(birlesik.dersler, birlesik.n));
@@ -720,7 +720,7 @@ export function itemAnalysisBlocks(opts: {
       tone: 'info',
       lines: [
         { label: 'Doğru %:', text: 'Soruyu doğru yapanların oranı (güçlük). %30 altı çok zor, %90 üstü çok kolay.' },
-        { label: 'Şıklar:', text: 'Her şıkkı işaretleyenlerin oranı. Yeşil doğru cevap; kırmızı en çok seçilen yanlış şık (çeldirici).' },
+        { label: 'Şıklar:', text: 'Her şıkkı işaretleyenlerin oranı. Yeşil doğru cevap; mandalina en çok seçilen yanlış şık (çeldirici).' },
         { label: 'Ayırt edicilik:', text: 'Derste en başarılı %27 ile en başarısız %27 arasındaki doğru oranı farkı. 0,40+ çok iyi, 0,30-0,39 iyi, 0,20-0,29 orta, 0,20 altı zayıf; eksi değer cevap anahtarı hatasına işaret edebilir.' },
         ...(isGroup ? [{ label: 'Kurum farkı:', text: 'Sınıfın doğru oranı eksi kurumun doğru oranı. -25 ve altı: sınıf bu soruda belirgin şekilde geride.' }] : []),
       ],
@@ -956,7 +956,7 @@ export function classCombinedBlocks(c: ClassCombined, scopeLabel: string): PdfBl
     {
       kind: 'heading',
       text: 'Deneme deneme sınıf sonuçları',
-      sub: "Ders netlerinde yeşil kurum ortalamasının üstünü, kırmızı altını gösterir (dersin soru sayısının %5'i kadar fark anlamlı sayılır).",
+      sub: "Ders netlerinde yeşil kurum ortalamasının üstünü, mandalina altını gösterir (dersin soru sayısının %5'i kadar fark anlamlı sayılır).",
     },
     {
       kind: 'table',
@@ -1012,7 +1012,7 @@ export function classCombinedBlocks(c: ClassCombined, scopeLabel: string): PdfBl
   blocks.push({
     kind: 'heading',
     text: 'Öğrenci × deneme puan tablosu',
-    sub: 'Sıra: seçilen denemelerin ortalama puanına göre. Yeşil: o denemede sınıf ortalamasının en az 20 puan üstü · Kırmızı: en az 20 puan altı · "-": denemeye girmedi.',
+    sub: 'Sıra: seçilen denemelerin ortalama puanına göre. Yeşil: o denemede sınıf ortalamasının en az 20 puan üstü · Mandalina: en az 20 puan altı · "-": denemeye girmedi.',
   });
   blocks.push({ kind: 'text', tone: 'muted', text: `Sütunlar: ${ex.map((e, i) => `${i + 1}) ${e.name}`).join('  ')}${from ? ` (son ${ex.length} deneme gösterilir)` : ''}` });
   blocks.push({
@@ -1088,8 +1088,8 @@ export function kazanimHeatBlocks(h: KazHeat, o: HeatOptions, scopeLabel: string
       tone: 'info',
       lines: [
         o.mode === 'fark'
-          ? { label: 'Hücre:', text: 'Sınıfın başarı yüzdesi eksi kurumun başarı yüzdesi. Yeşil +10 ve üstü, mavi +5..+9, turuncu -5..-9, kırmızı -10 ve altı.' }
-          : { label: 'Hücre:', text: 'Sınıfın o kazanımdaki başarısı (doğru / soru). Yeşil %70+ başarılı · Mavi %50-69 tekrar · Turuncu %30-49 takviye · Kırmızı %30 altı kritik.' },
+          ? { label: 'Hücre:', text: 'Sınıfın başarı yüzdesi eksi kurumun başarı yüzdesi. Koyu yeşil +10 ve üstü, açık yeşil +5..+9, açık mandalina -5..-9, koyu mandalina -10 ve altı.' }
+          : { label: 'Hücre:', text: 'Sınıfın o kazanımdaki başarısı (doğru / soru). Koyu yeşil %70+ başarılı · Açık yeşil %50-69 tekrar · Açık mandalina %30-49 takviye · Koyu mandalina %30 altı kritik.' },
         { label: 'Fark:', text: 'Sınıflar arasında en yüksek ile en düşük başarı arasındaki fark. 20 puan ve üstü fark, aynı kazanımın sınıflarda farklı işlendiğine işaret edebilir.' },
         { label: '* ve -:', text: "* 5'ten az cevaba dayanır (sonuç kesin değil). - o sınıfa bu kazanımdan soru düşmedi." },
       ],

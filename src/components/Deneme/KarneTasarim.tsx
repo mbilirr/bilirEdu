@@ -239,7 +239,7 @@ export const KKutu: React.FC<{
       </div>
     );
   return (
-    <div className={cx('rounded-[14px] border p-3', TON_KUTU[ton || 'muted'], className)}>
+    <div className={cx('rounded-xl border p-3', TON_KUTU[ton || 'muted'], className)}>
       <p className={cx('flex items-center gap-1 text-xs text-muted', ton && ton !== 'muted' && TON_YAZI[ton])}>{etiket}</p>
       <p className={cx('text-2xl font-bold leading-tight tracking-tight tabular-nums', TON_YAZI[ton || 'muted'])}>{deger}</p>
       {children}
@@ -409,7 +409,9 @@ export const KCizgi: React.FC<{
   max?: number;
   yukseklik?: number;
   lejant?: boolean;
-}> = ({ etiketler, seriler, hedef, bicim = sayi, min, max, yukseklik = 230, lejant }) => {
+  /** Aşama 629: ana ile karşı seri arasındaki alan (fark) boyanır; son noktada fark yazılır */
+  farkAlani?: boolean;
+}> = ({ etiketler, seriler, hedef, bicim = sayi, min, max, yukseklik = 230, lejant, farkAlani }) => {
   const vurgu = useVurgu();
   const P = palet(useTemaKoyu()); // Aşama 628: B renkleri, tema değişince yeniden çizilir
   const [kutu, gen] = useGenislik(520);
@@ -451,7 +453,31 @@ export const KCizgi: React.FC<{
   return (
     <div ref={kutu}>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block max-w-full" role="img" aria-label={seriler.map((s) => s.ad).join(', ')}>
-        {anaPts.length >= 2 && <polygon points={`${anaPts[0][0]},${H - B} ${anaPts.map((p) => p.join(',')).join(' ')} ${anaPts[anaPts.length - 1][0]},${H - B}`} fill={rgb(renkOf(ana!), 0.12)} />}
+        {anaPts.length >= 2 && !farkAlani && <polygon points={`${anaPts[0][0]},${H - B} ${anaPts.map((p) => p.join(',')).join(' ')} ${anaPts[anaPts.length - 1][0]},${H - B}`} fill={rgb(renkOf(ana!), 0.12)} />}
+        {farkAlani &&
+          ana &&
+          karsi &&
+          (() => {
+            // Aşama 629: iki çizginin ikisinin de değeri olan noktalar arasında fark alanı (sınıf üstteyse yeşil, alttaysa mandalina)
+            const ortak = ana.degerler.map((v, i) => (v !== null && karsi.degerler[i] !== null ? i : -1)).filter((i) => i >= 0);
+            if (ortak.length < 2) return null;
+            const ust = ortak.map((i) => `${X(i)},${Y(ana.degerler[i]!)}`).join(' ');
+            const alt = ortak
+              .slice()
+              .reverse()
+              .map((i) => `${X(i)},${Y(karsi.degerler[i]!)}`)
+              .join(' ');
+            const son = ortak[ortak.length - 1];
+            const fark = ana.degerler[son]! - karsi.degerler[son]!;
+            return (
+              <g>
+                <polygon points={`${ust} ${alt}`} fill={rgb(fark >= 0 ? P.ana : P.vurgu, 0.13)} />
+                <text x={X(son) - 8} y={(Y(ana.degerler[son]!) + Y(karsi.degerler[son]!)) / 2 + 3.5} textAnchor="end" fontSize="10" fill={rgb(P.soluk)}>
+                  {`${fark >= 0 ? '+' : '−'}${bicim(Math.abs(fark))}`}
+                </text>
+              </g>
+            );
+          })()}
         {cizgiler.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} className="stroke-line" strokeWidth="0.8" />

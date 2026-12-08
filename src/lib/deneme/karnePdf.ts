@@ -9,7 +9,7 @@ import type { VeliSayfaData } from './veliSayfaPdf'; // Aşama 442
 import type { BirlesikDers } from './kazanimBirlesik';
 import { drawGelisimPano, drawIsiNokta, drawKazanimKart, type GelisimPanoData, type IsiNoktaData, type PdfCtx } from './karnePdfB'; // Aşama 141
 import { kurumRenkHazirla, seritRenk } from '../kurumRenk';
-import { KB_ACIK as KB, SEVIYE_ACIK } from './karneRenk'; // Aşama 628
+import { KB_ACIK as KB, SEVIYE_ACIK, SEVIYE_ZEMIN_ACIK } from './karneRenk'; // Aşama 628
 
 export type PdfTone = 'success' | 'info' | 'warning' | 'danger' | 'muted';
 
@@ -759,10 +759,14 @@ export async function buildKarnePdfParts(parts: KarnePart[], orientation: 'portr
             // Aşama 54: hücre rengi
             const ct = b.cellTones?.[data.row.index]?.[data.column.index];
             if (ct) {
-              // Aşama 272: hücre renkli kalın yazı + çok açık ton (ekrandaki renkli yazı gibi)
-              data.cell.styles.fillColor = tintB(TONE_TEXT[ct], 0.08);
-              data.cell.styles.textColor = TONE_TEXT[ct];
-              data.cell.styles.fontStyle = 'bold';
+              // Aşama 629: ekrandaki hücre gibi — seviyenin yumuşak zemini, sayı okunur koyu renkte (yeşil → mandalina)
+              if (ct === 'muted') {
+                data.cell.styles.textColor = B_MUTED;
+              } else {
+                data.cell.styles.fillColor = SEVIYE_ZEMIN_ACIK[ct === 'success' ? 'iyi' : ct === 'info' ? 'tekrar' : ct === 'warning' ? 'etut' : 'kritik'];
+                data.cell.styles.textColor = B_FG;
+                data.cell.styles.fontStyle = 'bold';
+              }
             }
           },
           didDrawCell: b.rowColors

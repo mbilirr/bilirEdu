@@ -32,7 +32,7 @@ export const BransGelisimView: React.FC<{ data: BransGelisim | null; scopeLabel:
           <DersAd ad={bransTitle(data.subject)} renk={renk} className="font-extrabold" />
         </>
       }
-      aciklama={`${data.className} · ${scopeLabel} (${exams.length} deneme) · ${dateRange(exams)} · Yeşil: kurum ortalamasının üstü · Kırmızı: altı · —: girmedi`}
+      aciklama={`${data.className} · ${scopeLabel} (${exams.length} deneme) · ${dateRange(exams)} · Yeşil: kurum ortalamasının üstü · Mandalina: altı · —: girmedi`}
     >
       <div className="max-h-[36rem] overflow-auto">
         <table className="w-full text-xs text-fg-2 border-separate border-spacing-0">
