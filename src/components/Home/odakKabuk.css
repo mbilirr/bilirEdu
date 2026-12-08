@@ -102,7 +102,11 @@
 .od-akd { border-radius: var(--r-md); padding: calc(0.75 * var(--ak-rem)); min-height: calc(9.25 * var(--ak-rem)); display: flex; flex-direction: column; gap: calc(0.375 * var(--ak-rem)); background: var(--surface-2); border: 1px solid transparent; min-width: 0; transition: transform .35s var(--spring); }
 .od-akd.we { background: transparent; border: 1px dashed var(--line); }
 .od-akd.today { background: var(--surface); border: 1px solid var(--brand); box-shadow: 0 0 0 calc(0.25 * var(--ak-rem)) var(--brand-soft); }
-.od-akd.past { opacity: .55; }
+/* Aşama 623: geçmiş gün saydamlıkla (opacity .55) soluklaşıyordu; gece "Zoo Activity" gibi yazılar okunmuyordu.
+   Artık tam okunur: zemin bir ton geri, gün adı ve tarih soluk renkte, etkinlik yazısı ikincil renkte. */
+.od-akd.past { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.od-akd.past .dh b { color: var(--muted); }
+.od-akd.past .dh span { color: var(--subtle); }
 .od-akd .dh { display: flex; justify-content: space-between; align-items: baseline; }
 .od-akd .dh span { font-size: calc(0.6875 * var(--ak-rem)); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .od-akd .dh b { font: 400 calc(1.375 * var(--ak-rem))/1 var(--serif); color: var(--fg); }

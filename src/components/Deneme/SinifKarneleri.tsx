@@ -425,7 +425,7 @@ export const KazanimIsiHaritasi: React.FC<{ heat: KazHeat | null; options: HeatO
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleClass(c.id)}
-                className={cx('ui-chip cursor-pointer border', on ? 'ui-chip-brand border-brand/30' : 'ui-chip-neutral border-line opacity-70')}
+                className={cx('ui-chip cursor-pointer border', on ? 'ui-chip-brand border-brand/30' : 'ui-chip-neutral border-line' /* Aşama 623: seçili olmayan çip saydam değil (gece okunur) */)}
               >
                 {c.name} <span className="opacity-70 tabular-nums">{c.students}</span>
               </button>

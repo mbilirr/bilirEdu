@@ -336,7 +336,7 @@ export const AkademikTakvim: React.FC = () => {
                   className={cx(
                     'h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors cursor-pointer',
                     aktif ? 'bg-surface text-fg shadow-card' : 'text-muted hover:text-fg',
-                    !n && !aktif && 'opacity-50'
+                    !n && !aktif && 'text-subtle' // Aşama 623: etkinliksiz ay saydam değil, soluk renkte (gece opacity .5 ile 2,5:1 idi)
                   )}
                 >
                   <span className="flex items-center gap-1">
@@ -508,7 +508,7 @@ export const AkademikTakvim: React.FC = () => {
                           {tarihCoz(g.tarih).getDate()} {AY_ADLARI[m - 1]} · çakışma
                         </li>
                       )}
-                      <li className={cx('flex items-center gap-3 py-2.5', gecti && !secim.has(g.key) && 'opacity-60')}>
+                      <li className={cx('flex items-center gap-3 py-2.5', gecti && !secim.has(g.key) && 'opacity-80')} /* Aşama 623: geçmiş etkinlik ayırt edilir ama okunur (opacity .6 gece okunmuyordu) */>
                         {yonetir && <SecKutusu durum={secim.has(g.key)} onClick={() => sec(g.key)} etiket={`${baslik(g.ad)} seç`} />}
                         {yonetir ? (
                           <button

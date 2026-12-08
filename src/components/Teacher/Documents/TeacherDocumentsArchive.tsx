@@ -288,7 +288,7 @@ export const TeacherDocumentsArchive: React.FC<TeacherDocumentsArchiveProps> = (
             ] as Array<[Suzgec, string]>
           ).map(([v, ad]) => (
             <button key={v} type="button" className="ui-secim arsiv-hap" aria-pressed={suzgec === v} onClick={() => setSuzgec(v)} id={`arsiv-hap-${v}`}>
-              {ad} <span className="tabular-nums opacity-70">{hapSayisi[v]}</span>
+              {ad} <span className="tabular-nums font-normal">{hapSayisi[v]}</span>{/* Aşama 623: sayı saydam değil (seçili hapta okunmuyordu) */}
             </button>
           ))}
         </div>

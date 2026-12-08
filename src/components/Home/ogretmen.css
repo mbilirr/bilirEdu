@@ -126,7 +126,9 @@
 .og-tl .node i { width: calc(0.625 * var(--ak-rem)); height: calc(0.625 * var(--ak-rem)); border-radius: 50%; margin-top: calc(0.25 * var(--ak-rem)); border: 2px solid var(--muted); background: var(--surface); position: relative; }
 .og-tl .node i.etut { border-color: var(--info); } .og-tl .node i.odev { border-color: var(--success); }
 .og-tl .node i.den { border-color: var(--brand); } .og-tl .node i.akt { border-color: var(--warning); }
-.og-tl li.gecti { opacity: .55; }
+/* Aşama 623: geçen satır saydam değil; yazı ikincil renkte (gece okunur kalsın) */
+.og-tl li.gecti .x, .og-tl li.gecti .x b { color: var(--muted); }
+.og-tl li.gecti .node i { opacity: .6; }
 .og-tl .x { font-size: calc(0.8125 * var(--ak-rem)); min-width: 0; color: var(--fg); }
 .og-tl .x b { font-weight: 600; }
 .og-tl .x span { display: block; font-size: calc(0.75 * var(--ak-rem)); color: var(--muted); margin-top: calc(0.125 * var(--ak-rem)); }

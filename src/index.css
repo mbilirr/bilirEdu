@@ -135,37 +135,40 @@
 /* KOYU tema ("Koyu ve Odaklı") */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #0b0f18;
-  --color-surface: #131926;
-  --color-surface-2: #1b2333;
-  --color-surface-3: #212a3b;
-  --color-line: #212a3b;
-  --color-line-strong: #2e3a50;
+  /* Aşama 623 (Mustafa, 8 Ara: "gece yazılar ve arka duvar soluk"): katmanlar daha derin ve birbirinden ayrışır
+     (zemin/kart 1,09 → 1,13, kart/iç kutu 1,12 → 1,15, çizgi 1,22 → 1,35), lacivert biraz daha doygun; ikincil yazılar
+     daha parlak: muted 7,9:1, subtle 6,4:1 (kartta), iç kutuda en az 5,6:1. Odak gece tablosunun güncel hâli. */
+  --color-canvas: #090e1a;
+  --color-surface: #141c2e;
+  --color-surface-2: #1c2741;
+  --color-surface-3: #23304b;
+  --color-line: #263350;
+  --color-line-strong: #34446a;
 
-  --color-fg: #e8edf7;
-  --color-fg-2: #c4ccdb;
-  --color-muted: #93a0b8;
-  --color-subtle: #8290a9; /* Aşama 602: yüzey-2 zeminde de 4,9:1 (463'teki #78859e orada 4,2:1 idi) */
+  --color-fg: #eef2fa;
+  --color-fg-2: #cfd7e6;
+  --color-muted: #a6b2c8;
+  --color-subtle: #939fb8;
 
   /* Aşama 602: GECE CANLILIĞI. Dolgular Odak'ın gece renkleri (gündüzün orta tonu gece mat ve okunmaz kalıyordu);
      dolgu üstündeki beyaz yazı gece koyu yazıya döner (aşağıda @layer base). Yumuşak zeminler = renk %16 + yüzey:
      zeminden ayrışır (1,26–1,41), üstündeki renkli yazı 4,6:1 ve üstü. */
   --color-brand: #818cf8;
   --color-brand-hover: #a5b4fc;
-  --color-brand-soft: #252b48;
-  --color-brand-fg: #818cf8;
+  --color-brand-soft: #252e4e;
+  --color-brand-fg: #939dfb; /* Aşama 623: yumuşak indigo zeminde 5,2:1 */
 
   --color-success: #34d399;
-  --color-success-soft: #183738;
+  --color-success-soft: #19393f;
   --color-success-fg: #34d399;
   --color-warning: #fbbf24;
-  --color-warning-soft: #383426;
+  --color-warning-soft: #39362c;
   --color-warning-fg: #fbbf24;
   --color-danger: #fb7185;
-  --color-danger-soft: #382735;
-  --color-danger-fg: #fb7185;
+  --color-danger-soft: #392a3c;
+  --color-danger-fg: #fd8a9a; /* Aşama 623: kırmızı çipte 5,9:1 */
   --color-info: #38bdf8;
-  --color-info-soft: #193348;
+  --color-info-soft: #1a364e;
   --color-info-fg: #38bdf8;
 
   /* Aşama 602: gece kart üst kenarında ince ışık; gölge koyu zeminde görünmediği için kart zeminden ayrışsın */
@@ -184,7 +187,7 @@
 }
 :root[data-theme="dark"] {
   --chart-1: #818cf8;
-  --on-fill: #0b0f18; /* Aşama 602: gece dolgular açık tonda; üstündeki yazı koyu (6,4–11,5:1) */
+  --on-fill: #090e1a; /* Aşama 602: gece dolgular açık tonda; üstündeki yazı koyu (6,4–11,5:1) */
   /* Aşama 618: gece seri renkleri 400 tonları (koyu zeminde parlak, göz yormayan) */
   --seri-1: #60a5fa; --seri-2: #fb7185; --seri-3: #34d399; --seri-4: #fbbf24; --seri-5: #a78bfa; --seri-6: #22d3ee;
   --seri-7: #f472b6; --seri-8: #a3e635; --seri-9: #fb923c; --seri-10: #818cf8; --seri-11: #2dd4bf; --seri-12: #e879f9;
@@ -292,13 +295,13 @@
     @apply bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg;
   }
   .ui-btn-success {
-    @apply bg-success text-white hover:brightness-110 shadow-sm;
+    @apply bg-success text-(color:--on-fill) hover:brightness-110 shadow-sm; /* Aşama 623: gece açık dolguda koyu yazı (beyaz 1,7–1,9:1 idi) */
   }
   .ui-btn-warning {
-    @apply bg-warning text-white hover:brightness-110 shadow-sm;
+    @apply bg-warning text-(color:--on-fill) hover:brightness-110 shadow-sm; /* Aşama 623: gece açık dolguda koyu yazı (beyaz 1,7–1,9:1 idi) */
   }
   .ui-btn-danger {
-    @apply bg-danger text-white hover:brightness-110 shadow-sm;
+    @apply bg-danger text-(color:--on-fill) hover:brightness-110 shadow-sm; /* Aşama 623: gece açık dolguda koyu yazı (beyaz 1,7–1,9:1 idi) */
   }
   .ui-btn-danger-soft {
     @apply bg-danger-soft text-danger-fg hover:brightness-95 dark:hover:brightness-125;
@@ -373,7 +376,7 @@
   .ui-secim[aria-pressed='true'],
   .ui-secim[aria-checked='true'],
   .ui-secim.is-on {
-    @apply bg-brand border-brand text-white hover:bg-brand hover:border-brand;
+    @apply bg-brand border-brand text-(color:--on-fill) hover:bg-brand hover:border-brand; /* Aşama 623: seçili hap gece okunur */
   }
   /* Aşama 455: uygulama seçim penceresi (appSecim, ör. "Okulunu seç") — tek seçimli liste satırları */
   .app-secim-liste {
