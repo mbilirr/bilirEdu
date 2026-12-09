@@ -10,7 +10,7 @@ import { dataService } from './dataService'; // Aşama 349c: ortak canlı kanal
 import { fetchAllRows } from './bulutIslemleri'; // Aşama 643: 1000 satırdan büyük program sayfalı okunur
 export { trBugun, trSaat } from '../lib/trSaat'; // Aşama 234: Türkiye günü / saati (sunucuya göre)
 
-export const DERS_MAX = 10;
+export const DERS_MAX = 14; // Aşama 646: günde en çok 14 ders (eskiden 10; özel okullarda etüt/ek dersli uzun gün)
 export const GUN_ADLARI = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'] as const;
 export const GUN_KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'] as const;
 

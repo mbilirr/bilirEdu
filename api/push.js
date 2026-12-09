@@ -939,7 +939,7 @@ async function dersHatirlatElle(caller, body, deadline) {
   const classId = String(body.classId || '');
   const tarih = String(body.tarih || '');
   const sira = Number(body.sira);
-  if (!classId || classId.length > 120 || !/^\d{4}-\d{2}-\d{2}$/.test(tarih) || !Number.isInteger(sira) || sira < 1 || sira > 10)
+  if (!classId || classId.length > 120 || !/^\d{4}-\d{2}-\d{2}$/.test(tarih) || !Number.isInteger(sira) || sira < 1 || sira > 14) // Aşama 646: günde en çok 14 ders
     throw new HttpError(400, 'Geçersiz ders.');
   let d;
   try {

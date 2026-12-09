@@ -17,7 +17,7 @@ import {
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 
 // ============================================================================
-// Aşama 217: DERS SAATLERİ (kurum ayarı) — günlük ders sayısı (1–10), ders günleri, saatler,
+// Aşama 217: DERS SAATLERİ (kurum ayarı) — günlük ders sayısı (1–14, Aşama 646), ders günleri, saatler,
 // gecikme süresi ve yoklama uyarı e-postaları. Kayıt tek işlemle veritabanına yazılır; ekran
 // her zaman veritabanındaki son hali gösterir (başka yönetici değiştirirse canlı haber verir).
 // Aşama 241: ders sayısı −/+ ile; saatler zil çizelgesi gibi: her dersin süresi, aralarda teneffüs / öğle arası

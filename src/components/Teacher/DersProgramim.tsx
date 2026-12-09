@@ -6,6 +6,7 @@ import { dataService } from '../../services/dataService';
 import { useQuickFocus } from '../../lib/quickFocus';
 import { basHarf, dakika, dersKisaListede } from '../../lib/dersKisa';
 import {
+  DERS_MAX,
   GUN_ADLARI,
   GUN_KISA,
   HaftaHucre,
@@ -491,8 +492,9 @@ export const DersProgramim: React.FC = () => {
                         <>
                           <span className="tabular-nums">{hs.length ? `${hs.length} ders` : 'Ders yok'}</span>
                           {hs.length > 0 && (
-                            <span className="flex gap-[3px] mt-1.5" aria-hidden="true">
-                              {hs.slice(0, 10).map((h) => (
+                            <span className="flex flex-wrap gap-[3px] mt-1.5" aria-hidden="true">
+                              {/* Aşama 646: günde 14 derse kadar; sığmazsa alt satıra geçer */}
+                              {hs.slice(0, DERS_MAX).map((h) => (
                                 <span key={`${h.sira}-${h.classId}`} className={cx('h-1 w-3.5 rounded-full', h.oturum ? 'bg-success' : durumu(h) === 'bekliyor' ? 'bg-warning' : 'bg-line')} />
                               ))}
                             </span>
