@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Segmented, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum';
 import { basHarf } from '../../lib/dersKisa';
-import { DERS_TURU_AD, GUN_KISA, HaftaHucre, HaftaVeri, dersCanliDinle, gunEkle, haftaOku, tarihUzun } from '../../services/dersService';
+import { DERS_TURU_AD, GUN_KISA, HaftaHucre, HaftaVeri, dersCanliDinle, gunEkle, haftaOku, hucreSaati, tarihUzun } from '../../services/dersService';
 
 // ============================================================================
 // Aşama 645: SINIF ÖĞRETMENİ — kendi sınıfının haftalık programı (salt okunur).
@@ -122,6 +122,10 @@ export const SinifimProgrami: React.FC<{
                               {/* Aşama 647 */}
                               {h.tur !== 'normal' && <span className="font-normal text-info-fg"> · {DERS_TURU_AD[h.tur]}</span>}
                             </span>
+                            {/* Aşama 650: bu gün zil farklıysa dersin kendi saati */}
+                            {h.zilBas && h.zilBas !== ayar.saatler[s - 1]?.bas && (
+                              <span className="block tabular-nums text-info-fg">{hucreSaati(h, ayar).bas}</span>
+                            )}
                             {h.vekilAd ? (
                               <span className="block truncate text-warning-fg" title={`Vekil: ${h.vekilAd}`}>
                                 Vekil: {h.vekilAd}

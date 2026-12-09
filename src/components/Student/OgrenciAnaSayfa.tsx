@@ -18,7 +18,7 @@ import { useSeenIds } from '../../lib/useSeenIds';
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
 import { dateOfDay, dayIndexOf, loadMyCurrentWeek, planDayName, type PlanItem } from '../../services/studyPlanService';
 import { planGorevIsaretle } from '../../lib/planGorev';
-import { DERS_TURU_KISA, devamsizligim, haftaBasi, ogrenciProgrami, trBugun, type Devamsizligim, type OgrenciProgram } from '../../services/dersService';
+import { DERS_TURU_KISA, devamsizligim, hucreSaati, haftaBasi, ogrenciProgrami, trBugun, type Devamsizligim, type OgrenciProgram } from '../../services/dersService';
 import { AkSheet, AnaSayfaKabuk, akBasHarf, type AkMenuOge } from '../Home/AnaSayfaKabuk';
 import type { AkAltGrup } from '../Layout/SolMenu';
 import '../Home/kalanAnaSayfa.css';
@@ -529,7 +529,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     const hucreler = prog.hucreler.filter((h) => h.tarih === trGun).sort((a, b) => a.sira - b.sira);
     let onceBit: number | null = null;
     for (const h of hucreler) {
-      const s = ayar.saatler[h.sira - 1];
+      const s = hucreSaati(h, ayar); // Aşama 650: sınıfın o günkü zili
       const b = dk(s?.bas || '');
       const e = dk(s?.bit || '');
       if (onceBit !== null && b !== null && b - onceBit >= 30) satirlar.push({ k: `o${h.sira}`, tur: 'ogle', no: '', bas: `${pad(Math.floor(onceBit / 60))}:${pad(onceBit % 60)}`, bit: '', ad: '', alt: 'Öğle arası', durum: '' });

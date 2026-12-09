@@ -7,6 +7,7 @@ import { useQuickFocus } from '../../lib/quickFocus';
 import { basHarf, dakika, dersKisaListede } from '../../lib/dersKisa';
 import {
   DERS_MAX,
+  hucreSaati,
   DERS_TURU_AD,
   DERS_TURU_KISA,
   GUN_ADLARI,
@@ -112,6 +113,8 @@ export const DersProgramim: React.FC = () => {
   const gunler = useMemo(() => [...(ayar?.gunler || [])].sort((a, b) => a - b), [ayar]);
   const siralar = useMemo(() => Array.from({ length: ayar?.dersSayisi || 0 }, (_, i) => i + 1), [ayar]);
   const saatOf = useCallback((s: number) => ayar?.saatler[s - 1] || { bas: '', bit: '' }, [ayar]);
+  // Aşama 650: dersin kendi saati (sınıfın o günkü zili; ek zil yoksa kurum zili)
+  const zilOf = useCallback((h: HaftaHucre) => hucreSaati(h, ayar), [ayar]);
 
   const hucreler = useMemo(() => {
     const m = new Map<string, HaftaHucre[]>();
@@ -126,11 +129,11 @@ export const DersProgramim: React.FC = () => {
   const durumu = useCallback(
     (h: HaftaHucre): Durum => {
       if (h.oturum && !h.grupEksik) return 'alindi'; // Aşama 649: grubumun yoklaması eksikse bekliyor
-      const b = ayar?.saatler[h.sira - 1]?.bas || '00:00';
+      const b = zilOf(h).bas || '00:00';
       if (h.tarih < bugun || (h.tarih === bugun && saat >= b)) return 'bekliyor';
       return 'sonra';
     },
-    [ayar, bugun, saat]
+    [zilOf, bugun, saat]
   );
 
   const ozet = useMemo(() => {
@@ -151,11 +154,11 @@ export const DersProgramim: React.FC = () => {
   const buHafta = bas === haftaBasi(bugun);
   const sirala = (a: HaftaHucre, b: HaftaHucre) => a.tarih.localeCompare(b.tarih) || a.sira - b.sira;
   const bugunDersler = useMemo(() => (veri?.hucreler || []).filter((h) => h.tarih === bugun).sort(sirala), [veri, bugun]);
-  const simdiki = bugunDersler.find((h) => saatOf(h.sira).bas <= saat && saat < saatOf(h.sira).bit) || null;
+  const simdiki = bugunDersler.find((h) => zilOf(h).bas <= saat && saat < zilOf(h).bit) || null;
   const sonrakiler = useMemo(
-    () => (veri?.hucreler || []).filter((h) => h.tarih > bugun || (h.tarih === bugun && saatOf(h.sira).bas > saat)).sort(sirala),
+    () => (veri?.hucreler || []).filter((h) => h.tarih > bugun || (h.tarih === bugun && zilOf(h).bas > saat)).sort(sirala),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [veri, bugun, saat, saatOf]
+    [veri, bugun, saat, zilOf]
   );
   const bekleyenler = useMemo(
     () => (veri?.hucreler || []).filter((h) => durumu(h) === 'bekliyor' && h !== simdiki).sort(sirala),
@@ -178,7 +181,7 @@ export const DersProgramim: React.FC = () => {
       return `Alındı${yok ? ` · ${yok} yok` : ''}`;
     }
     if (d === 'bekliyor') return h.tarih === bugun ? 'Yoklama al' : 'Alınmadı';
-    return saatOf(h.sira).bas;
+    return zilOf(h).bas;
   };
   const ortaklar = (h: HaftaHucre) => {
     const ben = dataService.getCurrentTeacher()?.id || '';
@@ -249,7 +252,7 @@ export const DersProgramim: React.FC = () => {
 
   // ---------------------------------------------------------------- Şimdi kartı
   const vurgu = simdiki || (sonrakiler[0]?.tarih === bugun ? sonrakiler[0] : null);
-  const vurguSaat = vurgu ? saatOf(vurgu.sira) : null;
+  const vurguSaat = vurgu ? zilOf(vurgu) : null;
   const simdiDk = dakika(saat);
   let halka = { oran: 0, ust: '', alt: '' };
   if (simdiki && vurguSaat) {
@@ -322,7 +325,7 @@ export const DersProgramim: React.FC = () => {
             </h2>
             <p className="text-xs opacity-85 mt-1 tabular-nums">
               {bugunBitti ? `${bugunDersler.length} dersin ${bugunAlinan} tanesinde yoklama alındı.` : ''}
-              {yarin ? ` Sıradaki: ${GUN_KISA[isoGun(yarin.tarih) - 1]} ${saatOf(yarin.sira).bas} · ${yarin.classAd} ${kisa(yarin.ders)}` : ''}
+              {yarin ? ` Sıradaki: ${GUN_KISA[isoGun(yarin.tarih) - 1]} ${zilOf(yarin).bas} · ${yarin.classAd} ${kisa(yarin.ders)}` : ''}
             </p>
           </>
         )}
@@ -360,7 +363,7 @@ export const DersProgramim: React.FC = () => {
           className="flex items-center gap-3 text-left rounded-lg -mx-2 px-2 py-1 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
           <span className="w-[4.5rem] shrink-0 border-r border-line pr-3 text-center whitespace-nowrap">
-            <span className="block text-base font-bold tabular-nums">{saatOf(h.sira).bas}</span>
+            <span className="block text-base font-bold tabular-nums">{zilOf(h).bas}</span>
             <span className="block text-xs text-muted">{h.tarih === bugun ? `${h.sira}. ders` : GUN_KISA[isoGun(h.tarih) - 1]}</span>
           </span>
           <span className="min-w-0">
@@ -368,7 +371,7 @@ export const DersProgramim: React.FC = () => {
               {h.classAd} · {h.ders}
             </span>
             <span className={cx('block text-xs', bekleyenler.length ? 'text-warning-fg' : 'text-muted')}>
-              {bekleyenler.length ? `${h.tarih === bugun ? 'Bugün' : tarihUzun(h.tarih)} · yoklama alınmadı` : yan(h)?.tam || `${saatOf(h.sira).bas}–${saatOf(h.sira).bit}`}
+              {bekleyenler.length ? `${h.tarih === bugun ? 'Bugün' : tarihUzun(h.tarih)} · yoklama alınmadı` : yan(h)?.tam || `${zilOf(h).bas}–${zilOf(h).bit}`}
             </span>
           </span>
         </button>

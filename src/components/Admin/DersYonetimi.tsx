@@ -17,6 +17,7 @@ import { GUN_KISA, dersAyarOku, dersCanliDinle, guncelProgram, izinListesi, sini
 // ============================================================================
 
 const DersSaatleriPanel = lazyNamed(() => import('./DersSaatleriPanel'), 'DersSaatleriPanel');
+const EkZilPanel = lazyNamed(() => import('./EkZilPanel'), 'EkZilPanel'); // Aşama 650
 const SinifOgretmenleriPanel = lazyNamed(() => import('./SinifOgretmenleriPanel'), 'SinifOgretmenleriPanel'); // Aşama 218
 const DersGruplariPanel = lazyNamed(() => import('./DersGruplariPanel'), 'DersGruplariPanel'); // Aşama 648
 const ProgramPanel = lazyNamed(() => import('./ProgramPanel'), 'ProgramPanel'); // Aşama 219
@@ -184,6 +185,8 @@ export const DersYonetimi: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
         {aktif === 'saatler' && dersAlani && (
           <div className="space-y-3">
             <DersSaatleriPanel kurumId={kurumId} />
+            {/* Aşama 650: güne / kademeye göre ek zil (isteğe bağlı) */}
+            <EkZilPanel kurumId={kurumId} classes={classes} />
             <DersTakvimPanel kurumId={kurumId} devam={devamAlani} />
           </div>
         )}

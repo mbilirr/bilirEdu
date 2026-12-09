@@ -5,7 +5,7 @@ import { dataService } from '../../../services/dataService';
 import { homeworkTargets } from '../../../services/satirDonusumleri'; // Aşama 581
 import { useDenemeSurumu } from '../../../lib/denemeCanli';
 import { type Etut, type Homework, type HomeworkSubmission, type StudentQuestionLog } from '../../../types';
-import { Bekleyen, GUN_ADLARI, HaftaHucre, HaftaVeri, bekleyenlerim, dersCanliDinle, gunEkle, haftaBasi, haftaOku, isoGun, tarihUzun, trBugun, trSaat } from '../../../services/dersService';
+import { Bekleyen, GUN_ADLARI, HaftaHucre, HaftaVeri, bekleyenlerim, dersCanliDinle, gunEkle, haftaBasi, haftaOku, hucreSaati, isoGun, tarihUzun, trBugun, trSaat } from '../../../services/dersService';
 import { denemeTarihleri, lastExamBrief } from '../../../services/denemeService';
 import { araliktaMi, baslik, etkinlikler, gundeMi, siniflarYazi, type AktEtkinlik } from '../../../services/akademikTakvimService';
 import { useAkademikKayitlar } from '../../Teacher/HaftaninFaaliyetleri';
@@ -141,6 +141,8 @@ export function useOgretmenAnaSayfa({
   const ayar = hafta?.ayar || null;
   const dersHazir = can.ders && !!ayar?.kayitli;
   const saatOf = useCallback((s: number) => ayar?.saatler[s - 1] || { bas: '', bit: '' }, [ayar]);
+  // Aşama 650: dersin kendi saati (sınıfın o günkü zili)
+  const zilOf = useCallback((h: HaftaHucre) => hucreSaati(h, ayar), [ayar]);
   const tatilMap = useMemo(
     () => new Map([...(hafta?.tatiller || []), ...(gelecek?.tatiller || [])].map((t) => [t.tarih, t.aciklama] as const)),
     [hafta, gelecek],
@@ -159,9 +161,9 @@ export function useOgretmenAnaSayfa({
     [dersHazir, bugunTatil, hafta, bugun],
   );
   const benimDersim = (h: HaftaHucre) => !h.vekilAd || h.benimVekil; // dersime vekil yazıldıysa yoklamayı vekil alır
-  const simdikiler = bugunDersler.filter((h) => dakika(saatOf(h.sira).bas) <= simdiDk && simdiDk < dakika(saatOf(h.sira).bit));
+  const simdikiler = bugunDersler.filter((h) => dakika(zilOf(h).bas) <= simdiDk && simdiDk < dakika(zilOf(h).bit));
   const simdiSira = simdikiler[0]?.sira || 0;
-  const sonrakiBugun = bugunDersler.filter((h) => dakika(saatOf(h.sira).bas) > simdiDk);
+  const sonrakiBugun = bugunDersler.filter((h) => dakika(zilOf(h).bas) > simdiDk);
   const ileriDers = useMemo(() => {
     const hep = [...(hafta?.hucreler || []), ...(gelecek?.hucreler || [])].filter((h) => h.tarih > bugun && !tatilMap.has(h.tarih)).sort(siraHucre);
     if (!hep.length) return null;
@@ -170,10 +172,10 @@ export function useOgretmenAnaSayfa({
     return { gun, ilk: o[0], adet: new Set(o.map((h) => h.sira)).size };
   }, [hafta, gelecek, bugun, tatilMap]);
   const durumOf = (h: HaftaHucre): 'ok' | 'miss' | 'cur' | 'vk' | '' => {
-    if (h.oturum) return 'ok';
+    if (h.oturum && !h.grupEksik) return 'ok'; // Aşama 649: grubumun yoklaması eksikse alınmadı sayılır
     if (!benimDersim(h)) return 'vk';
     if (h.sira === simdiSira) return 'cur';
-    if (dakika(saatOf(h.sira).bas) <= simdiDk) return 'miss';
+    if (dakika(zilOf(h).bas) <= simdiDk) return 'miss';
     return '';
   };
 
@@ -470,7 +472,7 @@ export function useOgretmenAnaSayfa({
       }
       if (simdikiler.length) {
         const h = simdikiler[0];
-        const s = saatOf(h.sira);
+        const s = zilOf(h);
         const top = Math.max(1, dakika(s.bit) - dakika(s.bas));
         const sonraki = sonrakiBugun[0];
         const sinifYazi = simdikiler.map((x) => x.classAd).join(', ');
@@ -487,7 +489,7 @@ export function useOgretmenAnaSayfa({
             : null,
           rem: (
             <>
-              <b>{sure(dakika(s.bit) - simdiDk)}</b> kaldı · {sonraki ? `sıradaki ${saatOf(sonraki.sira).bas} ${sonraki.classAd}` : 'bugün son dersiniz'}
+              <b>{sure(dakika(s.bit) - simdiDk)}</b> kaldı · {sonraki ? `sıradaki ${zilOf(sonraki).bas} ${sonraki.classAd}` : 'bugün son dersiniz'}
             </>
           ),
           periods: true,
@@ -495,7 +497,7 @@ export function useOgretmenAnaSayfa({
       }
       if (sonrakiBugun.length) {
         const h = sonrakiBugun[0];
-        const s = saatOf(h.sira);
+        const s = zilOf(h);
         const ilk = bugunDersler[0] === h;
         return {
           cls: '',
@@ -520,7 +522,7 @@ export function useOgretmenAnaSayfa({
           cls: bugunDersler.length ? 'evening' : '',
           live: false,
           eye: ileriDers ? (yarin ? `Yarın · ${GUN_ADLARI[isoGun(ileriDers.gun) - 1]}` : `Sıradaki · ${gunYazi(ileriDers.gun)}`) : 'Bugün',
-          title: ileriDers ? `İlk dersiniz ${saatOf(ileriDers.ilk.sira).bas}` : 'Dersleriniz bitti',
+          title: ileriDers ? `İlk dersiniz ${zilOf(ileriDers.ilk).bas}` : 'Dersleriniz bitti',
           meta: ileriDers ? `${ileriDers.ilk.classAd} ${ileriDers.ilk.ders} · ${ileriDers.adet} ders` : 'Bu hafta başka dersiniz yok',
           prog: null,
           btn: { yazi: 'Programım', on: () => go('grades') },

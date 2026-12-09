@@ -5,6 +5,7 @@ import { YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import {
   DERS_TURU_AD,
   GUN_ADLARI,
+  hucreSaati,
   OgrenciProgram,
   YOKLAMA_ETIKET,
   YoklamaDurum,
@@ -122,7 +123,7 @@ export const StudentDersProgrami: React.FC = () => {
                   {hs.map((h) => (
                     <li key={h.sira} className="flex items-baseline gap-2 text-xs">
                       <span className="w-12 shrink-0 text-fg-2 tabular-nums">
-                        {h.sira}. {ayar.saatler[h.sira - 1]?.bas || ''}
+                        {h.sira}. {hucreSaati(h, ayar).bas /* Aşama 650 */}
                       </span>
                       <span className="flex-1 min-w-0 truncate">
                         <span className="font-semibold text-fg">{h.ders}</span>

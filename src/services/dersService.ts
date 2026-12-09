@@ -72,6 +72,8 @@ export interface HaftaHucre {
   benimVekil: boolean; // Aşama 232: bu saate vekil olarak ben yazıldım
   tur: DersTuru; // Aşama 647
   grupEksik: boolean; // Aşama 649: grup saatinde benim grubumun yoklaması eksik (yoklama başka grupta alınmış olsa da)
+  zilBas: string | null; // Aşama 650: sınıfın o günkü zili (ek zil yoksa kurum zili; SQL 650 yoksa null)
+  zilBit: string | null; // Aşama 650
 }
 
 export interface Tatil {
@@ -366,6 +368,48 @@ export async function dersGrupKaydet(
   }
 }
 
+// ---------------------------------------------------------------- Aşama 650: ek ziller (güne / kademeye göre, isteğe bağlı)
+export interface EkZil {
+  ad: string;
+  gunler: number[]; // boş = her gün
+  seviyeler: number[]; // boş = bütün kademeler
+  saatler: DersSaati[];
+}
+const SQL_EKSIK_650 = "Ek ziller veritabanında henüz kurulu değil. Supabase SQL Editor'de 650 numaralı SQL dosyasını çalıştırın.";
+
+/** Ders hücresinin saati: sınıfın o günkü zili, yoksa kurumun tek zil listesi */
+export function hucreSaati(h: { sira: number; zilBas?: string | null; zilBit?: string | null }, ayar: DersAyar | null | undefined): DersSaati {
+  if (h.zilBas) return { bas: h.zilBas, bit: h.zilBit || '' };
+  return ayar?.saatler[h.sira - 1] || { bas: '', bit: '' };
+}
+
+/** Kurumun ek zilleri. Tablo yoksa (SQL 650 kurulu değil) null. */
+export async function ekZiller(kurumId: string): Promise<EkZil[] | null> {
+  const r = await fetchAllRows('ders_zil_ozel', (q) => q.eq('kurum_id', kurumId), { columns: 'id,sira,ad,gunler,seviyeler,saatler' });
+  if (r.error) {
+    if (/does not exist|could not find|schema cache/i.test(String(r.error?.message || ''))) return null;
+    throw hata(r.error);
+  }
+  return (r.data || [])
+    .slice()
+    .sort((a: any, b: any) => Number(a.sira) - Number(b.sira))
+    .map((x: any) => ({
+      ad: String(x.ad || ''),
+      gunler: (Array.isArray(x.gunler) ? x.gunler : []).map(Number),
+      seviyeler: (Array.isArray(x.seviyeler) ? x.seviyeler : []).map(Number),
+      saatler: (Array.isArray(x.saatler) ? x.saatler : []).map((s: any) => ({ bas: String(s?.bas || ''), bit: String(s?.bit || '') })),
+    }));
+}
+
+/** Kurumun bütün ek zillerini tek işlemde yazar (boş liste = hepsi silinir, her yer kurum zilinden çalışır) */
+export async function ekZilKaydet(liste: EkZil[]): Promise<void> {
+  try {
+    await rpc('ders_zil_kaydet', { p_liste: liste.map((z) => ({ ad: z.ad.trim(), gunler: z.gunler, seviyeler: z.seviyeler, saatler: z.saatler })) });
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_650) : e;
+  }
+}
+
 export async function sinifDersOgretmenEkle(classId: string, ders: string, teacherId: string): Promise<void> {
   await rpc('sinif_ders_ogretmen_ekle', { p_class_id: classId, p_ders: ders, p_teacher_id: teacherId });
 }
@@ -518,6 +562,8 @@ export async function haftaOku(bas: string, opts?: { teacherId?: string | null; 
         benimVekil: h.benim_vekil === true,
         tur: dersTuruOku(h.tur), // Aşama 647
         grupEksik: h.grup_eksik === true, // Aşama 649
+        zilBas: h.zil_bas ? String(h.zil_bas) : null, // Aşama 650
+        zilBit: h.zil_bit ? String(h.zil_bit) : null,
       }))
     : [];
   // Aşama 645: sınıf öğretmeni olduğum sınıflar
@@ -975,6 +1021,8 @@ export interface OgrenciHucre {
   durum: YoklamaDurum | null; // kendi yoklama durumu (alınmadıysa null)
   vekilAd: string; // Aşama 645: o gün bu derse giren vekil öğretmen ('' = yok)
   tur: DersTuru; // Aşama 647
+  zilBas: string | null; // Aşama 650
+  zilBit: string | null; // Aşama 650
 }
 export interface OgrenciProgram {
   ayar: DersAyar | null;
@@ -1005,6 +1053,8 @@ export async function ogrenciProgrami(bas: string): Promise<OgrenciProgram | nul
           durum: (['present', 'absent', 'late', 'excused'].includes(h.durum) ? h.durum : null) as YoklamaDurum | null,
           vekilAd: String(h.vekil_ad || ''), // Aşama 645
           tur: dersTuruOku(h.tur), // Aşama 647
+          zilBas: h.zil_bas ? String(h.zil_bas) : null, // Aşama 650
+          zilBit: h.zil_bit ? String(h.zil_bit) : null,
         }))
       : [],
     tatiller: tatilCevir(r.tatiller),
