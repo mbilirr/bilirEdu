@@ -1089,7 +1089,7 @@ const ApplyPlanModal: React.FC<{
   const [customDate, setCustomDate] = useState(sourceWeek);
   const [classIds, setClassIds] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [send, setSend] = useState(true); // Aşama 592: baştan işaretli (işaretsiz uygulanan planlar fark edilmeden taslak kalıyordu)
+  const [send, setSend] = useState(false); // Aşama 639: baştan BOŞ (Mustafa, 9 Ara; 592 işaretli yapmıştı). Kopya taslak kalır, göndermek için işaretlenir
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);

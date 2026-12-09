@@ -30,3 +30,7 @@ test('ölçme ana sayfası: sonuçlu deneme yokken "Yeni deneme" düğmesi', () 
   const s = oku('components/Home/OlcmeAnaSayfa.tsx');
   assert.match(s, /id="olcme-kart-yeni-deneme" onClick=\{\(\) => denemeAc\('yeni'\)\}/);
 });
+
+test('"Başkalarına / başka haftaya uygula": hemen gönder kutusu baştan boş', () => {
+  assert.match(oku('components/Teacher/StudyPlanManager.tsx'), /const \[send, setSend\] = useState\(false\); \/\/ Aşama 639/);
+});
