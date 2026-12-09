@@ -125,7 +125,15 @@ export const StudentDersProgrami: React.FC = () => {
                       </span>
                       <span className="flex-1 min-w-0 truncate">
                         <span className="font-semibold text-fg">{h.ders}</span>
-                        {h.teacherAdlari.length > 0 && <span className="text-muted"> · {h.teacherAdlari.join(', ')}</span>}
+                        {/* Aşama 645: o gün vekil varsa asıl öğretmen yerine vekilin adı ve "Vekil" işareti */}
+                        {h.vekilAd ? (
+                          <span className="text-muted">
+                            {' · '}
+                            {h.vekilAd} <span className="font-semibold text-warning-fg">(Vekil)</span>
+                          </span>
+                        ) : (
+                          h.teacherAdlari.length > 0 && <span className="text-muted"> · {h.teacherAdlari.join(', ')}</span>
+                        )}
                       </span>
                       {h.durum && h.durum !== 'present' && (
                         <span className={cx('shrink-0 font-semibold', DURUM_RENK[h.durum])}>{YOKLAMA_ETIKET[h.durum]}</span>

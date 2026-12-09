@@ -547,7 +547,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                 : durum === 'now'
                   ? { t: 'Şimdi', c: 'hi' }
                   : undefined;
-      satirlar.push({ k: `d${h.sira}`, tur: 'ders', no: String(h.sira), bas: s?.bas || '', bit: s?.bit || '', ad: h.ders || 'Ders', alt: h.teacherAdlari.map(kisaAd).join(', '), durum, chip });
+      satirlar.push({ k: `d${h.sira}`, tur: 'ders', no: String(h.sira), bas: s?.bas || '', bit: s?.bit || '', ad: h.ders || 'Ders', alt: h.vekilAd ? `Vekil: ${kisaAd(h.vekilAd)}` : h.teacherAdlari.map(kisaAd).join(', '), durum, chip }); // Aşama 645: vekil adı
     }
     // bugünkü etütler (cihaz günü = Türkiye günü olduğunda)
     if (bugun === trGun)

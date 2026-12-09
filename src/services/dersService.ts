@@ -81,6 +81,7 @@ export interface HaftaVeri {
   ayar: DersAyar | null;
   hucreler: HaftaHucre[];
   tatiller: Tatil[]; // Aşama 231
+  siniflarim: { classId: string; classAd: string }[]; // Aşama 645: sınıf öğretmeni olduğum sınıflar (SQL 645 yoksa boş)
 }
 
 export interface SinifDersOgretmen {
@@ -424,7 +425,11 @@ export async function haftaOku(bas: string, opts?: { teacherId?: string | null; 
         benimVekil: h.benim_vekil === true,
       }))
     : [];
-  return { ayar: ayarCevir(r?.ayar), hucreler, tatiller: tatilCevir(r?.tatiller) };
+  // Aşama 645: sınıf öğretmeni olduğum sınıflar
+  const siniflarim = Array.isArray(r?.siniflarim)
+    ? r.siniflarim.map((x: any) => ({ classId: String(x.class_id), classAd: String(x.class_ad || x.class_id) }))
+    : [];
+  return { ayar: ayarCevir(r?.ayar), hucreler, tatiller: tatilCevir(r?.tatiller), siniflarim };
 }
 
 export async function bekleyenlerim(): Promise<Bekleyen[]> {
@@ -862,6 +867,7 @@ export interface OgrenciHucre {
   ders: string;
   teacherAdlari: string[];
   durum: YoklamaDurum | null; // kendi yoklama durumu (alınmadıysa null)
+  vekilAd: string; // Aşama 645: o gün bu derse giren vekil öğretmen ('' = yok)
 }
 export interface OgrenciProgram {
   ayar: DersAyar | null;
@@ -890,6 +896,7 @@ export async function ogrenciProgrami(bas: string): Promise<OgrenciProgram | nul
           ders: String(h.ders || ''),
           teacherAdlari: yaziDizisi(h.teacher_adlari).filter(Boolean),
           durum: (['present', 'absent', 'late', 'excused'].includes(h.durum) ? h.durum : null) as YoklamaDurum | null,
+          vekilAd: String(h.vekil_ad || ''), // Aşama 645
         }))
       : [],
     tatiller: tatilCevir(r.tatiller),

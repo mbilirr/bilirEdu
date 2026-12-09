@@ -20,6 +20,7 @@ import {
   trSaat,
 } from '../../services/dersService';
 import { DersYoklamaModal, DersYoklamaHedef } from './DersYoklamaModal';
+import { SinifimProgrami } from './SinifimProgrami'; // Aşama 645
 
 // ============================================================================
 // Aşama 220: ÖĞRETMENİN DERS PROGRAMI — hafta (bilgisayar) / gün (telefon) görünümü.
@@ -582,6 +583,9 @@ export const DersProgramim: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Aşama 645: sınıf öğretmeniysem kendi sınıfımın haftalık programı (salt okunur) */}
+      {veri.siniflarim.length > 0 && <SinifimProgrami kurumId={kurumId} bas={bas} siniflar={veri.siniflarim} />}
 
       <DersYoklamaModal hedef={hedef} kurumId={kurumId} onClose={() => setHedef(null)} onSaved={() => void yukle()} />
     </div>
