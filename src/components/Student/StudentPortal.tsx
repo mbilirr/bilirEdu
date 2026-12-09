@@ -151,7 +151,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     if (preview || oyunMenu !== null || activeTab === 'home') return;
     let canli = true;
     ogrenciOyunlari()
-      .then((v) => canli && setOyunMenu(!!v.acik && v.serbest))
+      .then((v) => canli && setOyunMenu(!!v.acik && (v.serbest || v.oyunlar.length > 0 || !!v.turnuva))) // Aşama 642: ana sayfadaki oyunVar ile aynı
       .catch(() => undefined);
     return () => {
       canli = false;
@@ -515,7 +515,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       },
       alt: OGR_ALT[m.tab] || m.tab === 'questions' ? () => ogrAltGrup(m.tab) : undefined, // Aşama 604: Soru takibim de alt sayfalı
     })),
-    // Aşama 397: Kendin oyna (ana sayfada açılır; ana sayfadaki menüyle aynı sıra)
+    // Aşama 397: Oyunlar (ana sayfada açılır; ana sayfadaki menüyle aynı sıra) · Aşama 642: Oyunlar ekranını açar
     ...(oyunMenu ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => { setOyunAcSinyal((n) => n + 1); setActiveTab('home'); } }] : []),
     { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifsCount, onClick: () => setIsNotificationModalOpen(true) },
   ];

@@ -50,6 +50,8 @@ let oyunlarKapali = '';
 const OYUN_TAZE_MS = 60_000; // sekmeye dönüşte en sık bu aralıkla tazelenir
 // Aşama 396: öğrenci kendi oynar (okulun soru bankasından)
 const KendinOyna = lazyNamed<React.ComponentProps<typeof import('./oyna/KendinOyna').KendinOyna>>(() => import('./oyna/KendinOyna'), 'KendinOyna');
+// Aşama 642: sol menüdeki "Oyunlar" bütün oyunları gösteren ekranı açar
+const OyunlarEkrani = lazyNamed<React.ComponentProps<typeof import('./oyna/OyunlarEkrani').OyunlarEkrani>>(() => import('./oyna/OyunlarEkrani'), 'OyunlarEkrani');
 const OyunOynaPage = lazyNamed<React.ComponentProps<typeof import('../Public/OyunOynaPage').OyunOynaPage>>(() => import('../Public/OyunOynaPage'), 'OyunOynaPage');
 const HaftamOgrenciKarti = lazyNamed<React.ComponentProps<typeof import('./HaftamOgrenciKarti').HaftamOgrenciKarti>>(() => import('./HaftamOgrenciKarti'), 'HaftamOgrenciKarti'); // Aşama 484
 const KoclukHaftaKarti = lazyNamed<React.ComponentProps<typeof import('./KoclukHaftaKarti').KoclukHaftaKarti>>(() => import('./KoclukHaftaKarti'), 'KoclukHaftaKarti'); // Aşama 504
@@ -75,9 +77,9 @@ interface Props {
   altGrup?: (tab: string) => AkAltGrup | null;
   /** Sayfanın altına eklenecek ek parça (telefon bildirimi açma kartı) */
   ek?: React.ReactNode;
-  /** Aşama 397: sol menüdeki "Oyunlar" (diğer bölümlerden) → artınca Kendin oyna açılır */
+  /** Aşama 397: sol menüdeki "Oyunlar" (diğer bölümlerden) → artınca Oyunlar ekranı açılır (Aşama 642; eskiden Kendin oyna) */
   oyunAcSinyal?: number;
-  /** Aşama 397: Kendin oyna açık mı (sol menüde "Oyunlar" görünsün mü) */
+  /** Aşama 397: sol menüde "Oyunlar" görünsün mü (Aşama 642: oyun, turnuva ya da Kendin oyna varsa) */
   onOyunDurum?: (acik: boolean) => void;
 }
 
@@ -430,19 +432,25 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   const turnuva = oyunVeri?.acik ? oyunVeri.turnuva : null; // Aşama 389
   const serbestAcik = !preview && !!oyunVeri?.acik && oyunVeri.serbest; // Aşama 396: "Kendin oyna"
   const [kendinAcik, setKendinAcik] = useState(false);
+  const [kendinSekme, setKendinSekme] = useState<'oyna' | 'gelisim'>('oyna'); // Aşama 642: Gelişimim doğrudan açılabilir
+  const [oyunlarEkrani, setOyunlarEkrani] = useState(false); // Aşama 642
   const oyunVar = oyunlar.length > 0 || !!turnuva || serbestAcik;
   const oyunSinir = 4 - (turnuva ? 1 : 0) - (serbestAcik ? 1 : 0);
   // Aşama 397: sol menüdeki "Oyunlar" öğesi — durum yukarı bildirilir; başka bölümden gelen istek bir kez açar
   useEffect(() => {
-    if (oyunVeri) onOyunDurum?.(serbestAcik);
-  }, [oyunVeri, serbestAcik, onOyunDurum]);
+    if (oyunVeri) onOyunDurum?.(oyunVar); // Aşama 642: verilen oyun ya da turnuva da menüyü açar
+  }, [oyunVeri, oyunVar, onOyunDurum]);
   const islenenOyunSinyal = useRef(0);
   useEffect(() => {
-    if (oyunAcSinyal > islenenOyunSinyal.current && serbestAcik) {
+    if (oyunAcSinyal > islenenOyunSinyal.current && oyunVar) {
       islenenOyunSinyal.current = oyunAcSinyal;
-      setKendinAcik(true);
+      setOyunlarEkrani(true); // Aşama 642
     }
-  }, [oyunAcSinyal, serbestAcik]);
+  }, [oyunAcSinyal, oyunVar]);
+  const kendinAc = (sekme: 'oyna' | 'gelisim') => {
+    setKendinSekme(sekme);
+    setKendinAcik(true);
+  };
   const oyunKapat = () => {
     setOyunAcik(null);
     oyunYukle();
@@ -631,7 +639,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     ...(can.ders ? [{ id: 'grades', title: 'Derslerim', kisa: 'Ders', icon: Award, onClick: () => go('grades') }] : []),
     ...(can.deneme ? [{ id: 'deneme', title: 'Deneme Sonuçlarım', kisa: 'Deneme', icon: BarChart3, onClick: () => go('deneme') }] : []),
     ...(can.mesaj ? [{ id: 'messages', title: 'Öğretmene Sor', kisa: 'Mesaj', icon: MessageSquare, badge: yeni.mesaj.length, onClick: () => go('messages') }] : []),
-    ...(serbestAcik ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => setKendinAcik(true) }] : []), // Aşama 397
+    ...(oyunVar ? [{ id: 'oyun', title: 'Oyunlar', kisa: 'Oyun', icon: Gamepad2, onClick: () => setOyunlarEkrani(true) }] : []), // Aşama 397 · 642: Oyunlar ekranı
     { id: 'bildirim', title: 'Bildirimler', kisa: 'Bildirim', icon: Bell, sep: true, badge: unreadNotifs, onClick: onOpenNotifications },
   ].map((m, i) => ({ ...(i === 1 ? { ...m, sep: true } : m), alt: altGrup ? () => altGrup(m.id) : undefined })); // ana sayfadan sonra ayraç · Aşama 448: alt sayfalar
 
@@ -849,7 +857,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                   <small>{SERBEST_MODLAR.length} oyun türü · istediğin ders ve konudan</small>
                 </div>
                 <span className="when kl-chip">Okulun soru bankası</span>
-                <button type="button" className="ak-btn sm dark" data-yazma onClick={() => setKendinAcik(true)} id="kendin-oyna-ac">
+                <button type="button" className="ak-btn sm dark" data-yazma onClick={() => kendinAc('oyna')} id="kendin-oyna-ac">
                   Oyna
                 </button>
               </div>
@@ -1346,10 +1354,17 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
         </Suspense>
       )}
       {ek}
+      {oyunlarEkrani && oyunVeri && (
+        <Modal open onClose={() => setOyunlarEkrani(false)} tamEkran icon={Gamepad2} title="Oyunlar" description="Öğretmenlerinin verdiği oyunlar ve kendi oyunların" id="ogr-oyunlar-pencere">
+          <Suspense fallback={null}>
+            <OyunlarEkrani veri={oyunVeri} oyunlar={oyunlar} serbest={serbestAcik} adYaz={kisaAd} onOyna={(o) => setOyunAcik(o)} onKendin={kendinAc} />
+          </Suspense>
+        </Modal>
+      )}
       {kendinAcik && (
         <Modal open onClose={() => setKendinAcik(false)} tamEkran closeOnBackdrop={false} icon={Gamepad2} title="Kendin oyna" description="Okulunun soru bankasından, istediğin kadar" id="ogr-kendin-pencere">
           <Suspense fallback={null}>
-            <KendinOyna studentId={String(student.id)} onKapat={() => setKendinAcik(false)} />
+            <KendinOyna key={kendinSekme} studentId={String(student.id)} ilkSekme={kendinSekme} onKapat={() => setKendinAcik(false)} />
           </Suspense>
         </Modal>
       )}

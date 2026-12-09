@@ -7,6 +7,8 @@
 import { supabase } from '../lib/supabase';
 import { callMailOnce } from '../lib/mailApi';
 import { notifyPush } from '../lib/push'; // Aşama 385
+import { cevapOzeti, type CevapOzeti, type CevapSatiri, type KatilimSatiri, type SoruMetni } from '../lib/oyunOzet'; // Aşama 642
+export type { CevapOzeti, KatilimSatiri, SoruMetni } from '../lib/oyunOzet';
 
 export type OyunMod = 'quiz' | 'cark' | 'bulmaca' | 'hafiza' | 'savunma';
 export type OyunKapsam = 'sinif' | 'kisisel';
@@ -118,13 +120,14 @@ const oyunCevir = (r: any): OyunKaydi => {
   return { ...o, durum: oyunDurumu(o) };
 };
 
-export async function listOyunlar(): Promise<OyunKaydi[]> {
-  const { data, error } = await supabase
+/** Aşama 642: olusturan verilirse yalnız o kişinin oyunları (idarenin "Benim" görünümü; RLS idareye hepsini verir) */
+export async function listOyunlar(olusturan?: string): Promise<OyunKaydi[]> {
+  let q = supabase
     .from('oyun_oyunlari')
     // Aşama 386: soruların kendisi (cevaplarıyla) listeye çekilmez; sayı veritabanında hesaplanır (sql/385)
-    .select('id,ad,mod,kapsam,class_id,class_ad,olusturan,olusturan_ad,soru_sn,soru_sayisi,bitis,kapali_at,created_at')
-    .order('created_at', { ascending: false })
-    .limit(200);
+    .select('id,ad,mod,kapsam,class_id,class_ad,olusturan,olusturan_ad,soru_sn,soru_sayisi,bitis,kapali_at,created_at');
+  if (olusturan) q = q.eq('olusturan', olusturan);
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(200);
   if (error) throw hata(error);
   return (data || []).map(oyunCevir);
 }
@@ -149,22 +152,59 @@ export async function listDenemeler(oyunId: string): Promise<DenemeKaydi[]> {
   }));
 }
 
-/** Kazanım başına sınıfın doğru oranı (yalnız kazanımı olan sorular) */
-export async function listKazanimSonuclari(oyunId: string): Promise<KazanimSonucu[]> {
-  const harita = new Map<string, KazanimSonucu>();
+/** Aşama 642: tek okumayla oyunun cevap özeti — kazanım başına ve soru başına doğru oranı, soru başı ortalama süre.
+ *  (Eskiden yalnız kazanım okunuyordu; aynı tablo iki kez okunmasın diye birleşti.) RLS: oyunu görebilen okur. */
+export async function listCevapOzeti(oyunId: string): Promise<CevapOzeti> {
+  const satirlar: CevapSatiri[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data, error } = await supabase.from('oyun_cevaplari').select('id,kazanim_kodu,dogru').eq('oyun_id', oyunId).not('kazanim_kodu', 'is', null).order('id').range(from, from + 999);
+    const { data, error } = await supabase.from('oyun_cevaplari').select('id,soru_id,kazanim_kodu,dogru,sure_ms').eq('oyun_id', oyunId).order('id').range(from, from + 999);
     if (error) throw hata(error);
-    for (const r of data || []) {
-      const kod = String((r as any).kazanim_kodu);
-      const k = harita.get(kod) || { kod, dogru: 0, toplam: 0 };
-      k.toplam += 1;
-      if ((r as any).dogru) k.dogru += 1;
-      harita.set(kod, k);
-    }
+    for (const r of (data || []) as any[]) satirlar.push({ soruId: r.soru_id ? String(r.soru_id) : null, kazanim: r.kazanim_kodu ? String(r.kazanim_kodu) : null, dogru: !!r.dogru, sureMs: Number(r.sure_ms) || 0 });
     if (!data || data.length < 1000) break;
   }
-  return [...harita.values()].sort((a, b) => a.dogru / a.toplam - b.dogru / b.toplam || a.kod.localeCompare(b.kod, 'tr'));
+  return cevapOzeti(satirlar);
+}
+
+/** Aşama 642: oyunun soru kopyasından yalnız soru metni ve kazanımı (cevaplar ekrana çizilmez). Oyunu hazırlayan ve idare okur. */
+export async function oyunSoruMetinleri(oyunId: string): Promise<SoruMetni[]> {
+  const { data, error } = await supabase.from('oyun_oyunlari').select('sorular').eq('id', oyunId).maybeSingle();
+  if (error) throw hata(error);
+  const l = Array.isArray((data as any)?.sorular) ? ((data as any).sorular as any[]) : [];
+  return l.map((x, i) => ({ id: String(x?.id || ''), no: i + 1, metin: String(x?.metin || (x?.cevap ? `${String(x.cevap).length} harfli kelime` : '')), kazanim: x?.kazanim_kodu ? String(x.kazanim_kodu) : null }));
+}
+
+/** Aşama 642: verilen oyunların katılım satırları (öğrenci adı okunmaz; yalnız sayım için). 100'erli parçalarla, sayfalı. */
+export async function listKatilimSatirlari(oyunIds: string[]): Promise<KatilimSatiri[]> {
+  const out: KatilimSatiri[] = [];
+  const ids = [...new Set(oyunIds)];
+  for (let i = 0; i < ids.length; i += 100) {
+    const parca = ids.slice(i, i + 100);
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await supabase.from('oyun_denemeleri').select('id,oyun_id,student_id,durum,dogru,toplam,baslangic').in('oyun_id', parca).order('id').range(from, from + 999);
+      if (error) throw hata(error);
+      for (const r of (data || []) as any[]) out.push({ oyunId: String(r.oyun_id), studentId: String(r.student_id), bitti: r.durum === 'bitti', dogru: Number(r.dogru) || 0, toplam: Number(r.toplam) || 0, baslangic: String(r.baslangic || '') });
+      if (!data || data.length < 1000) break;
+    }
+  }
+  return out;
+}
+
+/** Aşama 642: idarenin okul görünümü — tarihten bu yana hazırlanan bütün (serbest olmayan) oyunlar. RLS idareye hepsini verir. */
+export async function listOkulOyunlari(basIso: string): Promise<OyunKaydi[]> {
+  const out: OyunKaydi[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await supabase
+      .from('oyun_oyunlari')
+      .select('id,ad,mod,kapsam,class_id,class_ad,olusturan,olusturan_ad,soru_sn,soru_sayisi,bitis,kapali_at,created_at')
+      .neq('kapsam', 'serbest')
+      .gte('created_at', basIso)
+      .order('created_at', { ascending: false })
+      .range(from, from + 999);
+    if (error) throw hata(error);
+    out.push(...(data || []).map(oyunCevir));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
 }
 
 async function sunucu(op: string, ek: Record<string, unknown>): Promise<Record<string, any>> {

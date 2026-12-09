@@ -1,15 +1,23 @@
 // ============================================================================
 // Aşama 381: Oyunlar — oyun ayrıntısı: bağlantılar (sınıf QR'ı ya da kişisel), sonuçlar, kazanım başarısı,
 // kapat / aç / süreyi uzat / sil. Sonuçları RLS ile oyunu hazırlayan ve kurum yöneticisi / Müdür / Müdür Yrd. görür.
+// Aşama 642 (taslak taslaklar/oyunlar/oyunlar-v1, Mustafa onaylı): sağdan açılan panel (Modal yan; telefonda alttan levha).
+//   Üstte üç sayı (Bitirdi x / sınıf, Ortalama başarı, Soru başı süre) ve dört bölüm: Öğrenciler | Sorular | Kazanımlar | Bağlantı.
+//   • Öğrenciler: henüz oynamayanlar üstte ayrı grup (sınıf bağlantısında da), sonra sonuçlar; "Sonucu sıfırla" aynen.
+//   • Sorular (yeni): soru başına doğru oranı, en çok yanlış yapılan üstte (oyun_cevaplari.soru_id; SQL gerekmez).
+//   • Kazanımlar: önceki "Kazanım başarısı" + "Zayıf kazanımlardan oyun hazırla" aynen.
+//   • Yönet (Kapat / Yeniden aç, Süreyi uzat, Sil) panelin altında sabit.
+//   Cevaplar tablosu tek okumayla (listCevapOzeti) gelir; sonuç değişince Öğrenciler, Sorular ve Kazanımlar tazelenir.
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Copy, Link2, Lock, LockOpen, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import { Modal, cx } from '../../ui/kit';
+import { Modal, Segmented, cx } from '../../ui/kit';
 import { Button } from '../../ui/Button';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { SelectBox } from '../FormParts';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
+import { dataService } from '../../../services/dataService';
 import {
   DURUM_AD,
   GUN_SECENEKLERI,
@@ -19,18 +27,21 @@ import {
   birimDan,
   acOyun,
   kapatOyun,
+  listCevapOzeti,
   listDenemeler,
-  listKazanimSonuclari,
   oyunBaglantilari,
   oyunDurumu,
+  oyunSoruMetinleri,
   silOyun,
   sifirlaDeneme,
   uzatOyun,
+  type CevapOzeti,
   type DenemeKaydi,
-  type KazanimSonucu,
   type OyunBaglantilari,
   type OyunKaydi,
+  type SoruMetni,
 } from '../../../services/oyunOturumService';
+import { yuzde } from '../../../lib/oyunOzet';
 import { QrKod } from './QrKod';
 import type { OyunBaslangic } from './OyunHazirla';
 import { panoyaKopyala } from './kopya';
@@ -44,24 +55,37 @@ const saatYaz = (iso: string) => {
 
 /** Aşama 384: doğru oranı bu sınırın altındaki kazanım "zayıf" sayılır */
 const ZAYIF_ORAN = 0.5;
+type Bolum = 'ogrenci' | 'soru' | 'kazanim' | 'baglanti';
+const cubukRenk = (oran: number) => (oran < 50 ? 'bg-danger' : oran < 75 ? 'bg-warning' : 'bg-success');
+const Eyebrow: React.FC<{ children: React.ReactNode }> = ({ children }) => <h3 className="ui-eyebrow mb-2">{children}</h3>;
 
-export const OyunDetay: React.FC<{ oyun: OyunKaydi; onClose: () => void; onChanged: () => void; onZayifOyun?: (b: OyunBaslangic) => void }> = ({ oyun: ilk, onClose, onChanged, onZayifOyun }) => {
+export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClose: () => void; onChanged: () => void; onZayifOyun?: (b: OyunBaslangic) => void }> = ({
+  oyun: ilk,
+  sinifMevcudu = 0,
+  onClose,
+  onChanged,
+  onZayifOyun,
+}) => {
   const [oyun, setOyun] = useState(ilk);
+  const [bolum, setBolum] = useState<Bolum>('ogrenci');
   const [baglanti, setBaglanti] = useState<OyunBaglantilari | null>(null);
   const [denemeler, setDenemeler] = useState<DenemeKaydi[] | null>(null);
-  const [kazanimlar, setKazanimlar] = useState<KazanimSonucu[]>([]);
+  const [cevap, setCevap] = useState<CevapOzeti | null>(null);
+  const [metinler, setMetinler] = useState<SoruMetni[]>([]);
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
   const [gun, setGun] = useState(7);
   const [arama, setArama] = useState('');
+
   const durum = oyunDurumu(oyun);
 
   const yukle = useCallback(async () => {
     try {
-      const [b, d, k] = await Promise.all([oyunBaglantilari(oyun.id), listDenemeler(oyun.id), listKazanimSonuclari(oyun.id)]);
+      const [b, d, c, m] = await Promise.all([oyunBaglantilari(oyun.id), listDenemeler(oyun.id), listCevapOzeti(oyun.id), oyunSoruMetinleri(oyun.id)]);
       setBaglanti(b);
       setDenemeler(d);
-      setKazanimlar(k);
+      setCevap(c);
+      setMetinler(m);
       setHata(null);
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Oyun bilgileri yüklenemedi.');
@@ -71,17 +95,17 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; onClose: () => void; onChang
     void yukle();
   }, [yukle]);
 
-  // Aşama 386: öğrenci oyuna başlayınca / bitirince sonuçlar ve kazanım başarısı kendiliğinden tazelenir (sql/386).
-  // Bağlantılar yeniden istenmez (değişmezler).
+  // Aşama 386: öğrenci oyuna başlayınca / bitirince sonuçlar ve cevap özeti kendiliğinden tazelenir (sql/386).
+  // Bağlantılar ve soru metinleri yeniden istenmez (değişmezler).
   const surum = useTabloSurumu(OYUN_SONUC_TABLOSU);
   useEffect(() => {
     if (!surum) return;
     let iptal = false;
-    Promise.all([listDenemeler(oyun.id), listKazanimSonuclari(oyun.id)])
-      .then(([d, k]) => {
+    Promise.all([listDenemeler(oyun.id), listCevapOzeti(oyun.id)])
+      .then(([d, c]) => {
         if (iptal) return;
         setDenemeler(d);
-        setKazanimlar(k);
+        setCevap(c);
       })
       .catch(() => undefined); // tazeleme olmazsa ekrandaki sonuçlar kalır
     return () => {
@@ -138,184 +162,251 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; onClose: () => void; onChang
     }, 'Sonuç sıfırlandı');
   };
 
+  const kazanimlar = cevap?.kazanimlar || [];
   const zayif = kazanimlar.filter((k) => k.toplam > 0 && k.dogru / k.toplam < ZAYIF_ORAN).map((k) => k.kod);
   const bitenler = (denemeler || []).filter((d) => d.durum === 'bitti');
-  const ortalama = bitenler.length ? Math.round(bitenler.reduce((t, d) => t + d.puan, 0) / bitenler.length) : 0;
+  const basari = yuzde(
+    bitenler.reduce((t, d) => t + d.dogru, 0),
+    bitenler.reduce((t, d) => t + d.toplam, 0)
+  );
   const kisiler = useMemo(() => baglanti?.kisisel || [], [baglanti]);
+  // Aşama 642: oynamayanlar sınıf bağlantısında da görünür (sınıfın etkin öğrencileri; kişisel bağlantıda o liste)
   const oynamayan = useMemo(() => {
     const oynayan = new Set((denemeler || []).map((d) => d.studentId));
-    return kisiler.filter((k) => !oynayan.has(k.id));
-  }, [kisiler, denemeler]);
+    const sinif = kisiler.length
+      ? kisiler.map((k) => ({ id: k.id, ad: k.ad }))
+      : dataService
+          .getStudents()
+          .filter((s) => s.classId === oyun.classId && (!s.status || s.status === 'active'))
+          .map((s) => ({ id: s.id, ad: s.name }));
+    return sinif.filter((k) => !oynayan.has(k.id)).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+  }, [kisiler, denemeler, oyun.classId]);
+  const mevcut = kisiler.length || sinifMevcudu;
   const gorunenKisiler = kisiler.filter((k) => !arama.trim() || k.ad.toLocaleLowerCase('tr-TR').includes(arama.trim().toLocaleLowerCase('tr-TR')));
+  const metinOf = useMemo(() => new Map(metinler.map((m) => [m.id, m])), [metinler]);
+  const yuklendi = !!baglanti && !!denemeler && !!cevap;
+
+  const ust = (
+    <div className="space-y-3 border-b border-line px-5 pb-3 pt-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <span className={cx('rounded-lg px-2 py-0.5 font-semibold', durum === 'acik' ? 'bg-success-soft text-success-fg' : durum === 'doldu' ? 'bg-warning-soft text-warning-fg' : 'bg-surface-2 text-fg-2')}>{DURUM_AD[durum]}</span>
+        <span>{durum === 'acik' ? `${saatYaz(oyun.bitis)} tarihine kadar açık` : oyun.kapaliAt ? 'Öğretmen kapattı' : `${tarihYaz(oyun.bitis)} tarihinde doldu`}</span>
+        <span aria-hidden>·</span>
+        <span>{oyun.olusturanAd || 'Yönetici'}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2" id="oyun-detay-sayilar">
+        {[
+          { ad: 'Bitirdi', deger: denemeler ? `${bitenler.length} / ${mevcut || '—'}` : '…' },
+          { ad: 'Ortalama başarı', deger: basari === null ? '—' : `%${basari}` },
+          { ad: 'Soru başı süre', deger: cevap?.ortSureSn ? `${cevap.ortSureSn} sn` : '—' },
+        ].map((x) => (
+          <div key={x.ad} className="rounded-xl bg-surface-2 px-3 py-2">
+            <p className="text-base font-bold tabular-nums text-fg">{x.deger}</p>
+            <p className="text-2xs font-semibold text-muted">{x.ad}</p>
+          </div>
+        ))}
+      </div>
+      <Segmented<Bolum>
+        size="sm"
+        className="w-full [&>button]:flex-1"
+        items={[
+          { value: 'ogrenci', label: 'Öğrenciler', id: 'oyun-bolum-ogrenci' },
+          { value: 'soru', label: 'Sorular', id: 'oyun-bolum-soru' },
+          { value: 'kazanim', label: 'Kazanımlar', id: 'oyun-bolum-kazanim' },
+          { value: 'baglanti', label: 'Bağlantı', id: 'oyun-bolum-baglanti' },
+        ]}
+        value={bolum}
+        onChange={setBolum}
+      />
+    </div>
+  );
+
+  const footer = (
+    <>
+      <Button variant="secondary" leftIcon={oyun.kapaliAt ? <LockOpen className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />} onClick={() => void kapatAc()} disabled={mesgul}>
+        {oyun.kapaliAt ? 'Yeniden aç' : 'Kapat'}
+      </Button>
+      <SelectBox aria-label="Uzatma süresi" value={String(gun)} onChange={(e) => setGun(Number(e.target.value))} className="ui-field cursor-pointer w-28">
+        {GUN_SECENEKLERI.map((g) => (
+          <option key={g.value} value={g.value}>
+            {g.label}
+          </option>
+        ))}
+      </SelectBox>
+      <Button variant="secondary" onClick={() => void uzat()} disabled={mesgul} title="Bugünden başlayarak yeni bir bitiş verir; oyun kapalıysa yeniden açar">
+        Süreyi uzat
+      </Button>
+      <Button variant="danger-soft" ikon aria-label="Oyunu sil" title="Oyunu sil" onClick={() => void sil()} disabled={mesgul}>
+        <Trash2 className="w-3.5 h-3.5" />
+      </Button>
+    </>
+  );
 
   return (
-    <Modal open onClose={onClose} icon={MOD_SIMGE[oyun.mod]} title={oyun.ad} description={`${MOD_AD[oyun.mod]} · ${oyun.classAd} · ${oyun.soruSayisi} ${birimAd(oyun.mod)}`} size="lg">
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
-          <span className={cx('rounded-lg px-2 py-1 font-semibold', durum === 'acik' ? 'bg-success-soft text-success-fg' : durum === 'doldu' ? 'bg-warning-soft text-warning-fg' : 'bg-surface-2 text-fg-2')}>{DURUM_AD[durum]}</span>
-          <span>{durum === 'acik' ? `${saatYaz(oyun.bitis)} tarihine kadar açık` : oyun.kapaliAt ? 'Öğretmen kapattı' : `${tarihYaz(oyun.bitis)} tarihinde doldu`}</span>
-          <span aria-hidden>·</span>
-          <span>{oyun.olusturanAd || 'Yönetici'}</span>
-        </div>
+    <Modal
+      open
+      yan
+      onClose={onClose}
+      icon={MOD_SIMGE[oyun.mod]}
+      title={oyun.ad}
+      description={`${MOD_AD[oyun.mod]} · ${oyun.classAd} · ${oyun.soruSayisi} ${birimAd(oyun.mod)}`}
+      ust={ust}
+      footer={footer}
+      id="oyun-detay"
+    >
+      {hata && <YuklemeHatasi mesaj={hata} onTekrar={yukle} />}
+      {!hata && !yuklendi && <Yukleniyor satir={4} metin="Oyun yükleniyor…" />}
 
-        {hata && <YuklemeHatasi mesaj={hata} onTekrar={yukle} />}
-        {!hata && !baglanti && <Yukleniyor satir={4} metin="Oyun yükleniyor…" />}
-
-        {baglanti?.sinif && (
-          <section className="space-y-3" aria-labelledby="oyun-bag">
-            <h3 id="oyun-bag" className="text-sm font-semibold text-fg">
-              Sınıf bağlantısı
-            </h3>
-            <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-              <div className="shrink-0 rounded-2xl border border-line bg-white p-2">
-                <QrKod metin={baglanti.sinif} boyut={176} />
-              </div>
-              <div className="w-full min-w-0 space-y-2.5">
-                <p className="text-xs text-muted">QR kodu tahtaya yansıt ya da bağlantıyı gönder; öğrenci listeden adını seçer. Öğrenci kendi ana sayfasından (Bana gelenler › Oyun) da oynayabilir; her öğrenci bir kez oynar.</p>
-                <div className="flex items-center gap-2">
-                  <input readOnly aria-label="Sınıf bağlantısı" value={baglanti.sinif} onFocus={(e) => e.currentTarget.select()} className="ui-field min-w-0 flex-1" />
-                  <Button variant="secondary" leftIcon={<Copy className="w-3.5 h-3.5" />} onClick={() => void kopyala(baglanti.sinif!)}>
-                    Kopyala
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {baglanti?.kisisel && (
-          <section className="space-y-3" aria-labelledby="oyun-kisisel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="oyun-kisisel" className="text-sm font-semibold text-fg">
-                Kişisel bağlantılar ({kisiler.length})
-              </h3>
-              <Button variant="secondary" leftIcon={<Copy className="w-3.5 h-3.5" />} onClick={() => void kopyala(kisiler.map((k) => `${k.ad}: ${k.url}`).join('\n'), 'Bütün bağlantılar')}>
-                Hepsini kopyala
-              </Button>
-            </div>
-            <p className="text-xs text-muted">Her bağlantı yalnız o öğrenciye aittir. Adıyla birlikte kopyalayıp mesaj olarak gönderebilirsiniz.</p>
-            {kisiler.length > 8 && <input type="search" aria-label="Öğrenci ara" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Öğrenci ara" className="ui-field w-full" />}
-            <ul className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-line p-1.5">
-              {gorunenKisiler.map((k) => (
-                <li key={k.id} className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-surface-2">
-                  <span className="min-w-0 flex-1 truncate text-sm text-fg">{k.ad}</span>
-                  <Button variant="ghost" size="sm" ikon aria-label={`${k.ad} bağlantısını kopyala`} title="Bağlantıyı kopyala" onClick={() => void kopyala(k.url, `${k.ad} bağlantısı`)}>
-                    <Link2 className="w-3.5 h-3.5" />
-                  </Button>
-                </li>
-              ))}
-              {gorunenKisiler.length === 0 && <li className="py-4 text-center text-xs text-muted">Öğrenci bulunamadı.</li>}
-            </ul>
-          </section>
-        )}
-
-        {denemeler && (
-          <section className="space-y-3" aria-labelledby="oyun-sonuc">
-            <h3 id="oyun-sonuc" className="text-sm font-semibold text-fg">
-              Sonuçlar
-            </h3>
-            <div className="grid grid-cols-3 gap-2.5">
-              {[
-                { ad: 'Bitiren', deger: bitenler.length },
-                { ad: 'Devam eden', deger: denemeler.length - bitenler.length },
-                { ad: 'Ortalama puan', deger: ortalama },
-              ].map((x) => (
-                <div key={x.ad} className="rounded-xl bg-surface-2 px-3 py-2.5 text-center">
-                  <p className="text-xl font-bold tabular-nums text-fg">{x.deger}</p>
-                  <p className="text-2xs font-semibold text-muted">{x.ad}</p>
-                </div>
-              ))}
-            </div>
-            {denemeler.length === 0 ? (
+      {yuklendi && bolum === 'ogrenci' && (
+        <div className="space-y-4" id="oyun-detay-ogrenciler">
+          {oynamayan.length > 0 && (
+            <section>
+              <Eyebrow>Henüz oynamayan · {oynamayan.length}</Eyebrow>
+              <p className="text-xs leading-relaxed text-fg-2">{oynamayan.map((k) => k.ad).join(', ')}</p>
+            </section>
+          )}
+          <section>
+            <Eyebrow>Sonuçlar · {denemeler!.length}</Eyebrow>
+            {denemeler!.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted">Henüz kimse oynamadı.</p>
             ) : (
               <ul className="divide-y divide-line rounded-xl border border-line">
-                {denemeler.map((d, i) => (
-                  <li key={d.studentId} className="flex items-center gap-3 px-3 py-2">
-                    <span className="w-5 text-center text-xs font-semibold tabular-nums text-subtle">{i + 1}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-fg">{d.ad}</span>
-                      <span className="block text-2xs text-muted">
-                        {d.durum === 'bitti' ? `${d.toplam} ${birimDan(oyun.mod)} ${d.dogru} doğru` : 'Oyun sürüyor'}
-                        {d.bitisAt ? ` · ${saatYaz(d.bitisAt)}` : ''}
+                {denemeler!.map((d) => {
+                  const y = d.durum === 'bitti' ? yuzde(d.dogru, d.toplam) : null;
+                  return (
+                    <li key={d.studentId} className="flex items-center gap-3 px-3 py-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-fg">{d.ad}</span>
+                        <span className="block text-2xs text-muted">
+                          {d.durum === 'bitti' ? `${d.toplam} ${birimDan(oyun.mod)} ${d.dogru} doğru` : 'Oyun sürüyor'}
+                          {d.bitisAt ? ` · ${saatYaz(d.bitisAt)}` : ''}
+                        </span>
                       </span>
-                    </span>
-                    <span className="w-12 text-right text-sm font-bold tabular-nums text-fg">{d.puan}</span>
-                    <Button variant="ghost" size="sm" ikon aria-label={`${d.ad} sonucunu sıfırla`} title="Sonucu sıfırla (yeniden oynasın)" onClick={() => void sifirla(d)} disabled={mesgul}>
-                      <RotateCcw className="w-3.5 h-3.5" />
+                      {y !== null && <span className={cx('w-10 text-right text-xs font-semibold tabular-nums', y < 50 ? 'text-warning-fg' : 'text-muted')}>%{y}</span>}
+                      <span className="w-12 text-right text-sm font-bold tabular-nums text-fg">{d.puan}</span>
+                      <Button variant="ghost" size="sm" ikon aria-label={`${d.ad} sonucunu sıfırla`} title="Sonucu sıfırla (yeniden oynasın)" onClick={() => void sifirla(d)} disabled={mesgul}>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+
+      {yuklendi && bolum === 'soru' && (
+        <section id="oyun-detay-sorular">
+          {cevap!.sorular.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted">Henüz cevap yok.</p>
+          ) : (
+            <>
+              <Eyebrow>En çok yanlış yapılan üstte</Eyebrow>
+              <ul className="divide-y divide-line">
+                {cevap!.sorular.map((s) => {
+                  const m = metinOf.get(s.soruId);
+                  const o = yuzde(s.dogru, s.toplam) ?? 0;
+                  return (
+                    <li key={s.soruId} className="space-y-1.5 py-2.5">
+                      <div className="flex items-start justify-between gap-3 text-xs">
+                        <span className="min-w-0 text-fg line-clamp-2" title={m?.metin}>
+                          {m ? `${m.no}. ${m.metin}` : 'Soru'}
+                        </span>
+                        <b className="shrink-0 tabular-nums text-fg">%{o}</b>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                        <div className={cx('h-full rounded-full', cubukRenk(o))} style={{ width: `${o}%` }} />
+                      </div>
+                      <p className="text-2xs text-muted">{[`${s.toplam} cevap`, m?.kazanim || ''].filter(Boolean).join(' · ')}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
+      {yuklendi && bolum === 'kazanim' && (
+        <section className="space-y-3" id="oyun-detay-kazanimlar">
+          {kazanimlar.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted">Bu oyunda kazanımı yazılı soru yok ya da henüz cevap gelmedi.</p>
+          ) : (
+            <>
+              <ul className="space-y-2">
+                {kazanimlar.map((k) => {
+                  const o = yuzde(k.dogru, k.toplam) ?? 0;
+                  return (
+                    <li key={k.kod} className="space-y-1">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="min-w-0 truncate font-semibold text-fg-2">{k.kod}</span>
+                        <span className="shrink-0 tabular-nums text-muted">
+                          %{o} · {k.dogru}/{k.toplam}
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                        <div className={cx('h-full rounded-full', cubukRenk(o))} style={{ width: `${o}%` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="text-2xs text-subtle">En zayıf kazanım üstte. Düşük çıkanları derste tekrar edebilirsiniz.</p>
+              {onZayifOyun && zayif.length > 0 && (
+                <Button variant="secondary" leftIcon={<Sparkles className="w-3.5 h-3.5" />} onClick={() => onZayifOyun({ ad: `${oyun.ad} · tekrar`.slice(0, 80), classId: oyun.classId, kazanimlar: zayif })}>
+                  Zayıf kazanımlardan oyun hazırla ({zayif.length})
+                </Button>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {yuklendi && bolum === 'baglanti' && (
+        <div className="space-y-5" id="oyun-detay-baglanti">
+          {baglanti!.sinif && (
+            <section className="space-y-3">
+              <Eyebrow>Sınıf bağlantısı</Eyebrow>
+              <div className="flex justify-center">
+                <div className="rounded-2xl border border-line bg-white p-2">
+                  <QrKod metin={baglanti!.sinif} boyut={176} />
+                </div>
+              </div>
+              <p className="text-xs text-muted">QR kodu tahtaya yansıt ya da bağlantıyı gönder; öğrenci listeden adını seçer. Öğrenci kendi ana sayfasından (Bana gelenler › Oyun) da oynayabilir; her öğrenci bir kez oynar.</p>
+              <div className="flex items-center gap-2">
+                <input readOnly aria-label="Sınıf bağlantısı" value={baglanti!.sinif} onFocus={(e) => e.currentTarget.select()} className="ui-field min-w-0 flex-1" />
+                <Button variant="secondary" leftIcon={<Copy className="w-3.5 h-3.5" />} onClick={() => void kopyala(baglanti!.sinif!)}>
+                  Kopyala
+                </Button>
+              </div>
+            </section>
+          )}
+          {baglanti!.kisisel && (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Eyebrow>Kişisel bağlantılar · {kisiler.length}</Eyebrow>
+                <Button variant="secondary" size="sm" leftIcon={<Copy className="w-3.5 h-3.5" />} onClick={() => void kopyala(kisiler.map((k) => `${k.ad}: ${k.url}`).join('\n'), 'Bütün bağlantılar')}>
+                  Hepsini kopyala
+                </Button>
+              </div>
+              <p className="text-xs text-muted">Her bağlantı yalnız o öğrenciye aittir. Adıyla birlikte kopyalayıp mesaj olarak gönderebilirsiniz.</p>
+              {kisiler.length > 8 && <input type="search" aria-label="Öğrenci ara" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Öğrenci ara" className="ui-field w-full" />}
+              <ul className="max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-line p-1.5">
+                {gorunenKisiler.map((k) => (
+                  <li key={k.id} className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-surface-2">
+                    <span className="min-w-0 flex-1 truncate text-sm text-fg">{k.ad}</span>
+                    <Button variant="ghost" size="sm" ikon aria-label={`${k.ad} bağlantısını kopyala`} title="Bağlantıyı kopyala" onClick={() => void kopyala(k.url, `${k.ad} bağlantısı`)}>
+                      <Link2 className="w-3.5 h-3.5" />
                     </Button>
                   </li>
                 ))}
+                {gorunenKisiler.length === 0 && <li className="py-4 text-center text-xs text-muted">Öğrenci bulunamadı.</li>}
               </ul>
-            )}
-            {oyun.kapsam === 'kisisel' && oynamayan.length > 0 && (
-              <p className="text-xs text-muted">
-                Henüz oynamayan {oynamayan.length} öğrenci: {oynamayan.slice(0, 8).map((k) => k.ad).join(', ')}
-                {oynamayan.length > 8 ? ` ve ${oynamayan.length - 8} kişi daha` : ''}
-              </p>
-            )}
-          </section>
-        )}
-
-        {kazanimlar.length > 0 && (
-          <section className="space-y-3" aria-labelledby="oyun-kaz">
-            <h3 id="oyun-kaz" className="text-sm font-semibold text-fg">
-              Kazanım başarısı
-            </h3>
-            <ul className="space-y-2">
-              {kazanimlar.map((k) => {
-                const oran = Math.round((k.dogru / k.toplam) * 100);
-                return (
-                  <li key={k.kod} className="space-y-1">
-                    <div className="flex items-center justify-between gap-3 text-xs">
-                      <span className="min-w-0 truncate font-semibold text-fg-2">{k.kod}</span>
-                      <span className="shrink-0 tabular-nums text-muted">
-                        %{oran} · {k.dogru}/{k.toplam}
-                      </span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                      <div className={cx('h-full rounded-full', oran < 50 ? 'bg-danger' : oran < 75 ? 'bg-warning' : 'bg-success')} style={{ width: `${oran}%` }} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="text-2xs text-subtle">En zayıf kazanım üstte. Düşük çıkanları derste tekrar edebilirsiniz.</p>
-            {onZayifOyun && zayif.length > 0 && (
-              <Button variant="secondary" leftIcon={<Sparkles className="w-3.5 h-3.5" />} onClick={() => onZayifOyun({ ad: `${oyun.ad} · tekrar`.slice(0, 80), classId: oyun.classId, kazanimlar: zayif })}>
-                Zayıf kazanımlardan oyun hazırla ({zayif.length})
-              </Button>
-            )}
-          </section>
-        )}
-
-        <section className="space-y-3 border-t border-line pt-4" aria-labelledby="oyun-yonet">
-          <h3 id="oyun-yonet" className="text-sm font-semibold text-fg">
-            Yönet
-          </h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" leftIcon={oyun.kapaliAt ? <LockOpen className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />} onClick={() => void kapatAc()} disabled={mesgul}>
-              {oyun.kapaliAt ? 'Yeniden aç' : 'Kapat'}
-            </Button>
-            <div className="flex items-center gap-2">
-              <SelectBox aria-label="Uzatma süresi" value={String(gun)} onChange={(e) => setGun(Number(e.target.value))} className="ui-field cursor-pointer w-32">
-                {GUN_SECENEKLERI.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </SelectBox>
-              <Button variant="secondary" onClick={() => void uzat()} disabled={mesgul}>
-                Süreyi uzat
-              </Button>
-            </div>
-            <Button variant="danger-soft" leftIcon={<Trash2 className="w-3.5 h-3.5" />} onClick={() => void sil()} disabled={mesgul}>
-              Sil
-            </Button>
-          </div>
-          <p className="text-2xs text-subtle">Süreyi uzatmak bugünden başlayarak yeni bir bitiş verir ve oyun kapalıysa yeniden açar.</p>
-        </section>
-      </div>
+            </section>
+          )}
+        </div>
+      )}
     </Modal>
   );
 };
