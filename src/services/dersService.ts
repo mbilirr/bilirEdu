@@ -71,6 +71,7 @@ export interface HaftaHucre {
   vekilAd: string; // Aşama 232: o güne yazılmış vekil öğretmen ('' = yok)
   benimVekil: boolean; // Aşama 232: bu saate vekil olarak ben yazıldım
   tur: DersTuru; // Aşama 647
+  grupEksik: boolean; // Aşama 649: grup saatinde benim grubumun yoklaması eksik (yoklama başka grupta alınmış olsa da)
 }
 
 export interface Tatil {
@@ -143,7 +144,21 @@ export interface YoklamaAcik {
   yonetici: boolean; // Aşama 232
   vekil: { id: string; ad: string } | null; // Aşama 232
   gecmis: YoklamaGecmis[]; // Aşama 232: değişiklik geçmişi (son 50)
+  gruplar: YoklamaGrup[]; // Aşama 649: grup saatinde grupların durumu (grup saati değilse ya da SQL 649 yoksa boş)
+  grupFiltre: boolean; // Aşama 649: liste yalnız benim grubum
 }
+
+/** Aşama 649: grup saatinde bir grubun yoklama durumu */
+export interface YoklamaGrup {
+  no: number;
+  ad: string;
+  ogretmen: string;
+  sayi: number;
+  alindi: boolean;
+}
+
+/** Aşama 649: grubun görünen adı (ad boşsa "N. grup") */
+export const grupAdi = (g: { no: number; ad: string }) => g.ad.trim() || `${g.no}. grup`;
 
 export interface Bekleyen {
   tarih: string;
@@ -502,6 +517,7 @@ export async function haftaOku(bas: string, opts?: { teacherId?: string | null; 
         vekilAd: String(h.vekil_ad || ''),
         benimVekil: h.benim_vekil === true,
         tur: dersTuruOku(h.tur), // Aşama 647
+        grupEksik: h.grup_eksik === true, // Aşama 649
       }))
     : [];
   // Aşama 645: sınıf öğretmeni olduğum sınıflar
@@ -560,6 +576,17 @@ export async function yoklamaAc(classId: string, tarih: string, sira: number): P
           kim: String(g.kim || ''),
         }))
       : [],
+    // Aşama 649
+    gruplar: Array.isArray(r?.gruplar)
+      ? r.gruplar.map((g: any) => ({
+          no: Number(g.no) || 0,
+          ad: String(g.ad || ''),
+          ogretmen: String(g.ogretmen || ''),
+          sayi: Number(g.sayi) || 0,
+          alindi: g.alindi === true,
+        }))
+      : [],
+    grupFiltre: r?.grup_filtre === true,
   };
 }
 

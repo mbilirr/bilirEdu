@@ -125,7 +125,7 @@ export const DersProgramim: React.FC = () => {
 
   const durumu = useCallback(
     (h: HaftaHucre): Durum => {
-      if (h.oturum) return 'alindi';
+      if (h.oturum && !h.grupEksik) return 'alindi'; // Aşama 649: grubumun yoklaması eksikse bekliyor
       const b = ayar?.saatler[h.sira - 1]?.bas || '00:00';
       if (h.tarih < bugun || (h.tarih === bugun && saat >= b)) return 'bekliyor';
       return 'sonra';
@@ -261,7 +261,7 @@ export const DersProgramim: React.FC = () => {
     halka = { oran: 1, ust: kala <= 99 ? `${kala}'` : vurguSaat.bas, alt: kala <= 99 ? 'sonra' : 'başlar' };
   }
   const bugunBitti = !vurgu && bugunDersler.length > 0;
-  const bugunAlinan = bugunDersler.filter((h) => h.oturum).length;
+  const bugunAlinan = bugunDersler.filter((h) => h.oturum && !h.grupEksik).length; // Aşama 649
   const yarin = sonrakiler.find((h) => h.tarih > bugun) || null;
   const CEVRE = 2 * Math.PI * 37;
 
@@ -308,7 +308,7 @@ export const DersProgramim: React.FC = () => {
             {!kucuk && (
               <div className="flex flex-wrap gap-1.5 mt-1.5 text-xs">
                 <span className="rounded-full bg-white/15 px-2.5 py-0.5">
-                  {vurgu.oturum ? durumYazi(vurgu, 'alindi') : simdiki ? 'Yoklama alınmadı' : 'Teneffüs'}
+                  {vurgu.oturum && !vurgu.grupEksik ? durumYazi(vurgu, 'alindi') : simdiki ? 'Yoklama alınmadı' : 'Teneffüs'}
                 </span>
                 {yan(vurgu) && <span className="rounded-full bg-white/15 px-2.5 py-0.5">{yan(vurgu)!.tam}</span>}
               </div>
@@ -338,7 +338,7 @@ export const DersProgramim: React.FC = () => {
           )}
           id="ders-simdi-yoklama"
         >
-          {simdiki.oturum ? 'Yoklamayı aç' : 'Yoklama al'}
+          {simdiki.oturum && !simdiki.grupEksik ? 'Yoklamayı aç' : 'Yoklama al'}
         </button>
       )}
     </section>
@@ -498,7 +498,7 @@ export const DersProgramim: React.FC = () => {
                             <span className="flex flex-wrap gap-[3px] mt-1.5" aria-hidden="true">
                               {/* Aşama 646: günde 14 derse kadar; sığmazsa alt satıra geçer */}
                               {hs.slice(0, DERS_MAX).map((h) => (
-                                <span key={`${h.sira}-${h.classId}`} className={cx('h-1 w-3.5 rounded-full', h.oturum ? 'bg-success' : durumu(h) === 'bekliyor' ? 'bg-warning' : 'bg-line')} />
+                                <span key={`${h.sira}-${h.classId}`} className={cx('h-1 w-3.5 rounded-full', durumu(h) === 'alindi' ? 'bg-success' : durumu(h) === 'bekliyor' ? 'bg-warning' : 'bg-line')} />
                               ))}
                             </span>
                           )}

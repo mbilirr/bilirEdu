@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ClipboardCheck, History, RotateCcw, UserCheck, Users } from 'lucide-react';
+import { BellRing, Check, ClipboardCheck, History, RotateCcw, UserCheck, Users } from 'lucide-react';
 import { Modal, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import {
@@ -13,6 +13,7 @@ import {
   yoklamaAc,
   yoklamaKaydet,
   vekilAta,
+  grupAdi,
 } from '../../services/dersService';
 import { dataService } from '../../services/dataService';
 
@@ -219,6 +220,33 @@ export const DersYoklamaModal: React.FC<{
             <p className="text-xs text-muted flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5" aria-hidden="true" /> Ortak ders: {veri.teacherAdlari.join(', ')}
             </p>
+          )}
+          {/* Aşama 649: grup saati — her öğretmen kendi grubunu alır; grupların durumu */}
+          {veri.gruplar.length > 0 && (
+            <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs space-y-1.5" id="ders-yoklama-gruplar">
+              <p className="font-semibold text-fg-2">
+                {veri.grupFiltre
+                  ? 'Grup dersi: listede yalnız sizin grubunuz var.'
+                  : `Grup dersi: ${veri.gruplar.filter((g) => g.alindi).length}/${veri.gruplar.length} grubun yoklaması alındı.`}
+              </p>
+              <ul className="flex flex-wrap gap-1.5" aria-label="Grupların yoklama durumu">
+                {veri.gruplar.map((g) => (
+                  <li
+                    key={g.no}
+                    className={cx(
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5',
+                      g.alindi ? 'border-success bg-success-soft text-success-fg' : 'border-line bg-surface text-muted'
+                    )}
+                  >
+                    {g.alindi && <Check className="w-3 h-3" aria-hidden="true" />}
+                    <b>{grupAdi(g)}</b>
+                    <span>
+                      · {g.sayi} öğrenci{g.ogretmen ? ` · ${g.ogretmen}` : ''} · {g.alindi ? 'alındı' : 'bekliyor'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {(veri.vekil || (veri.yonetici && vekilYazar)) && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
