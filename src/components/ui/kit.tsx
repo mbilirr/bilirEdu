@@ -127,7 +127,9 @@ export const StatCard: React.FC<{
   onClick?: () => void;
   className?: string;
   id?: string;
-}> = ({ label, value, hint, icon, tone = 'brand', onClick, className, id }) => {
+  /** Aşama 641: süzgeç olarak kullanılan kartın seçili hâli (aria-pressed + lacivert çerçeve) */
+  pressed?: boolean;
+}> = ({ label, value, hint, icon, tone = 'brand', onClick, className, id, pressed }) => {
   const content = (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -144,8 +146,10 @@ export const StatCard: React.FC<{
         type="button"
         id={id}
         onClick={onClick}
+        aria-pressed={pressed}
         className={cx(
           'ui-card ui-card-pad text-left w-full transition hover:border-line-strong hover:-translate-y-0.5 cursor-pointer',
+          pressed && 'border-brand! ring-1 ring-brand ring-inset', // Aşama 641
           className
         )}
       >

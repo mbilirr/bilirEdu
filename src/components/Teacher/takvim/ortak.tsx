@@ -32,6 +32,7 @@ export const DtKutu: React.FC<{ tarih: string; bitis?: string; ayIcinde?: boolea
     );
   }
   const e = bitis ? tarihCoz(bitis) : null;
+  // Aşama 641: vurgulu kutunun alt yazısı düz text-white (gece açık lacivert dolguda text-white/80 okunmuyordu; index.css 602 koyuya çevirir)
   const gun = e ? Math.round((e.getTime() - d.getTime()) / 864e5) + 1 : 0;
   return (
     <span
@@ -39,7 +40,7 @@ export const DtKutu: React.FC<{ tarih: string; bitis?: string; ayIcinde?: boolea
       title={e ? gunAraligiYazi({ tarih, bitis: bitis || '' }) : undefined}
     >
       <b className={cx('font-bold tabular-nums', e ? 'text-sm tracking-tight' : 'text-lg')}>{e ? `${d.getDate()}–${e.getDate()}` : d.getDate()}</b>
-      <span className={cx('text-2xs font-semibold uppercase tracking-wide mt-0.5', vurgu ? 'text-white/80' : 'text-muted')}>
+      <span className={cx('text-2xs font-semibold uppercase tracking-wide mt-0.5', vurgu ? 'text-white' : 'text-muted')}>
         {e ? (e.getMonth() !== d.getMonth() ? AY_KISA[d.getMonth()] : `${gun} gün`) : GUN_KISA_PAZAR[d.getDay()]}
       </span>
     </span>
@@ -77,61 +78,13 @@ export const SecKutusu: React.FC<{ durum: boolean | 'mixed'; onClick: () => void
   </button>
 );
 
-/** Aşama 330: üst kutular — başlık, alt alta seçim düğmeleri (sayılı), dipte kısa not; aynı sıradaki kutular eşit boy */
-export type KutuTon = 'warn' | 'ok' | 'bad';
-export const Kutu: React.FC<{ baslik: string; ek?: string; not?: string; children: React.ReactNode }> = ({ baslik, ek, not, children }) => (
-  <section className="rounded-2xl bg-surface border border-line shadow-card p-3 flex flex-col gap-1.5 min-w-0" aria-label={baslik}>
-    <h2 className="flex items-baseline justify-between gap-2 px-0.5 pb-1 text-xs font-bold uppercase tracking-wider text-muted">
-      {baslik}
-      {ek && <span className="text-xs font-semibold normal-case tracking-normal text-subtle truncate">{ek}</span>}
-    </h2>
-    {children}
-    {not && <p className="mt-auto pt-1 px-0.5 text-xs leading-snug text-subtle">{not}</p>}
-  </section>
-);
-export const KutuSecenek: React.FC<{ id: string; etiket: string; alt?: string; n: number; ton?: KutuTon; secili: boolean; onClick: () => void }> = ({ id, etiket, alt, n, ton, secili, onClick }) => (
-  <button
-    type="button"
-    id={id}
-    aria-pressed={secili}
-    onClick={onClick}
-    className={cx(
-      'h-8 w-full flex items-center gap-2 pl-2.5 pr-1.5 rounded-lg text-left text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40',
-      secili ? 'bg-fg text-canvas' : 'bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg'
-    )}
-  >
-    <span className="flex-1 min-w-0 truncate">
-      {etiket}
-      {alt && <span className={cx('hidden sm:inline ml-1 font-medium', secili ? 'opacity-60' : 'text-subtle')}>{alt}</span>}
-    </span>
-    <span
-      className={cx(
-        'min-w-7 h-[22px] px-1.5 rounded-lg grid place-items-center text-xs tabular-nums',
-        secili
-          ? 'bg-canvas/15'
-          : !n
-            ? 'bg-surface text-subtle'
-            : ton === 'warn'
-              ? 'bg-warning-soft text-warning-fg'
-              : ton === 'ok'
-                ? 'bg-success-soft text-success-fg'
-                : ton === 'bad'
-                  ? 'bg-danger-soft text-danger-fg'
-                  : 'bg-surface text-fg'
-      )}
-    >
-      {n}
-    </span>
-  </button>
-);
-export type Odak = '' | 'gun' | 'hafta' | 'ay' | 'dis' | 'salon' | 'kontrolEdilen' | 'kontrolEdilmeyen';
+// Aşama 641: Aşama 330'un dört kutusu (Kademe / Zaman / Çakışmalar / Kontrol) dört sayı kartına indi; kademe süzgeç çubuğunda.
+// Kart süzgeçtir; "gun" ve iki ayrı çakışma görünümü yerine tek "cakisma" (okul dışı + salon), kontrol yalnız "kontrol edilmeyen".
+export type Odak = '' | 'hafta' | 'ay' | 'cakisma' | 'kontrol' | 'bana';
 export const ODAK_ADI: Record<Exclude<Odak, ''>, string> = {
-  gun: 'Bugün',
   hafta: 'Bu hafta',
   ay: 'Bu ay',
-  dis: 'Okul dışı çakışmaları',
-  salon: 'Konferans salonu çakışmaları',
-  kontrolEdilen: 'Geçmiş · kontrol edilen',
-  kontrolEdilmeyen: 'Geçmiş · kontrol edilmeyen',
+  cakisma: 'Çakışmalar',
+  kontrol: 'Geçmiş · kontrol bekleyen',
+  bana: 'Durumunu işaretlemeniz beklenen',
 };
-

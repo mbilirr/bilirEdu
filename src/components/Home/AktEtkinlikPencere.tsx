@@ -10,6 +10,7 @@ import { adParca, baslik, gunAraligiYazi, siniflarYazi, type AktEtkinlik } from 
 // Aşama 337: ana sayfalarda akademik takvim etkinliğine basınca
 //  · idare (kurum yöneticisi, Müdür, Müdür Yrd.): Akademik takvim sayfası yalnız o etkinlikle açılır
 //  · öğretmen: ayrı takvim sayfası yok; etkinliğin ayrıntısı küçük pencerede
+//    (Aşama 641: öğretmen de sayfayı salt okur görür; pencere yalnız sayfa kapalıysa ya da rolü izin vermiyorsa açılır)
 // Hangi etkinliklerin geldiğini veritabanı belirler (sql/337: öğretmen yalnız kendi zümresi + zümresi yazılmamışlar).
 // ============================================================================
 
@@ -28,11 +29,19 @@ const Satir: React.FC<{ ad: string; children: React.ReactNode }> = ({ ad, childr
   </div>
 );
 
-export const AktEtkinlikPencere: React.FC<{ etkinlik: AktEtkinlik | null; onClose: () => void }> = ({ etkinlik, onClose }) => {
+// Aşama 641: takvim sayfasında aynı pencere sağdan açılan panel (yan) olur; yönetici işlemleri (Düzenle / Kontrol / Sil) footer'da.
+// Ana sayfalardaki kullanım değişmedi (yan ve footer verilmez).
+export const AktEtkinlikPencere: React.FC<{ etkinlik: AktEtkinlik | null; onClose: () => void; yan?: boolean; footer?: React.ReactNode; ek?: React.ReactNode }> = ({
+  etkinlik,
+  onClose,
+  yan,
+  footer,
+  ek,
+}) => {
   if (!etkinlik) return null;
   const [ana, konu] = adParca(etkinlik.ad);
   return (
-    <Modal open onClose={onClose} icon={CalendarRange} title={baslik(ana)} description={konu || undefined} size="sm" id="akt-etkinlik-pencere">
+    <Modal open onClose={onClose} icon={CalendarRange} title={baslik(ana)} description={konu || undefined} size="sm" id="akt-etkinlik-pencere" yan={yan} footer={footer}>
       <dl className="-mt-1">
         <Satir ad="Tarih">{gunAraligiYazi(etkinlik)}</Satir>
         <Satir ad="Sınıf">{siniflarYazi(etkinlik.siniflar) || 'Bütün okul'}</Satir>
@@ -43,6 +52,7 @@ export const AktEtkinlikPencere: React.FC<{ etkinlik: AktEtkinlik | null; onClos
           {etkinlik.salon ? ' · konferans salonu' : ''}
         </Satir>
       </dl>
+      {ek}
       <DurumBolumu etkinlik={etkinlik} />
     </Modal>
   );

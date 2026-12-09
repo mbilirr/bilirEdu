@@ -1148,7 +1148,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (tab === 'user_management') return this.canAccessUserManagement();
     if (!this.roleAllowsTab(tab)) return false; // Aşama 82: rol menüsü
     if (tab === 'deneme') return this.canUseDeneme();
-    if (tab === 'akademik_takvim') return this.akademikTakvimSayfasi(); // Aşama 242 · 337: ayrı sayfa yalnız idare, Rehberlik, Ölçme
+    if (tab === 'akademik_takvim') return this.akademikTakvimSayfasi(); // Aşama 242 · 337 · 641: idare yönetir, öğretmen salt okur
     if (tab === 'oyunlar') return this.oyunAcik(); // Aşama 380: yalnız bölümü açılan kurumda
     if (tab === 'haftam') return this.haftamAcik(); // Aşama 430: yalnız bölümü açılan kurumda
     if (tab === 'veli_iletisim') return this.veliIletisimAcik(); // Aşama 408: yalnız bölümü açılan kurumda
@@ -1222,9 +1222,11 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
   public akademikTakvimIdare(): boolean {
     return this.akademikTakvimAcik() && (this.isKurumAdmin() || this.hasRole('mudur') || this.hasRole('mudur_yardimcisi'));
   }
-  /** Aşama 337: ayrı "Akademik takvim" sayfası: idare + Rehberlik / Ölçme. Öğretmen etkinlikleri ana sayfasındaki haftada görür. */
+  /** Aşama 337: ayrı "Akademik takvim" sayfası: idare + Rehberlik / Ölçme.
+   *  Aşama 641 (Mustafa, 9 Ara): öğretmen de sayfayı SALT OKUR görür (rolü takvime izin veren her kurum öğretmeni; etüt öğretmeni hariç).
+   *  Hangi satırları okuyacağını veritabanı belirler (akt337_select: idare hepsini, öğretmen kendi zümresini + zümresizleri). */
   public akademikTakvimSayfasi(): boolean {
-    return this.akademikTakvimAcik() && (this.akademikTakvimIdare() || this.roleWideView());
+    return this.akademikTakvimAcik() && (this.akademikTakvimIdare() || this.roleAllowsTab('akademik_takvim'));
   }
   /** Aşama 242: takvimi yükleyip düzenleyebilir mi (kurum yöneticisi: Müdür, Müdür Yrd.) */
   public canManageAkademikTakvim(): boolean {
