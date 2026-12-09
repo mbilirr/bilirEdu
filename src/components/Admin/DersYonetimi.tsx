@@ -18,6 +18,7 @@ import { GUN_KISA, dersAyarOku, dersCanliDinle, guncelProgram, izinListesi, sini
 
 const DersSaatleriPanel = lazyNamed(() => import('./DersSaatleriPanel'), 'DersSaatleriPanel');
 const SinifOgretmenleriPanel = lazyNamed(() => import('./SinifOgretmenleriPanel'), 'SinifOgretmenleriPanel'); // Aşama 218
+const DersGruplariPanel = lazyNamed(() => import('./DersGruplariPanel'), 'DersGruplariPanel'); // Aşama 648
 const ProgramPanel = lazyNamed(() => import('./ProgramPanel'), 'ProgramPanel'); // Aşama 219
 const DersTakvimPanel = lazyNamed(() => import('./DersTakvimPanel'), 'DersTakvimPanel'); // Aşama 231: tatil + veli bildirimi
 const DersIzinPanel = lazyNamed(() => import('./DersIzinPanel'), 'DersIzinPanel'); // Aşama 232: gün boyu izin
@@ -186,7 +187,13 @@ export const DersYonetimi: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
             <DersTakvimPanel kurumId={kurumId} devam={devamAlani} />
           </div>
         )}
-        {aktif === 'ogretmenler' && dersAlani && <SinifOgretmenleriPanel kurumId={kurumId} classes={classes} />}
+        {aktif === 'ogretmenler' && dersAlani && (
+          <div className="space-y-3">
+            <SinifOgretmenleriPanel kurumId={kurumId} classes={classes} />
+            {/* Aşama 648: dersi 2–4 gruba bölme (sabit öğrenci listesi) */}
+            <DersGruplariPanel kurumId={kurumId} classes={classes} />
+          </div>
+        )}
         {aktif === 'program' && dersAlani && <ProgramPanel kurumId={kurumId} classes={classes} />}
         {aktif === 'izinler' && devamAlani && (
           <div className="space-y-3">

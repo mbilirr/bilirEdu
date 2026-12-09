@@ -304,6 +304,53 @@ export async function sinifDersBirlikteKaydet(classId: string, ders: string, bir
   }
 }
 
+// ---------------------------------------------------------------- Aşama 648: ders grupları (sabit öğrenci listesi)
+export interface DersGrup {
+  classId: string;
+  ders: string;
+  no: number;
+  ad: string;
+  teacherId: string; // '' = seçilmedi
+}
+export interface DersGrupUye {
+  classId: string;
+  ders: string;
+  studentId: string;
+  grupNo: number;
+}
+const SQL_EKSIK_648 = "Ders grupları veritabanında henüz kurulu değil. Supabase SQL Editor'de 648 numaralı SQL dosyasını çalıştırın.";
+
+/** Kurumun bütün ders grupları ve üyeleri. SQL 648 kurulu değilse null. */
+export async function dersGruplari(kurumId: string): Promise<{ gruplar: DersGrup[]; uyeler: DersGrupUye[] } | null> {
+  const [g, u] = await Promise.all([
+    fetchAllRows('ders_grup', (q) => q.eq('kurum_id', kurumId), { columns: 'id,class_id,ders,no,ad,teacher_id' }),
+    fetchAllRows('ders_grup_ogrenci', (q) => q.eq('kurum_id', kurumId), { columns: 'id,class_id,ders,student_id,grup_no' }),
+  ]);
+  if (g.error || u.error) {
+    const e = g.error || u.error;
+    if (/does not exist|could not find|schema cache/i.test(String(e?.message || ''))) return null;
+    throw hata(e);
+  }
+  return {
+    gruplar: (g.data || []).map((r: any) => ({ classId: String(r.class_id), ders: String(r.ders), no: Number(r.no), ad: String(r.ad || ''), teacherId: String(r.teacher_id || '') })),
+    uyeler: (u.data || []).map((r: any) => ({ classId: String(r.class_id), ders: String(r.ders), studentId: String(r.student_id), grupNo: Number(r.grup_no) })),
+  };
+}
+
+/** Bir sınıf-dersin gruplarını tek işlemde yazar. Boş ya da tek grup = sınıf bütün (gruplar silinir). */
+export async function dersGrupKaydet(
+  classId: string,
+  ders: string,
+  gruplar: { no: number; ad: string; teacherId: string; ogrenciler: string[] }[]
+): Promise<void> {
+  const p_gruplar = gruplar.length < 2 ? [] : gruplar.map((x) => ({ no: x.no, ad: x.ad, teacher_id: x.teacherId || null, ogrenciler: x.ogrenciler }));
+  try {
+    await rpc('ders_grup_kaydet', { p_class_id: classId, p_ders: ders, p_gruplar });
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_648) : e;
+  }
+}
+
 export async function sinifDersOgretmenEkle(classId: string, ders: string, teacherId: string): Promise<void> {
   await rpc('sinif_ders_ogretmen_ekle', { p_class_id: classId, p_ders: ders, p_teacher_id: teacherId });
 }
