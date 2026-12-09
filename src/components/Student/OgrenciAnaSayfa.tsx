@@ -18,7 +18,7 @@ import { useSeenIds } from '../../lib/useSeenIds';
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
 import { dateOfDay, dayIndexOf, loadMyCurrentWeek, planDayName, type PlanItem } from '../../services/studyPlanService';
 import { planGorevIsaretle } from '../../lib/planGorev';
-import { devamsizligim, haftaBasi, ogrenciProgrami, trBugun, type Devamsizligim, type OgrenciProgram } from '../../services/dersService';
+import { DERS_TURU_KISA, devamsizligim, haftaBasi, ogrenciProgrami, trBugun, type Devamsizligim, type OgrenciProgram } from '../../services/dersService';
 import { AkSheet, AnaSayfaKabuk, akBasHarf, type AkMenuOge } from '../Home/AnaSayfaKabuk';
 import type { AkAltGrup } from '../Layout/SolMenu';
 import '../Home/kalanAnaSayfa.css';
@@ -547,7 +547,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                 : durum === 'now'
                   ? { t: 'Şimdi', c: 'hi' }
                   : undefined;
-      satirlar.push({ k: `d${h.sira}`, tur: 'ders', no: String(h.sira), bas: s?.bas || '', bit: s?.bit || '', ad: h.ders || 'Ders', alt: h.vekilAd ? `Vekil: ${kisaAd(h.vekilAd)}` : h.teacherAdlari.map(kisaAd).join(', '), durum, chip }); // Aşama 645: vekil adı
+      satirlar.push({ k: `d${h.sira}`, tur: 'ders', no: String(h.sira), bas: s?.bas || '', bit: s?.bit || '', ad: `${h.ders || 'Ders'}${h.tur !== 'normal' ? ` · ${DERS_TURU_KISA[h.tur]}` : ''}` /* Aşama 647 */, alt: h.vekilAd ? `Vekil: ${kisaAd(h.vekilAd)}` : h.teacherAdlari.map(kisaAd).join(', '), durum, chip }); // Aşama 645: vekil adı
     }
     // bugünkü etütler (cihaz günü = Türkiye günü olduğunda)
     if (bugun === trGun)

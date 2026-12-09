@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Segmented, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum';
 import { basHarf } from '../../lib/dersKisa';
-import { GUN_KISA, HaftaHucre, HaftaVeri, dersCanliDinle, gunEkle, haftaOku, tarihUzun } from '../../services/dersService';
+import { DERS_TURU_AD, GUN_KISA, HaftaHucre, HaftaVeri, dersCanliDinle, gunEkle, haftaOku, tarihUzun } from '../../services/dersService';
 
 // ============================================================================
 // Aşama 645: SINIF ÖĞRETMENİ — kendi sınıfının haftalık programı (salt okunur).
@@ -117,8 +117,10 @@ export const SinifimProgrami: React.FC<{
                       <td key={t} className={cx('rounded-lg px-2 py-1.5 align-top', hs.length ? 'border border-line' : 'bg-surface-2/60')}>
                         {hs.map((h) => (
                           <span key={h.ders} className="block min-w-0">
-                            <span className="block truncate font-semibold text-fg" title={h.ders}>
+                            <span className="block truncate font-semibold text-fg" title={h.tur !== 'normal' ? `${h.ders} · ${DERS_TURU_AD[h.tur]}` : h.ders}>
                               {h.ders}
+                              {/* Aşama 647 */}
+                              {h.tur !== 'normal' && <span className="font-normal text-info-fg"> · {DERS_TURU_AD[h.tur]}</span>}
                             </span>
                             {h.vekilAd ? (
                               <span className="block truncate text-warning-fg" title={`Vekil: ${h.vekilAd}`}>

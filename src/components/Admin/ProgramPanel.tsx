@@ -5,7 +5,10 @@ import { Modal, Panel, Segmented, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { dataService } from '../../services/dataService';
 import {
+  DERS_TURU_AD,
+  DERS_TURU_KISA,
   DersAyar,
+  DersTuru,
   GUN_ADLARI,
   GUN_KISA,
   ProgramIslem,
@@ -15,6 +18,8 @@ import {
   dersCanliDinle,
   guncelProgram,
   programTopluKaydet,
+  BIRLIKTE_OLAY,
+  sinifDersBirliktelik,
   sinifDersOgretmenleri,
 } from '../../services/dersService';
 import { lazyNamed } from '../../lib/lazyLoad';
@@ -73,6 +78,14 @@ const okunan = (): { g: Gorunum; t: string; c: string } => {
 // Aşama 237: aynı hücreye (aynı öğretmen ya da aynı sınıf) yapılan son seçim öncekinin yerini alır
 const islemAnahtar = (i: ProgramIslem) => (i.tur === 'ogretmen' ? `o|${i.teacherId}|${i.gun}-${i.sira}` : `s|${i.classId}|${i.gun}-${i.sira}`);
 
+// Aşama 647: ders türü — grup dersi ve soru çözüm saatine en çok 4 öğretmen (veritabanı da denetler)
+const TUR_EN_COK = 4;
+const TUR_ACIKLAMA: Record<DersTuru, string> = {
+  normal: 'Derse yazılı öğretmenler bu saate birlikte girer. "Birlikte girer" kapalı derste girecek öğretmeni seçin.',
+  grup: 'Sınıf bu saatte gruplara bölünür. Girecek öğretmenleri seçin (en çok 4).',
+  soru_cozum: 'Soru çözüm saati. Girecek öğretmenleri seçin (en çok 4).',
+};
+
 export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> = ({ kurumId, classes }) => {
   const [tick, setTick] = useState(0);
   useEffect(() => dataService.subscribe(() => setTick((t) => t + 1)), []);
@@ -110,6 +123,7 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
   const [ayar, setAyar] = useState<DersAyar | null>(null);
   const [kayitli, setKayitli] = useState<ProgramSatiri[]>([]); // veritabanındaki program
   const [atamalar, setAtamalar] = useState<SinifDersOgretmen[]>([]);
+  const [birlikte, setBirlikte] = useState<Map<string, boolean>>(new Map()); // Aşama 647: sınıf|ders → birlikte girer (yoksa açık)
   const [yuklendi, setYuklendi] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
 
@@ -117,7 +131,12 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
     try {
       const a = await dersAyarOku();
       const bugun = a?.bugun || '';
-      const [p, s] = await Promise.all([bugun ? guncelProgram(kurumId, bugun) : Promise.resolve([]), sinifDersOgretmenleri(kurumId)]);
+      const [p, s, b] = await Promise.all([
+        bugun ? guncelProgram(kurumId, bugun) : Promise.resolve([]),
+        sinifDersOgretmenleri(kurumId),
+        sinifDersBirliktelik(kurumId), // Aşama 647
+      ]);
+      setBirlikte(b);
       setAyar(a);
       setKayitli(p);
       setAtamalar(s);
@@ -131,7 +150,14 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
 
   useEffect(() => {
     void yukle();
-    return dersCanliDinle(kurumId, ['kurum_ders_ayar', 'sinif_ders_ogretmen', 'ders_programi'], () => void yukle());
+    // Aşama 647: Sınıf öğretmenleri'nde "birlikte girer" değişince (aynı sayfa) program yeniden okunur
+    const birlikteDegisti = () => void yukle();
+    window.addEventListener(BIRLIKTE_OLAY, birlikteDegisti);
+    const kapa = dersCanliDinle(kurumId, ['kurum_ders_ayar', 'sinif_ders_ogretmen', 'ders_programi'], () => void yukle());
+    return () => {
+      window.removeEventListener(BIRLIKTE_OLAY, birlikteDegisti);
+      kapa();
+    };
   }, [kurumId, yukle]);
 
   // ---------------------------------------------------------------- taslak (Aşama 237)
@@ -139,15 +165,17 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
   const [kayit, setKayit] = useState(false);
   const [kHata, setKHata] = useState<string | null>(null);
   // Aşama 239: sınıf+ders → derse yazılı öğretmenler (ortak ders)
+  // Aşama 647: "birlikte girer" kapalı derste ortak kural yok (öğretmenler saat başına seçilir)
   const ortakMap = useMemo(() => {
     const m = new Map<string, string[]>();
     for (const a of atamalar) {
       const k = `${a.classId}|${a.ders}`;
+      if (birlikte.get(k) === false) continue;
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(a.teacherId);
     }
     return m;
-  }, [atamalar]);
+  }, [atamalar, birlikte]);
   const ortak = useCallback<OrtakBul>((cid, d) => ortakMap.get(`${cid}|${d}`) || [], [ortakMap]);
   const program = useMemo(() => taslakUygula(kayitli, taslak, ortak), [kayitli, taslak, ortak]); // ekranda görünen
   // Hiçbir şeyi değiştirmeyen seçim (aynı dersi yeniden seçmek, kayıtlı hâline geri dönmek) listeye girmez
@@ -159,7 +187,7 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
       const imza = (rows: ProgramSatiri[]) =>
         rows
           .filter((p) => p.gun === i.gun && p.sira === i.sira)
-          .map((p) => `${p.classId}|${p.ders}|${p.teacherId}`)
+          .map((p) => `${p.classId}|${p.ders}|${p.teacherId}|${p.tur || 'normal'}`)
           .sort()
           .join(',');
       return imza(taslakUygula(kayitli, sonraki, ortak)) === imza(taslakUygula(kayitli, digerleri, ortak)) ? digerleri : sonraki;
@@ -300,18 +328,28 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
   const [secili, setSecili] = useState<Hucre | null>(null);
   const [excelAcik, setExcelAcik] = useState(false); // Aşama 231
 
-  const ac = (h: Hucre) => setSecili(h);
+  // Aşama 647: sınıf görünümünde saatin türü ve (ortak kural dışındaki derslerde) saatin öğretmenleri
+  const [modalTur, setModalTur] = useState<DersTuru>('normal');
+  const [acikDers, setAcikDers] = useState<string | null>(null);
+  const [isaretli, setIsaretli] = useState<string[]>([]);
+  const ac = (h: Hucre) => {
+    const ps = gorunum === 'sinif' ? sinifSlot.get(`${classId}|${anahtar(h.gun, h.sira)}`) || [] : [];
+    setModalTur(ps[0]?.tur || 'normal');
+    setAcikDers(null);
+    setIsaretli([]);
+    setSecili(h);
+  };
   const kapat = () => setSecili(null);
 
   const seciliIcerik = useMemo(() => {
-    if (!secili) return { deger: '', dolu: false };
+    if (!secili) return { deger: '', dolu: false, tur: 'normal' as DersTuru, tids: [] as string[] };
     const k = anahtar(secili.gun, secili.sira);
     if (gorunum === 'ogretmen') {
       const p = ogretmenSlot.get(k);
-      return { deger: p ? `${p.classId}|${p.ders}` : '', dolu: !!p };
+      return { deger: p ? `${p.classId}|${p.ders}` : '', dolu: !!p, tur: (p?.tur || 'normal') as DersTuru, tids: [] as string[] };
     }
     const ps = sinifSlot.get(`${classId}|${k}`) || [];
-    return { deger: ps[0]?.ders || '', dolu: ps.length > 0 };
+    return { deger: ps[0]?.ders || '', dolu: ps.length > 0, tur: ps[0]?.tur || 'normal', tids: ps.map((p) => p.teacherId) };
   }, [secili, gorunum, ogretmenSlot, sinifSlot, classId]);
 
   // Öğretmen görünümü seçenekleri: öğretmenin bütün sınıf+ders eşleşmeleri
@@ -366,11 +404,19 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
     taslakEkle({ tur: 'ogretmen', teacherId, gun: secili.gun, sira: secili.sira, classId: cid, ders });
     kapat();
   };
-  const sinifSec = (ders: string | null, tids: string[]) => {
+  const sinifSec = (ders: string | null, tids: string[], dersTuru: DersTuru = 'normal') => {
     if (!secili) return;
-    taslakEkle({ tur: 'sinif', classId, gun: secili.gun, sira: secili.sira, ders, teacherIds: ders ? tids : [] });
+    taslakEkle({ tur: 'sinif', classId, gun: secili.gun, sira: secili.sira, ders, teacherIds: ders ? tids : [], dersTuru: ders ? dersTuru : 'normal' });
     kapat();
   };
+  // Aşama 647: öğretmen seçilecek derste listeyi aç; önceden yazılı öğretmenler işaretli gelir
+  const dersAc = (d: string, tids: string[]) => {
+    if (acikDers === d) return setAcikDers(null);
+    setAcikDers(d);
+    const once = seciliIcerik.deger === d ? seciliIcerik.tids.filter((t) => tids.includes(t)) : [];
+    setIsaretli(once.length ? once : modalTur === 'normal' ? tids.slice(0, 1) : tids.slice(0, TUR_EN_COK));
+  };
+  const isaretDegis = (t: string) => setIsaretli((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
   // ---------------------------------------------------------------- çizim
   if (!yuklendi) {
     return (
@@ -457,14 +503,25 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
       return {
         ust: tekDers ? sinifAd.get(p.classId) || p.classId : `${sinifAd.get(p.classId) || p.classId}-${kisaltma(p.ders)}`,
         tam: `${sinifAd.get(p.classId) || p.classId} · ${p.ders}`,
-        alt: ortak.length ? `Ortak: ${ortak.map((x) => basHarf(ogretmenAd.get(x.teacherId) || '')).join(' ')}` : '',
-        altTam: ortak.length ? `Ortak: ${ortak.map((x) => ogretmenAd.get(x.teacherId) || '').join(', ')}` : '',
+        // Aşama 647: grup / soru çözüm saatinde tür yazılır
+        alt: [DERS_TURU_KISA[p.tur || 'normal'], ortak.length ? `${p.tur && p.tur !== 'normal' ? '' : 'Ortak: '}${ortak.map((x) => basHarf(ogretmenAd.get(x.teacherId) || '')).join(' ')}` : '']
+          .filter(Boolean)
+          .join(' · '),
+        altTam: [p.tur && p.tur !== 'normal' ? DERS_TURU_AD[p.tur] : '', ortak.length ? `${p.tur && p.tur !== 'normal' ? 'Birlikte' : 'Ortak'}: ${ortak.map((x) => ogretmenAd.get(x.teacherId) || '').join(', ')}` : '']
+          .filter(Boolean)
+          .join(' · '),
       };
     }
     const ps = sinifSlot.get(`${classId}|${anahtar(gun, sira)}`) || [];
     if (!ps.length) return null;
     const adlar = ps.map((x) => ogretmenAd.get(x.teacherId) || '');
-    return { ust: ps[0].ders, tam: ps[0].ders, alt: adlar.length > 1 ? adlar.map(basHarf).join(' ') : adlar[0], altTam: adlar.join(', ') };
+    const tur = ps[0].tur || 'normal'; // Aşama 647
+    return {
+      ust: ps[0].ders,
+      tam: tur === 'normal' ? ps[0].ders : `${ps[0].ders} · ${DERS_TURU_AD[tur]}`,
+      alt: [DERS_TURU_KISA[tur], adlar.length > 1 ? adlar.map(basHarf).join(' ') : adlar[0]].filter(Boolean).join(' · '),
+      altTam: adlar.join(', '),
+    };
   };
 
   return (
@@ -784,33 +841,107 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
             })}
           </div>
         ) : (
-          <div className="space-y-1" role="list" aria-label="Ders">
-            {sinifDersleri.length === 0 && <p className="text-xs text-muted">Bu sınıfa ders öğretmeni yazılmamış.</p>}
-            {sinifDersleri.map(([d, tids]) => {
-              // Aşama 239: dersin bütün öğretmenleri birlikte yazılır; biri başka sınıftaysa seçilemez
-              const mesgul = tids.map((t) => mesgulNot(t)).find(Boolean) || null;
-              const secilen = seciliIcerik.deger === d;
-              return (
-                <div key={d} role="listitem">
-                  <button
-                    type="button"
-                    disabled={!!mesgul}
-                    aria-current={secilen || undefined}
-                    onClick={() => sinifSec(d, tids)}
-                    className={cx(
-                      'w-full text-left rounded-lg px-2.5 py-2 transition-colors',
-                      mesgul ? 'opacity-60 cursor-not-allowed' : 'hover:bg-surface-2',
-                      secilen && 'bg-brand-soft'
+          <div className="space-y-3">
+            {/* Aşama 647: saatin türü */}
+            <div className="space-y-1.5">
+              <Segmented
+                size="sm"
+                className="w-full [&>button]:flex-1 [&>button]:justify-center"
+                value={modalTur}
+                onChange={(t) => {
+                  setModalTur(t);
+                  setAcikDers(null);
+                }}
+                items={[
+                  { value: 'normal', label: DERS_TURU_AD.normal, id: 'program-tur-normal' },
+                  { value: 'grup', label: DERS_TURU_AD.grup, id: 'program-tur-grup' },
+                  { value: 'soru_cozum', label: DERS_TURU_AD.soru_cozum, id: 'program-tur-soru' },
+                ]}
+              />
+              <p className="text-xs text-muted">{TUR_ACIKLAMA[modalTur]}</p>
+            </div>
+            <div className="space-y-1" role="list" aria-label="Ders">
+              {sinifDersleri.length === 0 && <p className="text-xs text-muted">Bu sınıfa ders öğretmeni yazılmamış.</p>}
+              {sinifDersleri.map(([d, tids]) => {
+                const secilen = seciliIcerik.deger === d && seciliIcerik.tur === modalTur;
+                // Aşama 239: normal saatte ve "birlikte girer" açıksa dersin bütün öğretmenleri birlikte yazılır
+                const hepBirlikte = modalTur === 'normal' && birlikte.get(`${classId}|${d}`) !== false;
+                if (hepBirlikte) {
+                  const mesgul = tids.map((t) => mesgulNot(t)).find(Boolean) || null;
+                  return (
+                    <div key={d} role="listitem">
+                      <button
+                        type="button"
+                        disabled={!!mesgul}
+                        aria-current={secilen || undefined}
+                        onClick={() => sinifSec(d, tids, 'normal')}
+                        className={cx(
+                          'w-full text-left rounded-lg px-2.5 py-2 transition-colors',
+                          mesgul ? 'opacity-60 cursor-not-allowed' : 'hover:bg-surface-2',
+                          secilen && 'bg-brand-soft'
+                        )}
+                      >
+                        <span className="block text-xs font-semibold text-fg">{d}</span>
+                        <span className={cx('block text-xs truncate', mesgul ? 'text-danger-fg' : 'text-muted')}>
+                          {mesgul || `${tids.length > 1 ? 'Ortak ders: ' : ''}${tids.map((t) => ogretmenAd.get(t) || 'Bilinmeyen öğretmen').join(', ')}`}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                }
+                // Aşama 647: grup / soru çözüm saati ya da "birlikte girer" kapalı ders → öğretmenler bu saat için seçilir
+                const acik = acikDers === d;
+                const enCok = modalTur === 'normal' ? tids.length : TUR_EN_COK;
+                const fazla = isaretli.length > enCok;
+                const listeId = `program-ders-ogretmen-${d.replace(/[^\p{L}\p{N}]+/gu, '-')}`;
+                return (
+                  <div key={d} role="listitem" className={cx('rounded-lg', acik && 'border border-line')}>
+                    <button
+                      type="button"
+                      aria-expanded={acik}
+                      aria-controls={listeId}
+                      onClick={() => dersAc(d, tids)}
+                      className={cx('w-full text-left rounded-lg px-2.5 py-2 transition-colors hover:bg-surface-2', secilen && !acik && 'bg-brand-soft')}
+                    >
+                      <span className="block text-xs font-semibold text-fg">{d}</span>
+                      <span className="block text-xs truncate text-muted">
+                        {secilen ? `Bu saatte: ${seciliIcerik.tids.map((t) => ogretmenAd.get(t) || '').join(', ')}` : `${tids.length} öğretmen · girecekleri seçin`}
+                      </span>
+                    </button>
+                    {acik && (
+                      <fieldset id={listeId} className="space-y-1 px-2.5 pb-2.5">
+                        <legend className="sr-only">{d} dersine bu saatte girecek öğretmenler</legend>
+                        {tids.map((t) => {
+                          const mesgul = mesgulNot(t);
+                          return (
+                            <label key={t} className={cx('flex items-center gap-2 text-xs', mesgul ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer')}>
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 accent-[var(--color-brand)]"
+                                checked={isaretli.includes(t)}
+                                disabled={!!mesgul}
+                                onChange={() => isaretDegis(t)}
+                              />
+                              <span className="text-fg">{ogretmenAd.get(t) || 'Bilinmeyen öğretmen'}</span>
+                              {mesgul && <span className="text-danger-fg">· {mesgul}</span>}
+                            </label>
+                          );
+                        })}
+                        {fazla && <p className="text-xs font-semibold text-danger-fg">En çok {TUR_EN_COK} öğretmen seçilebilir.</p>}
+                        <button
+                          type="button"
+                          className={cx(BTN, 'ui-btn-primary w-full justify-center mt-1')}
+                          disabled={isaretli.length === 0 || fazla}
+                          onClick={() => sinifSec(d, isaretli, modalTur)}
+                        >
+                          Bu saate yaz ({isaretli.length} öğretmen)
+                        </button>
+                      </fieldset>
                     )}
-                  >
-                    <span className="block text-xs font-semibold text-fg">{d}</span>
-                    <span className={cx('block text-xs truncate', mesgul ? 'text-danger-fg' : 'text-muted')}>
-                      {mesgul || `${tids.length > 1 ? 'Ortak ders: ' : ''}${tids.map((t) => ogretmenAd.get(t) || 'Bilinmeyen öğretmen').join(', ')}`}
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </Modal>

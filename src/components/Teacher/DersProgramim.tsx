@@ -7,6 +7,8 @@ import { useQuickFocus } from '../../lib/quickFocus';
 import { basHarf, dakika, dersKisaListede } from '../../lib/dersKisa';
 import {
   DERS_MAX,
+  DERS_TURU_AD,
+  DERS_TURU_KISA,
   GUN_ADLARI,
   GUN_KISA,
   HaftaHucre,
@@ -186,6 +188,7 @@ export const DersProgramim: React.FC = () => {
   const yan = (h: HaftaHucre): { yazi: string; tam: string } | null => {
     if (h.benimVekil) return { yazi: 'Vekil', tam: 'Bu derse vekil olarak yazıldınız' };
     if (h.vekilAd) return { yazi: `V: ${basHarf(h.vekilAd)}`, tam: `Vekil: ${h.vekilAd}` };
+    if (h.tur !== 'normal') return { yazi: DERS_TURU_KISA[h.tur], tam: DERS_TURU_AD[h.tur] }; // Aşama 647: grup / soru çözüm
     const o = ortaklar(h);
     return o.length ? { yazi: o.map(basHarf).join(' '), tam: `Ortak ders: ${o.join(', ')}` } : null;
   };
@@ -222,7 +225,7 @@ export const DersProgramim: React.FC = () => {
           <span className={cx('truncate tabular-nums', YAZI[d])}>{durumYazi(h, d)}</span>
           {y && (
             <span className="ml-auto flex items-center gap-1 text-xs font-semibold text-muted shrink-0">
-              {!h.benimVekil && !h.vekilAd && <Users className="w-3 h-3" aria-hidden="true" />}
+              {!h.benimVekil && !h.vekilAd && h.tur === 'normal' && <Users className="w-3 h-3" aria-hidden="true" />}
               {y.yazi}
             </span>
           )}

@@ -70,6 +70,7 @@ export interface HaftaHucre {
   oturum: OturumOzet | null;
   vekilAd: string; // Aşama 232: o güne yazılmış vekil öğretmen ('' = yok)
   benimVekil: boolean; // Aşama 232: bu saate vekil olarak ben yazıldım
+  tur: DersTuru; // Aşama 647
 }
 
 export interface Tatil {
@@ -91,6 +92,12 @@ export interface SinifDersOgretmen {
   teacherId: string;
 }
 
+// Aşama 647: ders saatinin türü (grup dersi ve soru çözüm saatinde öğretmenler saat başına seçilir)
+export type DersTuru = 'normal' | 'grup' | 'soru_cozum';
+export const DERS_TURU_AD: Record<DersTuru, string> = { normal: 'Normal', grup: 'Grup dersi', soru_cozum: 'Soru çözüm' };
+export const DERS_TURU_KISA: Record<DersTuru, string> = { normal: '', grup: 'Grup', soru_cozum: 'S.Çözüm' };
+export const dersTuruOku = (v: unknown): DersTuru => (v === 'grup' || v === 'soru_cozum' ? v : 'normal');
+
 export interface ProgramSatiri {
   id: string;
   gun: number;
@@ -100,6 +107,7 @@ export interface ProgramSatiri {
   teacherId: string;
   gecerliBas: string;
   gecerliBit: string | null;
+  tur?: DersTuru; // Aşama 647 (yoksa normal)
 }
 
 export interface YoklamaOgrenci {
@@ -278,6 +286,24 @@ export async function sinifDersOgretmenleri(kurumId: string): Promise<SinifDersO
   return (data || []).map((r: any) => ({ id: String(r.id), classId: String(r.class_id), ders: String(r.ders), teacherId: String(r.teacher_id) }));
 }
 
+export const BIRLIKTE_OLAY = 'biliredu:ders-birlikte'; // Aşama 647: ayar değişince açık program ekranı yenilensin
+// Aşama 647: sınıf-ders "öğretmenler her saate birlikte girer" ayarı (satır yoksa AÇIK). SQL 647 yoksa boş döner (hepsi açık).
+export async function sinifDersBirliktelik(kurumId: string): Promise<Map<string, boolean>> {
+  const { data, error } = await fetchAllRows('sinif_ders_ayar', (q) => q.eq('kurum_id', kurumId), { columns: 'id,class_id,ders,birlikte' });
+  if (error) return new Map();
+  return new Map((data || []).map((r: any) => [`${r.class_id}|${r.ders}`, r.birlikte !== false]));
+}
+
+export async function sinifDersBirlikteKaydet(classId: string, ders: string, birlikte: boolean): Promise<number> {
+  try {
+    const r = await rpc<any>('sinif_ders_birlikte_kaydet', { p_class_id: classId, p_ders: ders, p_birlikte: birlikte });
+    window.dispatchEvent(new Event(BIRLIKTE_OLAY));
+    return Number(r?.eklenen_saat) || 0;
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_647) : e;
+  }
+}
+
 export async function sinifDersOgretmenEkle(classId: string, ders: string, teacherId: string): Promise<void> {
   await rpc('sinif_ders_ogretmen_ekle', { p_class_id: classId, p_ders: ders, p_teacher_id: teacherId });
 }
@@ -359,7 +385,7 @@ export async function ogretmenSiniflariKaydet(i: OgretmenSiniflariIstek): Promis
 export async function guncelProgram(kurumId: string, bugun?: string): Promise<ProgramSatiri[]> {
   // Aşama 643: sayfalı okuma (1000 satırı geçen programda ızgara, adım kartları ve ana sayfa eksik ders gösteriyordu)
   const { data, error } = await fetchAllRows('ders_programi', (q) => q.eq('kurum_id', kurumId).is('gecerli_bit', null), {
-    columns: 'id,gun,sira,class_id,ders,teacher_id,gecerli_bas,gecerli_bit',
+    columns: 'id,gun,sira,class_id,ders,teacher_id,gecerli_bas,gecerli_bit,tur', // Aşama 647: tur
   });
   if (error) throw hata(error);
   return (data || []).map((r: any) => ({
@@ -371,6 +397,7 @@ export async function guncelProgram(kurumId: string, bugun?: string): Promise<Pr
     teacherId: String(r.teacher_id),
     gecerliBas: String(r.gecerli_bas),
     gecerliBit: r.gecerli_bit ? String(r.gecerli_bit) : null,
+    tur: dersTuruOku(r.tur),
   }));
 }
 
@@ -385,8 +412,9 @@ export async function programSinifAta(classId: string, gun: number, sira: number
 // Aşama 237: ekrandaki bütün program değişiklikleri tek Kaydet ile, tek işlemde (biri hata verirse hiçbiri yazılmaz)
 export type ProgramIslem =
   | { tur: 'ogretmen'; teacherId: string; gun: number; sira: number; classId: string | null; ders: string | null }
-  | { tur: 'sinif'; classId: string; gun: number; sira: number; ders: string | null; teacherIds: string[] };
+  | { tur: 'sinif'; classId: string; gun: number; sira: number; ders: string | null; teacherIds: string[]; dersTuru?: DersTuru };
 
+const SQL_EKSIK_647 = "Ders türü veritabanında henüz kurulu değil. Supabase SQL Editor'de 647 numaralı SQL dosyasını çalıştırın.";
 const SQL_EKSIK_237 = "Toplu kayıt veritabanında henüz kurulu değil. Supabase SQL Editor'de 237 numaralı SQL dosyasını çalıştırın.";
 
 export async function programTopluKaydet(islemler: ProgramIslem[]): Promise<void> {
@@ -394,12 +422,15 @@ export async function programTopluKaydet(islemler: ProgramIslem[]): Promise<void
   const p_islemler = islemler.map((i) =>
     i.tur === 'ogretmen'
       ? { tur: 'ogretmen', teacher_id: i.teacherId, gun: i.gun, sira: i.sira, class_id: i.classId || '', ders: i.ders || '' }
-      : { tur: 'sinif', class_id: i.classId, gun: i.gun, sira: i.sira, ders: i.ders || '', teacher_ids: i.teacherIds }
+      : // Aşama 647: sınıf hücresi 'saat' işlemiyle (tür + saatin öğretmenleri) yazılır
+        { tur: 'saat', class_id: i.classId, gun: i.gun, sira: i.sira, ders: i.ders || '', teacher_ids: i.teacherIds, ders_turu: i.dersTuru || 'normal' }
   );
   try {
     await rpc('ders_programi_toplu_kaydet', { p_islemler });
   } catch (e: any) {
-    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_237) : e;
+    if (e?.message === SQL_EKSIK) throw new Error(SQL_EKSIK_237);
+    if (/Bilinmeyen işlem/.test(String(e?.message || ''))) throw new Error(SQL_EKSIK_647);
+    throw e;
   }
 }
 
@@ -423,6 +454,7 @@ export async function haftaOku(bas: string, opts?: { teacherId?: string | null; 
         oturum: oturumCevir(h.oturum),
         vekilAd: String(h.vekil_ad || ''),
         benimVekil: h.benim_vekil === true,
+        tur: dersTuruOku(h.tur), // Aşama 647
       }))
     : [];
   // Aşama 645: sınıf öğretmeni olduğum sınıflar
@@ -868,6 +900,7 @@ export interface OgrenciHucre {
   teacherAdlari: string[];
   durum: YoklamaDurum | null; // kendi yoklama durumu (alınmadıysa null)
   vekilAd: string; // Aşama 645: o gün bu derse giren vekil öğretmen ('' = yok)
+  tur: DersTuru; // Aşama 647
 }
 export interface OgrenciProgram {
   ayar: DersAyar | null;
@@ -897,6 +930,7 @@ export async function ogrenciProgrami(bas: string): Promise<OgrenciProgram | nul
           teacherAdlari: yaziDizisi(h.teacher_adlari).filter(Boolean),
           durum: (['present', 'absent', 'late', 'excused'].includes(h.durum) ? h.durum : null) as YoklamaDurum | null,
           vekilAd: String(h.vekil_ad || ''), // Aşama 645
+          tur: dersTuruOku(h.tur), // Aşama 647
         }))
       : [],
     tatiller: tatilCevir(r.tatiller),

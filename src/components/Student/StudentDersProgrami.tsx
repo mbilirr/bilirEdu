@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cx } from '../ui/kit';
 import { YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import {
+  DERS_TURU_AD,
   GUN_ADLARI,
   OgrenciProgram,
   YOKLAMA_ETIKET,
@@ -125,6 +126,8 @@ export const StudentDersProgrami: React.FC = () => {
                       </span>
                       <span className="flex-1 min-w-0 truncate">
                         <span className="font-semibold text-fg">{h.ders}</span>
+                        {/* Aşama 647: grup dersi / soru çözüm saati */}
+                        {h.tur !== 'normal' && <span className="text-info-fg"> ({DERS_TURU_AD[h.tur]})</span>}
                         {/* Aşama 645: o gün vekil varsa asıl öğretmen yerine vekilin adı ve "Vekil" işareti */}
                         {h.vekilAd ? (
                           <span className="text-muted">

@@ -11,6 +11,8 @@ import {
   SinifDersOgretmen,
   dersCanliDinle,
   guncelProgram,
+  sinifDersBirlikteKaydet,
+  sinifDersBirliktelik,
   sinifDersOgretmenCikar,
   sinifDersOgretmenTopluEkle,
   sinifDersOgretmenleri,
@@ -32,6 +34,25 @@ const BTN = 'ui-btn ui-btn-sm h-8 w-28 justify-center';
 const STORE_KEY = 'edu_ders_sinif_v1';
 
 /** Sınıf düğmeleri: hepsi aynı en ve boy (simetri), seçili / ders tanımsız hâlleri */
+// Aşama 647: aç/kapa anahtarı (Giriş güvenliği panelindekiyle aynı görünüm)
+const Anahtar: React.FC<{ on: boolean; disabled?: boolean; onChange: () => void; label: string; id: string }> = ({ on, disabled, onChange, label, id }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    id={id}
+    disabled={disabled}
+    onClick={onChange}
+    className={cx(
+      'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30',
+      on ? 'bg-brand' : 'bg-surface-3 border border-line-strong'
+    )}
+  >
+    <span className={cx('inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200', on ? 'translate-x-4' : 'translate-x-0.5')} />
+  </button>
+);
+
 const SINIF_BTN = 'ui-secim w-[5.5rem] px-2 gap-1.5 tabular-nums transition-[background-color,border-color,color,scale] duration-150 ease-out active:scale-[0.96]'; // Aşama 352: ortak seçim etiketi (seçili = aria-checked)
 const PIP = 8; // haftalık saat göstergesindeki çubuk sayısı
 const avatar = (ad: string) => basHarf(ad).replace(/\./g, '').slice(0, 2);
@@ -167,10 +188,12 @@ export const SinifOgretmenleriPanel: React.FC<{ kurumId: string; classes: ClassG
   const [hata, setHata] = useState<string | null>(null);
   const [bilgi, setBilgi] = useState<string | null>(null); // Aşama 238: toplu ekleme sonucu
   const [mesgul, setMesgul] = useState(false);
+  const [birlikte, setBirlikte] = useState<Map<string, boolean>>(new Map()); // Aşama 647: sınıf|ders → birlikte girer (yoksa açık)
 
   const yukle = useCallback(async () => {
     try {
-      const [l, p] = await Promise.all([sinifDersOgretmenleri(kurumId), guncelProgram(kurumId, trBugun())]);
+      const [l, p, b] = await Promise.all([sinifDersOgretmenleri(kurumId), guncelProgram(kurumId, trBugun()), sinifDersBirliktelik(kurumId)]);
+      setBirlikte(b);
       setListe(l);
       setProgram(p);
       setHata(null);
@@ -211,6 +234,28 @@ export const SinifOgretmenleriPanel: React.FC<{ kurumId: string; classes: ClassG
       }))
       .sort((a, b) => a.ders.localeCompare(b.ders, 'tr'));
   }, [liste, program, classId, ogretmenAd]);
+
+  // Aşama 647: "öğretmenler her saate birlikte girer" anahtarı (kapalıyken öğretmenler programda saat başına seçilir)
+  const birlikteDegis = async (ders: string) => {
+    if (!sinif || mesgul) return;
+    const yeni = birlikte.get(`${sinif.id}|${ders}`) === false;
+    setMesgul(true);
+    setHata(null);
+    setBilgi(null);
+    try {
+      const eklenen = await sinifDersBirlikteKaydet(sinif.id, ders, yeni);
+      await yukle();
+      setBilgi(
+        yeni
+          ? `${ders}: öğretmenler her saate birlikte girer.${eklenen ? ` Programda ${eklenen} saate eksik öğretmen eklendi.` : ''}`
+          : `${ders}: öğretmenler artık programda saat başına seçilir. Var olan saatler değişmedi.`
+      );
+    } catch (e: any) {
+      setHata(e?.message || 'Kaydedilemedi.');
+    } finally {
+      setMesgul(false);
+    }
+  };
 
   const oneriler = useMemo(() => {
     const hazir = new Set(dersler.map((d) => d.ders));
@@ -457,9 +502,21 @@ export const SinifOgretmenleriPanel: React.FC<{ kurumId: string; classes: ClassG
                   <span className="block truncate text-sm font-semibold text-fg" title={d.ders}>
                     {d.ders}
                   </span>
-                  <span className="block truncate text-xs text-muted">
-                    {d.tids.length > 1 ? 'Ortak ders · birlikte girerler' : `Kısaltma: ${dersKisa(d.ders)}`}
-                  </span>
+                  {d.tids.length > 1 ? (
+                    // Aşama 647: ortak derste "birlikte girer" anahtarı
+                    <span className="mt-1 flex items-center gap-2 text-xs text-muted">
+                      <Anahtar
+                        on={birlikte.get(`${classId}|${d.ders}`) !== false}
+                        disabled={mesgul}
+                        onChange={() => void birlikteDegis(d.ders)}
+                        label={`${d.ders}: öğretmenler her saate birlikte girer`}
+                        id={`sdo-birlikte-${d.ders.replace(/[^\p{L}\p{N}]+/gu, '-')}`}
+                      />
+                      <span className="truncate">{birlikte.get(`${classId}|${d.ders}`) !== false ? 'Her saate birlikte girer' : 'Saat başına seçilir'}</span>
+                    </span>
+                  ) : (
+                    <span className="block truncate text-xs text-muted">{`Kısaltma: ${dersKisa(d.ders)}`}</span>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -547,7 +604,7 @@ export const SinifOgretmenleriPanel: React.FC<{ kurumId: string; classes: ClassG
             ))}
           </div>
         )}
-        <p className="text-xs text-muted">Bir derse birden fazla öğretmen yazılabilir (ortak ders). Yoklamayı öğretmenlerden biri alır, hepsinde görünür.</p>
+        <p className="text-xs text-muted">Bir derse birden fazla öğretmen yazılabilir (ortak ders). "Her saate birlikte girer" açıksa hepsi her saate yazılır; kapalıysa programda saat başına seçilir (ör. normal saatte 1, grup saatinde 4 öğretmen). Yoklamayı öğretmenlerden biri alır, hepsinde görünür.</p>
       </div>
     </Panel>
   );
