@@ -204,6 +204,11 @@
    grafiğinin 7 rengini kullanır: indigo (vurgu), camgöbeği (bilgi), yeşil (tamam), kehribar (eksik), pembe (0 / kötü),
    mor ve gri (Diğer). Tek yer: anlam renkleri bu kapsamda --seri-* renklerine bağlanır; sayfa dosyalarında renk yazılmaz.
    Kapsam sınıfı: QuestionTrackingView, StudentQuestionModule kökü ve pencerelerin layerClass'ı. */
+/* Aşama 640: Soru Takibi Başarı Tablosu — öğretmenin görevi dışında çözülen soru TURUNCU (şerit ve ders dağılımı) */
+:root {
+  --gorev-disi: var(--seri-9);
+  --gorev-disi-fg: color-mix(in oklab, var(--seri-9) 82%, var(--color-fg));
+}
 .soru-paleti {
   /* Aşama 638: vurgu ve grafik ana rengi sitenin laciverti (mavi-mor yok); burada yalnız durum renkleri eşlenir */
   --color-info: var(--seri-6);

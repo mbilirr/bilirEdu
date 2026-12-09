@@ -3,7 +3,7 @@ import React, { useState, useEffect, startTransition } from 'react';
 import { Student, ClassGroup, QuestionLogSubjectEntry, WeeklyQuestionTarget } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { formatDateISO, getWeekStartOf, TURKISH_MONTHS } from '../../../utils/questionAnalytics';
-import { isFlexibleTarget, isPlanCountTarget, isPlanMirrorTarget, targetForDay } from '../../../utils/targetDays';
+import { isFlexibleTarget, isPlanCountTarget, isPlanMirrorTarget, targetForDay, type GunGorevOzeti } from '../../../utils/targetDays';
 
 // =============================================================================
 // Ortak yardımcılar (öğrenci ve öğretmen soru grafikleri aynı kuralları kullanır)
@@ -444,3 +444,88 @@ export function useChartsAfterPaint(): boolean {
   }, []);
   return ready;
 }
+
+// ---------------------------------------------------------------------------
+// Aşama 640: Günlük Soru Çözüm ve Başarı Tablosu — görev / görev dışı (öğretmen ve öğrenci tablosu ortak)
+// Görevden çözülen LACİVERT (görev bitince yeşil), görev dışı TURUNCU (--gorev-disi), hedef yeri koyu çentik.
+// Şerit ve yazı kutusu sabit genişlikte: satırlar alt alta aynı hizada.
+export const GOREV_SERIT_EN = 'w-40'; // 10rem
+export function GorevSeridi({ o, olcek, gelecek }: { o: GunGorevOzeti; olcek: number; gelecek?: boolean }) {
+  const bos = gelecek && o.toplam === 0;
+  const tavan = Math.max(o.goal, o.toplam, olcek > 0 && o.goal <= 0 ? olcek : 0, 1);
+  const yuzde = (n: number) => `${Math.min(100, (n / tavan) * 100)}%`;
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className={`relative ${GOREV_SERIT_EN} h-3 shrink-0 rounded-full bg-surface-3`} aria-hidden="true">
+        <div className="absolute inset-0 flex overflow-hidden rounded-full">
+          {!bos && o.gorevden > 0 && <div className={`h-full ${o.gorevTamam ? 'bg-success' : 'bg-brand'}`} style={{ width: yuzde(o.gorevden) }} />}
+          {!bos && o.ek > 0 && <div className="h-full bg-(--gorev-disi)" style={{ width: yuzde(o.ek) }} />}
+        </div>
+        {o.goal > 0 && o.goal < tavan && (
+          <span className="absolute -top-1 -bottom-1 w-[3px] -ml-px rounded-full bg-fg" style={{ left: yuzde(o.goal) }} />
+        )}
+      </div>
+      <div className="w-[5.5rem] shrink-0 text-left leading-tight" title={o.goal > 0 ? `Görevden ${o.gorevden} / ${o.goal}${o.ek ? ` · görev dışı ${o.ek}` : ''}` : 'Bu güne hedef verilmedi'}>
+        {o.goal > 0 ? (
+          <span className={`block text-xs font-bold tabular-nums ${bos ? 'text-muted' : 'text-fg'}`}>
+            {bos ? '—' : o.gorevden}/{o.goal}
+          </span>
+        ) : (
+          <span className="block text-xs font-bold text-muted">hedef yok</span>
+        )}
+        {o.ek > 0 && <span className="block text-2xs font-bold text-(--gorev-disi-fg) tabular-nums">+{o.ek} görev dışı</span>}
+      </div>
+    </div>
+  );
+}
+
+export function GorevDersDagilimi({ o }: { o: GunGorevOzeti }) {
+  if (!o.dersler.length) return <span className="text-subtle italic">Soru çözülmedi</span>;
+  return (
+    <span className="flex flex-wrap gap-x-2.5 gap-y-0.5">
+      {o.dersler.map((d) => (
+        <span key={d.subject} className="whitespace-nowrap">
+          <span className={d.gorevDersi ? 'font-semibold text-brand-fg' : 'font-semibold text-(--gorev-disi-fg)'}>{d.subject}:</span>{' '}
+          {d.gorevde > 0 && <b className="text-brand-fg tabular-nums">{d.gorevde}</b>}
+          {d.gorevde > 0 && d.ek > 0 && <span className="text-muted"> + </span>}
+          {d.ek > 0 && <b className="text-(--gorev-disi-fg) tabular-nums">{d.ek}</b>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function GorevAciklama() {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs font-semibold text-muted">
+      <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-brand" />Görevden</span>
+      <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-(--gorev-disi)" />Görev dışı</span>
+      <span className="inline-flex items-center gap-1"><i className="w-0.5 h-3 rounded-full bg-fg" />Hedef</span>
+    </span>
+  );
+}
+
+export function gunDurumu(o: GunGorevOzeti, g: { bugun: boolean; gelecek: boolean }): { t: string; alt?: string; c: string } {
+  const gri = 'bg-surface-2 text-muted border-line';
+  const eksikYazi = o.eksikDersler.slice(0, 2).map((d) => `${d.subject} ${d.eksik} eksik`).join(', ') + (o.eksikDersler.length > 2 ? '…' : '');
+  if (g.gelecek && o.toplam === 0) return { t: 'Henüz gelmedi', c: gri };
+  if (o.goal <= 0) return { t: o.toplam ? `Hedef yok · ${o.toplam} soru` : 'Hedef verilmedi', c: gri };
+  if (o.gorevTamam) return { t: 'Hedef Tamamlandı', alt: o.ek ? `+${o.ek} görev dışı soru` : undefined, c: 'bg-success-soft text-success-fg border-success/30' };
+  const kalan = o.goal - o.gorevden;
+  if (o.sayiTamam) return { t: 'Sayı tamam · görev eksik', alt: eksikYazi || `${kalan} görev sorusu eksik`, c: 'bg-warning-soft text-warning-fg border-warning/30' };
+  if (o.toplam > 0) return { t: g.bugun ? `Bugün · ${kalan} kaldı` : `Kısmi · ${kalan} eksik`, alt: eksikYazi || undefined, c: 'bg-info-soft text-info-fg border-info/30' };
+  return g.bugun ? { t: 'Bugün · henüz girilmedi', c: gri } : { t: '0 Soru', c: 'bg-danger-soft text-danger-fg border-danger/30' };
+}
+
+export function GunDurumuEtiketi({ d }: { d: { t: string; alt?: string; c: string } }) {
+  return (
+    <div className="text-left">
+      <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold border ${d.c}`}>{d.t}</span>
+      {d.alt && <span className="block mt-0.5 text-2xs font-semibold text-muted">{d.alt}</span>}
+    </div>
+  );
+}
+
+/** Bugünün satırı: solda lacivert şerit + hafif zemin */
+export const BUGUN_SATIR = 'bg-brand-soft/60';
+export const BUGUN_HUCRE = 'shadow-[inset_4px_0_0_var(--color-brand)]';

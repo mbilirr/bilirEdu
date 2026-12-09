@@ -311,3 +311,48 @@ export function targetDayStatusText(r: TargetDayRow, daily: number): string {
       return 'Henüz gelmedi';
   }
 }
+
+/** Aşama 640: günün görev özeti — öğretmenin verdiği görevden çözülen ile görev dışı çözülen ayrı.
+ *  Ders hedeflerinde her ders kendi görevi kadar sayılır, fazlası ve görevsiz dersler "ek"tir.
+ *  Genel (derssiz) hedefte görev = hedef sayısı; aşan kısım ek. sayiTamam: toplam hedefe ulaştı; gorevTamam: görevler bitti. */
+export interface GunGorevOzeti {
+  goal: number;
+  toplam: number;
+  gorevden: number;
+  ek: number;
+  sayiTamam: boolean;
+  gorevTamam: boolean;
+  eksikDersler: Array<{ subject: string; eksik: number }>;
+  dersler: Array<{ subject: string; count: number; gorevde: number; ek: number; gorevDersi: boolean }>;
+}
+export function gunGorevOzeti(gh: GunHedefi, subjects: Array<{ subject: string; count: number }>): GunGorevOzeti {
+  const say = new Map<string, number>();
+  const sira: string[] = [];
+  for (const s of subjects) {
+    const k = normalizeSubject(s.subject);
+    if (!say.has(k)) sira.push(k);
+    say.set(k, (say.get(k) || 0) + (s.count || 0));
+  }
+  const toplam = sira.reduce((a, k) => a + (say.get(k) || 0), 0);
+  const goal = gh.goal;
+  if (gh.generalRow || !gh.dersler.length) {
+    const gorevden = goal > 0 ? Math.min(toplam, goal) : 0;
+    return {
+      goal, toplam, gorevden, ek: toplam - gorevden, sayiTamam: goal > 0 && toplam >= goal, gorevTamam: goal > 0 && gorevden >= goal,
+      eksikDersler: [],
+      dersler: sira.map((k) => ({ subject: k, count: say.get(k) || 0, gorevde: goal > 0 ? say.get(k) || 0 : 0, ek: goal > 0 ? 0 : say.get(k) || 0, gorevDersi: goal > 0 })),
+    };
+  }
+  const hedef = new Map(gh.dersler.map((d) => [d.subject, d.target]));
+  const dersler = sira.map((k) => {
+    const n = say.get(k) || 0;
+    const t = hedef.get(k) || 0;
+    const gorevde = Math.min(n, t);
+    return { subject: k, count: n, gorevde, ek: n - gorevde, gorevDersi: t > 0 };
+  });
+  const gorevden = Math.min(gh.sayilan, toplam); // gunHedefi ile aynı sayım (ders eşleştirmesi dahil)
+  const eksikDersler = gh.dersler
+    .map((d) => ({ subject: d.subject, eksik: Math.max(0, d.target - d.solved) }))
+    .filter((d) => d.eksik > 0);
+  return { goal, toplam, gorevden, ek: toplam - gorevden, sayiTamam: goal > 0 && toplam >= goal, gorevTamam: goal > 0 && gorevden >= goal, eksikDersler, dersler };
+}

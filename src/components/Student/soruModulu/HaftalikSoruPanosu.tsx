@@ -4,13 +4,13 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, Area, XAxis, YAxis, Tool
 import { dataService } from '../../../services/dataService';
 import { StudentTargetCards } from '../StudentTargetCards';
 import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
-import { targetDayStatusText, weekGoalLegendText, type TargetDayRow } from '../../../utils/targetDays';
-import { shortTurkishDate, CELL_LABEL, CHART_ANIMATE, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, WeeklyChartLegend, hedefCizgisiAyar } from './ortak';
+import { weekGoalLegendText, gunGorevOzeti, type TargetDayRow } from '../../../utils/targetDays'; // Aşama 640: gunGorevOzeti
+import { shortTurkishDate, CELL_LABEL, CHART_ANIMATE, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, WeeklyChartLegend, hedefCizgisiAyar, GorevSeridi, GorevDersDagilimi, GorevAciklama, gunDurumu, GunDurumuEtiketi, BUGUN_SATIR } from './ortak';
 import { useSoruModuluBaglam } from './useSoruModulu';
 import { dersStil } from '../../../lib/dersRenk'; // Aşama 637
 
 export function HaftalikSoruPanosu() {
-  const { activeStudent, activeTab, chartsReady, chartVisualType, setChartVisualType, todayIso, isNarrow, shortDayLabels, weekOffset, setWeekOffset, setIsWeekModalOpen, allLogs, openTodayEntry, weeklyAnalytics, canGoPreviousWeek, canGoNextWeek, handlePreviousWeek, handleNextWeek, activeTargets, dailyQuestionTarget, generalTargetRes, subjectTargetRows, dayGoalRow, dayGoal, gun, chartDays, maxDayGoal, yAxisWidth, CHART_MARGIN, renderLookerTooltip } = useSoruModuluBaglam();
+  const { activeStudent, activeTab, chartsReady, chartVisualType, setChartVisualType, todayIso, isNarrow, shortDayLabels, weekOffset, setWeekOffset, setIsWeekModalOpen, allLogs, openTodayEntry, weeklyAnalytics, canGoPreviousWeek, canGoNextWeek, handlePreviousWeek, handleNextWeek, activeTargets, generalTargetRes, subjectTargetRows, dayGoal, gun, chartDays, maxDayGoal, yAxisWidth, CHART_MARGIN, renderLookerTooltip } = useSoruModuluBaglam();
   return (
     <>
       {activeTab === 'weekly' && weeklyAnalytics && (
@@ -276,6 +276,7 @@ export function HaftalikSoruPanosu() {
                     ? 'Ders hedeflerinin günlük durumu "Günlük Hedef" sütunundadır.'
                     : 'Bu hafta soru hedefi verilmedi; hedef sütunları boş görünür.'}
               </p>
+              <div className="mb-2"><GorevAciklama /></div>
               <div className="md:overflow-x-auto">
                 <table className="w-full text-left text-xs max-md:block" id="merged-daily-table">
                   <thead className="bg-surface-2 text-fg-2 font-bold border-b border-line max-md:hidden">
@@ -285,22 +286,21 @@ export function HaftalikSoruPanosu() {
                       <th className="px-2 lg:px-3 py-2.5 text-center">D / Y</th>
                       <th className="px-2 lg:px-3 py-2.5">Ders Dağılımı</th>
                       <th className="px-2 lg:px-3 py-2.5 text-center">Günlük Hedef</th>
-                      <th className="px-2 lg:px-3 py-2.5 text-center">Hedef Durumu</th>
-                      <th className="px-2 lg:px-3 py-2.5 text-center">Durum</th>
+                      <th className="px-2 lg:px-3 py-2.5">Hedef Durumu</th>
+                      <th className="px-2 lg:px-3 py-2.5">Durum</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line max-md:block max-md:divide-y-0 max-md:space-y-2">
-                    {weeklyAnalytics.days.map((d) => {
-                      const goalRow = dayGoalRow(d.dateStr);
+                    {weeklyAnalytics.days.map((d, _i, gunler) => {
+                      const olcek = gunler.reduce((m, x) => Math.max(m, x.totalQuestions, dayGoal(x.dateStr)), 0); // Aşama 640
                       const goal = dayGoal(d.dateStr);
                       const isFuture = d.dateStr > todayIso;
                       const isToday = d.dateStr === todayIso;
-                      const hasGoal = goal > 0; // bu güne hedef verilmiş mi
                       // Aşama 527: hedefe sayılan soru tek kaynaktan (her ders kendi hedefi kadar sayılır; gün kutularıyla aynı)
                       const gh = gun(d.dateStr);
-                      const metTarget = gh.tamam;
-                      const eksik = Math.max(0, goal - gh.sayilan);
-                      const completionRate = hasGoal ? Math.min(100, Math.round((gh.sayilan / goal) * 100)) : 0;
+                      // Aşama 640: görevden / görev dışı ayrı (şerit, ders dağılımı ve durum aynı özetten; öğretmen tablosuyla aynı)
+                      const o = gunGorevOzeti(gh, d.subjects);
+                      const durum = gunDurumu(o, { bugun: isToday, gelecek: isFuture });
                       // Ders hedefleri (ör. yalnızca Matematik) — o güne denk gelenler
                       const subjectLines = subjectTargetRows
                         .map(({ t, res }) => {
@@ -308,43 +308,14 @@ export function HaftalikSoruPanosu() {
                           return r ? { label: t.subject as string, r } : null;
                         })
                         .filter((x): x is { label: string; r: TargetDayRow } => !!x && x.r.target > 0);
-                      // Durum: genel hedef varsa onun gün durumu, yoksa çözülen soruya göre
-                      let statusText: string;
-                      let statusCls: string;
-                      if (goalRow) {
-                        statusText = targetDayStatusText(goalRow, generalTargetRes?.daily || dailyQuestionTarget);
-                        statusCls =
-                          goalRow.status === 'met'
-                            ? 'bg-success-soft text-success-fg border-success/30'
-                            : goalRow.status === 'partial'
-                              ? 'bg-info-soft text-info-fg border-info/30'
-                              : goalRow.status === 'none'
-                                ? 'bg-danger-soft text-danger-fg border-danger/30'
-                                : 'bg-surface-2 text-muted border-line';
-                      } else if (!hasGoal) {
-                        statusText = isFuture ? 'Henüz gelmedi' : d.hasSolved ? `Hedef yok · ${d.totalQuestions} soru` : 'Hedef verilmedi';
-                        statusCls = 'bg-surface-2 text-muted border-line';
-                      } else if (isFuture) {
-                        statusText = 'Henüz gelmedi';
-                        statusCls = 'bg-surface-2 text-muted border-line';
-                      } else if (d.hasSolved) {
-                        statusText = metTarget ? 'Hedef Tamamlandı' : isToday ? `Bugün · ${eksik} kaldı` : `Kısmi · ${eksik} eksik`;
-                        statusCls = metTarget
-                          ? 'bg-success-soft text-success-fg border-success/30'
-                          : 'bg-info-soft text-info-fg border-info/30';
-                      } else {
-                        statusText = isToday ? 'Bugün · henüz girilmedi' : '0 Soru ⚠️';
-                        statusCls = isToday
-                          ? 'bg-surface-2 text-muted border-line'
-                          : 'bg-danger-soft text-danger-fg border-danger/30';
-                      }
                       return (
                         <tr
                           key={d.dateStr}
                           data-testid="merged-daily-row"
-                          className={`hover:bg-surface-2 transition-colors max-md:block max-md:rounded-xl max-md:border max-md:border-line max-md:px-3 max-md:py-2 ${isToday ? 'bg-brand-soft/40' : ''}`}
+                          className={`hover:bg-surface-2 transition-colors max-md:block max-md:rounded-xl max-md:border max-md:border-line max-md:px-3 max-md:py-2 ${isToday ? `${BUGUN_SATIR} max-md:border-brand` : ''}`}
+                          aria-current={isToday ? 'date' : undefined}
                         >
-                          <td className="px-2 lg:px-3 py-2.5 whitespace-nowrap max-md:block max-md:px-0 max-md:pt-0 max-md:pb-1.5 max-md:mb-1 max-md:border-b max-md:border-line">
+                          <td className={`px-2 lg:px-3 py-2.5 whitespace-nowrap max-md:block max-md:px-0 max-md:pt-0 max-md:pb-1.5 max-md:mb-1 max-md:border-b max-md:border-line ${isToday ? 'md:shadow-[inset_4px_0_0_var(--color-brand)]' : ''}`}>
                             <span className="font-bold text-fg">{d.dayName}</span>
                             <span className="block text-xs text-muted">
                               {shortTurkishDate(d.dateStr)}
@@ -366,7 +337,7 @@ export function HaftalikSoruPanosu() {
                             )}
                           </td>
                           <td data-label="Ders dağılımı" className={`px-2 lg:px-3 py-2.5 text-muted min-w-[8rem] whitespace-normal break-words ${CELL_LABEL}`}>
-                            {d.subjectsText || <span className="text-subtle italic">Ders kaydı yok</span>}
+                            <GorevDersDagilimi o={o} />
                           </td>
                           <td data-label="Günlük hedef" className={`px-2 lg:px-3 py-2.5 text-center ${CELL_LABEL}`}>
                             <div>
@@ -386,21 +357,11 @@ export function HaftalikSoruPanosu() {
                             ))}
                             </div>
                           </td>
-                          <td data-label="Hedef durumu" className={`px-2 lg:px-3 py-2.5 text-center ${CELL_LABEL}`}>
-                            <div className="inline-flex items-center gap-1.5">
-                              <div className="w-12 bg-surface-3 rounded-full h-1.5 overflow-hidden">
-                                <div
-                                  className={`h-1.5 rounded-full ${metTarget ? 'bg-success' : 'bg-brand'}`}
-                                  style={{ width: `${isFuture && !d.hasSolved ? 0 : completionRate}%` }}
-                                />
-                              </div>
-                              <span className="text-2xs font-bold text-muted">{hasGoal ? `%${isFuture && !d.hasSolved ? 0 : completionRate}` : '—'}</span>
-                            </div>
+                          <td data-label="Hedef durumu" className={`px-2 lg:px-3 py-2.5 ${CELL_LABEL}`}>
+                            <GorevSeridi o={o} olcek={olcek} gelecek={isFuture} />
                           </td>
-                          <td data-label="Durum" className={`px-2 lg:px-3 py-2.5 text-center ${CELL_LABEL}`}>
-                            <span className={`inline-block px-2 py-0.5 rounded-full text-2xs font-bold leading-tight border ${statusCls}`}>
-                              {statusText}
-                            </span>
+                          <td data-label="Durum" className={`px-2 lg:px-3 py-2.5 ${CELL_LABEL}`}>
+                            <GunDurumuEtiketi d={durum} />
                           </td>
                         </tr>
                       );

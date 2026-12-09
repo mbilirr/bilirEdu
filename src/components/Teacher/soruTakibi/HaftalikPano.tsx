@@ -1,11 +1,11 @@
 // Soru Takibi › öğrencinin haftalık panosu (Aşama 354b: ayrı parça, yalnız gerekince yüklenir)
 import { Calendar, Users, Download, ChevronDown, RotateCcw, CheckCircle2, Award, BookOpen } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Bar, Area, Line, XAxis, YAxis, Tooltip, CartesianGrid, Cell, LabelList } from 'recharts';
-import { weekGoalLegendText } from '../../../utils/targetDays'; // Aşama 527
+import { weekGoalLegendText, gunGorevOzeti } from '../../../utils/targetDays'; // Aşama 527 / 640
 import { dataService } from '../../../services/dataService';
 import { TargetSummaryTable } from '../../Student/TargetSummaryTable';
 import { PlanWallGrid } from '../../Student/StudentTargetCards';
-import { shortTurkishDate, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, hedefCizgisiAyar } from '../../Student/soruModulu/ortak';
+import { shortTurkishDate, WeeklyChartLegend, CHART_BAR_CURSOR, CHART_LINE_CURSOR, CHART_COLORS, hedefCizgisiAyar, GorevSeridi, GorevDersDagilimi, GorevAciklama, gunDurumu, GunDurumuEtiketi, BUGUN_SATIR, BUGUN_HUCRE } from '../../Student/soruModulu/ortak';
 import { downloadWeeklyPDF } from '../../../utils/questionAnalytics';
 import { useSoruTakibiBaglam } from './useSoruTakibi';
 import { HaftaKartlari } from './HaftaKartlari'; // Aşama 528
@@ -314,6 +314,8 @@ export function HaftalikPano() {
                       7 Günlük Detay
                     </span>
                   </div>
+                  {/* Aşama 640: renklerin anlamı (şerit ve ders dağılımı) */}
+                  <div className="mb-2"><GorevAciklama /></div>
 
                   <p className="xl:hidden mb-2 text-xs text-muted" data-testid="table-scroll-hint">
                     Tablo sığmazsa yana kaydırabilirsiniz →
@@ -326,72 +328,44 @@ export function HaftalikPano() {
                           <th className="px-2.5 py-2.5">Tarih</th>
                           <th className="px-2.5 py-2.5 text-center">Çözülen Soru</th>
                           <th className="px-2.5 py-2.5">Ders Dağılımı</th>
-                          <th className="px-2.5 py-2.5 text-center">Hedef Durumu</th>
-                          <th className="px-2.5 py-2.5 text-center">Durum</th>
+                          <th className="px-2.5 py-2.5">Hedef Durumu</th>
+                          <th className="px-2.5 py-2.5">Durum</th>
                           <th className="px-2.5 py-2.5 text-center">Öğretmen Tebriki</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-line">
-                        {weeklyAnalytics.days.map((d) => {
+                        {weeklyAnalytics.days.map((d, _i, gunler) => {
+                          // Aşama 640: hedefsiz günlerin şeridi haftanın en büyük gününe göre ölçeklenir
+                          const olcek = gunler.reduce((m, x) => Math.max(m, x.totalQuestions, gun(x.dateStr).goal), 0);
                           // Aşama 527: günün hedefi ve hedefe sayılan soru tek kaynaktan (gün kutularıyla birebir)
                           const gh = gun(d.dateStr);
-                          const goal = gh.goal;
-                          const hasGoal = goal > 0;
                           const isFuture = d.dateStr > todayIsoStr;
                           const isToday = d.dateStr === todayIsoStr;
-                          const metTarget = gh.tamam;
-                          const eksik = Math.max(0, goal - gh.sayilan);
-                          const completionRate = hasGoal ? Math.min(100, Math.round((gh.sayilan / goal) * 100)) : 0;
+                          // Aşama 640: görevden / görev dışı ayrı (şerit, ders dağılımı ve durum aynı özetten)
+                          const o = gunGorevOzeti(gh, d.subjects);
+                          const durum = gunDurumu(o, { bugun: isToday, gelecek: isFuture });
                           const praised = isPraisedForDate(d.dateStr);
 
                           return (
-                            <tr key={d.dateStr} className="hover:bg-surface-2 transition-colors">
-                              <td className="px-2.5 py-2.5 font-bold text-fg">{d.dayName}</td>
+                            <tr key={d.dateStr} className={`hover:bg-surface-2 transition-colors ${isToday ? BUGUN_SATIR : ''}`} aria-current={isToday ? 'date' : undefined}>
+                              <td className={`px-2.5 py-2.5 font-bold text-fg whitespace-nowrap ${isToday ? BUGUN_HUCRE : ''}`}>
+                                {d.dayName}
+                                {isToday && <span className="block text-2xs font-bold text-brand-fg">Bugün</span>}
+                              </td>
                               <td className="px-2.5 py-2.5 text-muted whitespace-nowrap">{shortTurkishDate(d.dateStr)}</td>
                               <td className="px-2.5 py-2.5 text-center">
                                 <span className="font-extrabold text-fg text-sm">
                                   {d.totalQuestions}
                                 </span>
                               </td>
-                              <td className="px-2.5 py-2.5 text-muted min-w-[130px] max-w-[220px] whitespace-normal break-words">
-                                {d.subjectsText || <span className="text-subtle italic">Ders kaydı yok</span>}
+                              <td className="px-2.5 py-2.5 text-muted min-w-[150px] max-w-[240px] whitespace-normal">
+                                <GorevDersDagilimi o={o} />
                               </td>
-                              <td className="px-2.5 py-2.5 text-center">
-                                <div className="inline-flex items-center gap-1.5">
-                                  <div className="w-12 bg-surface-3 rounded-full h-1.5 overflow-hidden">
-                                    <div
-                                      className={`h-1.5 rounded-full ${metTarget ? 'bg-success' : 'bg-brand'}`}
-                                      style={{ width: `${completionRate}%` }}
-                                    />
-                                  </div>
-                                  <span className="text-2xs font-bold text-muted tabular-nums" title={hasGoal ? `Hedefe sayılan ${gh.sayilan} / ${goal} soru` : 'Bu güne hedef verilmedi'}>
-                                    {hasGoal ? `${gh.sayilan}/${goal}` : '–'}
-                                  </span>
-                                </div>
+                              <td className="px-2.5 py-2.5">
+                                <GorevSeridi o={o} olcek={olcek} gelecek={isFuture} />
                               </td>
-                              <td className="px-2.5 py-2.5 text-center">
-                                {(() => {
-                                  // Aşama 527: öğrenci Soru Takibi tablosuyla aynı durum kuralı
-                                  let t: string;
-                                  let c: string;
-                                  if (isFuture) {
-                                    t = 'Henüz gelmedi';
-                                    c = 'bg-surface-2 text-muted border-line';
-                                  } else if (!hasGoal) {
-                                    t = d.hasSolved ? `Hedef yok · ${d.totalQuestions} soru` : 'Hedef verilmedi';
-                                    c = 'bg-surface-2 text-muted border-line';
-                                  } else if (metTarget) {
-                                    t = 'Hedef Tamamlandı';
-                                    c = 'bg-success-soft text-success-fg border-success/30';
-                                  } else if (d.hasSolved) {
-                                    t = isToday ? `Bugün · ${eksik} kaldı` : `Kısmi · ${eksik} eksik`;
-                                    c = 'bg-info-soft text-info-fg border-info/30';
-                                  } else {
-                                    t = isToday ? 'Bugün · henüz girilmedi' : '0 Soru';
-                                    c = isToday ? 'bg-surface-2 text-muted border-line' : 'bg-danger-soft text-danger-fg border-danger/30';
-                                  }
-                                  return <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-2xs font-bold border ${c}`}>{t}</span>;
-                                })()}
+                              <td className="px-2.5 py-2.5">
+                                <GunDurumuEtiketi d={durum} />
                               </td>
                               <td className="px-2.5 py-2.5 text-center">
                                 {d.totalQuestions > 0 ? (
