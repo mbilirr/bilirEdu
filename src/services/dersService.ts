@@ -7,6 +7,7 @@
 import { supabase } from '../lib/supabase';
 import { UZUN_AYRILIK_MS, donusteCalistir } from '../lib/donus';
 import { dataService } from './dataService'; // Aşama 349c: ortak canlı kanal
+import { fetchAllRows } from './bulutIslemleri'; // Aşama 643: 1000 satırdan büyük program sayfalı okunur
 export { trBugun, trSaat } from '../lib/trSaat'; // Aşama 234: Türkiye günü / saati (sunucuya göre)
 
 export const DERS_MAX = 10;
@@ -267,11 +268,11 @@ export function saatleriDoldur(ilk: string, sure: number, teneffus: number, adet
 
 // ---------------------------------------------------------------- sınıf ders öğretmenleri (Aşama 218)
 export async function sinifDersOgretmenleri(kurumId: string): Promise<SinifDersOgretmen[]> {
-  const { data, error } = await supabase
-    .from('sinif_ders_ogretmen')
-    .select('id,class_id,ders,teacher_id')
-    .eq('kurum_id', kurumId)
-    .order('ders');
+  // Aşama 643: Supabase tek istekte en çok 1000 satır verir; büyük kurumda eşleşmeler eksik kalıyordu
+  const { data, error } = await fetchAllRows('sinif_ders_ogretmen', (q) => q.eq('kurum_id', kurumId), {
+    columns: 'id,class_id,ders,teacher_id',
+    order: 'ders',
+  });
   if (error) throw hata(error);
   return (data || []).map((r: any) => ({ id: String(r.id), classId: String(r.class_id), ders: String(r.ders), teacherId: String(r.teacher_id) }));
 }
@@ -355,11 +356,10 @@ export async function ogretmenSiniflariKaydet(i: OgretmenSiniflariIstek): Promis
  * ekran bu yüzden kapanmamış satırları gösterir. bugun parametresi eski çağıranlar için duruyor.
  */
 export async function guncelProgram(kurumId: string, bugun?: string): Promise<ProgramSatiri[]> {
-  const { data, error } = await supabase
-    .from('ders_programi')
-    .select('id,gun,sira,class_id,ders,teacher_id,gecerli_bas,gecerli_bit')
-    .eq('kurum_id', kurumId)
-    .is('gecerli_bit', null);
+  // Aşama 643: sayfalı okuma (1000 satırı geçen programda ızgara, adım kartları ve ana sayfa eksik ders gösteriyordu)
+  const { data, error } = await fetchAllRows('ders_programi', (q) => q.eq('kurum_id', kurumId).is('gecerli_bit', null), {
+    columns: 'id,gun,sira,class_id,ders,teacher_id,gecerli_bas,gecerli_bit',
+  });
   if (error) throw hata(error);
   return (data || []).map((r: any) => ({
     id: String(r.id),
