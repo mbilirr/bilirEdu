@@ -49,7 +49,7 @@
 :root[data-theme="dark"] .og-now:not(.calm):not(.evening)::after { background: radial-gradient(circle, rgb(34 211 238 / .42), transparent 65%); }
 .og-now.calm { background: radial-gradient(120% 140% at 0% 0%, #1d3b35 0%, #122622 60%); }
 .og-now.calm::after { background: radial-gradient(circle, rgb(52 211 153 / .35), transparent 65%); }
-.og-now.evening { background: radial-gradient(120% 140% at 0% 0%, #2a2146 0%, #151129 60%); }
+.og-now.evening { background: radial-gradient(120% 140% at 0% 0%, #2e2416 0%, #17120b 60%); } /* Aşama 638b: akşam kartı mor yerine koyu kehribar */
 .og-now.evening::after { background: radial-gradient(circle, rgb(251 191 36 / .25), transparent 65%); }
 .og-now .eye { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); font-size: calc(0.6875 * var(--ak-rem)); font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-muted); }
 .og-live { width: calc(0.5 * var(--ak-rem)); height: calc(0.5 * var(--ak-rem)); border-radius: 50%; background: #fbbf24; position: relative; flex-shrink: 0; }

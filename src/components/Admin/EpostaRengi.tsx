@@ -67,7 +67,8 @@ export const EpostaRengi: React.FC<{ kurumId: string; kurumAdi: string; logo: st
     }
   };
   const sec = (i: 0 | 1, v: string) => setRenk((r) => {
-    const yeni: Renk = r ? [r[0], r[1]] : ['#ff7a00', '#141f6b'];
+    // Aşama 638b: varsayılan ikinci renk koyu indigo yerine lacivert (mavi-mor yok)
+    const yeni: Renk = r ? [r[0], r[1]] : ['#ff7a00', '#1f2a44'];
     yeni[i] = v.toLowerCase();
     return yeni;
   });
@@ -99,7 +100,7 @@ export const EpostaRengi: React.FC<{ kurumId: string; kurumAdi: string; logo: st
               <label key={i} className="flex items-center gap-2 h-8 px-2 bg-surface border border-line-strong rounded-lg text-xs text-fg focus-within:ring-2 focus-within:ring-brand/25 focus-within:border-brand cursor-pointer">
                 <input
                   type="color"
-                  value={(renk && renk[i]) || (i === 0 ? '#ff7a00' : '#141f6b')}
+                  value={(renk && renk[i]) || (i === 0 ? '#ff7a00' : '#1f2a44')}
                   onChange={(e) => sec(i, e.target.value)}
                   className="w-5 h-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
                   aria-label={i === 0 ? 'Başlangıç rengi (sol)' : 'Bitiş rengi (sağ)'}

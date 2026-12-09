@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { dersRenk, dersRenkSirasi, DERS_RENKLERI, DIGER_RENK } from '../src/lib/dersRenk';
 
 test('bilinen dersler sabit renkte', () => {
-  assert.equal(dersRenk('Matematik'), 'var(--seri-10)');
+  assert.equal(dersRenk('Matematik'), 'var(--color-brand)'); // Aşama 638b: lacivert
   assert.equal(dersRenk('Fen Bilimleri'), 'var(--seri-6)');
   assert.equal(dersRenk('Din Kültürü ve Ahlak Bilgisi'), 'var(--seri-3)');
   assert.equal(dersRenk('T.C. İnkılap Tarihi ve Atatürkçülük'), 'var(--seri-4)');

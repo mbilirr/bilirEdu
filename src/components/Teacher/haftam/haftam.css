@@ -23,7 +23,7 @@
   /* dersler */
   --hf-fen: #0d9488;
   --hf-turkce: #e11d48;
-  --hf-matematik: var(--seri-10); /* Aşama 638: ders renkleri tek kaynaktan (lib/dersRenk.ts ile aynı) */
+  --hf-matematik: var(--color-brand); /* Aşama 638: ders renkleri tek kaynaktan (lib/dersRenk.ts ile aynı; 638b: daire grafiğinin renkleri) */
   --hf-sosyal: #ea580c;
   --hf-ingilizce: var(--seri-5);
   --hf-din: #b45309;

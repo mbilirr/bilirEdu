@@ -186,17 +186,18 @@
   --chart-1: #1f2a44; /* grafiklerde ana çubuk / çizgi rengi — Aşama 638: lacivert (eski gece mavisi) */
   --on-fill: #fff; /* Aşama 602: renkli dolgu (indigo, yeşil, sarı, kırmızı) üstündeki yazı */
   /* Aşama 618: grafik seri renkleri (koçluk gelişim eğrisi, ders payları); beyaz üstünde ince çizgi için 600 tonları */
-  /* Aşama 638 (Mustafa: bütün sistemde mavi-mor yok): seri-1 arduvaz, seri-5 turuncu, seri-9 kahve, seri-10 lacivert, seri-12 taş.
-     Daire grafiği ve ders renkleri bunlardan: lacivert, camgöbeği, yeşil, kehribar, pembe, turuncu, Diğer gri. */
-  --seri-1: #475569; --seri-2: #e11d48; --seri-3: #059669; --seri-4: #d97706; --seri-5: #ea580c; --seri-6: #0891b2;
-  --seri-7: #db2777; --seri-8: #65a30d; --seri-9: #92400e; --seri-10: #1f2a44; --seri-11: #0d9488; --seri-12: #78716c;
+  /* Aşama 638b (Mustafa: "sistemde grafiğin renklerini kullan"): SİSTEM PALETİ = Ders Payları daire grafiğinin 7 rengi
+     (seri-10 indigo, seri-6 camgöbeği, seri-3 yeşil, seri-4 kehribar, seri-7 pembe, seri-5 mor, Diğer gri) — DEĞİŞTİRİLMEZ.
+     Grafik dışı mavi tonları kalktı: seri-1 (mavi) arduvaz, seri-12 (fuşya) taş. */
+  --seri-1: #475569; --seri-2: #e11d48; --seri-3: #059669; --seri-4: #d97706; --seri-5: #7c3aed; --seri-6: #0891b2;
+  --seri-7: #db2777; --seri-8: #65a30d; --seri-9: #ea580c; --seri-10: #4f46e5; --seri-11: #0d9488; --seri-12: #78716c;
 }
 :root[data-theme="dark"] {
   --chart-1: #cbd5e8; /* Aşama 638 */
   --on-fill: #090e1a; /* Aşama 602: gece dolgular açık tonda; üstündeki yazı koyu (6,4–11,5:1) */
   /* Aşama 618: gece seri renkleri 400 tonları (koyu zeminde parlak, göz yormayan) */
-  --seri-1: #94a3b8; --seri-2: #fb7185; --seri-3: #34d399; --seri-4: #fbbf24; --seri-5: #fb923c; --seri-6: #22d3ee;
-  --seri-7: #f472b6; --seri-8: #a3e635; --seri-9: #c08457; --seri-10: #a9b8d6; --seri-11: #2dd4bf; --seri-12: #a8a29e; /* Aşama 638 */
+  --seri-1: #94a3b8; --seri-2: #fb7185; --seri-3: #34d399; --seri-4: #fbbf24; --seri-5: #a78bfa; --seri-6: #22d3ee;
+  --seri-7: #f472b6; --seri-8: #a3e635; --seri-9: #fb923c; --seri-10: #818cf8; --seri-11: #2dd4bf; --seri-12: #a8a29e; /* Aşama 638b */
 }
 
 /* Aşama 637: SORU TAKİBİ PALETİ — Soru Takibi'nin bütün bölümleri (öğretmen + öğrenci, pencereleri dahil) yalnız daire
@@ -1498,8 +1499,8 @@ html[data-scrolling] .animate-beacon::after {
 :root {
   --veli-kiz: #f2600c;
   --veli-kiz-zemin: linear-gradient(90deg, #ffe3cc, #fff1e6 45%, #fff8f2);
-  --veli-erkek: #1e3a8a;
-  --veli-erkek-zemin: linear-gradient(90deg, #dde6fb, #edf2fd 45%, #f6f8fe);
+  --veli-erkek: #1f2a44; /* Aşama 638b: mavi yerine lacivert */
+  --veli-erkek-zemin: linear-gradient(90deg, #e6eaf2, #f1f4f9 45%, #f7f9fc);
   --veli-kiz-ad: var(--color-fg);
   --veli-erkek-ad: var(--color-fg);
 }

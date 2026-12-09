@@ -4,18 +4,19 @@ import type React from 'react';
 // çifti hazır) derse SABİT bağlanır: aynı ders her ekranda aynı renktir (daire grafiği, ders çubukları, haftalık plan
 // görev kartları, Zümreler). Eskiden daire grafiği rengi sıraya göre, plan etiketi adın harflerinden (8 ham Tailwind
 // rengi) seçiliyordu; aynı ders iki ekranda iki renk oluyordu.
-// Haftam paletiyle aynı yön: Fen camgöbeği, Türkçe pembe-kırmızı, Matematik lacivert, Sosyal/İnkılap kehribar,
-// İngilizce turuncu (Aşama 638: mavi-mor yok), Din yeşil. Listede olmayan ders adına göre 6 renkten birine düşer (her zaman aynısı); 'Diğer' gri.
+// Aşama 638b KURAL (Mustafa, 9 Ara): mavi-mor YOK. Ders renkleri Mustafa'nın 7 renginden; mor çok az (yalnız yabancı dil).
+// Matematik lacivert (sitenin vurgusu), Fen camgöbeği, Din yeşil, Sosyal/İnkılap kehribar, Türkçe pembe, yabancı dil mor.
+// Listede olmayan ders adına göre mor DIŞINDAKİ 5 renkten birine düşer (her zaman aynısı); 'Diğer' gri.
 // ============================================================================
 
 /** 7 renk: 6 ders rengi + Diğer (gri). Değerler CSS değişkenidir; koyu temada kendiliğinden açık ton olur. */
 export const DERS_RENKLERI = [
-  'var(--seri-10)', // lacivert
+  'var(--color-brand)', // lacivert (Aşama 638b: indigo yerine)
   'var(--seri-6)', // camgöbeği
   'var(--seri-3)', // yeşil
   'var(--seri-4)', // kehribar
   'var(--seri-7)', // pembe
-  'var(--seri-5)', // turuncu
+  'var(--seri-5)', // mor
 ] as const;
 export const DIGER_RENK = 'var(--color-line-strong)';
 
@@ -43,7 +44,7 @@ export function dersRenkSirasi(ders: string | null | undefined): number {
   for (const [re, i] of SABIT) if (re.test(k)) return i;
   let h = 0;
   for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h % DERS_RENKLERI.length;
+  return h % (DERS_RENKLERI.length - 1); // Aşama 638b: bilinmeyen ders mora düşmez (mor çok az kullanılır)
 }
 
 /** Dersin rengi (CSS değeri) */

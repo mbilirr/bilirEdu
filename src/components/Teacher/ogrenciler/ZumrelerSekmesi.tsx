@@ -50,7 +50,8 @@ const Kutu: React.FC<{ v: React.ReactNode; e: string }> = ({ v, e }) => (
   </div>
 );
 // Aşama 637: her kartın simgesi daire grafiğinin 7 renginden biri (renk sırası `renk`); zemin sade, renk simgede.
-// Kartın içindeki ders çipleri ve çubuklar DERSİN rengini alır (lib/dersRenk.ts): aynı ders her ekranda aynı renk.
+// Kartın içindeki çubuklar DERSİN rengini alır (lib/dersRenk.ts). Aşama 638b: sınıf/ders çipleri nötr (bir zümrede
+// bütün çipler aynı ders rengine boyanıp sayfayı tek renge, mavi-mora boğuyordu); mor kart simgesi yok.
 const RENKLI_SIMGE = new Map<any, React.FC<{ className?: string }>>();
 const renkliSimge = (Icon: any) => {
   let c = RENKLI_SIMGE.get(Icon);
@@ -223,7 +224,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                       )}
                       <span className="flex items-center gap-1.5 text-xs text-muted min-w-0">
                         <span className="truncate">{u.brans || '—'}</span>
-                        {u.baskan && <span className="ui-chip ders-cip shrink-0 px-1.5 py-0 text-[0.6875rem]">Zümre bşk.</span>}
+                        {u.baskan && <span className="ui-chip ui-chip-neutral shrink-0 px-1.5 py-0 text-[0.6875rem]">Zümre bşk.</span>}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1 min-w-0">
@@ -231,7 +232,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                         <span className="text-xs text-subtle">Ders ataması yok</span>
                       ) : (
                         u.dersler.slice(0, 10).map((d) => (
-                          <span key={`${d.sinif}|${d.ders}`} className="ui-chip ders-cip px-1.5 py-0 text-[0.6875rem] tabular-nums" style={dersStil(d.ders)} title={`${d.sinif} · ${d.ders}`}>
+                          <span key={`${d.sinif}|${d.ders}`} className="ui-chip ui-chip-neutral px-1.5 py-0 text-[0.6875rem] tabular-nums" title={`${d.sinif} · ${d.ders}`}>
                             {d.sinif} {dersKisa(d.ders)}
                           </span>
                         ))
@@ -342,7 +343,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
         )}
 
         {evrak && (
-          <Kart id="zumre-evrak" renk={5} baslik="Zümre evrakı" icon={FileText} ek={<span className="text-xs text-muted">{sayi(evrak.toplam)} belge</span>} alt={<span className="flex items-center justify-between gap-2"><span>Bu dönemde eklenen: {sayi(evrak.donemde)}</span>{git('archive', 'Arşiv')}</span>}>
+          <Kart id="zumre-evrak" renk={4} baslik="Zümre evrakı" icon={FileText} ek={<span className="text-xs text-muted">{sayi(evrak.toplam)} belge</span>} alt={<span className="flex items-center justify-between gap-2"><span>Bu dönemde eklenen: {sayi(evrak.donemde)}</span>{git('archive', 'Arşiv')}</span>}>
             {Object.keys(evrak.tur).length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {Object.entries(evrak.tur)
