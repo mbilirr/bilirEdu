@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ShieldCheck, Users } from 'lucide-react';
 import { EmptyState, Segmented, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { dataService } from '../../services/dataService';
@@ -8,6 +8,7 @@ import { basHarf, dakika, dersKisaListede } from '../../lib/dersKisa';
 import {
   DERS_MAX,
   hucreSaati,
+  nobetlerim,
   DERS_TURU_AD,
   DERS_TURU_KISA,
   GUN_ADLARI,
@@ -92,6 +93,18 @@ export const DersProgramim: React.FC = () => {
       setHata(e?.message || 'Program okunamadı.');
     }
   }, [bas]);
+
+  // Aşama 651: haftalık nöbetlerim (gün → yer)
+  const [nobet, setNobet] = useState<Map<number, string>>(new Map());
+  useEffect(() => {
+    const ben = dataService.getCurrentTeacher()?.id;
+    if (!kurumId || !ben) return;
+    let iptal = false;
+    void nobetlerim(kurumId, ben).then((m) => !iptal && setNobet(m));
+    return () => {
+      iptal = true;
+    };
+  }, [kurumId]);
 
   useEffect(() => {
     void yukle();
@@ -453,6 +466,21 @@ export const DersProgramim: React.FC = () => {
       <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-warning" />Bekliyor</span>
       <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-line-strong" />Henüz gelmedi</span>
       <span className="flex items-center gap-1.5"><Users className="w-3 h-3" />Ortak ders (baş harf)</span>
+      {/* Aşama 651: nöbetlerim */}
+      {nobet.size > 0 && (
+        <span className="flex items-center gap-1.5 sm:ml-auto text-fg-2" id="ders-nobetim">
+          <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+          Nöbetim:{' '}
+          {[...nobet.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([g, yer]) => (
+              <span key={g} className={cx(g === isoGun(bugun) && 'font-semibold text-brand-fg')}>
+                {GUN_KISA[g - 1]} {yer}
+              </span>
+            ))
+            .reduce<React.ReactNode[]>((l, x, i) => (i ? [...l, ' · ', x] : [x]), [])}
+        </span>
+      )}
     </div>
   );
 

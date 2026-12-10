@@ -5,7 +5,7 @@ import { dataService } from '../../../services/dataService';
 import { homeworkTargets } from '../../../services/satirDonusumleri'; // Aşama 581
 import { useDenemeSurumu } from '../../../lib/denemeCanli';
 import { type Etut, type Homework, type HomeworkSubmission, type StudentQuestionLog } from '../../../types';
-import { Bekleyen, GUN_ADLARI, HaftaHucre, HaftaVeri, bekleyenlerim, dersCanliDinle, gunEkle, haftaBasi, haftaOku, hucreSaati, isoGun, tarihUzun, trBugun, trSaat } from '../../../services/dersService';
+import { Bekleyen, GUN_ADLARI, HaftaHucre, HaftaVeri, bekleyenlerim, dersCanliDinle, gunEkle, haftaBasi, haftaOku, hucreSaati, isoGun, nobetlerim, tarihUzun, trBugun, trSaat } from '../../../services/dersService';
 import { denemeTarihleri, lastExamBrief } from '../../../services/denemeService';
 import { araliktaMi, baslik, etkinlikler, gundeMi, siniflarYazi, type AktEtkinlik } from '../../../services/akademikTakvimService';
 import { useAkademikKayitlar } from '../../Teacher/HaftaninFaaliyetleri';
@@ -137,6 +137,16 @@ export function useOgretmenAnaSayfa({
       kapat();
     };
   }, [can.ders, kurumId, okuDers]);
+  // Aşama 651: haftalık nöbetlerim (gün → yer)
+  const [nobet, setNobet] = useState<Map<number, string>>(new Map());
+  useEffect(() => {
+    if (!can.ders || !kurumId || !currentTeacher?.id) return;
+    let iptal = false;
+    void nobetlerim(kurumId, currentTeacher.id).then((m) => !iptal && setNobet(m));
+    return () => {
+      iptal = true;
+    };
+  }, [can.ders, kurumId, currentTeacher?.id]);
 
   const ayar = hafta?.ayar || null;
   const dersHazir = can.ders && !!ayar?.kayitli;
@@ -697,6 +707,7 @@ export function useOgretmenAnaSayfa({
   const ad = givenNamesOf(currentTeacher?.name, '');
   const brans = (currentTeacher?.branch || '').trim();
   const dersSayi = new Set(bugunDersler.map((h) => h.sira)).size;
+  const bugunNobet = !bugunTatil ? nobet.get(isoGun(bugun)) || '' : ''; // Aşama 651
   const parcalar = [dersSayi ? `${dersSayi} dersiniz` : '', etutBugun.length ? `${etutBugun.length} etüdünüz` : ''].filter(Boolean);
   const lede = (
     <>
@@ -718,6 +729,13 @@ export function useOgretmenAnaSayfa({
       ) : can.etut ? (
         'Bugün etüdünüz yok.'
       ) : null}
+      {/* Aşama 651: bugünkü nöbet */}
+      {bugunNobet && (
+        <>
+          {' '}
+          Nöbetiniz: <b>{bugunNobet}</b>.
+        </>
+      )}
       {isKarti &&
         (isler.length ? (
           <>

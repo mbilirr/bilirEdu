@@ -15,6 +15,9 @@ import { DersAyar, DersSaati, EkZil, GUN_KISA, dersAyarOku, ekZilKaydet, ekZille
 
 const BTN = 'ui-btn ui-btn-sm h-8';
 const EN_COK = 10;
+// Aşama 651: Ders saatleri bölümündeki −/+ ile aynı (odak halkası dahil)
+const STEP_BTN =
+  'grid h-8 w-8 place-items-center bg-surface-2 text-fg-2 transition-colors duration-150 hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand';
 const SAAT = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 /** Saatler dolu ve sıralı mı (SQL ders_saatler_gecerli ile aynı kural) */
@@ -222,7 +225,7 @@ export const EkZilPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> = 
                   <div className="inline-flex h-8 items-stretch overflow-hidden rounded-lg border border-line-strong" role="group" aria-labelledby={`ek-zil-sayi-${i}`}>
                     <button
                       type="button"
-                      className="grid w-8 place-items-center bg-surface text-fg-2 hover:bg-surface-2 disabled:opacity-40"
+                      className={STEP_BTN}
                       onClick={() => sayiDegis(i, z.saatler.length - 1)}
                       disabled={z.saatler.length <= 1}
                       aria-label="Bir ders azalt"
@@ -234,7 +237,7 @@ export const EkZilPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> = 
                     </output>
                     <button
                       type="button"
-                      className="grid w-8 place-items-center bg-surface text-fg-2 hover:bg-surface-2 disabled:opacity-40"
+                      className={STEP_BTN}
                       onClick={() => sayiDegis(i, z.saatler.length + 1)}
                       disabled={z.saatler.length >= dersSayisi}
                       aria-label="Bir ders ekle"
