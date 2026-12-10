@@ -703,7 +703,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       const row = payload.new;
       if (!row || !row.id || this.deletedStudentIds.has(row.id)) return;
       // Aşama 350: mezun öğrenci etkin listelerde yer almaz (Yönetim › Eğitim Yılı › Geçmiş Yıllar'da görünür)
-      if (row.status === 'mezun') {
+      // Aşama 664: okuldan ayrılan öğrenci de (kaydı silinmez; Kurum ayarları › Ayrılanlar'da görünür)
+      if (row.status === 'mezun' || row.status === 'ayrildi') {
         if (this.students.some((s) => s.id === row.id)) {
           this.students = this.students.filter((s) => s.id !== row.id);
           saveData(STORAGE_KEYS.STUDENTS, this.students);
@@ -1391,7 +1392,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       if (remoteStudents && Array.isArray(remoteStudents)) {
         remoteStudents.forEach((rs: any) => {
           if (!rs.id || this.deletedStudentIds.has(rs.id)) return;
-          if (rs.status === 'mezun') return; // Aşama 350: mezun öğrenci
+          if (rs.status === 'mezun' || rs.status === 'ayrildi') return; // Aşama 350: mezun öğrenci · 664: ayrılan öğrenci
           remoteStudentMap.set(rs.id, rs);
         });
       }

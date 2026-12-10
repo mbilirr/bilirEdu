@@ -5,6 +5,7 @@ import { StudentCredential, StudentAccountResult } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { ConfirmDeleteModal } from '../../Common/ConfirmDeleteModal';
 import { SilmeEtkisi } from '../../Common/SilmeEtkisi'; // Aşama 662
+import { AyrildiSecenegi } from '../../Common/AyrildiSecenegi'; // Aşama 664
 import { inputCls } from '../FormParts';
 import { Modal, cx } from '../../ui/kit';
 import { ExcelStudentUploadModal, ExcelStudentUpdateModal, ExcelClassUploadModal, StudentListExportModal, CinsiyetDoldurModal, StudentWelcomeCredentialsModal, CredentialSendModal, StudentCredentialPickModal, Ogrenci360Pencere } from './ortak';
@@ -101,6 +102,7 @@ export function OgrenciPencereleri() {
         confirmButtonText="Öğrenciyi Sil"
       >
         {studentToDelete && <SilmeEtkisi tur="ogrenci" ids={[studentToDelete.id]} id="ogrenci-sil-etki" />}
+        {studentToDelete && <AyrildiSecenegi ids={[studentToDelete.id]} id="ogrenci-ayrildi" onDone={() => setStudentToDelete(null)} />}
       </ConfirmDeleteModal>
 
       {/* CONFIRM BULK DELETE STUDENTS MODAL */}
@@ -115,6 +117,7 @@ export function OgrenciPencereleri() {
         isDanger={true}
       >
         {isBulkDeleteModalOpen && <SilmeEtkisi tur="ogrenci" ids={selectedStudentIds} id="ogrenci-toplu-sil-etki" />}
+        {isBulkDeleteModalOpen && <AyrildiSecenegi ids={selectedStudentIds} id="ogrenci-toplu-ayrildi" onDone={() => setIsBulkDeleteModalOpen(false)} />}
       </ConfirmDeleteModal>
 
       {/* CONFIRM DELETE CLASS MODAL */}

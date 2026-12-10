@@ -16,6 +16,9 @@ export const kilitMesaji = (dakika: number): string =>
 // Aşama 350: mezun öğrencinin girişi (veritabanı kancası BILIREDU_MEZUN döner)
 export const MEZUN_MESAJI = 'Mezun olduğunuz için hesabınız kapatıldı. Hesabın yeniden açılması için okul yönetimiyle görüşün.';
 
+// Aşama 664: okuldan ayrılan / nakil giden öğrencinin girişi (veritabanı kancası BILIREDU_AYRILDI döner)
+export const AYRILDI_MESAJI = 'Okul kaydınız kapatıldığı için hesabınız kullanıma kapalı. Bilgi için okul yönetimiyle görüşün.';
+
 // Aşama 368: kurumu dondurulmuş hesabın girişi (veritabanı kancası BILIREDU_DONDURULDU döner). Neden yazılmaz.
 export const DONDURMA_MESAJI =
   'Hesap geçici olarak durduruldu. Kurumunuzun hesabı şu an kullanıma kapalı; kayıtlarınız silinmedi, açıldığında kaldığınız yerden devam edersiniz. Bilgi için okulunuzla görüşün.';
@@ -28,6 +31,7 @@ export function loginErrorMessage(err: any, role: 'teacher' | 'student'): string
   // Bu bir "şifre yanlış" değildir: hatalı giriş olarak sayılmaz, diğer adaylar denenmez.
   const kilit = /biliredu_kilit:(\d+)/.exec(m);
   if (kilit) return kilitMesaji(Number(kilit[1]));
+  if (m.includes('biliredu_ayrildi')) return AYRILDI_MESAJI; // Aşama 664
   if (m.includes('biliredu_mezun')) return MEZUN_MESAJI; // Aşama 350: şifre doğru da olsa giriş yok
   if (m.includes('biliredu_donduruldu')) return DONDURMA_MESAJI; // Aşama 368: şifre doğru da olsa giriş yok
   if (m.includes('banned')) {

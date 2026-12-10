@@ -965,6 +965,15 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     this.notify();
   }
 
+  // Aşama 664: "Ayrıldı" işaretlenen öğrenciler etkin listelerden hemen düşer (kayıtları silinmez; mezun gibi)
+  public ogrencileriListedenCikar(ids: string[]): void {
+    const set = new Set(ids);
+    if (!this.students.some((s) => set.has(s.id))) return;
+    this.students = this.students.filter((s) => !set.has(s.id));
+    saveData(STORAGE_KEYS.STUDENTS, this.students);
+    this.notify();
+  }
+
   public async deleteStudent(id: string): Promise<void> {
     await this.deleteStudents([id]);
   }

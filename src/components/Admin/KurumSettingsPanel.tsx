@@ -21,6 +21,7 @@ import {
 } from '../../lib/kurumSettings';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 import { EpostaRengi } from './EpostaRengi'; // Aşama 601
+import { OgrenciAyrilisKarti } from './OgrenciAyrilisKarti'; // Aşama 664
 
 // ============================================================================
 // KURUM AYARLARI (Aşama 82)
@@ -39,6 +40,13 @@ import { EpostaRengi } from './EpostaRengi'; // Aşama 601
 const CTRL = 'w-full h-8 px-2.5 bg-surface border border-line-strong rounded-lg text-xs text-fg placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand';
 const BTN = 'ui-btn ui-btn-sm h-8 w-28 justify-center';
 
+// Aşama 664: anahtarın görünümü ortak (Ayrılan Öğrenciler kartı da kullanır)
+const switchCls = (on: boolean) =>
+  cx(
+    'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
+    on ? 'bg-brand' : 'bg-surface-3 border border-line-strong'
+  );
+
 const Switch: React.FC<{ on: boolean; disabled?: boolean; onChange: () => void; label: string; id: string }> = ({ on, disabled, onChange, label, id }) => (
   <button
     type="button"
@@ -48,10 +56,7 @@ const Switch: React.FC<{ on: boolean; disabled?: boolean; onChange: () => void; 
     id={id}
     disabled={disabled}
     onClick={onChange}
-    className={cx(
-      'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
-      on ? 'bg-brand' : 'bg-surface-3 border border-line-strong'
-    )}
+    className={switchCls(on)}
   >
     <span className={cx('inline-block h-4 w-4 rounded-full bg-white shadow transition-transform', on ? 'translate-x-4' : 'translate-x-0.5')} />
   </button>
@@ -518,6 +523,9 @@ export const KurumSettingsPanel: React.FC<{ kurumId?: string; part?: 'all' | 'ge
               <EpostaRengi kurumId={kurum.id} kurumAdi={kurum.name} logo={kurum.logo} />
             </section>
             )}
+
+            {/* Aşama 664: Ayrıldı / Nakil (varsayılan kapalı) ve Ayrılanlar listesi */}
+            {show('genel') && <OgrenciAyrilisKarti kurumId={kurum.id} switchCls={switchCls} />}
 
             {/* Rol yetkileri */}
             {show('roller') && (

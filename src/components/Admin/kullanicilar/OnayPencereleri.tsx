@@ -5,6 +5,7 @@ import { Modal } from '../../ui/kit';
 import { isTeacherAccount } from './ortak';
 import { useKullaniciBaglam } from './useKullaniciYonetimi';
 import { SilmeEtkisi } from '../../Common/SilmeEtkisi'; // Aşama 662
+import { AyrildiSecenegi } from '../../Common/AyrildiSecenegi'; // Aşama 664
 
 export function OnayPencereleri() {
   const { deleteModalUser, setDeleteModalUser, suspendModalUser, setSuspendModalUser, notifyTeacher, setNotifyTeacher, handleConfirmToggleSuspension, handleConfirmDelete } = useKullaniciBaglam();
@@ -87,6 +88,9 @@ export function OnayPencereleri() {
               </p>
             </div>
             <SilmeEtkisi tur={isTeacherAccount(deleteModalUser) ? 'ogretmen' : 'ogrenci'} ids={[deleteModalUser.id]} id="kullanici-sil-etki" />
+            {!isTeacherAccount(deleteModalUser) && (
+              <AyrildiSecenegi ids={[deleteModalUser.id]} id="kullanici-ayrildi" onDone={() => setDeleteModalUser(null)} />
+            )}
 
         </Modal>
       )}

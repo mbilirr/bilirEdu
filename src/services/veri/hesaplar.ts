@@ -17,7 +17,7 @@ import { unlockSecureCache } from '../../lib/secureCache';
 import { STORAGE_KEYS, appStorage, purgePersistentPersonalData, clearSessionAppData, saveData, freezeAppStorage } from '../depo';
 import { hatirlananKisiOku, hatirlananKisiYaz, type HatirlananKisi } from '../hatirla';
 import { MIN_PASSWORD_LENGTH, translatePasswordError, teacherWriteErrorText, isMissingTable } from '../hataMetinleri';
-import { isMissingGenderColumn, MEZUN_MESAJI } from '../hataMetinleri';
+import { isMissingGenderColumn, MEZUN_MESAJI, AYRILDI_MESAJI } from '../hataMetinleri';
 import {
   canonicalAuthEmail,
   trLoginFold,
@@ -1440,6 +1440,7 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
       );
     }
     if (row.status === 'mezun') throw new Error(MEZUN_MESAJI); // Aşama 350 (kanca kurulu değilse de giriş durur)
+    if (row.status === 'ayrildi') throw new Error(AYRILDI_MESAJI); // Aşama 664
     if (row.status === 'suspended') {
       throw new Error('Hesabınız askıya alınmıştır. Lütfen öğretmeninize veya okul yöneticinize başvurunuz.');
     }
