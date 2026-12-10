@@ -17,6 +17,7 @@ import { BACKUP_REMINDER_DAYS } from '../../services/maintenanceService';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 import { yedekParolaHatasi, YEDEK_PAROLA_EN_AZ } from '../../lib/yedekSifre'; // Aşama 345
 import { HataKayitlariPanel } from './HataKayitlariPanel'; // Aşama 293
+import { EskiKayitTemizligi } from './EskiKayitTemizligi'; // Aşama 672
 export { BACKUP_REMINDER_DAYS };
 
 const daysSince = (d: Date) => Math.floor((Date.now() - d.getTime()) / (24 * 60 * 60 * 1000));
@@ -354,6 +355,9 @@ export const AdminMaintenancePanel: React.FC = () => {
       </section>
 
       {/* Aşama 294: sistem sahibi hesabı için iki adımlı giriş · Aşama 668: Yönetim › Güvenlik'e taşındı */}
+
+      {/* Aşama 672: süresi dolan gönderim ve iz kayıtları (gece kendiliğinden + elle) */}
+      <EskiKayitTemizligi />
 
       {/* Aşama 293: kullanıcı ekranlarında oluşan hatalar */}
       <HataKayitlariPanel />
