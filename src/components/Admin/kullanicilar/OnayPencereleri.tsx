@@ -6,9 +6,10 @@ import { isTeacherAccount } from './ortak';
 import { useKullaniciBaglam } from './useKullaniciYonetimi';
 import { SilmeEtkisi } from '../../Common/SilmeEtkisi'; // Aşama 662
 import { AyrildiSecenegi } from '../../Common/AyrildiSecenegi'; // Aşama 664
+import { OgretmenDevirKutusu } from './OgretmenDevirKutusu'; // Aşama 665
 
 export function OnayPencereleri() {
-  const { deleteModalUser, setDeleteModalUser, suspendModalUser, setSuspendModalUser, notifyTeacher, setNotifyTeacher, handleConfirmToggleSuspension, handleConfirmDelete } = useKullaniciBaglam();
+  const { loadData, deleteModalUser, setDeleteModalUser, suspendModalUser, setSuspendModalUser, notifyTeacher, setNotifyTeacher, handleConfirmToggleSuspension, handleConfirmDelete } = useKullaniciBaglam();
   return (
     <>
       {suspendModalUser && (
@@ -90,6 +91,15 @@ export function OnayPencereleri() {
             <SilmeEtkisi tur={isTeacherAccount(deleteModalUser) ? 'ogretmen' : 'ogrenci'} ids={[deleteModalUser.id]} id="kullanici-sil-etki" />
             {!isTeacherAccount(deleteModalUser) && (
               <AyrildiSecenegi ids={[deleteModalUser.id]} id="kullanici-ayrildi" onDone={() => setDeleteModalUser(null)} />
+            )}
+            {isTeacherAccount(deleteModalUser) && (
+              <OgretmenDevirKutusu
+                teacherId={deleteModalUser.id}
+                onAyrildi={() => {
+                  setDeleteModalUser(null);
+                  loadData();
+                }}
+              />
             )}
 
         </Modal>
