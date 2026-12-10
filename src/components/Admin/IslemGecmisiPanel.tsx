@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarCheck, ClipboardCheck, History, KeyRound, PenLine, RefreshCw, Settings2, ShieldCheck, UserCog, UserRound } from 'lucide-react';
+import { CalendarCheck, ClipboardCheck, FileSpreadsheet, History, KeyRound, Loader2, PenLine, RefreshCw, Settings2, ShieldCheck, UserCog, UserRound } from 'lucide-react';
 import type { Student } from '../../types';
 import { EmptyState, IconBox, Segmented, cx, type Tone } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum';
 import { StudentSearchSelect } from '../Common/StudentSearchSelect';
-import { GECMIS_SAYFA, gecmisMetni, islemGecmisiOku, type GecmisSatir, type GecmisSuzgec, type GecmisTur } from '../../services/islemGecmisi';
+import { GECMIS_SAYFA, gecmisMetni, islemGecmisiOku, gecmisTumunuOku, gecmisExcelSatirlari, GECMIS_EXCEL_SINIR, type GecmisSatir, type GecmisSuzgec, type GecmisTur } from '../../services/islemGecmisi';
+import { bildir } from '../../lib/bildirim'; // Aşama 667
 
 // ============================================================================
 // Aşama 307: İŞLEM GEÇMİŞİ (Yönetim › İşlem geçmişi; kurum yöneticisi, rol yetkileri açıkken müdür / müdür yrd.)
@@ -68,6 +69,7 @@ export const IslemGecmisiPanel: React.FC<{ students: Student[] }> = ({ students 
   const [hata, setHata] = useState<string | null>(null);
   const [devami, setDevami] = useState(false);
   const [dahaOkunuyor, setDahaOkunuyor] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false); // Aşama 667
   const sira = useRef(0); // süzgeç hızlı değişirse yalnız son okumanın sonucu yazılır
 
   const sirali = useMemo(() => [...students].sort((a, b) => a.name.localeCompare(b.name, 'tr')), [students]);
@@ -107,6 +109,36 @@ export const IslemGecmisiPanel: React.FC<{ students: Student[] }> = ({ students 
       if (benim === sira.current) setHata(e?.message || 'Daha eski kayıtlar okunamadı.');
     } finally {
       setDahaOkunuyor(false);
+    }
+  };
+
+  // Aşama 667: seçili süzgecin bütün satırları Excel'e (xlsx yalnız basınca iner)
+  const excel = async () => {
+    if (excelBusy) return;
+    setExcelBusy(true);
+    try {
+      const { satirlar, kesildi } = await gecmisTumunuOku(suzgec);
+      if (!satirlar.length) {
+        bildir({ tur: 'bilgi', baslik: 'Aktarılacak kayıt yok' });
+        return;
+      }
+      const XLSX = await import('xlsx');
+      const ws = XLSX.utils.json_to_sheet(gecmisExcelSatirlari(satirlar));
+      ws['!cols'] = [{ wch: 11 }, { wch: 6 }, { wch: 16 }, { wch: 60 }, { wch: 24 }, { wch: 10 }, { wch: 22 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'İşlem geçmişi');
+      const g = new Date();
+      const ad = `islem-gecmisi-${g.getFullYear()}-${String(g.getMonth() + 1).padStart(2, '0')}-${String(g.getDate()).padStart(2, '0')}.xlsx`;
+      XLSX.writeFile(wb, ad);
+      bildir({
+        tur: kesildi ? 'bilgi' : 'basari',
+        baslik: `${satirlar.length} kayıt Excel'e aktarıldı`,
+        ayrinti: kesildi ? `En çok ${GECMIS_EXCEL_SINIR} kayıt aktarılır; süreyi kısaltın ya da öğrenci seçin.` : undefined,
+      });
+    } catch (e: any) {
+      bildir({ tur: 'hata', baslik: 'Excel hazırlanamadı', ayrinti: e?.message });
+    } finally {
+      setExcelBusy(false);
     }
   };
 
@@ -150,6 +182,19 @@ export const IslemGecmisiPanel: React.FC<{ students: Student[] }> = ({ students 
             className={cx('ui-field cursor-pointer w-full sm:w-60', KUTU)}
           />
           <Segmented size="sm" value={String(gun)} onChange={(v) => setGun(Number(v))} items={SURELER} className="shrink-0" />
+          {/* Aşama 667: seçili süzgeçle Excel */}
+          <button
+            type="button"
+            className={cx('ui-btn ui-btn-secondary ui-btn-sm w-[calc(2.5rem+2px)] !px-0 justify-center shrink-0', KUTU)}
+            onClick={() => void excel()}
+            disabled={excelBusy}
+            aria-busy={excelBusy}
+            aria-label="Excel'e aktar"
+            title="Excel'e aktar (seçili süzgeç)"
+            id="gecmis-excel"
+          >
+            {excelBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
+          </button>
           <button
             type="button"
             className={cx('ui-btn ui-btn-secondary ui-btn-sm w-[calc(2.5rem+2px)] !px-0 justify-center shrink-0', KUTU)}

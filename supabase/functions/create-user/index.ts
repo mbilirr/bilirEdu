@@ -305,18 +305,15 @@ Deno.serve(async (req: Request) => {
     });
     const callerIsHead = (caller.email || '').toLowerCase() === HEAD_ADMIN_EMAIL;
 
-    // Kurum bilgisi (17 numaralı SQL çalıştırılmadıysa eski davranış sürer)
-    let kurumSupported = true;
+    // Kurum bilgisi. Aşama 667: kurum sütunu her yerde kurulu (sql/17). Eskiden okuma hatası "kurum_id" geçiyorsa işlev
+    // kurumsuz ESKİ kurala (daha geniş yetki) düşüyordu; artık okuma hatasında işlem durur (güvenli taraf).
+    // kurumSupported sabit true kaldı: aşağıdaki eski dallar hiç çalışmaz, dokunulmadı (davranış değişmesin diye).
+    const kurumSupported: boolean = true;
     let callerRow: Record<string, any> | null = null;
     {
       const r = await admin.from('teachers').select('id, is_admin, status, kurum_id').eq('auth_user_id', caller.id).maybeSingle();
-      if (r.error && /kurum_id/i.test(r.error.message || '')) {
-        kurumSupported = false;
-        const r2 = await admin.from('teachers').select('id, is_admin, status').eq('auth_user_id', caller.id).maybeSingle();
-        callerRow = (r2.data as Record<string, any>) || null;
-      } else {
-        callerRow = (r.data as Record<string, any>) || null;
-      }
+      if (r.error) return reply({ error: 'Hesap bilgisi okunamadı. Biraz sonra yeniden deneyin.' }, 503);
+      callerRow = (r.data as Record<string, any>) || null;
     }
     const callerKurumId: string | null = kurumSupported && callerRow?.kurum_id ? String(callerRow.kurum_id) : null;
     let callerModules: Record<string, any> = {};

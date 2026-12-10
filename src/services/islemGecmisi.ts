@@ -197,3 +197,38 @@ export function gecmisMetni(s: GecmisSatir): string {
   }
   return `Bilgileri değişti: ${parca.join(', ') || 'kayıt güncellendi'}`;
 }
+
+// ============================================================================
+// Aşama 667: işlem geçmişini Excel'e verme (yalnız Yönetim › İşlem geçmişi; aynı süzgeç). Sayfa sayfa okunur, en çok 5000 satır.
+// ============================================================================
+export const GECMIS_EXCEL_SINIR = 5000;
+
+export async function gecmisTumunuOku(f: { tur?: GecmisSuzgec | null; ogrenciId?: string | null; gun: number }): Promise<{ satirlar: GecmisSatir[]; kesildi: boolean }> {
+  const satirlar: GecmisSatir[] = [];
+  let once: GecmisSatir | null = null;
+  for (;;) {
+    const parca = await islemGecmisiOku({ ...f, once });
+    satirlar.push(...parca);
+    if (parca.length < GECMIS_SAYFA) return { satirlar, kesildi: false };
+    if (satirlar.length >= GECMIS_EXCEL_SINIR) return { satirlar: satirlar.slice(0, GECMIS_EXCEL_SINIR), kesildi: true };
+    once = parca[parca.length - 1];
+  }
+}
+
+const TUR_AD: Record<GecmisTur, string> = { not: 'Not', yoklama: 'Yoklama', ders_yoklama: 'Ders yoklaması', ogrenci: 'Öğrenci bilgisi', sifre: 'Şifre', kullanici: 'Öğretmen hesabı', rol: 'Yetki', ayar: 'Kurum ayarı' };
+
+/** Excel satırları (başlık sabit sırada) */
+export function gecmisExcelSatirlari(rows: GecmisSatir[]): Array<Record<string, string>> {
+  return rows.map((r) => {
+    const d = new Date(r.zaman);
+    return {
+      Tarih: isNaN(d.getTime()) ? r.zaman : d.toLocaleDateString('tr-TR'),
+      Saat: isNaN(d.getTime()) ? '' : d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+      Tür: TUR_AD[r.tur] || r.tur,
+      İşlem: gecmisMetni(r),
+      Öğrenci: r.ogrenciAd || '',
+      Sınıf: r.sinifAd || '',
+      'Yapan kişi': r.kimAd || '',
+    };
+  });
+}
