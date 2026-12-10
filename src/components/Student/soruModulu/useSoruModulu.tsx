@@ -7,7 +7,7 @@ import { computeWeeklyAnalytics, computeMonthlyAnalytics, formatTurkishDate, for
 import { computeTargetDays, gunHedefi, isPlanMirrorTarget, subjectTargetForDay, targetForDay, type GunHedefi, type TargetDayRow } from '../../../utils/targetDays';
 import { readQuestionSubTab, readStudentTab, pushQuestionSubTab, type QuestionSubTab } from '../../../lib/studentRoute';
 import { addDaysYmd, dateOfDay, loadMyCurrentWeek, type PlanItem } from '../../../services/studyPlanService';
-import { normalizeSubject, targetSubjectList } from '../../../lib/subjects';
+import { herDersMi, normalizeSubject, targetSubjectList } from '../../../lib/subjects';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { useBildirimKanali } from '../../../lib/bildirim';
 import { MAX_QUESTION_COUNT, QUESTION_ENTRY_MAX_PAST_DAYS, parseIsoDate, generalDailyTarget, computeMonthlyTargetPlan, useTodayIso, useIsNarrowScreen, EntryRow, emptyEntryRow, rowHasContent, checkEntryRow, mergeSubjectEntries, buildEntryRows, hedefTazeleme, StudentQuestionModuleProps, useChartsAfterPaint } from './ortak';
@@ -350,7 +350,8 @@ export function useSoruModulu({
   // Aşama 52: öğretmen planı gönderip görevleri otomatik aktardıysa o derslerin görevleri "günlük planındaki görevler"
   // kutusunda gösterilmez (zaten ders satırına yazıldı). Aktarılmamış görevler kalırsa kutu çıkar; öğrenci isterse elle ekler.
   const manualPlanTasks = useMemo(
-    () => planTasks.filter((it) => !teacherTopics.some((x) => sameSubject(x.subject, it.subject))),
+    // Aşama 680: "Her Ders" görevi Soru Takibi'ne girmez (öğrenci soruyu kendisi ilgili derse yazar)
+    () => planTasks.filter((it) => !herDersMi(it.subject) && !teacherTopics.some((x) => sameSubject(x.subject, it.subject))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [planTasks, teacherTopicsSig]
   );

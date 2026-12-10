@@ -16,6 +16,7 @@ import {
   type PlanItem,
 } from '../../services/studyPlanService';
 import { planGorevIsaretle } from '../../lib/planGorev';
+import { herDersMi } from '../../lib/subjects'; // Aşama 680
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 import { usePlanCanli } from '../../lib/planCanli'; // Aşama 277
 
@@ -307,7 +308,7 @@ export const StudentTodayPlan: React.FC<{
               <p className={cx('whitespace-pre-wrap break-words', compact ? 'text-xs' : 'text-sm', done ? 'line-through text-muted' : 'text-fg font-medium')}>{it.note}</p>
             )}
           </div>
-          {done && it.questionCount > 0 && renderShare(it)}
+          {done && it.questionCount > 0 && !herDersMi(it.subject) /* Aşama 680: Her Ders soru kaydına yazılmaz */ && renderShare(it)}
         </div>
       </li>
     );

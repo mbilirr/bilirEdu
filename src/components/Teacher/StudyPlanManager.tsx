@@ -34,7 +34,7 @@ import {
   type StudentBook,
   type StudyPlan,
 } from '../../services/studyPlanService';
-import { normalizeSubject, subjectsForLevel } from '../../lib/subjects';
+import { herDersMi, normalizeSubject, subjectsForLevel } from '../../lib/subjects';
 import { cx, EmptyState, Modal, Panel, Segmented } from '../ui/kit';
 import { YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { InfoTip } from '../ui/Compact'; // Aşama 185
@@ -140,7 +140,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   const isAdmin = dataService.isCurrentUserAdmin();
   const mySubjects = dataService.getMyPlanSubjects(); // null = tüm dersler (Aşama 261)
   const teacherName = me?.name || 'Öğretmen';
-  const canSubject = useCallback((s: string) => isAdmin || !mySubjects || mySubjects.includes(s), [isAdmin, mySubjects]);
+  const canSubject = useCallback((s: string) => herDersMi(s) || isAdmin || !mySubjects || mySubjects.includes(s), [isAdmin, mySubjects]); // Aşama 680: Her Ders herkese açık
   // Aşama 164: "benim görevim" kuralı (veritabanıyla aynı) + planın tamamını geri çekebilenler (yöneticiler)
   const [isMine, setIsMine] = useState<((it: PlanItem) => boolean) | null>(null);
   useEffect(() => {

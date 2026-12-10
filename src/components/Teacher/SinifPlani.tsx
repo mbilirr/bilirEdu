@@ -35,7 +35,7 @@ import {
   type DersPlaniSatir,
   type OgrenciDurumu,
 } from '../../services/dersPlaniService';
-import { subjectsForLevel } from '../../lib/subjects';
+import { herDersMi, subjectsForLevel } from '../../lib/subjects';
 import { cx, EmptyState, Modal } from '../ui/kit';
 import { YuklemeHatasi } from '../ui/Durum';
 import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal';
@@ -77,7 +77,7 @@ const planAdiGoster = (p: DersPlani, sinifAdi: (id: string) => string) => p.ad |
 export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWeekChange, weekNav, modeSwitch }) => {
   const isAdmin = dataService.isCurrentUserAdmin();
   const mySubjects = dataService.getMyPlanSubjects();
-  const canSubject = useCallback((s: string) => isAdmin || !mySubjects || mySubjects.includes(s), [isAdmin, mySubjects]);
+  const canSubject = useCallback((s: string) => herDersMi(s) || isAdmin || !mySubjects || mySubjects.includes(s), [isAdmin, mySubjects]); // Aşama 680: Her Ders herkese açık
   const teacherName = dataService.getCurrentTeacher()?.name || 'Öğretmen';
   const setNotice = useBildirimKanali();
   const say = useCallback((tone: 'success' | 'warning' | 'danger' | 'info', text: string) => setNotice({ tone, text }), [setNotice]);

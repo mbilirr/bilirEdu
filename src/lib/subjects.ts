@@ -197,3 +197,8 @@ export function shortSubjectName(subject?: string | null): string {
   if (!s) return '';
   return SHORT_SUBJECTS[s] || (s.length > 5 ? s.slice(0, 4) : s);
 }
+
+// Aşama 680: plan görevinde "Her Ders" (kitap her derste kullanılır). Soru hedefine / Soru Takibi'ne gitmez, soru sayısı almaz;
+// branşa bağlı değil (veritabanı: sql/680). Kitap listesinde "Her ders" = dersi boş kitap.
+export const HER_DERS = 'Her Ders';
+export const herDersMi = (subject?: string | null): boolean => (subject || '').trim().toLocaleLowerCase('tr-TR') === 'her ders';

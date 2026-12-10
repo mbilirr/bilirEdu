@@ -3,7 +3,7 @@ import { BookOpen, ChevronDown, Plus, Search, X, CalendarRange } from 'lucide-re
 import { Modal, cx } from '../ui/kit';
 import { FieldLabel, inputCls } from './FormParts';
 import { PLAN_DAYS, dateOfDay, planDayName, shortDayLabel, type PlanItemDraft, type StudentBook } from '../../services/studyPlanService';
-import { normalizeSubject } from '../../lib/subjects';
+import { HER_DERS, herDersMi, normalizeSubject } from '../../lib/subjects';
 
 // ============================================================================
 // Haftalık plan: görev penceresi (Aşama 19)
@@ -125,12 +125,16 @@ export const BookPicker: React.FC<{
                 <>
                   Önce <strong>{subject || 'seçilen ders'}</strong> kitapları, sonra diğerleri listelenir (yönetici görünümü).
                 </>
+              ) : herDersMi(subject) ? (
+                <>Her derste kullanılan kitaplar listelenir.</> /* Aşama 680 */
               ) : (
                 <>
                   <strong>{subject || 'Seçilen ders'}</strong> kitapları ve her derste kullanılan kitaplar listelenir.
                 </>
               )}{' '}
-              Kitap listede yoksa adını buraya yazıp onaylayın; bu dersin kitabı olarak eklenir.
+              {herDersMi(subject)
+                ? 'Kitap listede yoksa adını buraya yazıp onaylayın; her ders kitabı olarak eklenir.'
+                : 'Kitap listede yoksa adını buraya yazıp onaylayın; bu dersin kitabı olarak eklenir.'}
             </p>
           </div>
           <div className="max-h-56 overflow-y-auto py-1">
@@ -246,6 +250,9 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
   // Aşama 519: yeni görev birden çok güne verilebilir (her gün ayrı görev olarak kaydedilir; öğrenci her günü ayrı işaretler)
   const [days, setDays] = useState<number[]>([initial.day]);
   const [subject, setSubject] = useState(initial.subject || subjectOptions[0] || '');
+  // Aşama 680: ders listesinin sonunda "Her Ders" (branştan bağımsız)
+  const dersSecenekleri = useMemo(() => (subjectOptions.some(herDersMi) ? subjectOptions : [...subjectOptions, HER_DERS]), [subjectOptions]);
+  const herDers = herDersMi(subject);
   const [book, setBook] = useState(initial.book);
   const [note, setNote] = useState(initial.note);
   // Aşama 43: isteğe bağlı soru sayısı (öğrencinin o günkü soru hedefine aktarılır)
@@ -405,7 +412,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
               }}
               className={inputCls}
             >
-              {subjectOptions.map((s) => (
+              {dersSecenekleri.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
@@ -449,7 +456,14 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">soru</span>
             </div>
           </div>
-          <p className="text-xs text-muted pb-2">Yazarsanız öğrencinin o günkü soru hedefine eklenir.</p>
+          {herDers ? (
+            <p className="text-xs text-muted pb-2" id="plan-task-her-ders-not">
+              {/* Aşama 680 */}
+              Öğrenciye bilgi olarak görünür; soru hedefine ve Soru Takibi'ne yazılmaz. Öğrenci çözdüğünü kendisi ilgili derse girer.
+            </p>
+          ) : (
+            <p className="text-xs text-muted pb-2">Yazarsanız öğrencinin o günkü soru hedefine eklenir.</p>
+          )}
         </div>
         {error && (
           <div role="alert" id="plan-task-error" className="rounded-xl bg-danger-soft text-danger-fg px-3 py-2 text-xs font-semibold">

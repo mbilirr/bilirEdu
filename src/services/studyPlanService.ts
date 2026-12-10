@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { enYakinPlanHaftasi, yondekiPlanHaftasi } from '../lib/planHaftasi'; // Aşama 590, 593
 import { newId } from '../lib/ids';
+import { herDersMi } from '../lib/subjects'; // Aşama 680
 import { callMail, callMailOnce, type MailResult } from '../lib/mailApi';
 import { dataService } from './dataService';
 
@@ -628,7 +629,7 @@ const bookKey = (title: string, subject: string) => `${title.toLocaleLowerCase('
 export async function addBook(studentId: string, title: string, subject: string, existing: StudentBook[] = []): Promise<StudentBook> {
   const t = clean(title, 160);
   if (!t) throw new Error('Kitap adı boş olamaz.');
-  const s = clean(subject, 60);
+  const s = herDersMi(subject) ? '' : clean(subject, 60); // Aşama 680: "Her Ders" görevinin kitabı her ders kitabı olur
   const dup = existing.find((b) => bookKey(b.title, b.subject) === bookKey(t, s));
   if (dup) return dup;
   const row = { id: newId('bk'), student_id: studentId, title: t, subject: s || null };
@@ -838,7 +839,7 @@ export async function unsendPlans(studentIds: string[], weekStart: string, all =
 export async function addBookForStudents(studentIds: string[], title: string, subject: string, existing: StudentBook[]): Promise<StudentBook[]> {
   const t = clean(title, 160);
   if (!t) return [];
-  const s = clean(subject, 60);
+  const s = herDersMi(subject) ? '' : clean(subject, 60); // Aşama 680
   const has = (sid: string) =>
     existing.some(
       (b) => b.studentId === sid && (bookKey(b.title, b.subject) === bookKey(t, s) || (!b.subject && b.title.toLocaleLowerCase('tr-TR') === t.toLocaleLowerCase('tr-TR')))
