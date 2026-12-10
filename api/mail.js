@@ -921,7 +921,7 @@ function istanbulToday() {
   try {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   } catch {
-    return new Date().toISOString().slice(0, 10);
+    return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10); // Aşama 678: Intl yoksa da İstanbul (UTC+3)
   }
 }
 async function loadAttendanceContext(token) {

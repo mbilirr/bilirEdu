@@ -28,6 +28,7 @@ import { haftamDenemeOzeti, haftamOnerilerim, type EtutOnerisi } from '../../../
 import { SubeDikkat } from './SubeDikkat';
 import { RehberligeOner } from './RehberligeOner';
 import { BTN, EvreBlok, KAYNAK_AD, KAYNAK_IKON, Kutu, Not, dersRengi } from './parcalar';
+import { trBugun } from '../../../lib/trSaat'; // Aşama 678
 
 const Derste = lazyNamed<React.ComponentProps<typeof import('./Derste').Derste>>(() => import('./Derste'), 'Derste');
 const DersBitti = lazyNamed<React.ComponentProps<typeof import('./DersBitti').DersBitti>>(() => import('./DersBitti'), 'DersBitti'); // Aşama 431
@@ -48,7 +49,7 @@ export const PlanRehberi: React.FC<{
   onNavigate?: (tab: TeacherTabType) => void;
 }> = ({ satir, plan, benim, surum, ilkDerste, onGeri, onNavigate }) => {
   const yilBas = benim?.yil_bas || satir.hafta_bas;
-  const bugun = benim?.bugun || new Date().toISOString().slice(0, 10);
+  const bugun = benim?.bugun || trBugun(); // Aşama 678: yedek yol da İstanbul tarihi
   const durum = planDurumu(bugun, satir.hafta_bas, satir.hafta_bit);
   const subeler = useMemo(
     () => benim?.dersler.find((d) => d.anahtar === satir.ders_anahtar && d.duzey === satir.sinif_duzeyi)?.siniflar.slice().sort((a, b) => a.ad.localeCompare(b.ad, 'tr')) || [],

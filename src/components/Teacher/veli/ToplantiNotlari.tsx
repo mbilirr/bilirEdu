@@ -18,6 +18,7 @@ import { donemAdi, donemAraligi, donemBul, kisaAd, oran, type Donem } from '../.
 import { toplantiGunu } from '../../../lib/veliRandevu';
 import { konuYazi, type RaporNot, type RaporOzet } from '../../../lib/veliRapor';
 import { veliToplantiDonem, veliToplantiRapor, type DonemToplantisi } from '../../../services/veliIletisimService';
+import { trBugun } from '../../../lib/trSaat'; // Aşama 678
 
 const TABLOLAR = ['veli_randevu', 'veli_kurum', 'veli_gorusme'] as const; // Aşama 621b: kendi masa notu da anında
 const AKTAR_AD = { idare: 'İdareye', rehberlik: 'Rehberliğe' } as const;
@@ -25,7 +26,7 @@ type NotSuzgec = 'hepsi' | 'aktarilan';
 
 export const ToplantiNotlari: React.FC<{ bugun: string; idare: boolean }> = ({ bugun, idare }) => {
   const surum = useTabloSurumu(TABLOLAR);
-  const simdiki = useMemo(() => donemBul(bugun || new Date().toISOString().slice(0, 10)), [bugun]);
+  const simdiki = useMemo(() => donemBul(bugun || trBugun()), [bugun]); // Aşama 678: yedek yol da İstanbul tarihi (gece 00–03 UTC'de bir gün geri kalmasın)
   const [yil, setYil] = useState(simdiki.yil);
   const [donem, setDonem] = useState<Donem>(simdiki.donem);
   const [toplantilar, setToplantilar] = useState<DonemToplantisi[] | null>(null);
