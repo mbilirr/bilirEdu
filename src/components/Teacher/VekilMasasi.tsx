@@ -98,7 +98,7 @@ export const VekilMasasi: React.FC = () => {
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-fg-2">
             Gelemeyen öğretmen
-            <select className="ui-field w-60" value={ogretmen} onChange={(e) => setOgretmen(e.target.value)} id="vekil-masasi-ogretmen">
+            <select className="ui-field w-60 max-w-full" value={ogretmen} onChange={(e) => setOgretmen(e.target.value)} id="vekil-masasi-ogretmen">
               <option value="">Öğretmen seçin</option>
               {ogretmenler.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -138,7 +138,7 @@ export const VekilMasasi: React.FC = () => {
                     {d.ortak && <span className="block text-xs text-muted">Ortak ders: diğer öğretmen derse girer</span>}
                   </span>
                   <select
-                    className="ui-field h-8 w-72 text-xs"
+                    className="ui-field h-8 w-72 max-w-full text-xs"
                     value={d.vekil?.id || ''}
                     disabled={mesgul !== null}
                     onChange={(e) => e.target.value && void yaz(d, e.target.value)}

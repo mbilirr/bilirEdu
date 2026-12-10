@@ -523,7 +523,7 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
   // (erken dönüşlerden sonra olduğu için hook değil, düz hesap)
   const ileriSatir = ayar.bugun ? kayitli.filter((p) => p.gecerliBas > ayar.bugun) : [];
   const ileri = ileriSatir.length ? { sayi: ileriSatir.length, tarih: ileriSatir.map((p) => p.gecerliBas).sort()[0] } : null;
-  const onceKaydet = 'Önce değişiklikleri kaydedin';
+  const onceKaydet = 'Önce değişiklikleri yayımlayın ya da vazgeçin'; // Aşama 657: Kaydet → Yayımla (653)
 
   // ---------------------------------------------------------------- yazdır (Aşama 232) — kayıtlı program basılır
   const yazdirTablo = (g: Gorunum, id: string, baslik: string, yeniSayfa: boolean): YazdirTablo => {
@@ -687,7 +687,7 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
                   role="option"
                   aria-selected={sec}
                   onClick={() => (gorunum === 'ogretmen' ? setTeacherId(x.id) : setClassId(x.id))}
-                  title={`${x.ad} · haftada ${x.saat} ders${taslakli.has(x.id) ? ' (kaydedilmemiş değişiklik var)' : ''}`}
+                  title={`${x.ad} · haftada ${x.saat} ders${taslakli.has(x.id) ? ' (yayımlanmamış değişiklik var)' : ''}`}
                   className={cx(
                     'grid w-full grid-cols-[2rem_minmax(0,1fr)_4.5rem] items-center gap-2.5 rounded-lg px-2 py-1.5 text-left',
                     'transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
@@ -759,6 +759,10 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
         <div className="w-fit max-w-full space-y-3">
         <div className="overflow-x-auto rounded-xl border border-line" id="program-izgara">
           <table className="table-fixed border-collapse text-xs">
+            {/* Aşama 657: ekran okuyucu için tablo adı */}
+            <caption className="sr-only">
+              {(gorunum === 'ogretmen' ? seciliOgretmen?.name : seciliSinif?.name) || 'Seçili'} haftalık ders programı. Hücreye basınca ders seçilir; değişiklik Yayımla ile geçer.
+            </caption>
             <thead>
               <tr className="bg-surface-2 text-fg-2">
                 <th scope="col" className="w-10 py-2 font-semibold text-center">
@@ -780,7 +784,9 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
                 const saat = ayar.saatler[s - 1];
                 return (
                   <tr key={s} className="border-t border-line">
-                    <td className="text-center font-bold text-fg-2 tabular-nums">{s}</td>
+                    <th scope="row" className="text-center font-bold text-fg-2 tabular-nums">
+                      {s}
+                    </th>
                     <td className="px-2 text-fg-2 tabular-nums leading-tight">
                       {saat?.bas}
                       <br />
@@ -795,8 +801,8 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
                           <button
                             type="button"
                             onClick={() => ac({ gun: g, sira: s })}
-                            aria-label={`${ic ? `${etiket}: ${ic.tam}. Değiştir` : `${etiket}: boş. Ata`}${yeni ? ' (kaydedilmedi)' : ''}`}
-                            title={ic ? `${ic.tam}${ic.altTam ? ` · ${ic.altTam}` : ''}${yeni ? ' (kaydedilmedi)' : ''}` : yeni ? 'Kaydedilmedi' : undefined}
+                            aria-label={`${ic ? `${etiket}: ${ic.tam}. Değiştir` : `${etiket}: boş. Ata`}${yeni ? ' (taslak, yayımlanmadı)' : ''}`}
+                            title={ic ? `${ic.tam}${ic.altTam ? ` · ${ic.altTam}` : ''}${yeni ? ' (taslak, yayımlanmadı)' : ''}` : yeni ? 'Taslak, yayımlanmadı' : undefined}
                             className={cx(
                               'inline-flex flex-col items-center justify-center gap-0.5 align-middle rounded-lg border px-1.5',
                               DUGME_BOY[gorunum],
