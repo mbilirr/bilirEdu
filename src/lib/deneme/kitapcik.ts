@@ -26,9 +26,11 @@ let pdfLib: Promise<any> | null = null;
 export function loadPdfJs(): Promise<any> {
   if (!pdfLib) {
     pdfLib = (async () => {
-      const mod: any = await import('pdfjs-dist');
+      // Aşama 676: pdf.js 3.11 → 4.10 (kötü niyetli PDF açığı kökten kapandı). "legacy" derleme eski tarayıcılarda da
+      // (okuldaki eski tablet/telefon) çalışır; isEvalSupported: false ayarı çağıranlarda aynen kalır.
+      const mod: any = await import('pdfjs-dist/legacy/build/pdf.mjs');
       const lib = mod && mod.getDocument ? mod : mod.default;
-      const worker: any = await import('pdfjs-dist/build/pdf.worker.min.js?url');
+      const worker: any = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
       lib.GlobalWorkerOptions.workerSrc = worker.default || worker;
       return lib;
     })().catch((e) => {
