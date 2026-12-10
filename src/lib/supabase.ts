@@ -7,9 +7,17 @@ import { portalFetchYap } from './portalBasligi'; // Aşama 473
 const DEFAULT_FALLBACK_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.placeholder-anon-key';
 
-export const SUPABASE_URL =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ||
-  'https://ikkmlahnsnzzuagmaxqg.supabase.co';
+// Aşama 671: canlı adres varsayılanı YALNIZ yayın derlemesinde (vite build). Yerel deneme (npm run dev) ortam
+// değişkeni olmadan açılırsa canlı veritabanına değil, var olmayan yerel adrese gider; hiçbir istek canlıya ulaşmaz.
+const CANLI_SUPABASE_URL = 'https://ikkmlahnsnzzuagmaxqg.supabase.co';
+const YEREL_BOS_URL = 'http://127.0.0.1:54321';
+const ortamUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+
+export const SUPABASE_URL = ortamUrl || (import.meta.env.PROD ? CANLI_SUPABASE_URL : YEREL_BOS_URL);
+
+if (!ortamUrl && !import.meta.env.PROD && typeof console !== 'undefined') {
+  console.warn('[biliredu] Yerel ayar yok (.env.local): canlı veritabanına bağlanılmadı. Aşama 671.');
+}
 
 const rawAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
 
