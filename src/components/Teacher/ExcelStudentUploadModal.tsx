@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { FileSpreadsheet, Upload, Download, CheckCircle2, AlertCircle, Users, School, Trash2, Sparkles, Clipboard } from 'lucide-react';
+import { FileSpreadsheet, Upload, Download, CheckCircle2, AlertCircle, Users, School, Trash2, Sparkles, Clipboard, History } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { ClassGroup, Student, StudentAccountResult, StudentAccountFailure, StudentParent } from '../../types';
 import { cleanParents, extractParents, parentsSummary } from '../../lib/parents';
@@ -12,6 +12,9 @@ import { Modal, Segmented, cx } from '../ui/kit';
 import { HelpDisclosure, InfoTip } from '../ui/Compact';
 import { sifreSorunu } from '../../lib/sifreKurali';
 import { bugunTarih, dogumTarihiYaz } from '../../lib/dogumTarihi'; // Aşama 324
+import { yuklemeOzeti, KAYITLI_NUMARA_HATASI } from '../../lib/yuklemeOzeti'; // Aşama 666
+import { yuklemeKaydet } from '../../services/ogrenciYukleme'; // Aşama 666
+import { SonYuklemeler } from './ogrenciler/SonYuklemeler'; // Aşama 666
 import {
   STUDENT_COLUMNS,
   SheetRow,
@@ -109,6 +112,7 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [sonYuklemeler, setSonYuklemeler] = useState(false); // Aşama 666
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -181,7 +185,7 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
       else if (!num) error = 'Öğrenci no zorunlu (giriş adı)';
       else if (!/^[0-9A-Za-z_-]{1,20}$/.test(num)) error = 'Numara yalnızca rakam/harf olmalı';
       else if ((counts.get(num.toLowerCase()) || 0) > 1) error = 'Numara listede tekrar ediyor';
-      else if (taken.has(num.toLowerCase())) error = 'Bu numara sistemde kayıtlı';
+      else if (taken.has(num.toLowerCase())) error = KAYITLI_NUMARA_HATASI; // Aşama 666: tekrar yüklemede atlanır
       else if (r.password && r.password.trim().length > 0 && r.password.trim().length < 6) error = 'Şifre en az 6 karakter';
       // Aşama 145: basit şifre bu satırda gösterilir, satır yüklenmez (şifre boşsa sistem güçlü şifre üretir)
       else if (r.password && r.password.trim() && sifreSorunu(r.password.trim(), { identifier: num, name: r.fullName }))
@@ -413,6 +417,8 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
             )
           : { created: [], failed: [] };
       const merged: StudentAccountResult = { created: result.created, failed: [...classFailed, ...result.failed] };
+      // Aşama 666: yükleme numarasıyla kaydedilir (Son yüklemeler › Geri al); yazılamazsa yükleme etkilenmez
+      void yuklemeKaydet(merged.created.map((c) => c.student.id), fileName);
 
       // Aşama 50: Excel'de TC sütunu varsa yeni öğrencilerin TC parmak izleri kaydedilir (TC saklanmaz)
       const tcByNumber = new Map(toCreate.filter((r) => r.tc && validTc(r.tc)).map((r) => [r.studentNumber.trim().toLowerCase(), r.tc as string]));
@@ -527,6 +533,7 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
   const cellCls = 'bg-surface border rounded-lg px-2 py-1 text-fg text-xs w-full focus:ring-2 focus:ring-brand/25 focus:outline-none';
 
   return (
+    <>
     <Modal
       open={isOpen}
       onClose={onClose}
@@ -600,6 +607,11 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
             </button>
             <button type="button" onClick={downloadSampleCsv} className="ui-btn ui-btn-ghost ui-btn-sm">
               CSV (.csv)
+            </button>
+            {/* Aşama 666 */}
+            <button type="button" onClick={() => setSonYuklemeler(true)} className="ui-btn ui-btn-ghost ui-btn-sm" id="son-yuklemeler-ac">
+              <History className="w-3.5 h-3.5" />
+              Son yüklemeler
             </button>
           </div>
         </div>
@@ -700,6 +712,19 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
                 </select>
               </label>
             </div>
+
+            {/* Aşama 666: önizleme özeti — aynı dosya ikinci kez yüklenirse kayıtlılar atlanır */}
+            {(() => {
+              const o = yuklemeOzeti(parsedRows);
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs" id="yukleme-ozeti">
+                  <span className="ui-chip ui-chip-success">{o.yuklenecek} yüklenecek</span>
+                  {o.kayitli > 0 && <span className="ui-chip ui-chip-neutral">{o.kayitli} zaten kayıtlı (atlanır)</span>}
+                  {o.hatali > 0 && <span className="ui-chip ui-chip-danger">{o.hatali} hatalı (yüklenmez)</span>}
+                  {o.yeniSinif > 0 && <span className="ui-chip ui-chip-warning">{o.yeniSinif} yeni sınıf</span>}
+                </div>
+              );
+            })()}
 
             {detectedNewClasses.length > 0 && (
               <div className="p-3 bg-warning-soft rounded-lg flex items-start gap-3 text-xs text-warning-fg">
@@ -925,5 +950,7 @@ export const ExcelStudentUploadModal: React.FC<ExcelStudentUploadModalProps> = (
         </HelpDisclosure>
       </div>
     </Modal>
+    {sonYuklemeler && <SonYuklemeler onClose={() => setSonYuklemeler(false)} />}
+    </>
   );
 };
