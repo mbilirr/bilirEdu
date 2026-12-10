@@ -18,6 +18,8 @@ import { GUN_KISA, dersAyarOku, dersCanliDinle, guncelProgram, izinListesi, sini
 
 const DersSaatleriPanel = lazyNamed(() => import('./DersSaatleriPanel'), 'DersSaatleriPanel');
 const EkZilPanel = lazyNamed(() => import('./EkZilPanel'), 'EkZilPanel'); // Aşama 650
+const NobetPanel = lazyNamed(() => import('./NobetPanel'), 'NobetPanel'); // Aşama 651
+const ProgramDenetimPanel = lazyNamed(() => import('./ProgramDenetimPanel'), 'ProgramDenetimPanel'); // Aşama 654
 const SinifOgretmenleriPanel = lazyNamed(() => import('./SinifOgretmenleriPanel'), 'SinifOgretmenleriPanel'); // Aşama 218
 const DersGruplariPanel = lazyNamed(() => import('./DersGruplariPanel'), 'DersGruplariPanel'); // Aşama 648
 const ProgramPanel = lazyNamed(() => import('./ProgramPanel'), 'ProgramPanel'); // Aşama 219
@@ -197,7 +199,15 @@ export const DersYonetimi: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
             <DersGruplariPanel kurumId={kurumId} classes={classes} />
           </div>
         )}
-        {aktif === 'program' && dersAlani && <ProgramPanel kurumId={kurumId} classes={classes} />}
+        {aktif === 'program' && dersAlani && (
+          <div className="space-y-3">
+            <ProgramPanel kurumId={kurumId} classes={classes} />
+            {/* Aşama 654: okul geneli program denetimi (yalnız okuma) */}
+            <ProgramDenetimPanel kurumId={kurumId} />
+            {/* Aşama 651: haftalık sabit nöbet çizelgesi */}
+            <NobetPanel kurumId={kurumId} />
+          </div>
+        )}
         {aktif === 'izinler' && devamAlani && (
           <div className="space-y-3">
             <DersIzinPanel kurumId={kurumId} classes={classes} />

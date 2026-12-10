@@ -1351,3 +1351,67 @@ export async function izinSil(studentId: string, bas: string, bit: string): Prom
 export async function sinirKaydet(sinir: number, kala: number): Promise<void> {
   await rpc232('ders_sinir_kaydet', { p_sinir: sinir, p_kala: kala });
 }
+
+// ---------------------------------------------------------------- Aşama 654: okul geneli program denetimi (yalnız okuma)
+export type DenetimTuru =
+  | 'ogretmen_cakisma'
+  | 'sinif_cakisma'
+  | 'ogretmen_yok'
+  | 'sinif_yok'
+  | 'eslesme_yok'
+  | 'saat_disi'
+  | 'programsiz_sinif'
+  | 'saatsiz_eslesme';
+export const DENETIM_AD: Record<DenetimTuru, string> = {
+  ogretmen_cakisma: 'Öğretmen aynı saatte iki sınıfta',
+  sinif_cakisma: 'Sınıfta aynı saatte iki ayrı ders',
+  ogretmen_yok: 'Öğretmen silinmiş ya da onaysız',
+  sinif_yok: 'Sınıf silinmiş ya da arşivde',
+  eslesme_yok: 'Sınıf öğretmenleri listesinde yok',
+  saat_disi: 'Ders günü ya da ders sayısı dışında',
+  programsiz_sinif: 'Programında hiç ders olmayan sınıf',
+  saatsiz_eslesme: 'Sınıf öğretmenleri listesinde var, programda saati yok',
+};
+export const DENETIM_SORUN: DenetimTuru[] = ['ogretmen_cakisma', 'sinif_cakisma', 'ogretmen_yok', 'sinif_yok', 'eslesme_yok', 'saat_disi'];
+export interface DenetimSatiri {
+  tur: DenetimTuru;
+  gun: number | null;
+  sira: number | null;
+  ogretmen: string;
+  sinif: string;
+  ders: string;
+  siniflar: string[];
+}
+export interface ProgramDenetimi {
+  toplam: number;
+  sayilar: Partial<Record<DenetimTuru, number>>;
+  satir: number; // denetlenen program satırı
+  sorunlar: DenetimSatiri[];
+}
+const SQL_EKSIK_654 = "Program denetimi veritabanında henüz kurulu değil. Supabase SQL Editor'de 654 numaralı SQL dosyasını çalıştırın.";
+export async function programDenetimi(): Promise<ProgramDenetimi> {
+  let r: any;
+  try {
+    r = await rpc<any>('ders_program_denetim');
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_654) : e;
+  }
+  const sayilar: Partial<Record<DenetimTuru, number>> = {};
+  for (const [k, v] of Object.entries(r?.sayilar || {})) if (k in DENETIM_AD) sayilar[k as DenetimTuru] = Number(v) || 0;
+  return {
+    toplam: Number(r?.toplam) || 0,
+    sayilar,
+    satir: Number(r?.satir) || 0,
+    sorunlar: (Array.isArray(r?.sorunlar) ? r.sorunlar : [])
+      .filter((s: any) => s && s.tur in DENETIM_AD)
+      .map((s: any) => ({
+        tur: s.tur as DenetimTuru,
+        gun: s.gun == null ? null : Number(s.gun),
+        sira: s.sira == null ? null : Number(s.sira),
+        ogretmen: String(s.teacher_ad || s.teacher_id || ''),
+        sinif: String(s.class_ad || s.class_id || ''),
+        ders: String(s.ders || ''),
+        siniflar: yaziDizisi(s.siniflar),
+      })),
+  };
+}
