@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarCheck, ClipboardCheck, History, KeyRound, PenLine, RefreshCw, UserRound } from 'lucide-react';
+import { CalendarCheck, ClipboardCheck, History, KeyRound, PenLine, RefreshCw, Settings2, ShieldCheck, UserCog, UserRound } from 'lucide-react';
 import type { Student } from '../../types';
 import { EmptyState, IconBox, Segmented, cx, type Tone } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum';
 import { StudentSearchSelect } from '../Common/StudentSearchSelect';
-import { GECMIS_SAYFA, gecmisMetni, islemGecmisiOku, type GecmisSatir, type GecmisTur } from '../../services/islemGecmisi';
+import { GECMIS_SAYFA, gecmisMetni, islemGecmisiOku, type GecmisSatir, type GecmisSuzgec, type GecmisTur } from '../../services/islemGecmisi';
 
 // ============================================================================
 // Aşama 307: İŞLEM GEÇMİŞİ (Yönetim › İşlem geçmişi; kurum yöneticisi, rol yetkileri açıkken müdür / müdür yrd.)
@@ -13,7 +13,7 @@ import { GECMIS_SAYFA, gecmisMetni, islemGecmisiOku, type GecmisSatir, type Gecm
 // Sayfa 50'şer okunur ("Daha eski kayıtlar").
 // ============================================================================
 
-type TurSecim = 'hepsi' | GecmisTur;
+type TurSecim = 'hepsi' | GecmisSuzgec;
 const TURLER: Array<{ value: TurSecim; label: string; id: string }> = [
   { value: 'hepsi', label: 'Hepsi', id: 'gecmis-tur-hepsi' },
   { value: 'not', label: 'Notlar', id: 'gecmis-tur-not' },
@@ -21,6 +21,7 @@ const TURLER: Array<{ value: TurSecim; label: string; id: string }> = [
   { value: 'ders_yoklama', label: 'Ders yoklaması', id: 'gecmis-tur-ders' },
   { value: 'ogrenci', label: 'Öğrenci bilgisi', id: 'gecmis-tur-ogrenci' },
   { value: 'sifre', label: 'Şifre', id: 'gecmis-tur-sifre' }, // Aşama 345
+  { value: 'yonetim', label: 'Yönetim', id: 'gecmis-tur-yonetim' }, // Aşama 660: hesap, rol ve ayar değişiklikleri
 ];
 const SURELER = [
   { value: '7', label: '7 gün', id: 'gecmis-sure-7' },
@@ -35,6 +36,9 @@ const IKON: Record<GecmisTur, { icon: React.ComponentType<{ className?: string }
   ders_yoklama: { icon: CalendarCheck, tone: 'warning', ad: 'Ders yoklaması' },
   ogrenci: { icon: UserRound, tone: 'success', ad: 'Öğrenci bilgisi' },
   sifre: { icon: KeyRound, tone: 'danger', ad: 'Şifre ve güvenlik' }, // Aşama 345 · 440: iki adımlı doğrulama sıfırlama da burada
+  kullanici: { icon: UserCog, tone: 'neutral', ad: 'Öğretmen hesabı' }, // Aşama 660
+  rol: { icon: ShieldCheck, tone: 'neutral', ad: 'Rol ve yetki' },
+  ayar: { icon: Settings2, tone: 'neutral', ad: 'Kurum ayarı' },
 };
 
 const gunAnahtari = (iso: string) => {
@@ -127,7 +131,7 @@ export const IslemGecmisiPanel: React.FC<{ students: Student[] }> = ({ students 
             İşlem Geçmişi
           </h2>
           <p className="text-xs text-muted">
-            Not, yoklama ve öğrenci bilgisinde kim neyi ne zaman değiştirdi; ilk giriş şifresini kim gördü. Telefon, e-posta, veli, TC ve şifrenin kendisi yazılmaz; kayıtlar 2 yıl saklanır.
+            Not, yoklama, öğrenci bilgisi, öğretmen hesabı, rol ve kurum ayarında kim neyi ne zaman değiştirdi; ilk giriş şifresini kim gördü. Telefon, e-posta, veli, TC ve şifrenin kendisi yazılmaz; kayıtlar 2 yıl saklanır.
           </p>
         </div>
       </div>

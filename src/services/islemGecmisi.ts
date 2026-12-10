@@ -5,9 +5,13 @@
 // ============================================================================
 import { supabase } from '../lib/supabase';
 import { agHatasiMi, baglantiNedeni } from '../lib/baglanti';
+import { KURUM_MODULES } from './kurumTanimlari';
+import { alanLabel, permLabel, PERM_PREFIX, roleLabel, sectionLabel } from '../lib/teacherRoles';
 
 // Aşama 345: 'sifre' = ilk giriş şifresi görüntülendi (islem 'gor'); kaydı sql/345 işlevleri yazar
-export type GecmisTur = 'not' | 'yoklama' | 'ders_yoklama' | 'ogrenci' | 'sifre';
+// Aşama 660: 'kullanici' (öğretmen hesabı), 'rol' (unvan, bölüm, izin, görev alanı), 'ayar' (kurum ayarı); süzgeçte üçü 'yonetim'
+export type GecmisTur = 'not' | 'yoklama' | 'ders_yoklama' | 'ogrenci' | 'sifre' | 'kullanici' | 'rol' | 'ayar';
+export type GecmisSuzgec = GecmisTur | 'yonetim';
 export type GecmisIslem = 'ekle' | 'degistir' | 'sil' | 'gor';
 
 export interface GecmisSatir {
@@ -27,7 +31,7 @@ export interface GecmisSatir {
 export const GECMIS_SAYFA = 50;
 
 /** `once`: bir önceki sayfanın son satırı (ondan eskiler okunur) */
-export async function islemGecmisiOku(f: { tur?: GecmisTur | null; ogrenciId?: string | null; gun: number; once?: GecmisSatir | null }): Promise<GecmisSatir[]> {
+export async function islemGecmisiOku(f: { tur?: GecmisSuzgec | null; ogrenciId?: string | null; gun: number; once?: GecmisSatir | null }): Promise<GecmisSatir[]> {
   const { data, error } = await supabase.rpc('islem_gecmisi_oku', {
     p_tur: f.tur || null,
     p_ogrenci: f.ogrenciId || null,
@@ -77,9 +81,66 @@ const durum = (v: unknown) => (v ? DURUM[String(v)] || String(v) : '—');
 const ok = (a: string, b: string) => `${a} → ${b}`;
 const ad = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
 
+// Aşama 660: yönetim kayıtlarının yazısı
+const OGRETMEN_DURUM: Record<string, string> = { approved: 'Etkin', pending: 'Onay bekliyor', suspended: 'Askıda' };
+const evetHayir = (v: unknown) => (v === true ? 'açık' : v === false ? 'kapalı' : '—');
+const bolumAdi = (k: string) => (k.startsWith(PERM_PREFIX) ? permLabel(k.slice(PERM_PREFIX.length)) : sectionLabel(k));
+const modulAdi = (k: string) => KURUM_MODULES.find((m) => m.key === k)?.title || k;
+const liste = (v: unknown, f: (k: string) => string) => (Array.isArray(v) ? v.map((k) => f(String(k))).join(', ') : '');
+const DIGER: Record<string, string> = { rol_ayarlari: 'rol ayarları', logo: 'logo', veli_ayar: 'veli görünümü ayarı', sinif_paylasim: 'sınıf paylaşımı' };
+
+function yonetimMetni(s: GecmisSatir): string {
+  const a = s.ayrinti || {};
+  const d = (a.degisen || {}) as Record<string, any>;
+  if (s.tur === 'kullanici') {
+    if (s.islem === 'ekle') return `Öğretmen hesabı eklendi${a.kullanici_adi ? ` (${a.kullanici_adi})` : ''}${a.yonetici ? ' · kurum yöneticisi' : ''}`;
+    if (s.islem === 'sil') return `Öğretmen hesabı silindi${a.kullanici_adi ? ` (${a.kullanici_adi})` : ''}`;
+    const parca: string[] = [];
+    if (d.yonetici) parca.push(d.yonetici[1] ? 'kurum yöneticisi yapıldı' : 'kurum yöneticiliği kaldırıldı');
+    if (d.durum) parca.push(`durum ${ok(OGRETMEN_DURUM[String(d.durum[0])] || ad(d.durum[0]), OGRETMEN_DURUM[String(d.durum[1])] || ad(d.durum[1]))}`);
+    if (d.kullanici_adi) parca.push(`kullanıcı adı ${ok(ad(d.kullanici_adi[0]), ad(d.kullanici_adi[1]))}`);
+    if (d.ad) parca.push(`ad ${ok(ad(d.ad[0]), ad(d.ad[1]))}`);
+    if (d.brans) parca.push(`branş ${ok(ad(d.brans[0]), ad(d.brans[1]))}`);
+    if (d.kurum) parca.push('kurumu değişti');
+    const gizli = (Array.isArray(a.gizli) ? a.gizli : []).map((k: string) => (k === 'giris_hesabi' ? 'giriş hesabı' : GIZLI[k] || k));
+    if (gizli.length) parca.push(`${gizli.join(', ')} değişti`);
+    return `Öğretmen hesabı değişti: ${parca.join(', ') || 'kayıt güncellendi'}`;
+  }
+  if (s.tur === 'rol') {
+    if (a.ne === 'unvan') return `${s.islem === 'sil' ? 'Unvan kaldırıldı' : 'Unvan verildi'}: ${roleLabel(String(a.rol || ''))}`;
+    const parca: string[] = [];
+    if (a.ne === 'gorev_alani') {
+      if (Array.isArray(a.kapanan) && a.kapanan.length) parca.push(`kapatıldı: ${liste(a.kapanan, alanLabel)}`);
+      if (Array.isArray(a.acilan) && a.acilan.length) parca.push(`açıldı: ${liste(a.acilan, alanLabel)}`);
+      return `Görev alanı değişti: ${parca.join(' · ')}`;
+    }
+    if (Array.isArray(a.acilan) && a.acilan.length) parca.push(`açıldı: ${liste(a.acilan, bolumAdi)}`);
+    if (Array.isArray(a.kapanan) && a.kapanan.length) parca.push(`kapatıldı: ${liste(a.kapanan, bolumAdi)}`);
+    if (Array.isArray(a.varsayilan) && a.varsayilan.length) parca.push(`role göre: ${liste(a.varsayilan, bolumAdi)}`);
+    return `Bölüm ve izinler değişti: ${parca.join(' · ')}`;
+  }
+  // ayar
+  if (a.ne === 'giris_guvenligi') {
+    const parca: string[] = [];
+    if (d.bildirim && d.bildirim[0] !== d.bildirim[1]) parca.push(`kilit bildirimi ${evetHayir(d.bildirim[1])}`);
+    if (d.sms && d.sms[0] !== d.sms[1]) parca.push(`kilit SMS'i ${evetHayir(d.sms[1])}`);
+    return `Giriş güvenliği: ${parca.join(', ') || 'ayar kaydedildi'}`;
+  }
+  const parca: string[] = [];
+  const m = (d.bolum || {}) as Record<string, [unknown, unknown]>;
+  for (const k of Object.keys(m)) parca.push(`${modulAdi(k)} ${evetHayir(m[k][1])}`);
+  if (d.rol_yetkileri) parca.push(`rol yetkileri ${evetHayir(d.rol_yetkileri[1])}`);
+  if (d.ad) parca.push(`kurum adı ${ok(ad(d.ad[0]), ad(d.ad[1]))}`);
+  if (d.dosya_siniri) parca.push(`dosya sınırı ${ok(`${ad(d.dosya_siniri[0])} MB`, `${ad(d.dosya_siniri[1])} MB`)}`);
+  const diger = (Array.isArray(a.diger) ? a.diger : []).map((k: string) => DIGER[k] || k);
+  if (diger.length) parca.push(`${diger.join(', ')} değişti`);
+  return `Kurum ayarı değişti: ${parca.join(', ') || 'kayıt güncellendi'}`;
+}
+
 /** Kaydın tek satırlık açıklaması (öğrenci adı ve kişi ayrı gösterilir) */
 export function gecmisMetni(s: GecmisSatir): string {
   const a = s.ayrinti || {};
+  if (s.tur === 'kullanici' || s.tur === 'rol' || s.tur === 'ayar') return yonetimMetni(s);
   if (s.tur === 'not') {
     const ne = [a.ders, a.tur].filter(Boolean).join(' · ');
     if (s.islem === 'ekle') return `Not girildi: ${ne} · ${sayi(a.puan)}`;

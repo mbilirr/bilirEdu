@@ -280,7 +280,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'Supabase URL veya Service Role Key ortam değişkeni eksik.' }, 500);
     }
 
-    const admin = createClient(supabaseUrl, supabaseServiceKey, {
+    let admin = createClient(supabaseUrl, supabaseServiceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
@@ -297,6 +297,12 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'Yetkilendirme başarısız: Geçersiz veya süresi dolmuş oturum. Lütfen tekrar giriş yapınız.' }, 401);
     }
     const caller = userData.user;
+    // Aşama 660: bundan sonraki yazmalarda işlemi yapan kişi x-islem-kim başlığıyla gider; işlem geçmişi (zz660_yaz)
+    // service anahtarlı yazmada kişiyi buradan okur ("Sistem" yerine yöneticinin adı yazılır)
+    admin = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { headers: { 'x-islem-kim': caller.id } },
+    });
     const callerIsHead = (caller.email || '').toLowerCase() === HEAD_ADMIN_EMAIL;
 
     // Kurum bilgisi (17 numaralı SQL çalıştırılmadıysa eski davranış sürer)
