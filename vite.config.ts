@@ -8,7 +8,7 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     // Aşama 287: kitaplıklar (React, Supabase) uygulama kodundan AYRI dosyalara bölünür. Bu dosyaların adı içerik
