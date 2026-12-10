@@ -201,6 +201,63 @@ function isAdminUser(user: any): boolean {
   );
 }
 
+// Aşama 659: oturum anahtarının içindeki alanı okur (anahtar az önce Supabase'e doğrulatıldı; imza burada denetlenmez)
+function jwtAlani(token: string, alan: string): string {
+  try {
+    const part = (token.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(part + '='.repeat((4 - (part.length % 4)) % 4)));
+    return typeof json[alan] === 'string' ? json[alan] : '';
+  } catch {
+    return '';
+  }
+}
+
+// Aşama 659: iki adımlı doğrulama (api/_ikiAdim.js ile AYNI kural). Doğrulanmış kod uygulaması olan hesap yalnız
+// kodu girilmiş oturumla (aal2) hesap işlemi yapar. Sistem sahibinin kuruma geçiş / gözüyle bak oturumları kodsuzdur;
+// bunları veritabanındaki iki_adim_gecerli() tanır (sql/440). Veritabanına sorulamazsa red (kapalı kalır).
+async function ikiAdimEksik(user: any, token: string, supabaseUrl: string): Promise<boolean> {
+  const faktorler = (Array.isArray(user?.factors) ? user.factors : []).filter((f: any) => f && f.status === 'verified');
+  if (!faktorler.length || jwtAlani(token, 'aal') === 'aal2') return false;
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
+  if (!anonKey) return true;
+  try {
+    const r = await fetch(`${supabaseUrl}/rest/v1/rpc/iki_adim_gecerli`, {
+      method: 'POST',
+      headers: { apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!r.ok) return true;
+    return (await r.json()) !== true;
+  } catch {
+    return true;
+  }
+}
+const IKI_ADIM_MESAJ = 'İki adımlı doğrulama gerekli. Kodu girip yeniden deneyin.';
+
+// Aşama 659: dondurulmuş kurum (api/_dondurma.js ile AYNI kural). Geçiş ve gözüyle bak oturumları muaf.
+// 368 SQL'i kurulu değilse ya da okuma hata verirse hiçbir şey durmaz (eski davranış).
+const DONDURMA_MESAJ = 'Kurumunuzun hesabı geçici olarak durduruldu. Bilgi için okulunuzla görüşün.';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function kurumDondurulmus(admin: any, kurumId: string | null, authId: string, token: string): Promise<boolean> {
+  if (!kurumId) return false;
+  try {
+    const { data, error } = await admin.from('kurum_durumlari').select('kurum_id').eq('kurum_id', kurumId).eq('durum', 'donduruldu').limit(1);
+    if (error || !data || !data.length) return false;
+    const sid = jwtAlani(token, 'session_id');
+    if (UUID_RE.test(sid)) {
+      const sinir = new Date(Date.now() - 12 * 3600_000).toISOString();
+      const [g, z] = await Promise.all([
+        admin.from('kurum_gecis_oturumlari').select('session_id').eq('session_id', sid).eq('auth_user_id', authId).limit(1),
+        admin.from('kullanici_gozu_oturumlari').select('session_id').eq('session_id', sid).eq('hedef_auth_id', authId).is('bitti', null).gt('basladi', sinir).limit(1),
+      ]);
+      if ((g.data && g.data.length) || (z.data && z.data.length)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req.headers.get('origin'));
   const reply = (body: unknown, status = 200) =>
@@ -273,6 +330,9 @@ Deno.serve(async (req: Request) => {
     if (!callerIsAdmin && !callerIsKurumAdmin && !callerIsTeacher) {
       return reply({ error: 'Bu işlem için yetkiniz yok. Hesap işlemlerini yalnızca yöneticiler yapabilir.' }, 403);
     }
+    // Aşama 659: kodsuz oturum ve dondurulmuş kurum hesap işlemi yapamaz (kurum.js / mail.js / push.js ile aynı kural)
+    if (await ikiAdimEksik(caller, token, supabaseUrl)) return reply({ error: IKI_ADIM_MESAJ }, 403);
+    if (!callerIsHead && (await kurumDondurulmus(admin, callerKurumId, caller.id, token))) return reply({ error: DONDURMA_MESAJ }, 403);
 
     const requireAdmin = () => {
       if (!callerIsAdmin) throw new HttpError(403, 'Bu işlemi yalnızca genel yönetici yapabilir.');
