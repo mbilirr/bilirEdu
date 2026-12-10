@@ -37,17 +37,34 @@ export const YONETIM_KURUM_AD = {
   dersler: 'Program kurulumu',
   yil: 'Eğitim yılı',
   gecmis: 'İşlem geçmişi',
+  guvenlik: 'Güvenlik', // Aşama 668: giriş güvenliği, kilitler, iki adım durumu
 } as const;
 /** Aşama 571: sistem sahibinin Yönetim alt sayfaları (menü + sayfa başlığı) */
-export const YONETIM_UST_AD = { kurumlar: 'Kurumlar', bildirim: 'Bildirim ve SMS', yedek: 'Yedek ve bakım', kendi: 'Kendi alanım' } as const;
+// Aşama 668: Güvenlik ayrı bölüm (giriş güvenliği Bildirim'den, iki adım Yedek ve bakım'dan buraya)
+export const YONETIM_UST_AD = { kurumlar: 'Kurumlar', bildirim: 'Bildirim ve SMS', guvenlik: 'Güvenlik', yedek: 'Yedek ve bakım', kendi: 'Kendi alanım' } as const;
+
+/** Aşama 668: kurum yöneticisinin Yönetim menüsü konu gruplarında (başlık tıklanmaz; kimlikler eskisiyle aynı) */
+export const YONETIM_KURUM_GRUPLARI: Array<{ baslik: string; sayfalar: Array<keyof typeof YONETIM_KURUM_AD> }> = [
+  { baslik: 'Kişiler', sayfalar: ['ogretmen', 'ogrenci', 'roller'] },
+  { baslik: 'Okul', sayfalar: ['dersler', 'yil'] },
+  { baslik: 'Ayarlar', sayfalar: ['genel', 'bolumler', 'guvenlik'] },
+  { baslik: 'Kayıtlar', sayfalar: ['gecmis'] },
+];
 
 const yonetimKurum = (): Array<AltSayfa | false> => {
   const bireysel = dataService.getMyKurum().tur === 'bireysel';
   const ders = dataService.idareAlan('ders') || dataService.idareAlan('devam');
   const BIREYSEL = ['genel', 'ogrenci', 'bolumler', 'yil'];
-  return (Object.keys(YONETIM_KURUM_AD) as Array<keyof typeof YONETIM_KURUM_AD>).map((id) =>
-    (bireysel && !BIREYSEL.includes(id)) || (id === 'dersler' && !ders) ? false : { id, title: YONETIM_KURUM_AD[id] }
-  );
+  const gorunur = (id: keyof typeof YONETIM_KURUM_AD) => !((bireysel && !BIREYSEL.includes(id)) || (id === 'dersler' && !ders));
+  // Aşama 668: gruplu; içi boş kalan grubun başlığı çizilmez
+  const out: AltSayfa[] = [];
+  for (const g of YONETIM_KURUM_GRUPLARI) {
+    const ic = g.sayfalar.filter(gorunur);
+    if (!ic.length) continue;
+    out.push({ id: `#${g.baslik}`, title: g.baslik, baslik: true });
+    ic.forEach((id) => out.push({ id, title: YONETIM_KURUM_AD[id] }));
+  }
+  return out;
 };
 
 const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
@@ -153,7 +170,7 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
           ilk: 'kurumlar',
           sayfalar: () => (Object.keys(YONETIM_UST_AD) as Array<keyof typeof YONETIM_UST_AD>).map((id) => ({ id, title: YONETIM_UST_AD[id] })),
         }
-      : { anahtar: 'yonetim.alt', ilk: 'ogrenci', sayfalar: yonetimKurum },
+      : { anahtar: 'yonetim.alt', ilk: 'ogretmen', sayfalar: yonetimKurum }, // Aşama 668: ilk sayfa Öğretmen hesapları
 };
 
 export interface AltSayfaGrubu {
@@ -168,9 +185,11 @@ export function altSayfaGrubu(tab: TeacherTabType): AltSayfaGrubu | null {
   if (!t) return null;
   // Aşama 571: menüde alt sayfa adları sayfa başlığıyla aynı yazımda (baslikYaz; sayfa başlığı PageHeader'da aynı kuralla yazılır)
   const liste = t.sayfalar().filter((x): x is AltSayfa => !!x).map((x) => ({ ...x, title: baslikYaz(x.title) }));
-  if (liste.length < 2) return null;
+  if (liste.filter((x) => !x.baslik).length < 2) return null; // Aşama 668: başlıklar sayılmaz
   const g = guncelDeger(t.anahtar);
-  const secili = typeof g === 'string' && liste.some((x) => x.id === g) ? g : liste.some((x) => x.id === t.ilk) ? t.ilk : liste[0].id;
+  // Aşama 668: başlık satırı (baslik) seçilemez
+  const sayfa = (id: unknown) => typeof id === 'string' && liste.some((x) => x.id === id && !x.baslik);
+  const secili = sayfa(g) ? (g as string) : sayfa(t.ilk) ? t.ilk : (liste.find((x) => !x.baslik) || liste[0]).id;
   return {
     liste,
     secili,

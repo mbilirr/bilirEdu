@@ -44,12 +44,12 @@ const YeniKurumModal = lazyNamed(() => import('./YeniKurumModal'), 'YeniKurumMod
 const OgrenciBolumPanel = lazyNamed(() => import('./OgrenciBolumPanel'), 'OgrenciBolumPanel'); // Aşama 165
 const DersYonetimi = lazyNamed(() => import('./DersYonetimi'), 'DersYonetimi'); // Aşama 217
 const IslemGecmisiPanel = lazyNamed(() => import('./IslemGecmisiPanel'), 'IslemGecmisiPanel'); // Aşama 307
-const GirisGuvenligiPanel = lazyNamed(() => import('./GirisGuvenligiPanel'), 'GirisGuvenligiPanel'); // Aşama 339
+const GuvenlikSayfasi = lazyNamed(() => import('./GuvenlikSayfasi'), 'GuvenlikSayfasi'); // Aşama 668: giriş güvenliği + iki adım (339 paneli buraya taşındı)
 const YilDevriPanel = lazyNamed(() => import('./YilDevriPanel'), 'YilDevriPanel'); // Aşama 350
 const VeliAyarPaneli = lazyNamed(() => import('./VeliAyarPaneli'), 'VeliAyarPaneli'); // Aşama 367
 
-type UstSekme = 'kurumlar' | 'bildirim' | 'yedek' | 'kendi';
-type KurumSekme = 'genel' | 'ogretmen' | 'ogrenci' | 'roller' | 'bolumler' | 'dersler' | 'yil' | 'gecmis'; // Aşama 217: dersler · 307: gecmis · 350: yil
+type UstSekme = 'kurumlar' | 'bildirim' | 'guvenlik' | 'yedek' | 'kendi'; // Aşama 668: guvenlik
+type KurumSekme = 'genel' | 'ogretmen' | 'ogrenci' | 'roller' | 'bolumler' | 'dersler' | 'yil' | 'gecmis' | 'guvenlik'; // Aşama 217: dersler · 307: gecmis · 350: yil · 668: guvenlik
 
 const STORE_KEY = 'edu_yonetim_v1';
 const UST_AD: Record<UstSekme, string> = YONETIM_UST_AD; // Aşama 571: adlar tek kaynak (Layout/altSayfalar)
@@ -118,8 +118,8 @@ export const YonetimSayfasi: React.FC<{
   // Aşama 244: ana sayfadaki kısayol (Bildirim izinleri, Yedek ve bakım, Kendi alanım…) doğru üst bölümü açar
   // Aşama 245: kurum yöneticisinin ana sayfasından kurumun alt sekmesi (Öğretmenler, Öğrenciler, Roller, Ders programı…)
   useQuickFocus(['yonetim'], (f) => {
-    if (isHead && (['kurumlar', 'bildirim', 'yedek', 'kendi'] as string[]).includes(f.id)) setUst(f.id as UstSekme);
-    else if ((['genel', 'ogretmen', 'ogrenci', 'roller', 'bolumler', 'dersler', 'yil', 'gecmis'] as string[]).includes(f.id)) {
+    if (isHead && (['kurumlar', 'bildirim', 'guvenlik', 'yedek', 'kendi'] as string[]).includes(f.id)) setUst(f.id as UstSekme);
+    else if ((['genel', 'ogretmen', 'ogrenci', 'roller', 'bolumler', 'dersler', 'yil', 'gecmis', 'guvenlik'] as string[]).includes(f.id)) {
       if (isHead) setUst('kurumlar');
       setAlt(f.id as KurumSekme);
       if (isHead && f.label) setKurumId(f.label); // Aşama 368: ana sayfadaki kurum kartından (İncele)
@@ -197,16 +197,17 @@ export const YonetimSayfasi: React.FC<{
     { value: 'dersler', label: YONETIM_KURUM_AD.dersler, id: 'yonetim-alt-dersler' }, // Aşama 217
     { value: 'yil', label: YONETIM_KURUM_AD.yil, id: 'yonetim-alt-yil' }, // Aşama 350
     { value: 'gecmis', label: YONETIM_KURUM_AD.gecmis, id: 'yonetim-alt-gecmis' }, // Aşama 307
+    { value: 'guvenlik', label: YONETIM_KURUM_AD.guvenlik, id: 'yonetim-alt-guvenlik' }, // Aşama 668
   ];
   const BIREYSEL_SEKMELER: KurumSekme[] = ['genel', 'ogrenci', 'bolumler', 'yil'];
   // Aşama 434: Ders programı sekmesi yalnız kayıt işleri içerir; Ders programı ve Devamsızlık görev alanları ikisi de kapalı
   // Müdür Yardımcısında çizilmez (program ve yoklama Dersler sayfasında görünmeye devam eder)
   const dersSekmesi = isHead || dataService.idareAlan('ders') || dataService.idareAlan('devam');
   const altSekmeler = (bireysel ? tumAltSekmeler.filter((x) => BIREYSEL_SEKMELER.includes(x.value)) : tumAltSekmeler).filter(
-    (x) => x.value !== 'dersler' || dersSekmesi
+    (x) => (x.value !== 'dersler' || dersSekmesi) && (x.value !== 'guvenlik' || !isHead) // Aşama 668: sistem sahibinde üst bölüm
   );
-  // Kayıtlı / kısayoldan gelen sekme bu hesapta yoksa Öğrenciler açılır
-  const altAktif: KurumSekme = altSekmeler.some((x) => x.value === alt) ? alt : 'ogrenci';
+  // Kayıtlı / kısayoldan gelen sekme bu hesapta yoksa Öğretmen hesapları (Aşama 668; bireyselde Öğrenci hesapları) açılır
+  const altAktif: KurumSekme = altSekmeler.some((x) => x.value === alt) ? alt : altSekmeler.some((x) => x.value === 'ogretmen') ? 'ogretmen' : 'ogrenci';
 
   // ---------------------------------------------------------------- kurumun içeriği (alt sekmeler)
   const kurumIcerik = (kid: string) => (
@@ -242,8 +243,8 @@ export const YonetimSayfasi: React.FC<{
 
       <Suspense fallback={<PageLoading />}>
         {altAktif === 'genel' && <KurumSettingsPanel kurumId={isHead ? kid : undefined} part="genel" onChanged={isHead ? loadRows : undefined} />}
-        {/* Aşama 339: kurum yöneticisi kendi kurumunun hatalı girişlerini görür (sistem sahibi kurumunkini görmez; kendi alanı Bildirim ve SMS'te) */}
-        {altAktif === 'genel' && !isHead && <GirisGuvenligiPanel />}
+        {/* Aşama 339: kurum yöneticisi kendi kurumunun hatalı girişlerini görür · Aşama 668: Kurum ayarları'ndan Güvenlik'e taşındı */}
+        {altAktif === 'guvenlik' && !isHead && <GuvenlikSayfasi />}
         {altAktif === 'ogretmen' && (
           <AdminUserManagement
             key={`t-${kid}`}
@@ -451,8 +452,8 @@ export const YonetimSayfasi: React.FC<{
 
       <Suspense fallback={<PageLoading />}>
         {ust === 'bildirim' && <BildirimVeSms />}
-        {/* Aşama 339: sistem sahibinin kendi alanı (kurumsuz hesaplar) ve kendi hesabı */}
-        {ust === 'bildirim' && <GirisGuvenligiPanel />}
+        {/* Aşama 339: sistem sahibinin kendi alanı (kurumsuz hesaplar) ve kendi hesabı · Aşama 668: Güvenlik bölümünde, iki adımla birlikte */}
+        {ust === 'guvenlik' && <GuvenlikSayfasi sahip />}
         {ust === 'yedek' && <AdminMaintenancePanel />}
         {ust === 'kendi' && (
           <div className="space-y-3">

@@ -138,7 +138,7 @@ async function yoneticilereBildir(e, k) {
   if (k.bildirim) {
     const uids = alicilar.map((a) => a && a.uid).filter((x) => typeof x === 'string' && x);
     isler.push(
-      sendToUsers(uids, { title: 'Hatalı giriş uyarısı', body: metin, url: bildirimAdresi('#/teacher/user_management', { odak: { type: 'yonetim', id: 'genel' } }), tag: `giris-kilit-${k.kilit_id}` }, { dedupe: `giris-kilit:${k.kilit_id}`, deadline: Date.now() + 8000 }).catch(
+      sendToUsers(uids, { title: 'Hatalı giriş uyarısı', body: metin, url: bildirimAdresi('#/teacher/user_management', { odak: { type: 'yonetim', id: 'guvenlik' } }) /* Aşama 668: kilit listesi Güvenlik'te */, tag: `giris-kilit-${k.kilit_id}` }, { dedupe: `giris-kilit:${k.kilit_id}`, deadline: Date.now() + 8000 }).catch(
         (err) => console.error('[giris] bildirim', err && err.message)
       )
     );

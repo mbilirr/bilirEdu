@@ -48,7 +48,7 @@ const bugunBasi = () => {
   return d.toISOString();
 };
 
-type YonetimUst = 'kurumlar' | 'bildirim' | 'yedek' | 'kendi';
+type YonetimUst = 'kurumlar' | 'bildirim' | 'guvenlik' | 'yedek' | 'kendi'; // Aşama 668: guvenlik
 
 interface Props {
   currentTeacher: Teacher | null;

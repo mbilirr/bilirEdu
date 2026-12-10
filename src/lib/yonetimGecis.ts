@@ -9,7 +9,7 @@ import { setQuickFocus } from './quickFocus';
 // ============================================================================
 export const DERS_YONETIM_KEY = 'edu_ders_yonetim_v1';
 export type DersAdim = 'saatler' | 'ogretmenler' | 'program' | 'izinler';
-export type YonetimHedef = 'kurumlar' | 'bildirim' | 'yedek' | 'kendi' | 'genel' | 'ogretmen' | 'ogrenci' | 'roller' | 'bolumler' | 'dersler';
+export type YonetimHedef = 'kurumlar' | 'bildirim' | 'guvenlik' | 'yedek' | 'kendi' | 'genel' | 'ogretmen' | 'ogrenci' | 'roller' | 'bolumler' | 'dersler'; // Aşama 668: guvenlik
 
 /** Yönetim sekmesine geçmeden ÖNCE çağrılır; sayfa açılınca hedef bölüm seçili gelir */
 export function yonetimHedefle(hedef: YonetimHedef, ders?: DersAdim): void {
