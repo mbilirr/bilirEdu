@@ -410,6 +410,57 @@ export async function ekZilKaydet(liste: EkZil[]): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- Aşama 651: nöbet çizelgesi (haftalık sabit)
+export interface NobetGorev {
+  gun: number; // 1 = Pazartesi … 7 = Pazar
+  teacherId: string;
+}
+export interface NobetYeri {
+  ad: string;
+  gorevler: NobetGorev[];
+}
+const SQL_EKSIK_651 = "Nöbet çizelgesi veritabanında henüz kurulu değil. Supabase SQL Editor'de 651 numaralı SQL dosyasını çalıştırın.";
+
+/** Kurumun nöbet çizelgesi (yer sırasıyla). Tablo yoksa (SQL 651 kurulu değil) null. */
+export async function nobetCizelgesi(kurumId: string): Promise<NobetYeri[] | null> {
+  const [y, g] = await Promise.all([
+    fetchAllRows('nobet_yer', (q) => q.eq('kurum_id', kurumId), { columns: 'id,sira,ad' }),
+    fetchAllRows('nobet_gorev', (q) => q.eq('kurum_id', kurumId), { columns: 'id,yer_id,gun,teacher_id' }),
+  ]);
+  if (y.error || g.error) {
+    const e = y.error || g.error;
+    if (/does not exist|could not find|schema cache/i.test(String(e?.message || ''))) return null;
+    throw hata(e);
+  }
+  return (y.data || [])
+    .slice()
+    .sort((a: any, b: any) => Number(a.sira) - Number(b.sira))
+    .map((r: any) => ({
+      ad: String(r.ad || ''),
+      gorevler: (g.data || [])
+        .filter((x: any) => x.yer_id === r.id)
+        .map((x: any) => ({ gun: Number(x.gun), teacherId: String(x.teacher_id) }))
+        .sort((a: NobetGorev, b: NobetGorev) => a.gun - b.gun),
+    }));
+}
+
+/** Öğretmenin haftalık nöbetleri: gün → yer adı (çizelge yoksa boş) */
+export async function nobetlerim(kurumId: string, teacherId: string): Promise<Map<number, string>> {
+  const m = new Map<number, string>();
+  const c = await nobetCizelgesi(kurumId).catch(() => null);
+  for (const y of c || []) for (const g of y.gorevler) if (g.teacherId === teacherId) m.set(g.gun, y.ad);
+  return m;
+}
+
+/** Bütün çizelgeyi tek işlemde yazar (boş liste = çizelge silinir) */
+export async function nobetKaydet(liste: NobetYeri[]): Promise<void> {
+  try {
+    await rpc('nobet_kaydet', { p_cizelge: liste.map((y) => ({ ad: y.ad.trim(), gorevler: y.gorevler.map((g) => ({ gun: g.gun, teacher_id: g.teacherId })) })) });
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_651) : e;
+  }
+}
+
 export async function sinifDersOgretmenEkle(classId: string, ders: string, teacherId: string): Promise<void> {
   await rpc('sinif_ders_ogretmen_ekle', { p_class_id: classId, p_ders: ders, p_teacher_id: teacherId });
 }
@@ -1115,6 +1166,64 @@ async function rpc232<T = any>(fn: string, args?: Record<string, unknown>): Prom
 /** O günün o saatine vekil yazar; teacherId null = vekili kaldırır (yalnız idare). */
 export async function vekilAta(classId: string, tarih: string, sira: number, teacherId: string | null, aciklama = ''): Promise<void> {
   await rpc232('ders_vekil_ata', { p_class_id: classId, p_tarih: tarih, p_sira: sira, p_teacher_id: teacherId, p_aciklama: aciklama });
+}
+
+// ---------------------------------------------------------------- Aşama 652: vekil masası
+export interface VekilAday {
+  id: string;
+  ad: string;
+  sinif: boolean; // bu sınıfa giriyor
+  brans: boolean; // aynı dersi veriyor
+  hafta: number; // bu hafta yazılmış vekil sayısı
+}
+export interface VekilMasasiDers {
+  sira: number;
+  classId: string;
+  classAd: string;
+  ders: string;
+  bas: string;
+  bit: string;
+  ortak: boolean;
+  vekil: { id: string; ad: string; yerine: string } | null;
+  adaylar: VekilAday[];
+}
+const SQL_EKSIK_652 = "Vekil masası veritabanında henüz kurulu değil. Supabase SQL Editor'de 652 numaralı SQL dosyasını çalıştırın.";
+
+/** Gelemeyen öğretmenin o günkü dersleri ve her ders için o saatte boş öğretmenler (yalnız idare) */
+export async function vekilMasasi(tarih: string, teacherId: string): Promise<{ tatil: boolean; dersler: VekilMasasiDers[] }> {
+  let r: any;
+  try {
+    r = await rpc<any>('ders_vekil_masasi', { p_tarih: tarih, p_teacher_id: teacherId });
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_652) : e;
+  }
+  return {
+    tatil: r?.tatil === true,
+    dersler: Array.isArray(r?.dersler)
+      ? r.dersler.map((d: any) => ({
+          sira: Number(d.sira),
+          classId: String(d.class_id),
+          classAd: String(d.class_ad || d.class_id),
+          ders: String(d.ders || ''),
+          bas: String(d.bas || ''),
+          bit: String(d.bit || ''),
+          ortak: d.ortak === true,
+          vekil: d.vekil && d.vekil.id ? { id: String(d.vekil.id), ad: String(d.vekil.ad || ''), yerine: String(d.vekil.yerine || '') } : null,
+          adaylar: Array.isArray(d.adaylar)
+            ? d.adaylar.map((a: any) => ({ id: String(a.id), ad: String(a.ad || ''), sinif: a.sinif === true, brans: a.brans === true, hafta: Number(a.hafta) || 0 }))
+            : [],
+        }))
+      : [],
+  };
+}
+
+/** Vekil masasından vekil yaz / kaldır (teacherId null = kaldır); kimin yerine girdiği saklanır */
+export async function vekilMasasiAta(classId: string, tarih: string, sira: number, teacherId: string | null, yerine: string): Promise<void> {
+  try {
+    await rpc('ders_vekil_masasi_ata', { p_class_id: classId, p_tarih: tarih, p_sira: sira, p_teacher_id: teacherId, p_yerine: teacherId ? yerine : null });
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_652) : e;
+  }
 }
 
 export type IzinTur = 'izinli' | 'raporlu';

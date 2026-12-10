@@ -964,6 +964,36 @@ async function dersHatirlatElle(caller, body, deadline) {
   return { ok: false, ...r, error: 'Bildirim gönderilemedi.' };
 }
 
+// Aşama 652: vekil yazılınca vekil öğretmene telefon bildirimi (yalnız idare; hedef SQL'den, yetki orada denetlenir).
+// Aynı ders ve aynı vekil için bir kez gider. "Bildirim izinleri › Yoklama › Öğretmen" kapalıysa gitmez. SQL 652 yoksa sessizce geçer.
+async function vekilBildir(caller, body, deadline) {
+  if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca idare.');
+  const classId = String(body.classId || '');
+  const tarih = String(body.tarih || '');
+  const sira = Number(body.sira);
+  if (!classId || classId.length > 120 || !/^\d{4}-\d{2}-\d{2}$/.test(tarih) || !Number.isInteger(sira) || sira < 1 || sira > 14)
+    throw new HttpError(400, 'Geçersiz ders.');
+  let d;
+  try {
+    d = await rest('rpc/ders_vekil_bildirim_hedef', { token: caller.token, method: 'POST', body: { p_class_id: classId, p_tarih: tarih, p_sira: sira } });
+  } catch (err) {
+    if (dersYok(err)) return { ok: false, error: 'SQL 652 kurulu değil.' };
+    const m = /:\s*(.+)$/.exec(String(err.message || ''));
+    throw new HttpError(err.status === 403 || err.status === 401 ? 403 : 400, (m && m[1]) || 'Bildirilemedi.');
+  }
+  if (!d || typeof d !== 'object' || !d.teacher_id) return { ok: false, error: 'Bu derse vekil yazılı değil.' };
+  const tch = await teacherAuthIds([String(d.teacher_id)]);
+  if (!tch.length) return { ok: false, error: 'Vekil öğretmenin giriş hesabı yok.' };
+  const [y, a, g] = tarih.split('-').map(Number);
+  const gun = new Date(Date.UTC(y, a - 1, g)).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const r = await sendToUsers(
+    tch,
+    { title: 'Vekil dersiniz var', body: `${gun} · ${dersSatiri({ ...d, sira })}${d.bas ? ` (${d.bas})` : ''}`, url: bildirimAdresi('#/teacher/grades', { odak: { type: 'ders', id: `${classId}|${tarih}|${sira}` } }), tag: `vekil-${classId}-${tarih}-${sira}` },
+    { dedupe: `vekil:${classId}|${tarih}|${sira}|${d.teacher_id}`, deadline, policy: ['yoklama', 'ogretmen'] }
+  );
+  return { ok: r.sent > 0, ...r };
+}
+
 // Aşama 409: VELİ İLETİŞİMİ — tekrar arama günü (08:30'dan sonra, öğretmene günde bir bildirim) ve yeni yönlendirme
 // (idare / rehberlik). Taramalar kaydı işaretler (iki kez gitmez); dondurulmuş ve bölümü kapalı kurum SQL'de atlanır.
 // Bildirimde öğrenci adı ve not yok. "Bildirim izinleri › Veli iletişimi" kapalıysa gitmez. SQL 409 yoksa sessizce geçer.
@@ -1537,6 +1567,9 @@ export default async function handler(req, res) {
       }
       case 'ders-hatirlat': // Aşama 230
         result = await dersHatirlatElle(caller, body, deadline);
+        break;
+      case 'vekil-bildir': // Aşama 652
+        result = await vekilBildir(caller, body, deadline);
         break;
       default:
         throw new HttpError(400, 'Bilinmeyen işlem.');

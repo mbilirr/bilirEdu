@@ -22,6 +22,7 @@ import { dataService } from '../../services/dataService';
 const GradeAttendance = lazyNamed(() => import('./GradeAttendance'), 'GradeAttendance');
 // Aşama 240: idare için "Okul geneli" (yoklama haritası, geciken yoklamalar, izinler) — yalnız açılınca yüklenir
 const DersOkulGeneli = lazyNamed(() => import('./DersOkulGeneli'), 'DersOkulGeneli');
+const VekilMasasi = lazyNamed(() => import('./VekilMasasi'), 'VekilMasasi'); // Aşama 652
 
 type Bolum = 'okul' | 'program' | 'notlar';
 const STORE_KEY = 'edu_dersler_bolum_v1';
@@ -92,6 +93,8 @@ export const DerslerSayfasi: React.FC<{
       {bolum === 'okul' ? (
         <Suspense fallback={<p className="text-xs text-muted">Yükleniyor…</p>}>
           <DersOkulGeneli students={students} classes={classes} />
+          {/* Aşama 652: vekil masası (vekil yazma yetkisi: Ders programı görev alanı) */}
+          {dataService.idareAlan('ders') && <VekilMasasi />}
         </Suspense>
       ) : bolum === 'program' ? (
         <DersProgramim />

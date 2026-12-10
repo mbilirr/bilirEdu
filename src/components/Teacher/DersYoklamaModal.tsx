@@ -16,6 +16,7 @@ import {
   grupAdi,
 } from '../../services/dersService';
 import { dataService } from '../../services/dataService';
+import { vekilBildir } from '../../lib/push'; // Aşama 652
 
 // ============================================================================
 // Aşama 220: DERS YOKLAMASI PENCERESİ — bir sınıfın bir gündeki bir ders saati.
@@ -77,6 +78,7 @@ export const DersYoklamaModal: React.FC<{
     setHata(null);
     try {
       await vekilAta(hedef.classId, hedef.tarih, hedef.sira, teacherId || null);
+      if (teacherId) vekilBildir(hedef.classId, hedef.tarih, hedef.sira); // Aşama 652: vekile telefon bildirimi
       const v = await yoklamaAc(hedef.classId, hedef.tarih, hedef.sira);
       // işaretlenmiş yoklama bozulmasın: yalnız vekil bilgisini yenile
       setVeri((cur) => (cur ? { ...cur, vekil: v.vekil } : v));
