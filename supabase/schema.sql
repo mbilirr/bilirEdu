@@ -5,6 +5,8 @@
 --         Tablo / işlev / tetik tanımları paket SQL'lerinden; canlıda ayrıca doğrulanmadı.
 -- Eski 194 dosyasında 24 politika kesikti; bu dosya onun yerine geçer.
 -- BU DOSYAYI ÇALIŞTIRMAYIN. Değişiklikler her zaman numaralı paket SQL'leriyle yapılır.
+-- Aşama 679 (10 Ara 2026): 584–669 paket SQL'leri bu dosyaya İŞLENMEDİ; güncel tanımlar paketler/yuklenenler/ SQL'lerinde.
+--   Yerel kurulum: auth/vault/cron taklidi + check_function_bodies=off ile 3 geçişte 139 tablo, 866 işlev, 450 kural hatasız yüklendi.
 -- =============================================================================
 
 -- 1) TABLOLAR
@@ -720,7 +722,7 @@ CREATE TABLE public.etut_yoklama (
   changed_at timestamp with time zone default now() not null,
   updated_by uuid,
   updated_at timestamp with time zone default now() not null,
-  id text default ((etut_id || '|'::text) || student_id),
+  id text generated always as ((etut_id || '|'::text) || student_id) stored, -- Aşama 679: dökümde 'default' yazılmıştı (kurulamıyordu)
   CONSTRAINT etut_yoklama_pkey PRIMARY KEY (etut_id, student_id),
   CONSTRAINT etut_yoklama_etut_id_fkey FOREIGN KEY (etut_id) REFERENCES etuts(id) ON DELETE CASCADE,
   CONSTRAINT etut_yoklama_status_check CHECK ((status = ANY (ARRAY['present'::text, 'absent'::text, 'excused'::text, 'late'::text])))
@@ -1573,7 +1575,7 @@ CREATE TABLE public.oyun_oyunlari (
   bitis timestamp with time zone not null,
   kapali_at timestamp with time zone,
   created_at timestamp with time zone default now() not null,
-  soru_sayisi smallint default jsonb_array_length(sorular),
+  soru_sayisi smallint generated always as (jsonb_array_length(sorular)) stored, -- Aşama 679: dökümde 'default' yazılmıştı
   student_id text,
   ayar jsonb,
   CONSTRAINT oyun_oyunlari_pkey PRIMARY KEY (id),
