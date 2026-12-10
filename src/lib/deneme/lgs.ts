@@ -29,6 +29,11 @@ export interface ExamQuestion {
   srcCode?: string; // Aşama 48d: yayınevi Excel'indeki kazanım kodu (yalnızca bankayla eşleştirmek için; analizde kullanılmaz)
   srcText?: string; // Aşama 48d: yayınevi Excel'indeki kazanım/konu metni (yalnızca eşleştirme için)
   konuCode?: string; // Aşama 128: bankadaki konu kodu (F.8.1.1). Kazanım seçilmeyip yalnız konu atanan sorularda da dolu
+  /**
+   * Aşama 658: ek kitapçık sırası yayınevi dosyasında yoktu, cevap harflerinden kuruldu (tahmini). Kurulan numara
+   * burada da saklanır; numara elle / kitapçıkla değişince işaret kendiliğinden geçersiz olur (bkz. tahminiKitapciklar).
+   */
+  tahminNo?: Partial<Record<'B' | 'C' | 'D', number>>;
 }
 
 export type ExamQuestions = Record<string, ExamQuestion[]>;
@@ -61,6 +66,49 @@ export function kitapciklarOf(qs: ExamQuestions): Kitapcik[] {
   if (all.some((q) => q && q.dNo)) out.push('D');
   return out;
 }
+
+// ----------------------------------------------------------------------------- Aşama 658: kitapçık sırasının durumu
+/** Dersin ek kitapçık sırası: girilmedi (A ile aynı sayılır), tahmini (harflerden), A ile aynı, A'nın tersi, karışık */
+export type SiraDurumu = 'girilmedi' | 'tahmini' | 'ayni' | 'ters' | 'karisik';
+
+/** Kitapçık sırası harflerden kurulmuş ve sonradan değiştirilmemiş mi */
+export function siraTahmini(list: ExamQuestion[], k: EkKitapcik): boolean {
+  const f = NO_ALANI[k];
+  return list.length > 0 && list.every((q) => !!q.tahminNo?.[k] && q.tahminNo[k] === q[f]);
+}
+
+/** Tahmini sırası olan ek kitapçıklar */
+export function tahminiKitapciklar(list: ExamQuestion[]): EkKitapcik[] {
+  return EK_KITAPCIKLAR.filter((k) => siraTahmini(list, k));
+}
+
+export function siraDurumu(list: ExamQuestion[], k: EkKitapcik, count: number): SiraDurumu {
+  const f = NO_ALANI[k];
+  if (!list.length || list.every((q) => !q[f])) return 'girilmedi';
+  if (siraTahmini(list, k)) return 'tahmini';
+  if (list.every((q) => (q[f] || q.no) === q.no)) return 'ayni';
+  if (list.every((q) => q[f] === count + 1 - q.no)) return 'ters';
+  return 'karisik';
+}
+
+/** Tahmin işaretini kaldırır (sıra elle / kitapçıkla doğrulandı) */
+export function tahminSil(q: ExamQuestion, k: EkKitapcik): ExamQuestion {
+  if (!q.tahminNo?.[k]) return q;
+  const t = { ...q.tahminNo };
+  delete t[k];
+  const n = { ...q };
+  if (Object.keys(t).length) n.tahminNo = t;
+  else delete n.tahminNo;
+  return n;
+}
+
+export const SIRA_ADI: Record<SiraDurumu, string> = {
+  girilmedi: 'sırası girilmedi (A ile aynı sayılıyor)',
+  tahmini: 'sırası cevap harflerinden tahmin edildi',
+  ayni: 'A ile aynı sıra',
+  ters: "A'nın tersi",
+  karisik: 'soru soru eşleşme',
+};
 
 export interface ScoringSettings {
   base: number; // hiç net yokken puan

@@ -2,11 +2,13 @@
 import { CheckCircle2 } from 'lucide-react';
 import { Panel } from '../../ui/kit';
 import { InfoTip } from '../../ui/Compact';
-import { puanNotu, fmtNet, fmtScore, tamOturum } from '../../../lib/deneme/lgs';
+import { puanNotu, fmtNet, fmtScore, tamOturum, SIRA_ADI } from '../../../lib/deneme/lgs';
+import { siraRiskli } from '../../../lib/deneme/bKitapcik';
+import { cx } from '../../ui/kit';
 import { useSihirbazBaglam } from './useSihirbaz';
 
 export function Adim4Kayit() {
-  const { existing, grade, lgs, scoring, step, counts, computed } = useSihirbazBaglam();
+  const { existing, grade, lgs, scoring, step, counts, computed, siraOnay, setSiraOnay } = useSihirbazBaglam();
   return (
     <>
       {step === 4 && computed && (
@@ -44,6 +46,35 @@ export function Adim4Kayit() {
                     {missingSayisal > 0 && <li>• {missingSayisal} öğrencinin sayısal oturumunda hiç cevap yok: sayısal dersleri ortalamaya girmez, öğrenci sıralama dışı kalır.</li>}
                     {computed.guessed > 0 && <li>• {computed.guessed} öğrencinin kitapçık türü boştu; cevaplarına göre tahmin edildi.</li>}
                   </ul>
+                )}
+                {/* Aşama 658: kitapçık sırası kontrolü (B / C / D kitapçıklı öğrenci varsa) */}
+                {computed.kitapSira.length > 0 && (
+                  <div id="deneme-kitapcik-sirasi" className={cx('rounded-xl border px-3 py-2.5 space-y-2 text-xs', computed.kitapSira.some(siraRiskli) ? 'border-danger/40 bg-danger-soft' : 'border-line bg-surface-2/40')}>
+                    <p className="font-semibold text-fg">Kitapçık sırası</p>
+                    <ul className="space-y-1">
+                      {computed.kitapSira.map((r) => (
+                        <li key={`${r.subject.key}-${r.kitapcik}`} className="flex flex-wrap items-baseline gap-x-2" data-sira={r.durum}>
+                          <span className="font-semibold text-fg min-w-32">{r.subject.name}</span>
+                          <span className="text-fg-2 tabular-nums">
+                            {r.kitapcik} kitapçığı · {r.ogrenci} öğrenci ·
+                          </span>
+                          <span className={cx('font-semibold', siraRiskli(r) ? 'text-danger-fg' : 'text-fg')}>{SIRA_ADI[r.durum]}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {computed.kitapSira.some((r) => r.durum === 'girilmedi') && (
+                      <p className="text-danger-fg">Sırası girilmeyen derslerde bu öğrenciler A kitapçığının sırasıyla okunur. Kitapçık farklı sıradaysa net, puan ve kazanımları yanlış çıkar: 1. adıma dönüp ders satırından sırayı seçin.</p>
+                    )}
+                    {computed.kitapSira.some((r) => r.durum === 'tahmini') && (
+                      <p className="text-danger-fg">Tahmini sırada net ve puan doğrudur, ama aynı cevaplı sorular yer değiştirmiş olabileceği için kazanım analizi kesin değildir. Gerçek sırayı 1. adımda “Sorular” bölümünden girin ya da “Kitapçıkla A / B eşleştir” ile doğrulayın.</p>
+                    )}
+                    {computed.onayGerekir && (
+                      <label className="flex items-start gap-2 font-semibold text-fg cursor-pointer">
+                        <input type="checkbox" className="h-4 w-4 mt-0.5 cursor-pointer" checked={siraOnay} onChange={(e) => setSiraOnay(e.target.checked)} id="deneme-sira-onay" />
+                        Kitapçık sırasını yayınevinin cevap anahtarıyla karşılaştırdım; yukarıdaki sıra doğru.
+                      </label>
+                    )}
+                  </div>
                 )}
                 {existing && (
                   <p className="text-xs text-info-fg bg-info-soft rounded-xl px-3 py-2">

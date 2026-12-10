@@ -6,13 +6,16 @@
 // (sınıf/kurum değerleri denemenin kişisel bilgi içermeyen özetindendir).
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { markOf, oturumaGirdi, round2, subjectsOfExams, type ExamSubject } from './lgs';
+import { kitapcikOf, kitapNo, markOf, oturumaGirdi, round2, subjectsOfExams, type ExamSubject } from './lgs';
 import { topicLabels } from './analiz';
 
 export type Mark = 'D' | 'Y' | 'B';
 
 export interface AnswerCell {
+  /** Aşama 658: öğrencinin KENDİ kitapçığındaki soru numarası (B kitapçıklıda B numarası) */
   no: number;
+  /** Aşama 658: sorunun A sırasındaki yeri (exam.questions dizisindeki index); çizelge öğrencinin kitapçık sırasıyla dizilir */
+  aIndex: number;
   key: string; // doğru cevap (X = iptal)
   given: string; // öğrencinin cevabı (boş = '')
   mark: Mark;
@@ -36,7 +39,7 @@ export interface TopicRow {
   subject: ExamSubject;
   konu: string;
   alt: string | null;
-  questions: number[]; // A kitapçığı soru numaraları
+  questions: number[]; // Aşama 658: öğrencinin kendi kitapçığındaki soru numaraları (küçükten büyüğe)
   d: number;
   y: number;
   b: number;
@@ -74,11 +77,14 @@ export function examKarneData(exam: DenemeExam, result: DenemeResult): ExamKarne
     if (!qs.length || !oturumaGirdi(result, s)) continue;
     const ans = result.answers[s.key] || '';
     const rates = qRates[s.key] || [];
-    const answers: AnswerCell[] = qs.map((q, i) => {
+    // Aşama 658: hesap A sırasıyla (anahtar ve kazanım A'nın); gösterilen numara ve sıra öğrencinin kitapçığına göre
+    const kit = kitapcikOf(result, s);
+    const aSirasi: AnswerCell[] = qs.map((q, i) => {
       const g = (ans[i] || ' ').trim();
       const r = rates[i];
-      return { no: q.no, key: (q.answer || '').toUpperCase(), given: g, mark: markOf(g || ' ', q), kurumRate: typeof r === 'number' ? r : null };
+      return { no: kitapNo(q, kit), aIndex: i, key: (q.answer || '').toUpperCase(), given: g, mark: markOf(g || ' ', q), kurumRate: typeof r === 'number' ? r : null };
     });
+    const answers = aSirasi.slice().sort((a, b) => a.no - b.no);
     const st = result.stats.subjects?.[s.key];
     const d = answers.filter((a) => a.mark === 'D').length;
     const y = answers.filter((a) => a.mark === 'Y').length;
@@ -111,14 +117,15 @@ export function examKarneData(exam: DenemeExam, result: DenemeResult): ExamKarne
         topicMap.set(k, t);
       }
       if (alt && !t.alt) t.alt = alt;
-      t.questions.push(q.no);
-      const m = answers[i].mark;
+      t.questions.push(aSirasi[i].no);
+      const m = aSirasi[i].mark;
       if (m === 'D') t.d++;
       else if (m === 'Y') t.y++;
       else t.b++;
     });
   }
 
+  for (const t of topicMap.values()) t.questions.sort((a, b) => a - b);
   const topics = Array.from(topicMap.values()).map((t) => {
     const s = subjects.find((x) => x.subject.key === t.subject.key);
     const rs = (s?.answers || []).filter((a) => t.questions.includes(a.no)).map((a) => a.kurumRate).filter((x): x is number => x !== null);

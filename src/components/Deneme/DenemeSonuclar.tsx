@@ -10,7 +10,7 @@ import { LGS_SCORING, OZET_SURUM, fmtNet, fmtScore, kitapcikEtiketi, normalizeQu
 import { dateTr } from '../../lib/deneme/karneModel';
 import { AnahtarEditor } from './AnahtarEditor';
 import { MaddeAnalizi } from './MaddeAnalizi';
-import { BOOKLET_MIN, bookletConsistency, keyBProblems } from '../../lib/deneme/bKitapcik';
+import { BOOKLET_MIN, bookletConsistency, keyBProblems, kitapSiraKontrolu, siraRiskli } from '../../lib/deneme/bKitapcik';
 import { planBRemap, type BChange, type BRemapPlan } from '../../lib/deneme/bYenidenDuzen';
 import { kitapcikDegistir } from '../../lib/deneme/kitapcikDegistir'; // Aşama 466
 
@@ -109,6 +109,8 @@ export const DenemeSonuclar: React.FC<{
   // Aşama 62: B kitapçığı uyum kontrolü (A ve B kitapçıklı öğrencilerin soru soru doğru oranları)
   const bCheck = useMemo(() => (exam && results.length ? bookletConsistency(exam, results) : null), [exam, results]);
   const [bOpen, setBOpen] = useState(false);
+  // Aşama 658: B / C / D sırası girilmemiş ya da harflerden tahmin edilmiş dersler (yalnız öğretmen ekranında)
+  const siraRisk = useMemo(() => (exam && results.length ? kitapSiraKontrolu(results, exam.subjects, exam.questions).filter(siraRiskli) : []), [exam, results]);
 
   if (loading) return <Yukleniyor satir={6} />;
   if (error || !exam)
@@ -523,9 +525,33 @@ export const DenemeSonuclar: React.FC<{
           )}
         </div>
       )}
+      {!readOnly && siraRisk.length > 0 && (
+        <div role="alert" id="deneme-kitapcik-sirasi-uyari" className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2.5 text-xs text-danger-fg space-y-1.5">
+          <p className="font-bold">Kitapçık sırası kesin değil: karneler alınmadan önce düzeltin.</p>
+          <ul className="space-y-0.5">
+            {siraRisk.map((r) => (
+              <li key={`${r.subject.key}-${r.kitapcik}`}>
+                <b>{r.subject.name}</b> · {r.kitapcik} kitapçığı ({r.ogrenci} öğrenci):{' '}
+                {r.durum === 'girilmedi' ? 'sıra girilmedi, A sırasıyla okunuyor; kitapçık farklıysa net ve kazanımlar yanlış.' : 'sıra cevap harflerinden tahmin edildi; net doğru, kazanım analizi kesin değil.'}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="ui-btn ui-btn-secondary ui-btn-sm"
+            disabled={busy}
+            onClick={() => {
+              setDraftKey(exam.questions);
+              setKeyOpen(true);
+            }}
+          >
+            <KeyRound /> Kitapçık sırasını gir
+          </button>
+        </div>
+      )}
       {!limited && bCheck && !bCheck.enough && bCheck.nB > 0 && (
         <p className="text-xs text-muted">
-          B kitapçığı uyum kontrolü için kitapçık başına en az {BOOKLET_MIN} öğrenci gerekir (A: {bCheck.nA}, B: {bCheck.nB}).
+          B kitapçığı uyum kontrolü için kitapçık başına en az {BOOKLET_MIN} öğrenci gerekir (A: {bCheck.nA}, B: {bCheck.nB}); B sırası otomatik denetlenemiyor. Cevap anahtarı ekranında ders satırının “Sorular” bölümüne B kitapçığının cevaplarını yazarak sırayı kontrol edin.
         </p>
       )}
 

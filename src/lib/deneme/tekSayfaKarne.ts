@@ -136,8 +136,8 @@ export function tekSayfaData(
 
   const dersler: TekDers[] = k.subjects.map((sr, i) => {
     const qs = exam.questions[sr.subject.key] || [];
-    const sorular: TekSoru[] = sr.answers.map((a, qi) => {
-      const q = qs[qi];
+    const sorular: TekSoru[] = sr.answers.map((a) => {
+      const q = qs[a.aIndex]; // Aşama 658: çizelge öğrencinin kitapçık sırasında; kazanım A sırasındaki sorudan
       const kazanim = (q?.kazanim || q?.konu || '').replace(/\s+/g, ' ').trim();
       return {
         no: a.no,

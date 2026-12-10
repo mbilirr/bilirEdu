@@ -730,7 +730,8 @@ export function itemAnalysisBlocks(opts: {
     blocks.push({ kind: 'heading', text: 'Dikkat edilecek sorular' });
     blocks.push({
       kind: 'table',
-      head: ['Ders', 'Soru', 'Doğru %', ...(isGroup ? ['Kurum %'] : []), 'Uyarı', 'Konu / kazanım'],
+      // Aşama 658: madde analizi A sırasıyladır; kitapçıklı denemede numaranın A kitapçığına ait olduğu yazılır
+      head: ['Ders', Object.values(exam.questions || {}).some((l) => l.some((q) => q.bNo || q.cNo || q.dNo)) ? 'Soru (A kit.)' : 'Soru', 'Doğru %', ...(isGroup ? ['Kurum %'] : []), 'Uyarı', 'Konu / kazanım'],
       rows: opts.watch.map((w) => [w.subject.short, w.item.no, `%${w.item.rate}`, ...(isGroup ? [`%${w.item.kurumRate}`] : []), w.item.flags.map((f) => f.text).join(' · '), w.item.konu || '-']),
       cellTones: opts.watch.map((w) => [null, null, levelTone(w.item.rate), ...(isGroup ? [null] : []), w.item.flags[0]?.tone ?? null, null]),
       align: ['left', 'center', 'center', ...(isGroup ? ['center' as const] : []), 'left', 'left'],

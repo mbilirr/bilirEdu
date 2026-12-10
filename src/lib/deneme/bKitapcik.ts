@@ -8,7 +8,7 @@
 //     birbirinden çok farklıysa eşleşme yanlış olabilir; B'deki olası doğru numara önerilir.
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { kitapcikHarfi, kitapcikOf, markOf, NO_ALANI, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject } from './lgs';
+import { EK_KITAPCIKLAR, kitapcikHarfi, kitapcikOf, markOf, NO_ALANI, siraDurumu, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject, type SiraDurumu } from './lgs';
 
 // ----------------------------------------------------------------------------- 1) doğrulama
 /** Bir dersin B eşleşmesindeki sorunlar (boşsa sorun yok). Hiç B numarası yoksa "A ile aynı sıra" sayılır. */
@@ -238,3 +238,37 @@ export function bookletConsistency(exam: DenemeExam, results: DenemeResult[]): B
   }
   return { nA: A0.length, nB: B0.length, enough, issues, wholeSubjects };
 }
+
+// ----------------------------------------------------------------------------- Aşama 658: kitapçık sırası kontrolü
+export interface KitapSiraSatiri {
+  subject: ExamSubject;
+  kitapcik: EkKitapcik;
+  ogrenci: number; // bu dersi bu kitapçıkla okuyan öğrenci
+  durum: SiraDurumu;
+}
+
+type SonucBenzeri = Pick<DenemeResult, 'booklet' | 'answers'> & { stats?: DenemeResult['stats'] | null };
+
+/**
+ * Sonuçlarda B / C / D kitapçıklı öğrencisi olan her ders için o kitapçığın sırası nasıl biliniyor.
+ * 'girilmedi': sıra hiç girilmemiş, öğrenciler A sırasıyla okunuyor (kitapçık farklıysa net de yanlış);
+ * 'tahmini': sıra cevap harflerinden kurulmuş (net doğru, kazanım analizi kesin değil).
+ */
+export function kitapSiraKontrolu(results: SonucBenzeri[], subjects: ExamSubject[], qs: ExamQuestions): KitapSiraSatiri[] {
+  const out: KitapSiraSatiri[] = [];
+  for (const s of subjects) {
+    const list = qs[s.key] || [];
+    if (!list.some((q) => q.answer)) continue;
+    for (const k of EK_KITAPCIKLAR) {
+      const n = results.filter((r) => kitapcikOf(r, s) === k && /[A-E*]/.test(r.answers?.[s.key] || '')).length;
+      if (n) out.push({ subject: s, kitapcik: k, ogrenci: n, durum: siraDurumu(list, k, s.count) });
+    }
+  }
+  return out;
+}
+
+/** Sıra kesin bilinmiyor (girilmedi ya da harflerden tahmin) */
+export const siraRiskli = (r: KitapSiraSatiri) => r.durum === 'girilmedi' || r.durum === 'tahmini';
+
+/** Kayıttan önce öğretmen onayı gerekir mi: sıra dosyadan soru soru gelmediyse (kural ya da varsayılan) */
+export const siraOnayiGerekir = (rows: KitapSiraSatiri[]) => rows.some((r) => r.durum !== 'karisik');

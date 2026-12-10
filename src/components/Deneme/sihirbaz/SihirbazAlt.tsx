@@ -5,7 +5,7 @@ import { Step, hhmm } from './ortak';
 import { useSihirbazBaglam } from './useSihirbaz';
 
 export function SihirbazAlt() {
-  const { existing, startStep, step, setStep, error, saving, progress, canDraft, draftBusy, savedAt, draftNote, dirty, matching, saveDraft, leave, next, computed, doSave } = useSihirbazBaglam();
+  const { existing, startStep, step, setStep, error, saving, progress, canDraft, draftBusy, savedAt, draftNote, dirty, matching, saveDraft, leave, next, computed, siraOnay, doSave } = useSihirbazBaglam();
   return (
     <>
       {error && (
@@ -41,7 +41,7 @@ export function SihirbazAlt() {
             </button>
           </div>
         ) : (
-          <button type="button" className="ui-btn ui-btn-success ui-btn-sm" disabled={saving || !computed?.list.length} onClick={() => void doSave()}>
+          <button type="button" className="ui-btn ui-btn-success ui-btn-sm" disabled={saving || !computed?.list.length || (computed.onayGerekir && !siraOnay)} onClick={() => void doSave()}>
             <Save /> {saving ? 'Kaydediliyor…' : 'Sonuçları kaydet'}
           </button>
         )}

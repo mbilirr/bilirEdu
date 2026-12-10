@@ -3,7 +3,7 @@ import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde ek
 import { ArrowLeftRight, BookOpen, ChevronDown, ChevronUp, Download, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { cx } from '../ui/kit';
 import { InfoTip } from '../ui/Compact'; // Aşama 189
-import { kitapciklarOf, NO_ALANI, questionsFromKeyString, type ExamQuestion, type ExamQuestions, type ExamSubject } from '../../lib/deneme/lgs';
+import { kitapciklarOf, NO_ALANI, questionsFromKeyString, tahminiKitapciklar, tahminSil, type ExamQuestion, type ExamQuestions, type ExamSubject } from '../../lib/deneme/lgs';
 import { bookletKey } from '../../lib/deneme/anahtarCikti';
 import { hasSourceKazanim, readKeyExcel, readKeyPdf, splitKazanim, type ExcelKeyResult } from '../../lib/deneme/anahtarExcel';
 import { sablonIndir } from '../../lib/deneme/anahtarSablon';
@@ -67,8 +67,7 @@ export const AnahtarEditor: React.FC<{
   // Aşama 62: B kitapçığı soru soru (karışık sıra) — ders başına araçlar
   const [customB, setCustomB] = useState<Set<string>>(new Set());
   const [bTools, setBTools] = useState<Record<string, { order: string; dir: 'a2b' | 'b2a'; bKey: string; msg?: { tone: 'success' | 'warning' | 'danger'; text: string } }>>({});
-  // Aşama 89: B sırası dosyada olmayıp cevap harflerinden kurulan dersler (yalnızca bu oturumda gösterilir)
-  const [estB, setEstB] = useState<Set<string>>(new Set());
+  // Aşama 658: harflerden kurulan B sırası artık soruların tahminNo alanında saklanır (siraTahmini); oturumluk küme kalktı
   const toolOf = (k: string) => bTools[k] || { order: '', dir: 'a2b' as const, bKey: '' };
   // Aşama 336: C / D kitapçığı cevapları (ders başına) ve sonuç iletisi
   const [ekTools, setEkTools] = useState<Record<string, { C?: string; D?: string; msg?: { tone: 'success' | 'danger'; text: string } }>>({});
@@ -231,7 +230,6 @@ export const AnahtarEditor: React.FC<{
       });
     }
     const est = r.found.filter((k) => r.method !== 'yz' && r.bModes?.[k] === 'harf');
-    setEstB(new Set(est));
     if (est.length) setCustomB((cur) => new Set([...cur, ...est]));
     const names = subjects.filter((s) => r.found.includes(s.key)).map((s) => s.name);
     const missing = subjects.filter((s) => !r.found.includes(s.key)).map((s) => s.name);
@@ -449,7 +447,6 @@ export const AnahtarEditor: React.FC<{
             grade={grade}
             onApply={(qs, summary) => {
               onChange(qs);
-              setEstB(new Set());
               setMsg({ tone: 'success', text: `${summary} Kaydetmeyi unutmayın.` });
             }}
           />
@@ -502,16 +499,10 @@ export const AnahtarEditor: React.FC<{
               s.key,
               Array.from({ length: s.count }, (_, i) => {
                 const old = list.find((q) => q.no === i + 1);
-                return { ...(old || { no: i + 1, answer: '' }), bNo: r.bNos[i] };
+                return { ...tahminSil(old || { no: i + 1, answer: '' }, 'B'), bNo: r.bNos[i] };
               })
             );
             setCustomB((cur) => new Set(cur).add(s.key));
-            setEstB((cur) => {
-              if (!cur.has(s.key)) return cur;
-              const n = new Set(cur);
-              n.delete(s.key);
-              return n;
-            });
             setTool(s.key, { msg: { tone: 'success', text: `${s.count} sorunun B numarası yazıldı. Kaydetmeyi unutmayın.` } });
           };
           const withKazanim = list.filter((q) => q.kazanimCode && byCode.has(codeKey(q.kazanimCode))).length;
@@ -559,14 +550,17 @@ export const AnahtarEditor: React.FC<{
                     {['C', 'D'].filter((k) => list.some((q) => q[NO_ALANI[k as 'C' | 'D']])).join(' · ')} kitapçığı
                   </span>
                 )}
-                {estB.has(s.key) && rule === 'custom' && (
+                {/* Aşama 658: tahmin işareti kaydedilir; gerçek sıra girilince ya da kitapçıkla eşleştirilince kalkar */}
+                {tahminiKitapciklar(list).map((k) => (
                   <span
+                    key={k}
                     className="ui-chip ui-chip-warning"
-                    title="B kitapçığının soru sırası dosyada yoktu; eşleşme cevap harflerinden kuruldu. Net ve puanlar doğru hesaplanır; soru bazlı analizde aynı cevaplı B soruları yer değiştirmiş olabilir. Gerçek B sırasını Sorular bölümünden girebilirsiniz."
+                    data-sira-tahmini={k}
+                    title={`${k} kitapçığının soru sırası dosyada yoktu; eşleşme cevap harflerinden kuruldu. Net ve puanlar doğru hesaplanır, ama aynı cevaplı ${k} soruları yer değiştirmiş olabileceği için ${k} öğrencilerinin kazanım analizi kesin değildir. Gerçek ${k} sırasını Sorular bölümünden girin${k === 'B' ? ' ya da “Kitapçıkla A / B eşleştir” ile kitapçık PDF’inden doğrulayın' : ''}.`}
                   >
-                    B sırası tahmini
+                    {k} sırası tahmini
                   </span>
-                )}
+                ))}
                 <input
                   className="ui-input py-1 text-xs font-mono tracking-widest flex-1 min-w-48 uppercase"
                   placeholder={`A kitapçığı cevapları (${s.count} harf), örn. CDCDCCAB…`}
@@ -587,7 +581,7 @@ export const AnahtarEditor: React.FC<{
                         n.delete(s.key);
                         return n;
                       });
-                      setSubject(s.key, questionsFromKeyString(ks, s.count, v, list));
+                      setSubject(s.key, questionsFromKeyString(ks, s.count, v, list).map((q) => tahminSil(q, 'B'))); // Aşama 658
                     } else if (v === 'custom') {
                       // Aşama 62: soru soru B numarası (mevcut numaralar korunur, eksikler A ile aynı doldurulur)
                       setCustomB((cur) => new Set(cur).add(s.key));
@@ -676,7 +670,7 @@ export const AnahtarEditor: React.FC<{
                                   n.delete(s.key);
                                   return n;
                                 });
-                                setSubject(s.key, questionsFromKeyString(ks, s.count, bCheck.fitsReverse ? 'reverse' : 'same', list));
+                                setSubject(s.key, questionsFromKeyString(ks, s.count, bCheck.fitsReverse ? 'reverse' : 'same', list).map((q) => tahminSil(q, 'B'))); // Aşama 658
                               }}
                             >
                               Harfler "{bCheck.fitsReverse ? "A'nın tersi" : 'A ile aynı sıra'}" kuralına uyuyor: uygula
@@ -724,7 +718,8 @@ export const AnahtarEditor: React.FC<{
                           }
                           setSubject(
                             s.key,
-                            Array.from({ length: s.count }, (_, i) => ({ ...(list.find((q) => q.no === i + 1) || { no: i + 1, answer: '' }), [alan]: r.bNos[i] }))
+                            // Aşama 658: harflerden kurulduysa tahmini olarak işaretlenir
+                            Array.from({ length: s.count }, (_, i) => D.siraUygula(list.find((q) => q.no === i + 1) || { no: i + 1, answer: '' }, k, r.bNos[i], r.mode === 'harf'))
                           );
                           setEkTools((m) => ({
                             ...m,
@@ -735,7 +730,7 @@ export const AnahtarEditor: React.FC<{
                           setSubject(
                             s.key,
                             list.map((q) => {
-                              const n = { ...q };
+                              const n = { ...tahminSil(q, k) }; // Aşama 658
                               delete n[alan];
                               return n;
                             })

@@ -3,7 +3,7 @@
 // FMT varsa sistem önce FMT ile okur; uyan format yoksa bu çözümleme önerilir.
 //
 //  1) Her sütunun istatistiği çıkarılır (rakam, A-E, diğer harf, boşluk, kaç farklı değer).
-//  2) Baş kısım: sınıf (tek rakam, hemen arkasında şube harfi), şube, kitapçık (yalnız A/B), rakam öbekleri
+//  2) Baş kısım: sınıf (tek rakam, hemen arkasında şube harfi), şube, kitapçık (A-D), rakam öbekleri
 //     (11 hane TC, diğeri öğrenci no; okul kodu ve oturum gibi her satırda aynı olan sütunlar atlanır), ad soyad.
 //  3) Cevaplar: dersler soru sayılarıyla bilinen yerleşimlerle (eşit kutu 10/15/20/25/30/40 ya da soru sayısı
 //     kadar, birkaç ders sırası, sözel/sayısal ayrı dosya) denenir; cevap harflerini en iyi açıklayan seçilir.
@@ -124,13 +124,13 @@ export function otomatikAlanlar(text: string, subjects: ExamSubject[], grade = '
     if (e > gradeCol) put('section', gradeCol + 1, e, 'Şube');
   } else notlar.push('Sınıf sütunu bulunamadı.');
 
-  // --- kitapçık: yalnız A/B, çoğu satırda dolu
+  // --- kitapçık: A-D (Aşama 658: 4 kitapçıklı denemede C/D de; eskiden yalnız A/B), çoğu satırda dolu
   let bookCol = -1;
   let bookFill = 0;
   for (let c = 0; c <= Math.min(headEnd + 2, len - 1); c++) {
     if (taken[c]) continue;
     const s = cols[c];
-    const ab = (s.vals.get('A') || 0) + (s.vals.get('B') || 0);
+    const ab = ['A', 'B', 'C', 'D'].reduce((t, h) => t + (s.vals.get(h) || 0), 0);
     if (s.fill >= n * 0.7 && ab >= s.fill * 0.95 && s.vals.size >= 2 && s.fill > bookFill) {
       bookFill = s.fill;
       bookCol = c;

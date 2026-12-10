@@ -1,6 +1,6 @@
 // Deneme sihirbazı: sayfanın bütün durumu ve işlemleri (Aşama 363). Görünüm parçaları bunu useSihirbazBaglam() ile okur.
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { keyBProblems } from '../../../lib/deneme/bKitapcik';
+import { keyBProblems, kitapSiraKontrolu, siraOnayiGerekir } from '../../../lib/deneme/bKitapcik';
 import { ayniOkuma, bitisikMi, checkFields, decodeOptikFile, formatFitsTxt, parseFmt, parseTxt, shiftFields, suggestShift, type OptikField, type OptikRow, type TxtParseResult } from '../../../lib/deneme/optik';
 import { otomatikAlanlar } from '../../../lib/deneme/optikOtomatik';
 import { HAZIR_FORMATLAR, hazirMi } from '../../../lib/deneme/hazirFormatlar';
@@ -817,12 +817,18 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
         },
       });
     }
-    return { list, guessed, active };
+    // Aşama 658: B / C / D kitapçıklı öğrencisi olan derslerde kitapçık sırasının nereden geldiği (kayıttan önce gösterilir)
+    const kitapSira = kitapSiraKontrolu(list, active, qs);
+    return { list, guessed, active, kitapSira, onayGerekir: siraOnayiGerekir(kitapSira) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, matches, questions, scoring.perWeighted, scoring.wrongPerCorrect]);
+  // Aşama 658: öğretmen kitapçık sırasını kontrol ettiğini işaretlemeden sonuçlar kaydedilmez (anahtar değişince sıfırlanır)
+  const [siraOnay, setSiraOnay] = useState(false);
+  useEffect(() => setSiraOnay(false), [questions]);
 
   const doSave = async () => {
     if (!computed || saving) return;
+    if (computed.onayGerekir && !siraOnay) return setError('Kayıttan önce kitapçık sırasını kontrol edip onay kutusunu işaretleyin.');
     setSaving(true);
     setError(null);
     try {
@@ -1128,6 +1134,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     pendingCount,
     confirmSuggestions,
     computed,
+    siraOnay,
+    setSiraOnay,
     doSave,
     shownMatches,
     otherRowsOf,

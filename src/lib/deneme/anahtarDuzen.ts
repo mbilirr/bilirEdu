@@ -13,7 +13,7 @@
 //    gibi); yalnızca soru bazlı analizde aynı cevaplı sorular yer değiştirmiş olabilir ("tahmini" işaretlenir).
 // Aşama 336: C ve D kitapçığı (4 kitapçıklı denemeler) B ile aynı yolla okunur ve eşlenir (cNo / dNo).
 // ============================================================================
-import { NO_ALANI, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject, type Kitapcik } from './lgs';
+import { NO_ALANI, tahminSil, type EkKitapcik, type ExamQuestion, type ExamQuestions, type ExamSubject, type Kitapcik } from './lgs';
 import { foldTr, guessSubjectKey } from './optik';
 
 /** Konumlu hücre: t = metin, x = yatay orta nokta (Excel: sütun no, PDF: nokta) */
@@ -268,6 +268,16 @@ export function inferBMap(aKey: string, bKey: string): { mode: BMode; bNos: numb
   return { mode: 'harf', bNos };
 }
 
+/**
+ * Aşama 658: soruya ek kitapçık numarasını yazar. Harflerden kurulduysa (tahmini) numara tahminNo'ya da yazılır;
+ * kesin numarada eski tahmin işareti silinir.
+ */
+export function siraUygula(q: ExamQuestion, kit: EkKitapcik, no: number, tahmini: boolean): ExamQuestion {
+  const n: ExamQuestion = { ...tahminSil(q, kit), [NO_ALANI[kit]]: no };
+  if (tahmini) n.tahminNo = { ...(n.tahminNo || {}), [kit]: no };
+  return n;
+}
+
 /** B cevaplarını sorulara uygular: bNo yazılır; ders başına kullanılan yol döner */
 export function applyBKeys(subjects: ExamSubject[], questions: ExamQuestions, bKeys: Record<string, string>): { questions: ExamQuestions; modes: Record<string, BMode>; warnings: string[] } {
   return applyEkKeys(subjects, questions, bKeys, 'B');
@@ -298,7 +308,7 @@ export function applyEkKeys(
       warnings.push(`${s.name}: ${kit} kitapçığı eşleştirilemedi (${r.reason}). ${kit} sırasını "Sorular" bölümünden girin.`);
       continue;
     }
-    out[s.key] = Array.from({ length: s.count }, (_, i) => ({ ...(list.find((q) => q.no === i + 1) || { no: i + 1, answer: '' }), [alan]: r.bNos[i] }));
+    out[s.key] = Array.from({ length: s.count }, (_, i) => siraUygula(list.find((q) => q.no === i + 1) || { no: i + 1, answer: '' }, kit, r.bNos[i], r.mode === 'harf'));
     if (r.mode === 'harf') harf.push(s.short || s.name);
   }
   const exact = subjects.filter((s) => modes[s.key] === 'same' || modes[s.key] === 'reverse').map((s) => s.short || s.name);

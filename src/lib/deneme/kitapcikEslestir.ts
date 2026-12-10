@@ -11,7 +11,7 @@
 // Yapay zekâ kullanılmaz; öğrenci bilgisi kullanılmaz. Taranmış (resim) PDF'te yazı olmadığı için okunamaz.
 // ============================================================================
 import type { PdfTextItem } from './kitapcik';
-import type { ExamQuestion, ExamSubject } from './lgs';
+import { tahminSil, type ExamQuestion, type ExamSubject } from './lgs';
 
 export interface BookletQuestions {
   /** ders → soru no → metin (normalleştirilmiş kelimeler) */
@@ -353,7 +353,8 @@ export function matchSubject(subject: ExamSubject, list: ExamQuestion[], A: Map<
 /** Eşleşmeyi anahtara uygular (yalnızca bulunan sorular; bulunamayan sorunun B numarası olduğu gibi kalır) */
 export function applyMatch(list: ExamQuestion[], m: SubjectMatch): ExamQuestion[] {
   const by = new Map(m.pairs.filter((p) => p.bNo).map((p) => [p.aNo, p.bNo!]));
-  const next = list.map((q) => (by.has(q.no) ? { ...q, bNo: by.get(q.no)! } : q));
+  // Aşama 658: kitapçıkla eşleşen sırada harf tahmini işareti kalkar
+  const next = list.map((q) => tahminSil(by.has(q.no) ? { ...q, bNo: by.get(q.no)! } : q, 'B'));
   // Bulunamayan sorular eski numarasını koruyunca çakışma olursa boşta kalan numaralar sırayla verilir
   const used = new Set<number>();
   const dup: number[] = [];

@@ -32,6 +32,7 @@ import {
 import { buildKarnePdfParts, downloadKarnePdf, karnePdfBase64, karnePdfBlob, safeFileName, type PdfBlock } from '../../lib/deneme/karnePdf';
 import { callMail, describeMailResult } from '../../lib/mailApi';
 import { fmtScore } from '../../lib/deneme/lgs';
+import { kitapSiraKontrolu, siraRiskli } from '../../lib/deneme/bKitapcik'; // Aşama 658
 import { TUR_NAME, TUR_TITLE, buildStudentKarne, denemeyeGirdi, ogrenciKapsami, tekSayfaKarnesi, type KarneContext, type KarneExtra } from '../../lib/deneme/karneBuilder';
 import { KatilmadigiNot } from './KatilmadigiNot'; // Aşama 502b
 import { downloadClassPdf, downloadClassZip, forEachStudentKarne, type TopluOpts } from '../../lib/deneme/topluKarne';
@@ -627,6 +628,14 @@ export const DenemeKarne: React.FC<{
   const veliEtutRef = useRef<KarneEtut[] | undefined>(undefined);
   const veliEtutBekle = useRef<Promise<void> | null>(null);
   const etutAralik = useMemo(() => karneEtutAraligi(fullExams), [fullExams]);
+  // Aşama 658: kitapçık sırası kesin olmayan denemeler (yalnız bu ekranda uyarı; karneye yazılmaz)
+  const siraRiskliDenemeler = useMemo(
+    () =>
+      fullExams
+        .map((e) => ({ e, rows: kitapSiraKontrolu(results.filter((r) => r.examId === e.id), e.subjects, e.questions).filter(siraRiskli) }))
+        .filter((x) => x.rows.length),
+    [fullExams, results]
+  );
   useEffect(() => {
     setVeliEtutler(undefined);
     veliEtutRef.current = undefined;
@@ -1141,6 +1150,16 @@ export const DenemeKarne: React.FC<{
       </div>
 
       {error && <p role="alert" className="text-sm font-semibold text-danger-fg bg-danger-soft rounded-xl px-3 py-2">{error}</p>}
+      {siraRiskliDenemeler.length > 0 && (
+        <div role="alert" id="karne-kitapcik-sirasi-uyari" className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger-fg space-y-0.5">
+          <p className="font-bold">Bu karnelerde kitapçık sırası kesin olmayan denemeler var: B / C / D kitapçıklı öğrencilerin sonuçları yanlış olabilir.</p>
+          {siraRiskliDenemeler.map(({ e, rows }) => (
+            <p key={e.id}>
+              <b>{e.name}</b>: {rows.map((r) => `${r.subject.short} ${r.kitapcik} (${r.durum === 'girilmedi' ? 'sıra girilmedi' : 'sıra tahmini'})`).join(', ')}. Deneme › Sonuçlar › “Kitapçık sırasını gir” ile düzeltin.
+            </p>
+          ))}
+        </div>
+      )}
       {/* Aşama 628: karne çıktısı B alanında (orman yeşili ve mandalina; yalnız bu alanın içinde) */}
       <div className={ready && scoped.length > 0 && !loading && hasData ? 'karne-b space-y-3' : undefined}>
       {!ready ? (
