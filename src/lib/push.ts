@@ -194,6 +194,12 @@ export function vekilBildir(classId: string, tarih: string, sira: number): void 
   void post({ action: 'vekil-bildir', classId, tarih, sira }).catch(() => undefined);
 }
 
+/** Aşama 655: Yayımla'dan sonra programı değişen sınıfların öğrencilerine bildirim (sessiz; hedefi sunucu SQL'den alır) */
+export function programBildir(classIds: string[]): void {
+  if (!classIds.length) return;
+  void post({ action: 'program-bildir', classIds: classIds.slice(0, 300) }).catch(() => undefined);
+}
+
 /** Aşama 230: idare › geciken ders satırındaki "Hatırlat" (dersin öğretmenine telefon bildirimi; ders başına günde bir kez) */
 export async function dersHatirlat(classId: string, tarih: string, sira: number): Promise<{ ok: boolean; message?: string; error?: string }> {
   const r = await post({ action: 'ders-hatirlat', classId, tarih, sira });

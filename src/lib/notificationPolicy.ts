@@ -6,7 +6,7 @@
 // Sunucudaki kopya: api/_notifyPolicy.js — kategori / kanal listesi iki dosyada AYNI tutulmalıdır.
 // ============================================================================
 
-export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep' | 'iletilemedi' | 'kocluk' | 'yoklama_eksik'; // Aşama 631: yoklama_eksik // Aşama 620: kocluk // Aşama 511: ulaşmayan e-posta · Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
+export type PolicyCategory = 'etut' | 'yoklama' | 'devamsizlik' | 'odev' | 'plan' | 'soru' | 'deneme' | 'mesaj' | 'tebrik' | 'takvim' | 'oyun' | 'veli_iletisim' | 'talep' | 'iletilemedi' | 'kocluk' | 'yoklama_eksik' | 'program'; // Aşama 655: program · Aşama 631: yoklama_eksik // Aşama 620: kocluk // Aşama 511: ulaşmayan e-posta · Aşama 456: talep · Aşama 223: devamsizlik · Aşama 328: takvim · Aşama 385: oyun · Aşama 409: veli iletişimi
 export type PolicyRecipient = 'ogrenci' | 'veli' | 'ogretmen';
 export type PolicyChannel = 'email' | 'push' | 'sms' | 'whatsapp';
 
@@ -151,6 +151,13 @@ export const POLICY_CATEGORIES: {
     hint: 'Koçluk grubundaki öğrenci planda bir görevi "yaptım" işaretleyince ya da soru sayısı girince koçuna anlık telefon bildirimi (bugünkü görev durumu / bugünkü soru sayısı, ders ders)',
     channels: { ogrenci: [], veli: [], ogretmen: ['push'] },
   },
+  // Aşama 655: idare ders programını yayımlayınca programı değişen sınıfların öğrencilerine (vekil ve iptalde gitmez)
+  {
+    id: 'program',
+    label: 'Ders programı',
+    hint: 'İdare ders programını yayımlayınca programı değişen sınıfın öğrencilerine telefon bildirimi (hangi tarihten itibaren geçerli olduğu yazar). Vekil öğretmen ve ders iptalinde gitmez. Varsayılan kapalı.',
+    channels: { ogrenci: ['push'], veli: [], ogretmen: [] },
+  },
 ];
 
 /** Varsayılan: bugüne kadar gönderilen her şey açık, veliye ve SMS / WhatsApp kapalı (davranış değişmez) */
@@ -161,7 +168,7 @@ export function defaultPolicy(): NotificationPolicy {
     for (const r of POLICY_RECIPIENTS) {
       for (const ch of c.channels[r.id]) {
         // Aşama 456: talepte SMS açık, e-posta kapalı başlar · Aşama 631: "Etüt yoklaması alınmadı" da SMS + bildirim açık
-        out[c.id][r.id][ch] = c.id === 'talep' || c.id === 'yoklama_eksik' ? ch === 'sms' || ch === 'push' : r.id !== 'veli' && (ch === 'email' || ch === 'push');
+        out[c.id][r.id][ch] = c.id === 'program' ? false /* Aşama 655: varsayılan kapalı */ : c.id === 'talep' || c.id === 'yoklama_eksik' ? ch === 'sms' || ch === 'push' : r.id !== 'veli' && (ch === 'email' || ch === 'push');
       }
     }
   }

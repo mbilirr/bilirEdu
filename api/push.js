@@ -994,6 +994,46 @@ async function vekilBildir(caller, body, deadline) {
   return { ok: r.sent > 0, ...r };
 }
 
+// Aşama 655: Yayımla'dan sonra programı değişen sınıfların öğrencilerine bildirim (yalnız program değişikliğinde;
+// vekil ve iptalde gitmez). Hedef SQL'den: yalnız idare, yalnız kendi kurumu ve son 15 dakikada gerçekten değişen sınıf.
+// Aynı sınıf ve yürürlük için 10 dakikada bir kez. "Bildirim izinleri › Ders programı › Öğrenci" açılmadıkça gitmez (varsayılan kapalı).
+async function programBildir(caller, body, deadline) {
+  if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca idare.');
+  const ids = Array.isArray(body.classIds) ? [...new Set(body.classIds.map((x) => String(x || '')).filter((x) => x && x.length <= 120))] : [];
+  if (!ids.length) return { ok: true, sent: 0 };
+  if (ids.length > 300) throw new HttpError(400, 'Çok fazla sınıf.');
+  let liste;
+  try {
+    liste = await rest('rpc/ders_program_bildirim_hedef', { token: caller.token, method: 'POST', body: { p_class_ids: ids } });
+  } catch (err) {
+    if (dersYok(err)) return { ok: false, error: 'SQL 655 kurulu değil.' };
+    const m = /:\s*(.+)$/.exec(String(err.message || ''));
+    throw new HttpError(err.status === 403 || err.status === 401 ? 403 : 400, (m && m[1]) || 'Bildirilemedi.');
+  }
+  let out = EMPTY;
+  const dilim = Math.floor(Date.now() / 600000);
+  for (const c of Array.isArray(liste) ? liste : []) {
+    if (deadline && Date.now() > deadline) break;
+    const stu = await studentAuthIds(Array.isArray(c && c.ogrenci_ids) ? c.ogrenci_ids.map(String) : []);
+    if (!stu.length) continue;
+    const t = /^\d{4}-\d{2}-\d{2}$/.test(String(c.yururluk || '')) ? String(c.yururluk) : '';
+    let ne = 'Ders programın güncellendi.';
+    if (t) {
+      const [y, a, g] = t.split('-').map(Number);
+      ne = `${new Date(Date.UTC(y, a - 1, g)).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} tarihinden itibaren yeni ders programın geçerli.`;
+    }
+    out = addOut(
+      out,
+      await sendToUsers(
+        stu,
+        { title: 'Ders programın değişti', body: `${clip(String(c.class_ad || ''), 40)} · ${ne}`, url: '/#/student/grades', tag: `program-${c.class_id}` },
+        { dedupe: `program:${c.class_id}|${t}|${dilim}`, deadline, policy: ['program', 'ogrenci'] }
+      )
+    );
+  }
+  return { ok: true, ...out };
+}
+
 // Aşama 409: VELİ İLETİŞİMİ — tekrar arama günü (08:30'dan sonra, öğretmene günde bir bildirim) ve yeni yönlendirme
 // (idare / rehberlik). Taramalar kaydı işaretler (iki kez gitmez); dondurulmuş ve bölümü kapalı kurum SQL'de atlanır.
 // Bildirimde öğrenci adı ve not yok. "Bildirim izinleri › Veli iletişimi" kapalıysa gitmez. SQL 409 yoksa sessizce geçer.
@@ -1570,6 +1610,9 @@ export default async function handler(req, res) {
         break;
       case 'vekil-bildir': // Aşama 652
         result = await vekilBildir(caller, body, deadline);
+        break;
+      case 'program-bildir': // Aşama 655
+        result = await programBildir(caller, body, deadline);
         break;
       default:
         throw new HttpError(400, 'Bilinmeyen işlem.');

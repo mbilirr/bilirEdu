@@ -23,6 +23,7 @@ const CHANNELS = {
   talep: { ogrenci: [], veli: [], ogretmen: ['email', 'push', 'sms'] }, // Aşama 456: talep (yeni, karar, teslim) · Aşama 486: anlık bildirim + hatırlatma
   kocluk: { ogrenci: [], veli: [], ogretmen: ['push'] },
   yoklama_eksik: { ogrenci: [], veli: [], ogretmen: ['push', 'sms'] }, // Aşama 631: etüt yoklaması alınmadı → etüdün öğretmenine (SMS varsayılan açık) // Aşama 620: koçluk öğrencisi görev yaptı / soru girdi → koçuna anlık
+  program: { ogrenci: ['push'], veli: [], ogretmen: [] }, // Aşama 655: ders programı yayımlanınca öğrenciye (varsayılan KAPALI)
 };
 
 /** E-posta olayı → kategori. Listede olmayanlar (hesap bilgisi, deneme e-postası) her zaman gönderilir. */
@@ -67,6 +68,7 @@ export const MAIL_EVENT_CATEGORY = {
 };
 
 function defaultValue(cat, rec, ch) {
+  if (cat === 'program') return false; // Aşama 655: idare Bildirim izinleri'nden açar
   if (cat === 'talep' || cat === 'yoklama_eksik') return ch === 'sms' || ch === 'push'; // Aşama 631: yoklama_eksik // Aşama 456: talepte SMS açık, e-posta kapalı başlar · Aşama 486: anlık bildirim de açık (ücretsiz)
   return rec !== 'veli' && (ch === 'email' || ch === 'push');
 }

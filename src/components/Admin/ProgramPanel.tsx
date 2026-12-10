@@ -28,6 +28,7 @@ import {
 } from '../../services/dersService';
 import { lazyNamed } from '../../lib/lazyLoad';
 import { appConfirm } from '../../lib/appDialog'; // Aşama 653
+import { programBildir } from '../../lib/push'; // Aşama 655
 import { tabloYazdir, YazdirTablo } from '../../lib/tabloYazdir';
 import { basHarf, dersKisa } from '../../lib/dersKisa'; // Aşama 240: ortak kısaltma yardımcıları
 import { taslakUygula, type OrtakBul } from '../../lib/dersProgramTaslak'; // Aşama 643: taslak kuralı ortak dosyada (testli)
@@ -89,6 +90,17 @@ const TUR_ACIKLAMA: Record<DersTuru, string> = {
   normal: 'Derse yazılı öğretmenler bu saate birlikte girer. "Birlikte girer" kapalı derste girecek öğretmeni seçin.',
   grup: 'Sınıf bu saatte gruplara bölünür. Girecek öğretmenleri seçin (en çok 4).',
   soru_cozum: 'Soru çözüm saati. Girecek öğretmenleri seçin (en çok 4).',
+};
+
+// Aşama 655: taslaktaki işlemlerin dokunduğu sınıflar (öğretmen görünümünde boşaltılan hücrenin eski sınıfı da)
+const degisenSiniflar = (islemler: ProgramIslem[], kayitli: ProgramSatiri[]): string[] => {
+  const s = new Set<string>();
+  for (const i of islemler) {
+    if (i.classId) s.add(i.classId);
+    if (i.tur === 'ogretmen')
+      for (const p of kayitli) if (p.teacherId === i.teacherId && p.gun === i.gun && p.sira === i.sira) s.add(p.classId);
+  }
+  return [...s];
 };
 
 export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> = ({ kurumId, classes }) => {
@@ -238,6 +250,8 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
     setKBilgi(null);
     try {
       await programYayimla(taslak, yururluk);
+      // Aşama 655: programı değişen sınıfların öğrencilerine bildirim (sunucu gerçekten değişen sınıfı ayrıca denetler)
+      programBildir(degisenSiniflar(taslak, kayitli));
       await yukle();
       setTaslak([]);
       setSakli(null);
