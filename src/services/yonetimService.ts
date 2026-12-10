@@ -36,3 +36,37 @@ export function etkiSatirlari(o: EtkiOzeti | null): string[] {
     .filter((k) => (o[k] || 0) > 0)
     .map((k) => `${o[k].toLocaleString('tr-TR')} ${ETIKET[k]}`);
 }
+
+// ============================================================================
+// Aşama 663: "Bu kişi ne görür?" — kişinin KAYITLI yetkileriyle veritabanının kendi kuralları (sql/663 yetki_onizle)
+// İşlev kurulu değilse ya da okunamazsa hata metni döner; pencere sekmesi bunu yazar.
+// ============================================================================
+export type YetkiOnizleme = {
+  giris: boolean;
+  durum: string;
+  rollerAcik: boolean;
+  idare: boolean;
+  roller: string[];
+  bolumler: Record<string, boolean>;
+  kurumKapali: string[];
+  izinler: Record<string, 'allow' | 'deny' | null>;
+};
+
+export async function yetkiOnizle(teacherId: string): Promise<YetkiOnizleme | string> {
+  const { data, error } = await supabase.rpc('yetki_onizle', { p_teacher_id: teacherId });
+  if (error) {
+    if (error.code === 'PGRST202' || /yetki_onizle/.test(error.message || '')) return 'Önizleme kurulu değil (sql/663).';
+    return error.message || 'Önizleme okunamadı.';
+  }
+  const d = (data || {}) as Record<string, any>;
+  return {
+    giris: !!d.giris,
+    durum: String(d.durum || ''),
+    rollerAcik: !!d.roller_acik,
+    idare: !!d.idare,
+    roller: Array.isArray(d.roller) ? d.roller : [],
+    bolumler: d.bolumler && typeof d.bolumler === 'object' ? d.bolumler : {},
+    kurumKapali: Array.isArray(d.kurum_kapali) ? d.kurum_kapali : [],
+    izinler: d.izinler && typeof d.izinler === 'object' ? d.izinler : {},
+  };
+}

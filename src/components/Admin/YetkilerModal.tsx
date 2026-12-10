@@ -35,6 +35,7 @@ import {
 import { secimCls } from './GradeTicks'; // Aşama 459: düzey seçimi ortak seçim etiketiyle
 import { gradeOptionsFrom } from '../../lib/teacherGrades';
 import { duzeyYazi } from '../../lib/takipKapsami';
+import { yetkiOnizle, type YetkiOnizleme } from '../../services/yonetimService'; // Aşama 663
 
 // ============================================================================
 // Aşama 143: YETKİLER PENCERESİ — bir kişinin unvanı (rolü), bölümleri ve işlem izinleri tek yerde.
@@ -56,7 +57,7 @@ const MODE_OPTS: Array<{ mode: SectionMode; label: string }> = [
 // Aşama 146: Kullanıcı Bilgileri penceresi (z-(--z-pencere)) ve bildirim (z-(--z-bildirim)) üstünde açılır
 const YETKI_LAYER = 'z-(--z-pencere-ust)';
 
-export type YetkiTab = 'unvan' | 'bolum' | 'islem';
+export type YetkiTab = 'unvan' | 'bolum' | 'islem' | 'onizle'; // Aşama 663: onizle = Ne görür?
 type RoleSettings = { rehberlik_ogrenci_ekle?: boolean; olcme_ogrenci_ekle?: boolean } | null;
 
 // Aşama 98: rol yetkileri kapalıyken verilen rol ve izinler uygulanmaz
@@ -172,6 +173,80 @@ const AlanRow: React.FC<{ alan: IdareAlan; label: string; hint: string; kapali: 
     </span>
   </li>
 );
+
+// Aşama 663: "Bu kişi ne görür?" — KAYITLI duruma göre, veritabanının kendi kurallarıyla (sql/663). Yalnız okur.
+const DURUM_YAZI: Record<string, string> = { suspended: 'askıda', pending: 'onay bekliyor', rejected: 'reddedildi' };
+const OnizlemeSekmesi: React.FC<{ teacherId: string; roleSettings: RoleSettings; degisti: boolean }> = ({ teacherId, roleSettings, degisti }) => {
+  const [o, setO] = useState<YetkiOnizleme | string | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    yetkiOnizle(teacherId)
+      .then((r) => !iptal && setO(r))
+      .catch(() => !iptal && setO('Önizleme okunamadı.'));
+    return () => {
+      iptal = true;
+    };
+  }, [teacherId]);
+  if (o === null)
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-muted" id="yetkiler-onizle-yukleniyor">
+        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Okunuyor…
+      </p>
+    );
+  if (typeof o === 'string')
+    return (
+      <p role="alert" className="text-xs font-semibold text-danger-fg" id="yetkiler-onizle-hata">
+        {o}
+      </p>
+    );
+  const not = (metin: string, id: string) => (
+    <p className="flex items-start gap-1.5 rounded-lg bg-warning-soft text-warning-fg px-2.5 py-1.5 text-xs font-semibold" id={id}>
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+      <span>{metin}</span>
+    </p>
+  );
+  if (!o.giris)
+    return not(
+      o.durum && o.durum !== 'approved' ? `Hesap ${DURUM_YAZI[o.durum] || o.durum}: sisteme giremez.` : 'Giriş hesabı yok: sisteme giremez.',
+      'yetkiler-onizle-giris'
+    );
+  const satir = (key: string, label: string, acik: boolean, neden: string, [evet, hayir] = ['Görür', 'Görmez']) => (
+    <li key={key} className="flex items-center gap-2 px-2.5 py-1.5" data-onizle={key}>
+      <span className="flex-1 min-w-0 text-xs font-semibold text-fg truncate">{label}</span>
+      <span className={cx('text-xs shrink-0', acik ? 'text-success-fg font-semibold' : 'text-subtle')}>
+        {acik ? evet : hayir}
+        {neden && <span className="text-muted font-normal"> · {neden}</span>}
+      </span>
+    </li>
+  );
+  return (
+    <div className="space-y-2.5" id="yetkiler-onizle">
+      <p className="text-xs text-muted flex items-center gap-1">
+        <span>{o.idare ? 'İdare: bütün bölüm ve işlemler açık.' : o.roller.length ? `Unvan: ${sortRoles(o.roller as TeacherRole[]).map(roleLabel).join(', ')}` : 'Kayıtlı unvanı yok.'}</span>
+        <InfoTip text="Kişinin kayıtlı unvanı, kişiye özel izinleri, kurumun açık bölümleri ve rol yetkileri birlikte hesaplanır; sunucu da aynı kuralı uygular." />
+      </p>
+      {degisti && not("Kaydedilmemiş değişiklik var; bu liste kayıtlı duruma göredir. Kaydet'ten sonra yeniden açın.", 'yetkiler-onizle-kaydedilmedi')}
+      <p className="ui-eyebrow">Bölümler</p>
+      <ul className="rounded-lg border border-line divide-y divide-line" aria-label="Görebildiği bölümler">
+        {SECTION_DEFS.map((d) =>
+          satir(d.key, d.label, !!o.bolumler[d.key], o.kurumKapali.includes(d.key) ? 'kurumda kapalı' : '')
+        )}
+      </ul>
+      <p className="ui-eyebrow">İşlemler</p>
+      {!o.rollerAcik && !o.idare ? (
+        <p className="text-xs text-muted" id="yetkiler-onizle-roller-kapali">Rol yetkileri kapalı: işlemlerde kurumun genel ayarı geçerlidir.</p>
+      ) : (
+        <ul className="rounded-lg border border-line divide-y divide-line" aria-label="Yapabildiği işlemler">
+          {PERM_DEFS.map((d) => {
+            const m = o.izinler[d.key];
+            const acik = o.idare || (m ? m === 'allow' : roleOpensPerm(o.roller, d.key, roleSettings) === true);
+            return satir(PERM_PREFIX + d.key, d.label, acik, o.idare ? '' : m ? 'özel izin' : 'unvanından', ['Yapar', 'Yapamaz']);
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 export const YetkilerModal: React.FC<{
   teacher: Teacher;
@@ -355,6 +430,7 @@ export const YetkilerModal: React.FC<{
               ['unvan', 'Unvan', sel.length],
               ['bolum', 'Bölümler', secCount],
               ['islem', 'İşlemler', permCount],
+              ['onizle', 'Ne görür?', 0],
             ] as Array<[YetkiTab, string, number]>
           ).map(([k, label, n]) => (
             <button
@@ -559,6 +635,8 @@ export const YetkilerModal: React.FC<{
             </ul>
           </>
         )}
+
+        {tab === 'onizle' && <OnizlemeSekmesi teacherId={teacher.id} roleSettings={roleSettings} degisti={changed} />}
 
         {error && (
           <p role="alert" className="text-xs font-semibold text-danger-fg">
