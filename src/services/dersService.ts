@@ -1415,3 +1415,30 @@ export async function programDenetimi(): Promise<ProgramDenetimi> {
       })),
   };
 }
+
+// ---------------------------------------------------------------- Aşama 656: öğretmen takvim aboneliği (iCal)
+const SQL_EKSIK_656 = "Takvim bağlantısı veritabanında henüz kurulu değil. Supabase SQL Editor'de 656 numaralı SQL dosyasını çalıştırın.";
+const rpc656 = async <T = any>(fn: string, args?: Record<string, unknown>): Promise<T> => {
+  try {
+    return await rpc<T>(fn, args);
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_656) : e;
+  }
+};
+export interface TakvimDurumu {
+  acik: boolean;
+  sonOkuma: string | null; // telefon takvimi en son ne zaman çekti
+}
+export async function takvimDurumu(): Promise<TakvimDurumu> {
+  const r = await rpc656<any>('ders_ical_durum');
+  return { acik: r?.acik === true, sonOkuma: r?.son_okuma ? String(r.son_okuma) : null };
+}
+/** Gizli abonelik adresi (yenile = eski adres çalışmaz olur) */
+export async function takvimBaglantisi(yenile = false): Promise<string> {
+  const a = String((await rpc656<string>('ders_ical_anahtarim', { p_yenile: yenile })) || '');
+  if (!/^[0-9a-f]{64}$/.test(a)) throw new Error('Takvim bağlantısı alınamadı.');
+  return `${window.location.origin}/api/mail?ical=${a}`;
+}
+export async function takvimKapat(): Promise<void> {
+  await rpc656('ders_ical_kapat');
+}

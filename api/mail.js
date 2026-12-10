@@ -4315,6 +4315,70 @@ async function actionRandevuTercih(body) {
   return { ok: true, ...r };
 }
 // Aşama 474: "Takvime ekle" — yalnız randevusu olan geçerli bağlantıya; dondurulmuş / kapalı kurumda verilmez (sayfa kuralı)
+// Aşama 656: ÖĞRETMEN DERS PROGRAMI TAKVİMİ (iCal aboneliği). Anahtar 64 karakterlik gizli değerdir (SQL 656);
+// öğretmen Derslerim'den yeniler ya da kapatır. Geçen haftadan 8 hafta ilerisine dersler (tatil yok, vekil girdiği
+// ders var, yerine vekil giren ders yok). Yalnız gün, saat, sınıf ve ders; öğrenci adı YOK. Dondurulmuş kurumda kapalı.
+const icalKac = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').replace(/[\;,]/g, (c) => `\\${c}`).slice(0, 200);
+function icalKatla(l) {
+  const out = [];
+  let cur = '';
+  for (const ch of l) {
+    if (Buffer.byteLength(cur + ch) > 73) {
+      out.push(cur);
+      cur = ' ' + ch;
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+export function dersIcalMetni(t, simdi = new Date()) {
+  const z = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  // Türkiye saati sabit UTC+3 (yaz saati yok)
+  const an = (tarih, ss) => {
+    const [y, a, g] = String(tarih).slice(0, 10).split('-').map(Number);
+    const [h, m] = String(ss).split(':').map(Number);
+    return new Date(Date.UTC(y, a - 1, g, h - 3, m || 0, 0));
+  };
+  const kurum = String((t && t.kurum) || 'Okul').slice(0, 80);
+  const satir = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//biliredu//ders programi//TR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    `X-WR-CALNAME:${icalKac(`Derslerim · ${kurum}`)}`, 'X-WR-TIMEZONE:Europe/Istanbul',
+    'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H',
+  ];
+  for (const d of Array.isArray(t && t.dersler) ? t.dersler : []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.tarih || '')) || !/^\d{1,2}:\d{2}$/.test(String(d.bas || '')) || !/^\d{1,2}:\d{2}$/.test(String(d.bit || ''))) continue;
+    const ad = `${d.sira}. ders · ${d.sinif || ''} · ${d.ders || ''}${d.vekil ? ' (vekil)' : ''}`;
+    satir.push(
+      'BEGIN:VEVENT',
+      `UID:ders-${d.tarih}-${d.sira}-${String(d.class_id || '').replace(/[^A-Za-z0-9_-]/g, '')}@biliredu.com`,
+      `DTSTAMP:${z(simdi)}`,
+      `DTSTART:${z(an(d.tarih, d.bas))}`,
+      `DTEND:${z(an(d.tarih, d.bit))}`,
+      `SUMMARY:${icalKac(ad)}`,
+      `LOCATION:${icalKac(kurum)}`,
+      'TRANSP:OPAQUE',
+      'END:VEVENT'
+    );
+  }
+  satir.push('END:VCALENDAR');
+  return satir.map(icalKatla).join('\r\n') + '\r\n';
+}
+async function dersIcalAc(req, res, anahtar) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!/^[0-9a-f]{64}$/.test(anahtar)) return res.status(404).send('Takvim bağlantısı geçersiz.');
+  let t;
+  try {
+    t = await rest('rpc/ders_ical_takvim', { token: 'service', method: 'POST', body: { p_anahtar: anahtar } });
+  } catch {
+    return res.status(503).send('Takvim şu an hazırlanamadı.');
+  }
+  if (!t || typeof t !== 'object') return res.status(404).send('Takvim bağlantısı kapatılmış ya da yenilenmiş. Derslerim sayfasından yeni bağlantıyı alın.');
+  if (await dondurma.kurumDondurulmus(okuServis, t.kurum_id)) return res.status(410).send(dondurma.DONDURMA_SAYFA_YAZI); // Aşama 368
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'inline; filename="derslerim.ics"');
+  return res.status(200).send(dersIcalMetni(t));
+}
 async function randevuIcsAc(req, res, token) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'private, no-store');
@@ -8442,6 +8506,9 @@ export default async function handler(req, res) {
       // Aşama 474: randevu "Takvime ekle" dosyası (/api/mail?ics=<bağlantı>; giriş gerektirmez, imza denetlenir)
       const randIcs = (req.query && req.query.ics) || new URL(req.url, 'http://x').searchParams.get('ics');
       if (randIcs) return await randevuIcsAc(req, res, String(randIcs));
+      // Aşama 656: öğretmenin ders programı takvim aboneliği (/api/mail?ical=<gizli anahtar>; giriş gerektirmez)
+      const dersIcal = (req.query && req.query.ical) || new URL(req.url, 'http://x').searchParams.get('ical');
+      if (dersIcal) return await dersIcalAc(req, res, String(dersIcal));
       const task = (req.query && req.query.task) || new URL(req.url, 'http://x').searchParams.get('task');
       const isCron = /vercel-cron/i.test(String(req.headers['user-agent'] || ''));
       if (task !== 'reminders' && task !== 'etut-reminders' && task !== 'etut-veli-sms' && !isCron) return res.status(200).json({ ok: true, service: 'mail' });

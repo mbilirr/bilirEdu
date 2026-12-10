@@ -7,6 +7,7 @@ import { lazyNamed } from '../../lib/lazyLoad';
 import { useQuickFocus, setQuickFocus } from '../../lib/quickFocus';
 import { AttendanceRecord, ClassGroup, GradeRecord, Student } from '../../types';
 import { DersProgramim } from './DersProgramim';
+import { TakvimAboneligi } from './TakvimAboneligi'; // Aşama 656
 import { GecmisYillarSeridi } from '../Common/GecmisYillarSeridi'; // Aşama 639
 import { dataService } from '../../services/dataService';
 
@@ -97,7 +98,11 @@ export const DerslerSayfasi: React.FC<{
           {dataService.idareAlan('ders') && <VekilMasasi />}
         </Suspense>
       ) : bolum === 'program' ? (
-        <DersProgramim />
+        <>
+          <DersProgramim />
+          {/* Aşama 656: yalnız öğretmen — derslerini telefon takvimine abone eder */}
+          <TakvimAboneligi />
+        </>
       ) : (
         <>
           {/* Aşama 639: eski eğitim yılının not ve yoklamaları (varsa) */}
