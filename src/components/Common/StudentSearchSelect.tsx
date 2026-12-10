@@ -10,6 +10,8 @@ import type { Student } from '../../types';
 //  * Yön tuşları + Enter ile seçilir, Esc ile kapanır. Liste sayfanın üstünde (portal) açılır;
 //    pencere (modal) ya da kaydırma alanı tarafından kesilmez.
 //  * value / onChange düz <select> ile aynıdır (boş metin = seçim yok).
+//  * Aşama 671: isteğe bağlı ÇOKLU SEÇİM (isaretli + onIsaretliChange): her satırın solunda tik kutusu; tik liste
+//    açıkken birden çok öğrenci işaretler, ada tıklamak eskisi gibi tek öğrenciyi seçer. Altta sayı + işlem (isaretliIslem).
 // ============================================================================
 
 const MAX_SHOWN = 80;
@@ -38,7 +40,19 @@ export const StudentSearchSelect: React.FC<{
   showClass?: boolean;
   className?: string; // düğmenin görünümü (sayfadaki diğer kutularla aynı olsun diye)
   ariaLabel?: string;
-}> = ({ id, students, value, onChange, placeholder = 'Öğrenci seçin', clearLabel, disabled, showClass = true, className, ariaLabel }) => {
+  /** Aşama 671: tikli öğrenciler (verilirse satırlarda tik kutusu çıkar) */
+  isaretli?: string[];
+  onIsaretliChange?: (ids: string[]) => void;
+  /** Aşama 671: tikli öğrenci varken listenin altında gösterilecek işlem (kapat: listeyi kapatır) */
+  isaretliIslem?: (ids: string[], kapat: () => void) => React.ReactNode;
+}> = ({ id, students, value, onChange, placeholder = 'Öğrenci seçin', clearLabel, disabled, showClass = true, className, ariaLabel, isaretli, onIsaretliChange, isaretliIslem }) => {
+  const coklu = !!onIsaretliChange;
+  const tikli = useMemo(() => new Set(isaretli || []), [isaretli]);
+  const tikle = (sid: string) => {
+    if (!onIsaretliChange) return;
+    const list = isaretli || [];
+    onIsaretliChange(tikli.has(sid) ? list.filter((x) => x !== sid) : [...list, sid]);
+  };
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
@@ -199,29 +213,69 @@ export const StudentSearchSelect: React.FC<{
               />
             </div>
             <div ref={listRef} role="listbox" className="max-h-72 overflow-y-auto py-1">
-              {shown.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="option"
-                  data-i={i}
-                  aria-selected={s.id === value}
-                  onMouseEnter={() => setActive(i)}
-                  onClick={() => pick(s.id)}
-                  className={cx(
-                    'w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 transition-colors cursor-pointer',
-                    i === active ? 'bg-brand-soft text-fg' : 'text-fg-2 hover:bg-surface-2',
-                    s.id === value && 'font-semibold'
-                  )}
-                >
-                  <span className="tabular-nums text-muted w-16 shrink-0 text-xs">{s.studentNumber ? `No ${s.studentNumber}` : '—'}</span>
-                  <span className="truncate flex-1">{s.name}</span>
-                  {showClass && <span className="text-muted shrink-0 text-xs">{s.className || 'sınıfsız'}</span>}
-                </button>
-              ))}
+              {shown.map((s, i) =>
+                // Aşama 671: tik kutusu yalnız çoklu seçim verilen yerde; diğer 13 kullanımda satır eskisiyle birebir aynı
+                coklu ? (
+                  <div key={s.id} className={cx('flex items-center', i === active ? 'bg-brand-soft' : 'hover:bg-surface-2')} onMouseEnter={() => setActive(i)}>
+                    <input
+                      type="checkbox"
+                      checked={tikli.has(s.id)}
+                      onChange={() => tikle(s.id)}
+                      aria-label={`${s.name} öğrencisini işaretle`}
+                      data-ogrenci-tik={s.id}
+                      className="ml-3 w-4 h-4 shrink-0 cursor-pointer accent-[var(--color-brand)]"
+                    />
+                    <button
+                      type="button"
+                      role="option"
+                      data-i={i}
+                      aria-selected={s.id === value}
+                      onClick={() => pick(s.id)}
+                      className={cx(
+                        'flex-1 min-w-0 text-left px-3 py-1.5 text-sm flex items-center gap-2 transition-colors cursor-pointer',
+                        i === active ? 'text-fg' : 'text-fg-2',
+                        (s.id === value || tikli.has(s.id)) && 'font-semibold'
+                      )}
+                    >
+                      <span className="tabular-nums text-muted w-16 shrink-0 text-xs">{s.studentNumber ? `No ${s.studentNumber}` : '—'}</span>
+                      <span className="truncate flex-1">{s.name}</span>
+                      {showClass && <span className="text-muted shrink-0 text-xs">{s.className || 'sınıfsız'}</span>}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="option"
+                    data-i={i}
+                    aria-selected={s.id === value}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => pick(s.id)}
+                    className={cx(
+                      'w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 transition-colors cursor-pointer',
+                      i === active ? 'bg-brand-soft text-fg' : 'text-fg-2 hover:bg-surface-2',
+                      s.id === value && 'font-semibold'
+                    )}
+                  >
+                    <span className="tabular-nums text-muted w-16 shrink-0 text-xs">{s.studentNumber ? `No ${s.studentNumber}` : '—'}</span>
+                    <span className="truncate flex-1">{s.name}</span>
+                    {showClass && <span className="text-muted shrink-0 text-xs">{s.className || 'sınıfsız'}</span>}
+                  </button>
+                )
+              )}
               {!shown.length && <p className="px-3 py-3 text-xs text-subtle">{students.length ? 'Öğrenci bulunamadı.' : 'Listede öğrenci yok.'}</p>}
               {more > 0 && <p className="px-3 py-1.5 text-xs text-muted">… {more} öğrenci daha. Aramayı daraltın.</p>}
             </div>
+            {coklu && tikli.size > 0 && (
+              <div className="border-t border-line px-3 py-2 flex items-center gap-3" id={id ? `${id}-tikli` : undefined}>
+                <span className="text-xs font-semibold text-fg tabular-nums">{tikli.size} öğrenci seçili</span>
+                <button type="button" className="ui-link text-xs" onClick={() => onIsaretliChange?.([])}>
+                  Temizle
+                </button>
+                <span className="flex-1" />
+                {isaretliIslem?.(isaretli || [], () => setOpen(false))}
+              </div>
+            )}
             {clearLabel && value && (
               <div className="border-t border-line p-1.5">
                 <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm w-full" onClick={() => pick('')}>

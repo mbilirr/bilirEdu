@@ -131,6 +131,8 @@ const TargetFormContent: React.FC<Props> = ({
   const [kind, setKind] = useState<'student' | 'class'>(initial.kind);
   const [classId, setClassId] = useState(initial.classId);
   const [studentId, setStudentId] = useState(initial.studentId);
+  // Aşama 670: yeni hedefte öğrenci listesinde tik ile birden çok öğrenci; aynı hedef her birine ayrı kayıt olarak verilir
+  const [tikli, setTikli] = useState<string[]>([]);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [daily, setDaily] = useState(initial.daily);
@@ -179,6 +181,13 @@ const TargetFormContent: React.FC<Props> = ({
     () => students.filter((s) => s.classId === classId && !qKapali.stu.has(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     [students, classId, qKapali]
   );
+  const cokluAcik = !isEdit && kind === 'student'; // Aşama 670: tik yalnız yeni öğrenci hedefinde
+  const cokluIds = useMemo(() => (cokluAcik ? tikli.filter((id) => classStudents.some((s) => s.id === id)) : []), [cokluAcik, tikli, classStudents]);
+  const coklu = cokluIds.length >= 2;
+  // çoklu seçimde ders/düzey seçenekleri işaretlenen ilk öğrenciye göre gelir
+  useEffect(() => {
+    if (coklu && !cokluIds.includes(studentId)) setStudentId(cokluIds[0]);
+  }, [coklu, cokluIds, studentId]);
   const hedefKapali = kind === 'class' ? !!classId && qKapali.cls.has(classId) : !!studentId && qKapali.stu.has(studentId);
   const selectedStudent = students.find((s) => s.id === studentId) || null;
   const level = classLevel(kind === 'student' ? classes.find((c) => c.id === selectedStudent?.classId) || selectedClass : selectedClass);
@@ -449,7 +458,8 @@ const TargetFormContent: React.FC<Props> = ({
     const rows = Object.fromEntries(rangeDates.map((d) => [d, String(planDaySum(d))]));
     return Object.values(rows).some((v) => toInt(v) >= 1) ? rows : null;
   };
-  const planFillAllowed = !isEdit && kind === 'student' && !!studentId;
+  // Aşama 670: çoklu öğrencide plandan doldurma ve otomatik kayıt yok (her öğrencinin planı farklı olabilir)
+  const planFillAllowed = !isEdit && kind === 'student' && !!studentId && !coklu;
   const fillFromPlan = () => {
     const rows = planFillRows();
     if (!rows) return false;
@@ -491,7 +501,7 @@ const TargetFormContent: React.FC<Props> = ({
     assignedByTeacherId: editTarget?.assignedByTeacherId,
   };
   const hasTarget = kind === 'student' ? !!studentId : !!classId;
-  const conflict = !isEdit && hasTarget && start && end >= start ? dataService.findQuestionTargetConflict(draft) : null;
+  const conflict = !isEdit && !coklu && hasTarget && start && end >= start ? dataService.findQuestionTargetConflict(draft) : null;
 
   const dirty =
     kind !== initial.kind ||
@@ -581,15 +591,15 @@ const TargetFormContent: React.FC<Props> = ({
   };
   // Aşama 60: öğrenciye gün gün hedef verildiyse o tarihlerdeki gönderilmiş planlar yeniden eşitlenir:
   // aynı derslerin plandan gelen sayıları ayrıca hedef olarak kalmaz (çift sayılmaz), konular plandan gelmeye devam eder
-  const syncPlans = async () => {
-    if (!(kind === 'student' && isCustom && selectedStudent)) return;
+  const syncPlans = async (ogr: Student | null = selectedStudent) => {
+    if (!(kind === 'student' && isCustom && ogr)) return;
     try {
       const isAdmin = dataService.isCurrentUserAdmin();
       const mine = dataService.getMySubjects();
       const can = (x: string) => isAdmin || !mine || mine.includes(x);
-      const sd = dataService.getStudentWeekStartDay(selectedStudent.id);
+      const sd = dataService.getStudentWeekStartDay(ogr.id);
       for (let ws = weekStartOf(start, sd), i = 0; ws <= end && i < 10; ws = addDaysYmd(ws, 7), i++) {
-        await syncSentPlan(selectedStudent, ws, can);
+        await syncSentPlan(ogr, ws, can);
       }
     } catch {
       /* eşitleme yapılamazsa hedef yine kaydedilmiştir; plan değişince tekrar denenir */
@@ -658,6 +668,7 @@ const TargetFormContent: React.FC<Props> = ({
     if (err) return setErrorText(err);
     setErrorText(null);
     setIsSaving(true);
+    if (coklu) return void cokluKaydet();
     try {
       const base = baseRecord();
       const saved = await dataService.saveQuestionTarget(buildToSave());
@@ -667,6 +678,44 @@ const TargetFormContent: React.FC<Props> = ({
       setErrorText(e?.message || 'Hedef kaydedilemedi. Lütfen tekrar deneyin.');
       setIsSaving(false);
     }
+  };
+
+  // Aşama 670: aynı hedef işaretlenen her öğrenciye ayrı kayıt. Aynı tarihlerde o öğrenciye verdiğiniz hedef varsa o
+  // güncellenir (tek öğrencideki kuralla aynı); plandan gelmiş kayıt plan kaydı olarak kalır, sayıları korunur.
+  // Kaydedilemeyen öğrenci (ör. koçluk öğrencisi) listede kalır ve nedeni yazılır; kaydedilenler işaretten düşer.
+  const cokluKaydet = async () => {
+    const hatalar: string[] = [];
+    const tamam: string[] = [];
+    let son: WeeklyQuestionTarget | null = null;
+    for (const id of cokluIds) {
+      const st = students.find((x) => x.id === id);
+      if (!st) continue;
+      try {
+        const tek: WeeklyQuestionTarget = { ...draft, id: undefined, studentId: st.id, studentName: st.name, classId: st.classId || classId, className: st.className || selectedClass?.name };
+        const base = dataService.findQuestionTargetConflict(tek);
+        const toSave: WeeklyQuestionTarget = { ...tek, id: base?.id };
+        if (base?.fromPlan) {
+          toSave.fromPlan = true;
+          if (!notes.trim() && base.notes) toSave.notes = base.notes;
+          toSave.planCountsLocked = true;
+        }
+        const saved = await dataService.saveQuestionTarget(toSave);
+        await syncPlans(st);
+        tamam.push(id);
+        son = saved;
+        const changed = !base || targetSig(base) !== targetSig(saved);
+        if (sendMail && changed && saved.id) void callMail('question-target', { targetId: saved.id, mode: base ? 'updated' : 'new' }).catch(() => undefined);
+      } catch (e: any) {
+        hatalar.push(`${st.name}: ${e?.message || 'kaydedilemedi'}`);
+      }
+    }
+    if (!hatalar.length && son) {
+      onSaved({ target: son, isNew: true, changed: true, sendMail: false }); // e-postalar yukarıda öğrenci başına gönderildi
+      return;
+    }
+    setTikli((l) => l.filter((x) => !tamam.includes(x)));
+    setErrorText(`${tamam.length} öğrenciye hedef verildi; ${hatalar.length} öğrenciye verilemedi. ${hatalar.join(' · ')}`);
+    setIsSaving(false);
   };
 
   // Aşama 53: öğretmenin değiştirdiği sayıları bırakıp plandaki gün gün sayılara geri dön
@@ -710,9 +759,11 @@ const TargetFormContent: React.FC<Props> = ({
       ? selectedClass
         ? `${selectedClass.name} sınıfı (${classStudents.length} öğrenci)`
         : 'Sınıf seçilmedi'
-      : selectedStudent
-        ? selectedStudent.name
-        : 'Öğrenci seçilmedi';
+      : coklu
+        ? `${cokluIds.length} öğrenci`
+        : selectedStudent
+          ? selectedStudent.name
+          : 'Öğrenci seçilmedi';
 
   return (
     <Modal
@@ -822,7 +873,23 @@ const TargetFormContent: React.FC<Props> = ({
                   placeholder={classId ? 'Öğrenci seçin' : 'Önce sınıf seçin'}
                   className={PICKER_CTRL_CLS}
                   showClass={false}
+                  {...(cokluAcik
+                    ? {
+                        isaretli: tikli,
+                        onIsaretliChange: setTikli,
+                        isaretliIslem: (ids: string[], kapat: () => void) => (
+                          <button type="button" id="qt-tikli-tamam" className="ui-btn ui-btn-primary ui-btn-sm" disabled={ids.length < 2} onClick={kapat} title={ids.length < 2 ? 'En az iki öğrenci işaretleyin' : undefined}>
+                            <Users className="w-3.5 h-3.5" /> {ids.length} Öğrenciye Ver
+                          </button>
+                        ),
+                      }
+                    : {})}
                 />
+                {coklu && (
+                  <p className="text-xs text-muted mt-1" id="qt-coklu-ozet" title={cokluIds.map((id) => students.find((x) => x.id === id)?.name || '').join(', ')}>
+                    {cokluIds.length} öğrenci işaretli · hedef her birine ayrı verilir
+                  </p>
+                )}
               </div>
             )}
           </div>

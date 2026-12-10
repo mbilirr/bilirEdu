@@ -18,8 +18,10 @@ const sameSubject = (a?: string | null, b?: string | null) => trLower(normalizeS
  *  - Öğretmen: YALNIZCA seçili dersin kitapları.
  *  - Yönetici (genel yönetici / kurum yöneticisi): seçili dersin kitapları + dersi belirtilmemiş kitaplar
  *    (diğer derslerin kitapları ayrı başlık altında ayrıca listelenir).
+ *  - Aşama 670: "Her ders" olarak eklenen (dersi boş) kitaplar HER derste, herkese listelenir; eskiden yalnız yöneticiye
+ *    açıktı ve kimse showAll vermediği için Kitaplar'a eklenen "Her ders" kitabı görevde hiç seçilemiyordu.
  */
-const bookFitsSubject = (b: StudentBook, subject: string, showAll: boolean) => (b.subject ? sameSubject(b.subject, subject) : showAll);
+const bookFitsSubject = (b: StudentBook, subject: string) => !b.subject || sameSubject(b.subject, subject);
 
 // ----------------------------------------------------------------------------- Kitap seçici
 export const BookPicker: React.FC<{
@@ -57,12 +59,12 @@ export const BookPicker: React.FC<{
     const match = (b: StudentBook) => !q || trLower(b.title).includes(q);
     return {
       mine: books.filter((b) => !!b.subject && sameSubject(b.subject, subject) && match(b)),
-      general: showAll ? books.filter((b) => !b.subject && match(b)) : [],
+      general: books.filter((b) => !b.subject && match(b)), // Aşama 670: "Her ders" kitapları her derste
       others: showAll ? books.filter((b) => !!b.subject && !sameSubject(b.subject, subject) && match(b)) : [],
     };
   }, [books, subject, q, showAll]);
-  const subjectBookCount = books.filter((b) => bookFitsSubject(b, subject, showAll)).length;
-  const exact = books.some((b) => bookFitsSubject(b, subject, showAll) && trLower(b.title) === q);
+  const subjectBookCount = books.filter((b) => bookFitsSubject(b, subject)).length;
+  const exact = books.some((b) => bookFitsSubject(b, subject) && trLower(b.title) === q);
 
   const pick = (title: string) => {
     onChange(title);
@@ -125,7 +127,7 @@ export const BookPicker: React.FC<{
                 </>
               ) : (
                 <>
-                  Yalnızca <strong>{subject || 'seçilen ders'}</strong> kitapları listelenir.
+                  <strong>{subject || 'Seçilen ders'}</strong> kitapları ve her derste kullanılan kitaplar listelenir.
                 </>
               )}{' '}
               Kitap listede yoksa adını buraya yazıp onaylayın; bu dersin kitabı olarak eklenir.
@@ -395,7 +397,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
                 // Aşama 21: seçili kitap başka bir derse aitse ders değişince kitap seçimi kalkar
                 const t = trLower(book);
                 if (t) {
-                  const fitsNext = books.some((b) => bookFitsSubject(b, next, showAllBooks) && trLower(b.title) === t);
+                  const fitsNext = books.some((b) => bookFitsSubject(b, next) && trLower(b.title) === t);
                   const ofOther = books.some((b) => !!b.subject && !sameSubject(b.subject, next) && trLower(b.title) === t);
                   if (ofOther && !fitsNext) setBook('');
                 }

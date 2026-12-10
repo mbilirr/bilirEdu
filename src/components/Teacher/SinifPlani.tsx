@@ -479,11 +479,13 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
   // ---- dışa aktarma: her sınıf ayrı sayfa
   const disaAktar = async (tur: 'pdf' | 'excel') => {
     if (!plan || busy) return;
-    const sections = plan.siniflar
+    // Aşama 671: sınıfsız ortak plan (yalnız seçilen öğrenciler) tek sayfa olarak aktarılır
+    const parcalar: (string | null)[] = plan.siniflar.length ? plan.siniflar : [null];
+    const sections = parcalar
       .map((cid) => {
-        const n = alanlar.filter((id) => ogrenciById.get(id)?.classId === cid).length;
+        const n = cid === null ? alanlar.length : alanlar.filter((id) => ogrenciById.get(id)?.classId === cid).length;
         const items: PlanItem[] = gorevler
-          .filter((g) => !g.kime || g.kime.includes(cid))
+          .filter((g) => cid === null || !g.kime || g.kime.includes(cid))
           .map((g) => ({
             id: g.id,
             planId: plan.id,
@@ -501,7 +503,7 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
             createdBy: plan.sahip,
             mailedAt: null,
           }));
-        return { studentName: `${sinifAdi(cid)} (${n} öğrenci)`, whoLabel: 'Sınıf', weekStart, items };
+        return { studentName: cid === null ? `${n} öğrenci` : `${sinifAdi(cid)} (${n} öğrenci)`, whoLabel: cid === null ? 'Öğrenciler' : 'Sınıf', weekStart, items };
       })
       .filter((s) => s.items.length);
     if (!sections.length) return;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, CalendarRange, Check, MailCheck, Copy, Edit3, FileSpreadsheet, Library, Send, Trash2, Undo2, Users, AlertCircle, FileText, RefreshCw } from 'lucide-react';
+import { BookOpen, CalendarPlus, CalendarRange, Check, MailCheck, Copy, Edit3, FileSpreadsheet, Library, Send, Trash2, Undo2, Users, AlertCircle, FileText, RefreshCw } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { dataService } from '../../services/dataService';
 import {
@@ -47,8 +47,9 @@ import { PlanSonucPenceresi } from './PlanSonucPenceresi'; // Aşama 546
 import type { PlanGroupKind } from '../../services/studyPlanService';
 import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kayıt
 import { dersStil } from '../../lib/dersRenk'; // Aşama 637
-import { planGonder, planiAcIste, planSil } from '../../services/dersPlaniService';
+import { planAta, planGonder, planiAcIste, planOlustur, planSil } from '../../services/dersPlaniService';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
+import { KitapGorevAktar, yapilmayanKitapGorevleri } from './KitapGorevAktar'; // Aşama 670
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
 import { User as UserIcon, School, Lock, History } from 'lucide-react';
@@ -187,6 +188,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     konumlaRef.current = id;
     setStudentId(id);
   };
+  // Aşama 670: öğrenci listesinde tiklenen öğrenciler → tek ortak canlı plan (536 tek kayıt: sınıfsız plan + seçili öğrenciler)
+  const [isaretli, setIsaretli] = useState<string[]>([]);
+  const [ortakBusy, setOrtakBusy] = useState(false);
   const [studentId, setStudentId] = useState<string>(() => {
     const saved = readSaved();
     return saved && students.some((s) => s.id === saved) ? saved : '';
@@ -532,6 +536,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     setApplyOpen(true);
   }, [loading, shownItems]);
   const [booksOpen, setBooksOpen] = useState(false);
+  // Aşama 670: yapılmayan kitap görevleri (yoksa düğme hiç görünmez; araç çubuğu eskisi gibi)
+  const [aktarAcik, setAktarAcik] = useState(false);
+  const aktarilacak = useMemo(() => yapilmayanKitapGorevleri(plan.items, books, canSubject), [plan.items, books, canSubject]);
 
   // Aşama 593: öğrenci planında ileri / geri: o haftanın planı (başlangıç günü farklı olsa da) açılır, başlangıç günü
   // planınkine geçer; plan yoksa düz bir hafta. Hızlı art arda basışta en son basışın sonucu geçerli olur.
@@ -670,12 +677,35 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
       />
       {mode !== 'liste' && (
         <span className="text-xs text-muted hidden sm:inline">
-          {mode === 'class' ? 'Plan bir kez yazılır, sınıflara atanır.' : 'Tek öğrencinin planı.'}
+          {mode === 'class' ? 'Plan bir kez yazılır, sınıflara atanır.' : 'Tek öğrenci ya da işaretlenen öğrencilerin ortak planı.'}
         </span>
       )}
     </div>
   );
 
+  // Aşama 670: tiklenen öğrencilere ortak plan. Plan tek kayıttır: görev ekle/sil hepsine veritabanında aynı anda yansır,
+  // öğrenci sonradan Ata ile eklenir/çıkarılır. Plan sınıf ekranında (aynı düzenleyici) açılır.
+  const ortakPlanAc = async (ids: string[], kapat: () => void) => {
+    if (ids.length < 2 || ortakBusy) return;
+    setOrtakBusy(true);
+    try {
+      const p = await planOlustur(weekStart, `Ortak Plan (${ids.length} Öğrenci)`, []);
+      try {
+        await planAta(p, { siniflar: [], ekle: ids, cikar: [] });
+      } catch (e) {
+        await planSil(p.id).catch(() => undefined); // yarım plan kalmasın
+        throw e;
+      }
+      kapat();
+      setIsaretli([]);
+      planiAcIste(p.id, false);
+      setMode('class');
+    } catch (e: any) {
+      say({ tone: 'danger', text: e?.message || 'Ortak plan açılamadı.' });
+    } finally {
+      setOrtakBusy(false);
+    }
+  };
   // Aşama 520: Haftalık Planlarım → Aç / Yeniden Kullan sınıf planını o hafta o sınıfla açar
   // Aşama 590: öğrenci planı da açılır (öğrenci + hafta seçili); Yeniden Kullan → "Başkalarına / başka haftaya uygula"
   const planlarimdanAc = (r: PlanOzeti, kopyala: boolean) => {
@@ -808,6 +838,20 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               placeholder="Öğrenci seçiniz"
               className={PICKER_CTRL_CLS}
               showClass={classFilter === 'all'}
+              isaretli={isaretli}
+              onIsaretliChange={setIsaretli}
+              isaretliIslem={(ids, kapat) => (
+                <button
+                  type="button"
+                  id="plan-ortak-ac"
+                  className="ui-btn ui-btn-primary ui-btn-sm"
+                  disabled={ids.length < 2 || ortakBusy}
+                  title={ids.length < 2 ? 'Ortak plan için en az iki öğrenci işaretleyin' : undefined}
+                  onClick={() => void ortakPlanAc(ids, kapat)}
+                >
+                  <Users className="w-3.5 h-3.5" /> {ortakBusy ? 'Açılıyor…' : 'Ortak Plan Aç'}
+                </button>
+              )}
             />
           </div>
         </div>
@@ -906,6 +950,12 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               <button type="button" id="plan-apply" className={planTileCls} disabled={shownItems.length === 0} onClick={() => setApplyOpen(true)}>
                 <Copy className="text-info-fg" /> Başkalarına / başka haftaya uygula
               </button>
+              {aktarilacak.length > 0 && dataService.canEditPlans() && (
+                <button type="button" id="plan-kitap-aktar-ac" className={planTileCls} onClick={() => setAktarAcik(true)} title="Gönderilmiş, yapılmamış kayıtlı kitap görevlerini gelecek haftaya ekler">
+                  <CalendarPlus className="text-warning-fg" /> Yapılmayan Kitap Görevlerini Aktar
+                  <span className="ui-chip ui-chip-brand px-1.5 py-0 text-2xs leading-4">{aktarilacak.length}</span>
+                </button>
+              )}
               <button type="button" id="plan-books" className={planTileCls} onClick={() => setBooksOpen(true)} aria-label={`Kitaplar (${books.filter(ownBook).length})`}>
                 <Library className="text-brand-fg" /> Kitaplar
                 <span className="ui-chip ui-chip-brand px-1.5 py-0 text-2xs leading-4">{books.filter(ownBook).length}</span>
@@ -1020,6 +1070,19 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
             setApplyOpen(false);
             void reload(true);
             setSendModal(d);
+          }}
+        />
+      )}
+      {aktarAcik && student && (
+        <KitapGorevAktar
+          student={student}
+          weekStart={weekStart}
+          items={aktarilacak}
+          canSubject={canSubject}
+          senderName={teacherName}
+          onClose={(r) => {
+            setAktarAcik(false);
+            if (r) openWeek(r.hedefHafta);
           }}
         />
       )}
