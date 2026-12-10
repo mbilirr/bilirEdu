@@ -13,6 +13,8 @@ interface ConfirmDeleteModalProps {
   itemBadge?: string;
   confirmButtonText?: string;
   isDanger?: boolean;
+  /** Aşama 662: açıklamanın altına ek içerik (ör. silme etki özeti) */
+  children?: React.ReactNode;
 }
 
 export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
@@ -24,6 +26,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   itemBadge,
   confirmButtonText = 'Evet, Sil',
   isDanger = true,
+  children,
 }) => (
   <Modal
     open={isOpen}
@@ -57,5 +60,6 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
     }
   >
     <p className="text-xs text-fg-2 leading-relaxed">{description}</p>
+    {children}
   </Modal>
 );
