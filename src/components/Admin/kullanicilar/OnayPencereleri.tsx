@@ -1,4 +1,5 @@
 // Kullanıcı yönetimi › askıya alma ve silme onay pencereleri (Aşama 354d: ayrı parça)
+import { useEffect, useState } from 'react';
 import { Trash2, Ban } from 'lucide-react';
 import { MailOptIn } from '../../Teacher/FormParts';
 import { Modal } from '../../ui/kit';
@@ -7,9 +8,14 @@ import { useKullaniciBaglam } from './useKullaniciYonetimi';
 import { SilmeEtkisi } from '../../Common/SilmeEtkisi'; // Aşama 662
 import { AyrildiSecenegi } from '../../Common/AyrildiSecenegi'; // Aşama 664
 import { OgretmenDevirKutusu } from './OgretmenDevirKutusu'; // Aşama 665
+import { onayEslesir } from '../../../lib/silmeOnayi'; // Aşama 683
 
 export function OnayPencereleri() {
   const { loadData, deleteModalUser, setDeleteModalUser, suspendModalUser, setSuspendModalUser, notifyTeacher, setNotifyTeacher, handleConfirmToggleSuspension, handleConfirmDelete } = useKullaniciBaglam();
+  // Aşama 683: kalıcı silme, kişinin adı yazılmadan açılmaz (her pencere açılışında boş başlar)
+  const [silmeOnayi, setSilmeOnayi] = useState('');
+  useEffect(() => setSilmeOnayi(''), [deleteModalUser?.id]);
+  const silmeOnayli = !!deleteModalUser && onayEslesir(silmeOnayi, deleteModalUser.name);
   return (
     <>
       {suspendModalUser && (
@@ -76,7 +82,7 @@ export function OnayPencereleri() {
               <button type="button" onClick={() => setDeleteModalUser(null)} className="ui-btn ui-btn-secondary min-w-24">
                 Vazgeç
               </button>
-              <button type="button" onClick={handleConfirmDelete} className="ui-btn ui-btn-danger min-w-24">
+              <button type="button" onClick={() => silmeOnayli && handleConfirmDelete()} disabled={!silmeOnayli} className="ui-btn ui-btn-danger min-w-24">
                 Evet, Kalıcı Olarak Sil
               </button>
             </>
@@ -88,10 +94,11 @@ export function OnayPencereleri() {
                 veritabanı kayıtları ve yetkileri kalıcı olarak silinecektir. Bu işlem geri alınamaz.
               </p>
             </div>
-            <SilmeEtkisi tur={isTeacherAccount(deleteModalUser) ? 'ogretmen' : 'ogrenci'} ids={[deleteModalUser.id]} id="kullanici-sil-etki" />
+            {/* Aşama 683: önce geri alınabilir arşiv seçeneği */}
             {!isTeacherAccount(deleteModalUser) && (
               <AyrildiSecenegi ids={[deleteModalUser.id]} id="kullanici-ayrildi" onDone={() => setDeleteModalUser(null)} />
             )}
+            <SilmeEtkisi tur={isTeacherAccount(deleteModalUser) ? 'ogretmen' : 'ogrenci'} ids={[deleteModalUser.id]} id="kullanici-sil-etki" />
             {isTeacherAccount(deleteModalUser) && (
               <OgretmenDevirKutusu
                 teacherId={deleteModalUser.id}
@@ -101,6 +108,20 @@ export function OnayPencereleri() {
                 }}
               />
             )}
+            <label className="block space-y-1" htmlFor="kullanici-silme-onayi">
+              <span className="block text-xs text-fg-2">
+                Kalıcı silmek için <b className="text-fg">{deleteModalUser.name}</b> yazın:
+              </span>
+              <input
+                id="kullanici-silme-onayi"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={silmeOnayi}
+                onChange={(e) => setSilmeOnayi(e.target.value)}
+                className="ui-input w-full h-8 min-h-0 py-0 text-xs bg-surface"
+              />
+            </label>
 
         </Modal>
       )}

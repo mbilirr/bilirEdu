@@ -1,12 +1,16 @@
 // ============================================================================
-// Aşama 664: Kurum ayarları › "Ayrıldı / Nakil" kartı — ayar (varsayılan kapalı) ve Ayrılanlar listesi (geri getirme)
+// Aşama 664: Kurum ayarları › "Ayrıldı / Nakil" kartı — ayar ve Ayrılanlar listesi (geri getirme)
+// Aşama 683: ayar varsayılan AÇIK (çöp kutusu yerine arşiv). Arşivde 30 günü geçenler ayrıca sayılır ve ELLE kalıcı silinir
+// (otomatik silme yok). Kalıcı silme her zamanki silme yolundan gider ve öğrencinin adı yazılmadan açılmaz.
 // ============================================================================
 import React, { useCallback, useEffect, useState } from 'react';
-import { Archive, Loader2, RotateCcw, Users } from 'lucide-react';
+import { Archive, Loader2, RotateCcw, Trash2, Users } from 'lucide-react';
 import { Modal, cx } from '../ui/kit';
 import { InfoTip } from '../ui/Compact';
 import { bildir } from '../../lib/bildirim';
 import { dataService } from '../../services/dataService';
+import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal';
+import { arsivGunu, arsivSuresiDoldu, ARSIV_GUN } from '../../lib/silmeOnayi';
 import { ayrilisAyarOku, ayrilisAyarKaydet, ayrilanlariOku, ayrildiGeriAl, NEDEN_YAZI, AYRILIS_KURULU_DEGIL, type AyrilanOgrenci } from '../../services/ogrenciAyrilis';
 
 const tarihYaz = (t: string | null) => (t ? new Date(t).toLocaleDateString('tr-TR') : '');
@@ -38,8 +42,31 @@ const AyrilanlarPenceresi: React.FC<{ kurumId: string; onClose: () => void }> = 
     }
   };
 
+  // Aşama 683: arşivde 30 günü geçen öğrenciyi ELLE kalıcı silme (aynı silme yolu: giriş hesabı + kayıt)
+  const [silinecek, setSilinecek] = useState<AyrilanOgrenci | null>(null);
+  const kaliciSil = async (o: AyrilanOgrenci) => {
+    if (busy) return;
+    setBusy(o.id);
+    try {
+      await dataService.deleteStudents([o.id]);
+      setListe((l) => (l || []).filter((x) => x.id !== o.id));
+      bildir({ tur: 'basari', baslik: `${o.ad} kalıcı olarak silindi`, ayrinti: 'Giriş hesabı ve kayıtları silindi.' });
+    } catch (e: any) {
+      bildir({ tur: 'hata', baslik: 'Silinemedi', ayrinti: e?.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const suresiDolan = (liste || []).filter((o) => arsivSuresiDoldu(o.tarih)).length;
+
   return (
+    <>
     <Modal open onClose={onClose} icon={Users} title="Ayrılan öğrenciler" description="Nakil giden ve okuldan ayrılan öğrenciler" size="md" id="ayrilanlar-modal">
+      {suresiDolan > 0 && (
+        <p className="text-xs text-fg-2 mb-2" id="ayrilanlar-suresi-dolan">
+          Arşivde {ARSIV_GUN} günü geçen: <b>{suresiDolan}</b>. Kendiliğinden silinmez; isterseniz satırdaki “Kalıcı sil” ile silebilirsiniz.
+        </p>
+      )}
       {hata ? (
         <p role="alert" className="text-xs font-semibold text-danger-fg">
           {hata}
@@ -64,8 +91,20 @@ const AyrilanlarPenceresi: React.FC<{ kurumId: string; onClose: () => void }> = 
                   {NEDEN_YAZI[o.neden]} · {tarihYaz(o.tarih)}
                   {o.kim ? ` · ${o.kim}` : ''}
                   {o.arsivde ? ' · sınıfı arşivde' : ''}
+                  {arsivGunu(o.tarih) !== null ? ` · ${arsivGunu(o.tarih)} gündür arşivde` : ''}
                 </span>
               </span>
+              {arsivSuresiDoldu(o.tarih) && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-sm ui-btn-danger h-8 shrink-0"
+                  onClick={() => setSilinecek(o)}
+                  disabled={!!busy}
+                  data-kalici-sil={o.id}
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Kalıcı sil
+                </button>
+              )}
               <button
                 type="button"
                 className="ui-btn ui-btn-sm ui-btn-secondary h-8 shrink-0"
@@ -81,6 +120,19 @@ const AyrilanlarPenceresi: React.FC<{ kurumId: string; onClose: () => void }> = 
         </ul>
       )}
     </Modal>
+    <ConfirmDeleteModal
+      isOpen={!!silinecek}
+      onClose={() => setSilinecek(null)}
+      onConfirm={() => {
+        if (silinecek) void kaliciSil(silinecek);
+      }}
+      title="Öğrenciyi Kalıcı Olarak Sil"
+      itemBadge={silinecek ? `${silinecek.sinif} • #${silinecek.no}` : undefined}
+      description={`"${silinecek?.ad || ''}" arşivden ve sistemden giriş hesabıyla birlikte kalıcı olarak silinecek. Bu işlem geri alınamaz.`}
+      confirmButtonText="Kalıcı Olarak Sil"
+      onayMetni={silinecek?.ad}
+    />
+    </>
   );
 };
 
@@ -123,7 +175,7 @@ export const OgrenciAyrilisKarti: React.FC<{ kurumId: string; switchCls: (on: bo
           <div className="flex items-center justify-between gap-2 h-8">
             <span className="text-xs text-fg-2 flex items-center gap-1">
               Silmek yerine “Ayrıldı / Nakil”
-              <InfoTip text="Açıkken öğrenci silme penceresinde arşive alma seçeneği çıkar: giriş kapanır, öğrenci listelerden düşer; ödev, not, yoklama ve deneme geçmişi silinmez. Buradan geri getirilir." />
+              <InfoTip text="Açıkken (varsayılan) öğrenci silme penceresinde önce arşive alma seçeneği çıkar: giriş kapanır, öğrenci listelerden düşer; ödev, not, yoklama ve deneme geçmişi silinmez. Buradan geri getirilir. Arşivdekiler kendiliğinden silinmez." />
             </span>
             <button
               type="button"

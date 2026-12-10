@@ -6,6 +6,7 @@ import { dataService } from '../../../services/dataService';
 import { ConfirmDeleteModal } from '../../Common/ConfirmDeleteModal';
 import { SilmeEtkisi } from '../../Common/SilmeEtkisi'; // Aşama 662
 import { AyrildiSecenegi } from '../../Common/AyrildiSecenegi'; // Aşama 664
+import { TOPLU_ONAY } from '../../../lib/silmeOnayi'; // Aşama 683
 import { inputCls } from '../FormParts';
 import { Modal, cx } from '../../ui/kit';
 import { ExcelStudentUploadModal, ExcelStudentUpdateModal, ExcelClassUploadModal, StudentListExportModal, CinsiyetDoldurModal, StudentWelcomeCredentialsModal, CredentialSendModal, StudentCredentialPickModal, Ogrenci360Pencere } from './ortak';
@@ -99,10 +100,12 @@ export function OgrenciPencereleri() {
         title="Öğrenciyi Sil"
         itemBadge={studentToDelete ? `${studentToDelete.className} • #${studentToDelete.studentNumber}` : undefined}
         description={`"${studentToDelete?.name}" adlı öğrenciyi ve giriş hesabını sistemden kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
-        confirmButtonText="Öğrenciyi Sil"
+        confirmButtonText="Kalıcı Olarak Sil"
+        onayMetni={studentToDelete?.name} // Aşama 683: ad yazılmadan kalıcı silme açılmaz
       >
-        {studentToDelete && <SilmeEtkisi tur="ogrenci" ids={[studentToDelete.id]} id="ogrenci-sil-etki" />}
+        {/* Aşama 683: önce geri alınabilir arşiv seçeneği, sonra silme etkisi */}
         {studentToDelete && <AyrildiSecenegi ids={[studentToDelete.id]} id="ogrenci-ayrildi" onDone={() => setStudentToDelete(null)} />}
+        {studentToDelete && <SilmeEtkisi tur="ogrenci" ids={[studentToDelete.id]} id="ogrenci-sil-etki" />}
       </ConfirmDeleteModal>
 
       {/* CONFIRM BULK DELETE STUDENTS MODAL */}
@@ -113,11 +116,12 @@ export function OgrenciPencereleri() {
         title="Seçilen Öğrencileri Sil"
         itemBadge={`${selectedStudentIds.length} Öğrenci Seçildi`}
         description={`Seçtiğiniz ${selectedStudentIds.length} öğrenciyi ve giriş hesaplarını sistemden kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
-        confirmButtonText={`Evet, ${selectedStudentIds.length} Öğrenciyi Sil`}
+        confirmButtonText={`${selectedStudentIds.length} Öğrenciyi Kalıcı Sil`}
         isDanger={true}
+        onayMetni={TOPLU_ONAY} // Aşama 683
       >
-        {isBulkDeleteModalOpen && <SilmeEtkisi tur="ogrenci" ids={selectedStudentIds} id="ogrenci-toplu-sil-etki" />}
         {isBulkDeleteModalOpen && <AyrildiSecenegi ids={selectedStudentIds} id="ogrenci-toplu-ayrildi" onDone={() => setIsBulkDeleteModalOpen(false)} />}
+        {isBulkDeleteModalOpen && <SilmeEtkisi tur="ogrenci" ids={selectedStudentIds} id="ogrenci-toplu-sil-etki" />}
       </ConfirmDeleteModal>
 
       {/* CONFIRM DELETE CLASS MODAL */}
