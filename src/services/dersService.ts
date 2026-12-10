@@ -574,18 +574,70 @@ export type ProgramIslem =
 const SQL_EKSIK_647 = "Ders türü veritabanında henüz kurulu değil. Supabase SQL Editor'de 647 numaralı SQL dosyasını çalıştırın.";
 const SQL_EKSIK_237 = "Toplu kayıt veritabanında henüz kurulu değil. Supabase SQL Editor'de 237 numaralı SQL dosyasını çalıştırın.";
 
-export async function programTopluKaydet(islemler: ProgramIslem[]): Promise<void> {
-  if (!islemler.length) return;
-  const p_islemler = islemler.map((i) =>
+// Aşama 653: işlemlerin veritabanı biçimi (Kaydet ve Yayımla aynı)
+const islemYuku = (islemler: ProgramIslem[]) =>
+  islemler.map((i) =>
     i.tur === 'ogretmen'
       ? { tur: 'ogretmen', teacher_id: i.teacherId, gun: i.gun, sira: i.sira, class_id: i.classId || '', ders: i.ders || '' }
       : // Aşama 647: sınıf hücresi 'saat' işlemiyle (tür + saatin öğretmenleri) yazılır
         { tur: 'saat', class_id: i.classId, gun: i.gun, sira: i.sira, ders: i.ders || '', teacher_ids: i.teacherIds, ders_turu: i.dersTuru || 'normal' }
   );
+
+export async function programTopluKaydet(islemler: ProgramIslem[]): Promise<void> {
+  if (!islemler.length) return;
+  const p_islemler = islemYuku(islemler);
   try {
     await rpc('ders_programi_toplu_kaydet', { p_islemler });
   } catch (e: any) {
     if (e?.message === SQL_EKSIK) throw new Error(SQL_EKSIK_237);
+    if (/Bilinmeyen işlem/.test(String(e?.message || ''))) throw new Error(SQL_EKSIK_647);
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- Aşama 653: taslak ve yürürlük tarihiyle yayımlama
+export interface ProgramTaslagi {
+  islemler: ProgramIslem[];
+  yururluk: string; // '' = hemen (bugünkü kural)
+  ad: string; // son saklayan
+  at: string;
+}
+const SQL_EKSIK_653 = "Taslak ve yürürlük tarihi veritabanında henüz kurulu değil. Supabase SQL Editor'de 653 numaralı SQL dosyasını çalıştırın.";
+const islemOku = (x: any): ProgramIslem | null => {
+  if (!x || typeof x !== 'object' || !Number.isInteger(x.gun) || !Number.isInteger(x.sira)) return null;
+  if (x.tur === 'ogretmen' && typeof x.teacherId === 'string') return { tur: 'ogretmen', teacherId: x.teacherId, gun: x.gun, sira: x.sira, classId: x.classId || null, ders: x.ders || null } as ProgramIslem;
+  if (x.tur === 'sinif' && typeof x.classId === 'string')
+    return { tur: 'sinif', classId: x.classId, gun: x.gun, sira: x.sira, ders: x.ders || null, teacherIds: Array.isArray(x.teacherIds) ? x.teacherIds.map(String) : [], dersTuru: dersTuruOku(x.dersTuru) } as ProgramIslem;
+  return null;
+};
+
+/** Sunucuda saklı taslak (yoksa ya da SQL 653 kurulu değilse null) */
+export async function programTaslagi(kurumId: string): Promise<ProgramTaslagi | null> {
+  const { data, error } = await fetchAllRows('ders_program_taslak', (q) => q.eq('kurum_id', kurumId), { columns: 'id,islemler,yururluk,updated_ad,updated_at' });
+  if (error || !data?.length) return null;
+  const r: any = data[0];
+  const islemler = (Array.isArray(r.islemler) ? r.islemler : []).map(islemOku).filter(Boolean) as ProgramIslem[];
+  return islemler.length ? { islemler, yururluk: r.yururluk ? String(r.yururluk).slice(0, 10) : '', ad: String(r.updated_ad || ''), at: String(r.updated_at || '') } : null;
+}
+
+/** Taslağı sunucuda sakla (boş liste = saklı taslak silinir) */
+export async function programTaslakSakla(islemler: ProgramIslem[], yururluk: string): Promise<void> {
+  try {
+    await rpc('ders_taslak_kaydet', { p_islemler: islemler, p_yururluk: yururluk || null });
+  } catch (e: any) {
+    throw e?.message === SQL_EKSIK ? new Error(SQL_EKSIK_653) : e;
+  }
+}
+
+/** Yayımla: değişiklikler yürürlük tarihinden ('' = hemen, bugünkü kural) itibaren geçer; saklı taslak silinir */
+export async function programYayimla(islemler: ProgramIslem[], yururluk: string): Promise<void> {
+  if (!islemler.length) return;
+  try {
+    await rpc('ders_program_yayimla', { p_islemler: islemYuku(islemler), p_tarih: yururluk || null });
+  } catch (e: any) {
+    // SQL 653 yoksa tarihsiz yayımlama eski Kaydet yoluyla yapılır
+    if (e?.message === SQL_EKSIK && !yururluk) return programTopluKaydet(islemler);
+    if (e?.message === SQL_EKSIK) throw new Error(SQL_EKSIK_653);
     if (/Bilinmeyen işlem/.test(String(e?.message || ''))) throw new Error(SQL_EKSIK_647);
     throw e;
   }

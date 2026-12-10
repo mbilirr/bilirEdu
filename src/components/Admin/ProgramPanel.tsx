@@ -17,12 +17,17 @@ import {
   dersAyarOku,
   dersCanliDinle,
   guncelProgram,
-  programTopluKaydet,
+  programTaslagi,
+  programTaslakSakla,
+  programYayimla,
+  gunEkle,
+  tarihUzun,
   BIRLIKTE_OLAY,
   sinifDersBirliktelik,
   sinifDersOgretmenleri,
 } from '../../services/dersService';
 import { lazyNamed } from '../../lib/lazyLoad';
+import { appConfirm } from '../../lib/appDialog'; // Aşama 653
 import { tabloYazdir, YazdirTablo } from '../../lib/tabloYazdir';
 import { basHarf, dersKisa } from '../../lib/dersKisa'; // Aşama 240: ortak kısaltma yardımcıları
 import { taslakUygula, type OrtakBul } from '../../lib/dersProgramTaslak'; // Aşama 643: taslak kuralı ortak dosyada (testli)
@@ -193,34 +198,89 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
       return imza(taslakUygula(kayitli, sonraki, ortak)) === imza(taslakUygula(kayitli, digerleri, ortak)) ? digerleri : sonraki;
     });
   };
-  const kaydet = async () => {
+  // ---------------------------------------------------------------- Aşama 653: taslak (sunucuda saklı) ve yürürlük tarihiyle yayımlama
+  const [yururluk, setYururluk] = useState(''); // '' = hemen (bugünkü kural)
+  const [sakli, setSakli] = useState<{ imza: string; ad: string; at: string } | null>(null);
+  const [kBilgi, setKBilgi] = useState<string | null>(null);
+  const imzaOf = (t: ProgramIslem[], y: string) => JSON.stringify([t, y]);
+  const saklandi = !!sakli && sakli.imza === imzaOf(taslak, yururluk);
+  useEffect(() => {
+    let iptal = false;
+    void programTaslagi(kurumId).then((t) => {
+      if (iptal || !t) return;
+      setTaslak((cur) => (cur.length ? cur : t.islemler));
+      setYururluk(t.yururluk);
+      setSakli({ imza: imzaOf(t.islemler, t.yururluk), ad: t.ad, at: t.at });
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [kurumId]);
+  const sakla = async () => {
     if (!taslak.length || kayit) return;
     setKayit(true);
     setKHata(null);
+    setKBilgi(null);
     try {
-      await programTopluKaydet(taslak);
-      await yukle();
-      setTaslak([]);
+      await programTaslakSakla(taslak, yururluk);
+      setSakli({ imza: imzaOf(taslak, yururluk), ad: dataService.getCurrentTeacher()?.name || '', at: new Date().toISOString() });
+      setKBilgi('Taslak saklandı. Yayımlanana kadar program değişmez.');
     } catch (e: any) {
-      setKHata(e?.message || 'Kaydedilemedi.');
+      setKHata(e?.message || 'Taslak saklanamadı.');
     } finally {
       setKayit(false);
     }
   };
-  const vazgec = () => {
-    setTaslak([]);
+  const kaydet = async () => {
+    if (!taslak.length || kayit) return;
+    setKayit(true);
     setKHata(null);
+    setKBilgi(null);
+    try {
+      await programYayimla(taslak, yururluk);
+      await yukle();
+      setTaslak([]);
+      setSakli(null);
+      setKBilgi(yururluk ? `Yayımlandı: ${tarihUzun(yururluk)} tarihinden itibaren geçerli.` : 'Yayımlandı.');
+      setYururluk('');
+    } catch (e: any) {
+      setKHata(e?.message || 'Yayımlanamadı.');
+    } finally {
+      setKayit(false);
+    }
   };
-  // Kaydedilmemiş değişiklik varken sayfadan çıkılırsa tarayıcı uyarsın
+  const vazgec = async () => {
+    if (sakli) {
+      const onay = await appConfirm({
+        title: 'Taslak silinsin mi?',
+        message: 'Saklı taslak bütün yöneticiler için silinir. Yayımlanmış program değişmez.',
+        confirmText: 'Taslağı sil',
+        danger: true,
+      });
+      if (!onay) return;
+      try {
+        await programTaslakSakla([], '');
+      } catch (e: any) {
+        setKHata(e?.message || 'Taslak silinemedi.');
+        return;
+      }
+      setSakli(null);
+    }
+    setTaslak([]);
+    setYururluk('');
+    setKHata(null);
+    setKBilgi(null);
+  };
+  // Kaydedilmemiş (saklanmamış) değişiklik varken sayfadan çıkılırsa tarayıcı uyarsın
   useEffect(() => {
-    if (!taslak.length) return;
+    if (!taslak.length || saklandi) return;
     const uyar = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', uyar);
     return () => window.removeEventListener('beforeunload', uyar);
-  }, [taslak.length]);
+  }, [taslak.length, saklandi]);
 
   // Programı olan / ataması olan öğretmen ilk seçilsin
   useEffect(() => {
@@ -445,6 +505,10 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
   const seciliOgretmen = ogretmenler.find((t) => t.id === teacherId);
   const seciliSinif = siniflar.find((c) => c.id === classId);
   const kaydedilmemis = taslak.length > 0;
+  // Aşama 653: yayımlanmış ama henüz başlamamış (ileri tarihli) program satırları
+  // (erken dönüşlerden sonra olduğu için hook değil, düz hesap)
+  const ileriSatir = ayar.bugun ? kayitli.filter((p) => p.gecerliBas > ayar.bugun) : [];
+  const ileri = ileriSatir.length ? { sayi: ileriSatir.length, tarih: ileriSatir.map((p) => p.gecerliBas).sort()[0] } : null;
   const onceKaydet = 'Önce değişiklikleri kaydedin';
 
   // ---------------------------------------------------------------- yazdır (Aşama 232) — kayıtlı program basılır
@@ -529,7 +593,7 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
       title="Ders programı"
       icon={CalendarDays}
       id="ders-programi"
-      description="Hücrelere seçtiğiniz dersler alttaki Kaydet ile birlikte yazılır. Bugün başlamış ders saati bir sonraki haftadan değişir. Geçmiş günler ve alınmış yoklamalar değişmez."
+      description="Hücrelere seçtiğiniz dersler taslaktır; alttaki Yayımla ile seçtiğiniz yürürlük tarihinden itibaren geçer (boş: hemen, bugün başlamış ders saati yarından). Taslağı sakla ile yayımlamadan saklanır. Geçmiş günler ve alınmış yoklamalar değişmez."
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -770,19 +834,48 @@ export const ProgramPanel: React.FC<{ kurumId: string; classes: ClassGroup[] }> 
           id="program-kaydet-cubugu"
         >
           <span className={cx('text-xs font-semibold tabular-nums', kaydedilmemis ? 'text-brand-fg' : 'text-muted')} aria-live="polite">
-            {kaydedilmemis ? `${taslak.length} değişiklik kaydedilmedi` : 'Kaydedilmemiş değişiklik yok'}
+            {kaydedilmemis
+              ? `Taslak: ${taslak.length} değişiklik${saklandi ? ` · saklandı${sakli?.ad ? ` (${sakli.ad})` : ''}` : ' · saklanmadı'}`
+              : 'Taslakta değişiklik yok'}
+            {ileri && <span className="block font-normal text-muted">Yayımlanmış ileri tarihli değişiklik: {ileri.sayi} ders, {tarihUzun(ileri.tarih)} tarihinden itibaren</span>}
           </span>
           {kHata && (
             <span role="alert" className="text-xs font-semibold text-danger-fg min-w-0">
               {kHata}
             </span>
           )}
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" className={cx(BTN, 'ui-btn-secondary')} onClick={vazgec} disabled={!kaydedilmemis || kayit} id="program-vazgec">
+          {kBilgi && !kHata && (
+            <span role="status" className="text-xs font-semibold text-success-fg min-w-0">
+              {kBilgi}
+            </span>
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Aşama 653: yürürlük tarihi (boş = hemen: başlamış ders saati yarından) */}
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-fg-2">
+              Yürürlük
+              <input
+                type="date"
+                className="ui-field h-8 w-36 text-xs"
+                value={yururluk}
+                min={ayar?.bugun ? gunEkle(ayar.bugun, 1) : undefined}
+                max={ayar?.bugun ? gunEkle(ayar.bugun, 180) : undefined}
+                onChange={(e) => setYururluk(e.target.value)}
+                disabled={!kaydedilmemis || kayit}
+                aria-describedby="program-yururluk-not"
+                id="program-yururluk"
+              />
+              <span id="program-yururluk-not" className="font-normal text-muted">
+                {yururluk ? '' : 'Hemen'}
+              </span>
+            </label>
+            <button type="button" className={cx(BTN, 'ui-btn-secondary')} onClick={() => void vazgec()} disabled={!kaydedilmemis || kayit} id="program-vazgec">
               Vazgeç
             </button>
+            <button type="button" className={cx(BTN, 'ui-btn-secondary')} onClick={() => void sakla()} disabled={!kaydedilmemis || kayit || saklandi} id="program-taslak-sakla">
+              Taslağı sakla
+            </button>
             <button type="button" className={cx(BTN, 'ui-btn-primary')} onClick={() => void kaydet()} disabled={!kaydedilmemis || kayit} id="program-kaydet">
-              {kayit ? 'Kaydediliyor…' : 'Kaydet'}
+              {kayit ? 'Yayımlanıyor…' : 'Yayımla'}
             </button>
           </div>
         </div>
