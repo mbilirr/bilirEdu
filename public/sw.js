@@ -128,6 +128,16 @@ self.addEventListener('notificationclick', (event) => {
   const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
   event.waitUntil(
     (async () => {
+      // Aşama 636: iPhone açılışta adresi kaybedebildiği için hedef 60 sn önbellekte bekler.
+      // Aşama 686: uygulama açıkken de yazılır: iPhone'da arka plandaki uygulamaya mesaj ulaşmayabiliyor; uygulama
+      // öne gelince önbellekten okur. Mesaj da ulaşırsa aynı damga (at) iki kez uygulanmaz.
+      const at = Date.now();
+      try {
+        const cache = await caches.open(HEDEF_CACHE);
+        await cache.put('/__bildirim-hedef', new Response(JSON.stringify({ url: target, at }), { headers: { 'Content-Type': 'application/json' } }));
+      } catch {
+        /* önbellek yoksa adres / mesaj yeterli */
+      }
       const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const c of list) {
         if (new URL(c.url).origin === self.location.origin && 'focus' in c) {
@@ -135,9 +145,9 @@ self.addEventListener('notificationclick', (event) => {
           // (src/lib/bildirimHedef.ts). Eskiden c.navigate vardı: iPhone'da ve kontrolsüz sekmede sessizce
           // çalışmıyordu, uygulama yalnız öne gelip son sayfada kalıyordu.
           try {
-            c.postMessage({ tip: 'bildirim-hedef', url: target });
+            c.postMessage({ tip: 'bildirim-hedef', url: target, at });
           } catch {
-            /* mesaj gidemezse yalnız öne getirilir */
+            /* mesaj gidemezse uygulama öne gelince önbellekten okur */
           }
           try {
             return await c.focus();
@@ -145,13 +155,6 @@ self.addEventListener('notificationclick', (event) => {
             return undefined;
           }
         }
-      }
-      // Aşama 636: uygulama kapalı. iPhone açılışta adresi kaybedebildiği için hedef 60 sn önbellekte bekler.
-      try {
-        const cache = await caches.open(HEDEF_CACHE);
-        await cache.put('/__bildirim-hedef', new Response(JSON.stringify({ url: target, at: Date.now() }), { headers: { 'Content-Type': 'application/json' } }));
-      } catch {
-        /* önbellek yoksa adres yeterli */
       }
       return self.clients.openWindow(target);
     })()

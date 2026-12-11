@@ -4,13 +4,19 @@
 //   - hash  : bölüm (#/teacher/etuts, #/student/homework …) — App ve öğrenci portalı zaten adresten okur
 //   - ac.ui : bölümün alt sayfası (useHistoryState anahtarı → değer; menüdeki altSayfaIste ile aynı yol)
 //   - ac.odak: kayıt odağı (quickFocus; ör. 'ders' = classId|tarih|sira, 'yonetim' = genel)
+//   - ac.soru: Aşama 686 — öğrencinin Soru Takibi sayfası ({ o: öğrenci, g: koçluk grubu yedeği })
 //  Adres dışarıdan da yazılabileceği için YALNIZ izinli anahtar ve değerler kabul edilir; gerisi yok sayılır.
 // ============================================================================
 
 export type BildirimOdakTuru = 'ders' | 'yonetim';
+export interface BildirimSoru {
+  o: string;
+  g?: string;
+}
 export interface BildirimAc {
   ui: Array<[string, unknown]>;
   odak: { type: BildirimOdakTuru; id: string } | null;
+  soru?: BildirimSoru; // Aşama 686
 }
 
 // anahtar → izinli değerler (alt sayfa adları altSayfalar.ts / veliSekme.ts ile aynı)
@@ -31,6 +37,24 @@ function koclukOgrenci(v: unknown): { g: string; o: string; s?: string } | null 
   const { g, o, s } = v as Record<string, unknown>;
   if (typeof g !== 'string' || typeof o !== 'string' || !KIMLIK.test(g) || !KIMLIK.test(o)) return null;
   return typeof s === 'string' && (DOSYA_SEKMELERI as readonly string[]).includes(s) ? { g, o, s } : { g, o };
+}
+
+function soruHedefi(v: unknown): BildirimSoru | null {
+  if (!v || typeof v !== 'object') return null;
+  const { o, g } = v as Record<string, unknown>;
+  if (typeof o !== 'string' || !KIMLIK.test(o)) return null;
+  return typeof g === 'string' && KIMLIK.test(g) ? { o, g } : { o };
+}
+
+/**
+ * Aşama 686: Soru Takibi bildirimi nereye açılır. 'soru' = Soru Takibi'nde o öğrenci; 'kocluk' = koçluk dosyasının
+ * Soru sekmesi (bölüm kapalı ya da öğrenci koçun listesinde yok: başka kurumdan koçluk öğrencisi);
+ * null = öğrenci listesi henüz yüklenmedi, beklenir.
+ */
+export function soruHedefSec(bolumAcik: boolean, ogrenciler: ReadonlyArray<{ id: string }>, o: string): 'soru' | 'kocluk' | null {
+  if (!bolumAcik) return 'kocluk';
+  if (ogrenciler.some((s) => s.id === o)) return 'soru';
+  return ogrenciler.length ? 'kocluk' : null;
 }
 
 /** ?ac= değerini çözer ve süzer (bozuk / izinsiz içerik boş döner) */
@@ -59,5 +83,6 @@ export function bildirimAcCoz(ham: string | null | undefined): BildirimAc {
     if (o.type === 'ders' && DERS_ODAK.test(o.id)) odak = { type: 'ders', id: o.id };
     else if (o.type === 'yonetim' && YONETIM_ODAK.includes(o.id)) odak = { type: 'yonetim', id: o.id };
   }
-  return { ui, odak };
+  const soru = soruHedefi(v.soru);
+  return soru ? { ui, odak, soru } : { ui, odak };
 }

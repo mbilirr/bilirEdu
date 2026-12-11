@@ -28,6 +28,12 @@ export function setQuickFocus(type: QuickFocusType, id: string, label: string): 
   window.dispatchEvent(new CustomEvent(QUICK_FOCUS_EVENT, { detail: pending }));
 }
 
+// Aşama 686: olay yaymadan bekletir; yalnız sonradan AÇILAN sayfa alır (bildirim başka bölüme geçerken o an açık
+// olan sayfa — ör. aynı türü dinleyen Öğrenciler — seçimi kendine almasın)
+export function bekletQuickFocus(type: QuickFocusType, id: string, label: string): void {
+  pending = { type, id, label, at: Date.now() };
+}
+
 // Bekleyen seçimi bir kez okur (10 saniyeden eskiyse yok sayar)
 export function consumeQuickFocus(type: QuickFocusType): QuickFocus | null {
   if (!pending || pending.type !== type || Date.now() - pending.at > 10000) return null;

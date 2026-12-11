@@ -145,6 +145,10 @@ async function kocGrupHaritasi(studentId, koclar) {
 function koclukAdresi(grupId, studentId, sekme) {
   return bildirimAdresi('#/teacher/students', { ui: grupId ? { 'students.tab': 'kocluk', 'kocluk.ogrenci': { g: grupId, o: studentId, s: sekme } } : { 'students.tab': 'kocluk' } });
 }
+// Aşama 686: öğrencinin Soru Takibi sayfası (grup = Soru Takibi'nde göremeyen koç için koçluk dosyası yedeği)
+export function soruTakibiAdresi(studentId, grupId) {
+  return bildirimAdresi('#/teacher/question_tracking', { soru: grupId ? { o: studentId, g: grupId } : { o: studentId } });
+}
 
 export async function studentAuthIds(studentIds) {
   const ids = uniq(studentIds);
@@ -1283,12 +1287,17 @@ export async function notifyKoclukIlerleme(caller, body, deadline) {
   }
   const st = await rest(`students?select=name&id=eq.${encodeURIComponent(sid)}`, { token: 'service' }).catch(() => []);
   const ad = (st && st[0] && st[0].name) || caller.name || '';
-  // Aşama 636: koç başına kendi grubundaki öğrenci dosyası; soru girdiyse Soru, plan işaretlediyse Plan sekmesi
+  // Aşama 636: koç başına kendi grubundaki öğrenci dosyası; plan işaretlediyse Plan sekmesi
+  // Aşama 686: soru girdiyse öğrencinin Soru Takibi sayfası açılır (soru.o = öğrenci). Öğrenci koçun Soru Takibi
+  // listesinde yoksa (başka kurumdan koçluk öğrencisi) ya da bölüm kapalıysa uygulama koçluk dosyasının Soru
+  // sekmesine döner (soru.g = grup; src/lib/bildirimHedef.ts).
   const metin = koclukIlerlemeMetni(tur, ad, veri);
   const grup = new Map((gruplar || []).filter((g) => g && g.koc_id && g.id).map((g) => [g.koc_id, g.id]));
+  const adres = (koc) =>
+    tur === 'plan' ? koclukAdresi(grup.get(koc), sid, 'plan') : soruTakibiAdresi(sid, grup.get(koc));
   let out = EMPTY;
   for (const koc of koclar) {
-    out = addOut(out, await sendToUsers([koc], { ...metin, url: koclukAdresi(grup.get(koc), sid, tur === 'plan' ? 'plan' : 'soru'), tag: `kocluk-${tur}-${sid}-${now.date}` }, { deadline, policy: ['kocluk', 'ogretmen'] }));
+    out = addOut(out, await sendToUsers([koc], { ...metin, url: adres(koc), tag: `kocluk-${tur}-${sid}-${now.date}` }, { deadline, policy: ['kocluk', 'ogretmen'] }));
   }
   return out;
 }
