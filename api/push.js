@@ -30,6 +30,7 @@ import crypto from 'node:crypto';
 import { ikiAdimEksik, IKI_ADIM_MESAJ } from './_ikiAdim.js'; // Aşama 294
 import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 379: tek yerde
+import { kisaYoklamaUrl } from './_yoklamaKisa.js'; // Aşama 694
 // Aşama 75: izin dosyası güvenli yüklenir; eksikse bildirimler eskisi gibi gider
 let policyModCache;
 async function policyMod() {
@@ -549,6 +550,14 @@ async function smsMod() {
   }
   return smsModCache;
 }
+// Aşama 694: SMS metni kısa tutulur (≈150 karakter, 2 parça): gün, saat, ders (konu/yer yok; en çok 40 karakter),
+// ardından bağlantı hiç kesilmeden.
+export function yoklamaSmsMetni(e, teacherId) {
+  const link = kisaYoklamaUrl(e.id, teacherId) || 'https://www.biliredu.com';
+  let bilgi = [shortTr(e.date), e.time, e.subject].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  if (bilgi.length > 40) bilgi = `${bilgi.slice(0, 39).trimEnd()}…`;
+  return `Etüt yoklaması girilmedi: ${bilgi}. Yoklama: ${link}`;
+}
 async function ogretmeneYoklamaSms(e) {
   try {
     const pm = await policyMod();
@@ -566,8 +575,11 @@ async function ogretmeneYoklamaSms(e) {
     }
     if (!acik.length) return;
     const tel = (await rest(`teacher_contacts?select=teacher_id,phone&teacher_id=in.${inList(acik)}`, { token: 'service' })) || [];
-    const text = `Etüt yoklaması girilmedi: ${shortTr(e.date)} ${etutLine(e)}. Lütfen yoklamayı girin: https://www.biliredu.com`.slice(0, 300);
-    const jobs = tel.filter((r) => r && r.phone).map((r) => ({ event: 'etut-noatt-ogretmen', refId: String(e.id), role: 'ogretmen', phone: String(r.phone), text, once: true }));
+    // Aşama 694: site adresi yerine öğretmene özel kısa, imzalı, girişsiz yoklama bağlantısı (e-postadakiyle aynı sayfa).
+    // Bağlantı hiç kesilmez; gerekirse yalnız baştaki etüt açıklaması kısaltılır. Kod üretilemezse eskisi gibi site adresi.
+    const jobs = tel
+      .filter((r) => r && r.phone && r.teacher_id)
+      .map((r) => ({ event: 'etut-noatt-ogretmen', refId: String(e.id), role: 'ogretmen', phone: String(r.phone), text: yoklamaSmsMetni(e, String(r.teacher_id)), once: true }));
     if (!jobs.length) return;
     const r = await sm.dispatchSms(rest, jobs);
     if (r.errors && r.errors.length) console.error('[sms] yoklama alınmadı', r.errors.join(' | '));

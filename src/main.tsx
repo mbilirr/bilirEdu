@@ -75,9 +75,11 @@ if (typeof Node === 'function' && Node.prototype) {
 }
 
 // Aşama 16: e-postadaki yoklama bağlantısı (…/?yoklama=…) giriş gerektirmeyen ayrı bir sayfa açar
+// Aşama 694: SMS'teki kısa yoklama bağlantısı (…/?y=…) aynı sayfayı açar
 const attendanceToken = (() => {
   try {
-    return new URLSearchParams(window.location.search).get('yoklama');
+    const q = new URLSearchParams(window.location.search);
+    return q.get('yoklama') || q.get('y');
   } catch {
     return null;
   }

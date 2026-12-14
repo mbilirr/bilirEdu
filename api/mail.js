@@ -25,6 +25,7 @@ import { ikiAdimEksik, IKI_ADIM_MESAJ } from './_ikiAdim.js'; // Aşama 294
 import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 109/379: genel yönetici e-postası tek yerde
 import { istemciIp, robotGecerli } from './_robot.js'; // Aşama 550
+import { kisaKodMu, kisaYoklamaCoz } from './_yoklamaKisa.js'; // Aşama 694
 // Aşama 75: yardımcı dosyalar (bildirim izinleri, SMS) GÜVENLİ yüklenir. Dosya eksik ya da hatalıysa
 // e-posta sistemi çökmez; izinler varsayılan (eski davranış) kalır, SMS gönderilmez. Hata Vercel günlüğüne yazılır.
 let policyModCache;
@@ -898,6 +899,14 @@ function attendanceUrl(base, etutId, teacherId) {
   }
 }
 function readAttendanceToken(token) {
+  // Aşama 694: SMS'teki kısa kod (<etüt>.<öğretmen>.<imza>) aynı anahtar tabanıyla doğrulanır; süre etüt tarihinden sayılır.
+  if (kisaKodMu(token)) {
+    const k = linkBases()
+      .map((base) => kisaYoklamaCoz(token, base))
+      .find(Boolean);
+    if (!k) throw new HttpError(400, 'Yoklama bağlantısı geçersiz. Bağlantıyı SMS\'ten eksiksiz açtığınızdan emin olun.');
+    return { etutId: k.etutId, teacherId: k.teacherId, kisa: true };
+  }
   if (typeof token !== 'string' || token.length > 800 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
     throw new HttpError(400, 'Yoklama bağlantısı geçersiz. Bağlantıyı e-postadan eksiksiz açtığınızdan emin olun.');
   const [payload, sig] = token.split('.');
@@ -925,7 +934,7 @@ function istanbulToday() {
   }
 }
 async function loadAttendanceContext(token) {
-  const { etutId, teacherId } = readAttendanceToken(token);
+  const { etutId, teacherId, kisa } = readAttendanceToken(token);
   const rows = await restEtuts(`id=eq.${encodeURIComponent(etutId)}`);
   const row = rows && rows[0];
   if (!row) throw new HttpError(404, 'Bu etüt silinmiş ya da bulunamadı.');
@@ -938,6 +947,9 @@ async function loadAttendanceContext(token) {
   const today = istanbulToday();
   const date = String(etut.date || '').slice(0, 10);
   const last = addDaysYmd(date, ATT_SAVE_DAYS);
+  // Aşama 694: kısa kodda bitiş tarihi yok; uzun bağlantıyla aynı üst sınır (etüt tarihinden 60 gün) burada uygulanır.
+  if (kisa && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || today > addDaysYmd(date, ATT_TOKEN_DAYS)))
+    throw new HttpError(410, 'Bu yoklama bağlantısının süresi dolmuş.');
   let canSave = true;
   let reason = '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
