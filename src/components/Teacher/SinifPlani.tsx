@@ -395,6 +395,11 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
             </span>
           )}
         </div>
+        {gonderildi && !g.gonderildiAt && (
+          <span className="ui-chip ui-chip-neutral !text-2xs !leading-4" data-taslak>
+            Taslak
+          </span>
+        )}
         {g.book && (
           <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
             <BookOpen className="w-3.5 h-3.5 shrink-0 mt-px text-muted" />
@@ -432,7 +437,7 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
     if (!plan || busy) return;
     const ok = await appConfirm({
       title: 'Plan geri çekilsin mi?',
-      message: `Plan ${alanlar.length} öğrencinin ekranından kalkar; "yaptım" işaretleri ve görevler silinmez, yeniden gönderince geri gelir.`,
+      message: `Plan ${gonderilenler.length || alanlar.length} öğrencinin ekranından kalkar; "yaptım" işaretleri ve görevler silinmez, yeniden gönderince geri gelir.`,
       confirmText: 'Geri Çek',
     });
     if (!ok) return;
@@ -522,12 +527,21 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
 
   const gonderildi = !!plan?.gonderildiAt;
   const alanOgrenciler = useMemo(() => alanlar.map((id) => ogrenciById.get(id)).filter((s): s is Student => !!s), [alanlar, ogrenciById]);
+  // Aşama 691: gönderim öğrenci bazında. Gönderilenler = görevi gönderilmiş görünen öğrenciler; kalanlar ayrıca gönderilir
+  const gonderilenSet = useMemo(() => new Set(satirlar.filter((r) => r.sentAt).map((r) => r.studentId)), [satirlar]);
+  const gonderilenler = useMemo(() => alanOgrenciler.filter((s) => gonderilenSet.has(s.id)), [alanOgrenciler, gonderilenSet]);
+  const kalanlar = useMemo(() => alanOgrenciler.filter((s) => !gonderilenSet.has(s.id)), [alanOgrenciler, gonderilenSet]);
+  // gönderilmiş plana sonradan eklenen görevler (taslak); Gönder deyince plandaki gönderilmiş öğrencilere de gider
+  const taslakGorev = gonderildi ? gorevler.filter((g) => !g.gonderildiAt).length : 0;
+  const gonderListesi = gonderAcik?.gonder ? (kalanlar.length ? kalanlar : gonderilenler) : gonderilenler;
   const gonderTuru = useMemo(() => {
-    if (alanOgrenciler.length <= 1) return { kind: 'student' as const, classId: undefined };
-    const cids = Array.from(new Set(alanOgrenciler.map((s) => s.classId)));
-    if (cids.length === 1 && sinifSayisi.get(cids[0]) === alanOgrenciler.length) return { kind: 'class' as const, classId: cids[0] };
+    if (gonderListesi.length <= 1) return { kind: 'student' as const, classId: undefined };
+    const cids = Array.from(new Set(gonderListesi.map((s) => s.classId)));
+    if (cids.length === 1 && sinifSayisi.get(cids[0]) === gonderListesi.length) return { kind: 'class' as const, classId: cids[0] };
     return { kind: 'students' as const, classId: undefined };
-  }, [alanOgrenciler, sinifSayisi]);
+  }, [gonderListesi, sinifSayisi]);
+  // birden çok sınıfa gidecekse pencerede sınıf / öğrenci seçilir
+  const sinifSec = gonderAcik?.gonder === true && new Set(kalanlar.map((s) => s.classId)).size > 1;
 
   const todayStr = ymd(new Date());
 
@@ -559,9 +573,9 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
         {weekNav({
           status: plan ? (
             <div className="flex flex-wrap items-center gap-2" id="plan-status">
-              {gonderildi ? (
+              {gonderildi && gonderilenler.length > 0 ? (
                 <span className="ui-chip ui-chip-success" id="plan-status-sent">
-                  <Check className="w-3.5 h-3.5" /> Gönderildi · {alanlar.length} öğrenci
+                  <Check className="w-3.5 h-3.5" /> Gönderildi · {kalanlar.length ? `${gonderilenler.length} / ${alanlar.length}` : alanlar.length} öğrenci
                 </span>
               ) : (
                 <span className="ui-chip ui-chip-neutral" id="plan-status-draft">
@@ -587,17 +601,23 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
               <button type="button" id="plan-ata" className={cx(planMainBtnCls, 'ui-btn-secondary')} disabled={busy} onClick={() => setAtaAcik('ata')}>
                 <Users className="w-4 h-4 shrink-0" /> Ata
               </button>
-              {!gonderildi ? (
+              {(!gonderildi || kalanlar.length > 0 || taslakGorev > 0) && (
                 <button
                   type="button"
                   id="plan-send"
                   className={cx(planMainBtnCls, 'ui-btn-primary')}
-                  disabled={busy || !gorevler.length || !alanlar.length}
+                  disabled={busy || !gorevler.length || (!kalanlar.length && !taslakGorev)}
                   onClick={() => setGonderAcik({ title: 'Planı Gönder', gonder: true })}
                 >
-                  <Send className="w-4 h-4 shrink-0" /> Gönder{alanlar.length ? ` (${alanlar.length})` : ''}
+                  <Send className="w-4 h-4 shrink-0" />{' '}
+                  {!gonderildi
+                    ? `Gönder${kalanlar.length ? ` (${kalanlar.length})` : ''}`
+                    : kalanlar.length
+                      ? `Kalanlara Gönder (${kalanlar.length})`
+                      : `Yeni Görevleri Gönder (${taslakGorev})`}
                 </button>
-              ) : (
+              )}
+              {gonderildi && gonderilenler.length > 0 && (
                 <>
                   <button type="button" id="plan-resend" className={cx(planMainBtnCls, 'ui-btn-secondary')} disabled={busy} onClick={() => setGonderAcik({ title: 'E-posta / WhatsApp ile Gönder', gonder: false })}>
                     <Send className="w-4 h-4 shrink-0" /> E-posta / WhatsApp
@@ -782,21 +802,23 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
             await planAta(plan, secim);
             setAtaAcik(null);
             await sonraYukle(once, gonderildi);
-            say('success', 'Atama kaydedildi; plan öğrencilerin hepsine yansıdı.');
+            // Aşama 691: gönderilmiş plana yeni eklenen öğrenci taslakta bekler
+            say('success', gonderildi ? 'Atama kaydedildi. Yeni eklenen öğrenciler taslakta; göndermek için Kalanlara Gönder.' : 'Atama kaydedildi; plan öğrencilerin hepsine yansıdı.');
           }}
         />
       )}
       {gonderAcik && plan && (
         <StudyPlanSendModal
           weekStart={weekStart}
-          students={alanOgrenciler}
+          students={gonderListesi}
           classes={classes}
+          pickClasses={sinifSec}
           kind={gonderTuru.kind}
           classId={gonderTuru.classId}
           teacherName={teacherName}
           title={gonderAcik.title}
           canSubject={canSubject}
-          gonder={gonderAcik.gonder ? () => planGonder(plan.id, true) : async () => undefined}
+          gonder={gonderAcik.gonder ? (ids) => planGonder(plan.id, true, ids) : async () => undefined}
           onClose={(changed) => {
             setGonderAcik(null);
             if (changed) void yukle(true);

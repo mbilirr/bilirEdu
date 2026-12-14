@@ -21,6 +21,8 @@ export interface DersPlaniGorev {
   /** null = plandaki herkes; dolu = yalnız bu sınıflar */
   kime: string[] | null;
   position: number;
+  /** Aşama 691: görev gönderildi mi (null = taslak; gönderilmiş plana sonradan eklenen görev Gönder'e kadar taslak) */
+  gonderildiAt: string | null;
 }
 export interface DersPlani {
   id: string;
@@ -80,6 +82,7 @@ function gorevSatiri(r: any): DersPlaniGorev {
     questionCount: cleanQuestionCount(r.question_count),
     kime: Array.isArray(r.kime) && r.kime.length ? r.kime.map(String) : null,
     position: Number(r.position) || 0,
+    gonderildiAt: r.gonderildi_at || null,
   };
 }
 function planSatiri(r: any): DersPlani {
@@ -188,7 +191,14 @@ export async function planSil(id: string): Promise<void> {
   if (!(res.data || []).length) throw new Error('Plan silinemedi (yetkiniz yok ya da plan zaten silinmiş).');
 }
 /** Gönder / geri çek: bütün öğrencilere veritabanında aynı anda yansır */
-export async function planGonder(id: string, gonder: boolean): Promise<void> {
+// Aşama 691: gönderim öğrenci bazında (sql/691b). ogrenciler verilmezse planın tamamı gönderilir / geri çekilir.
+// 691 SQL'i kurulu değilse eski yol (plan bazında) kullanılır; o zaman yalnız seçilenlere gönderilemez.
+export async function planGonder(id: string, gonder: boolean, ogrenciler?: string[]): Promise<void> {
+  const r = await supabase.rpc(gonder ? 'plan691_gonder' : 'plan691_geri_cek', { p_plan: id, p_students: ogrenciler ?? null });
+  if (!r.error) return;
+  const m = `${r.error.message || ''} ${(r.error as { code?: string }).code || ''}`;
+  if (!/plan691_|PGRST202|42883/.test(m)) hata(r.error, gonder ? 'Plan gönderilemedi.' : 'Plan geri çekilemedi.');
+  if (ogrenciler) throw new Error('Seçilen sınıflara ayrı gönderim için 691 veritabanı güncellemesi kurulmalı.');
   const res = await supabase
     .from('ders_planlari')
     .update({ gonderildi_at: gonder ? new Date().toISOString() : null })

@@ -63,8 +63,9 @@ export interface StudyPlanSendModalProps {
   classSizes?: Record<string, number>;
   /** Aşama 52/164: görevlerimi daha önce gönderdiğim öğrenciler ("gönderildi" etiketi) */
   sentIds?: string[];
-  /** Aşama 538: sınıf planı (tek kayıt) gönderimi; verilirse öğrenci satırları tek tek gönderilmez */
-  gonder?: () => Promise<void>;
+  /** Aşama 538: sınıf planı (tek kayıt) gönderimi; verilirse öğrenci satırları tek tek gönderilmez.
+   *  Aşama 691: seçilen öğrencilerin kimlikleri verilir (yalnız onlara gider) */
+  gonder?: (ogrenciIds: string[]) => Promise<void>;
   onClose: (changed: boolean) => void;
 }
 
@@ -131,7 +132,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
     try {
       // 1) Benim görevlerim tek çağrıda gönderilir (öğrenci uygulamasında görünür)
       setProgress('Görevleriniz gönderiliyor…');
-      if (gonder) await gonder();
+      if (gonder) await gonder(list0.map((s) => s.id));
       else
         await setPlanItemsSent(
           list0.map((s) => s.id),

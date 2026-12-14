@@ -259,7 +259,8 @@ function myHeader(h: PlanHeader | null, items: PlanItem[], me: MyIdentity): Plan
   let sent: string | null = null;
   let mailed: string | null = null;
   for (const it of items) {
-    if (it.planId !== h.id || !isMineWith(me, it)) continue;
+    // Aşama 691: sınıf / ortak plandan gelen görev öğrenci planını "gönderildi" saymaz (o plan kendi Gönder'iyle gider)
+    if (it.planId !== h.id || it.kaynakGorev || !isMineWith(me, it)) continue;
     if (it.sentAt && (!sent || it.sentAt > sent)) sent = it.sentAt;
     if (it.sentAt && it.mailedAt && (!mailed || it.mailedAt > mailed)) mailed = it.mailedAt;
   }

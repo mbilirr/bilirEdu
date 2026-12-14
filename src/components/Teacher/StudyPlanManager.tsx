@@ -434,7 +434,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
 
   // ---- gönder / geri çek / sil
   const sent = !!plan.header?.sentAt; // Aşama 164: BENİM görevlerim gönderildi mi
-  const myCount = plan.items.filter((i) => (isMine ? isMine(i) : canSubject(i.subject))).length;
+  const myCount = plan.items.filter((i) => !i.kaynakGorev && (isMine ? isMine(i) : canSubject(i.subject))).length; // Aşama 691: sınıf planı görevi burada gönderilmez
+  // Aşama 691: gönderilmiş plana sonradan eklenen görev Gönder'e kadar taslak (Mustafa, 14 Ara)
+  const taslakSay = plan.items.filter((i) => !i.kaynakGorev && !i.sentAt && (isMine ? isMine(i) : canSubject(i.subject))).length;
   const canUnsend = sent || (canUnsendAll && !!plan.header?.anySentAt);
   // Aşama 39: ekranda gösterilen görevler (öğretmen: yalnızca kendi branşı). İşlemler tam listeyle yapılır.
   const shownItems = restricted ? plan.items.filter((i) => canSubject(i.subject)) : plan.items;
@@ -589,6 +591,11 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
             )}
           </span>
         </div>
+        {sent && !it.sentAt && !it.kaynakGorev && (
+          <span className="ui-chip ui-chip-neutral !text-2xs !leading-4" data-taslak>
+            Taslak
+          </span>
+        )}
         {it.book && (
           <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
             <BookOpen className="w-3.5 h-3.5 shrink-0 mt-px text-muted" />
@@ -896,12 +903,20 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               <button
                 type="button"
                 id="plan-refresh"
-                className={cx(planMainBtnCls, 'ui-btn-secondary')}
+                className={cx(planMainBtnCls, taslakSay ? 'ui-btn-primary' : 'ui-btn-secondary')}
                 disabled={busy || shownItems.length === 0}
                 onClick={doRefresh}
-                title="Gönderdikten sonra yaptığınız değişiklikleri öğrenciye ve Soru Kaydet bölümüne yeniden gönderir"
+                title="Taslaktaki yeni görevleri ve gönderdikten sonra yaptığınız değişiklikleri öğrenciye ve Soru Kaydet bölümüne gönderir"
               >
-                <RefreshCw className={cx('w-4 h-4 shrink-0', busy && 'animate-spin')} /> Planı yenile
+                {taslakSay ? (
+                  <>
+                    <Send className="w-4 h-4 shrink-0" /> Yeni Görevleri Gönder ({taslakSay})
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className={cx('w-4 h-4 shrink-0', busy && 'animate-spin')} /> Planı yenile
+                  </>
+                )}
               </button>
               <button
                 type="button"
@@ -970,7 +985,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
                     <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" /> Bu öğrencinin giriş hesabı görünmüyor; PDF/Excel ile verebilirsiniz.
                   </p>
                 )}
-                {sent && <p className="text-xs text-muted">Gönderilmiş planda yaptığınız değişiklikler öğrencide anında görünür.</p>}
+                {sent && <p className="text-xs text-muted">Gönderilmiş görevdeki değişiklik öğrencide anında görünür; yeni eklediğiniz görev siz gönderene kadar taslak kalır.</p>}
               </div>
             ) : null,
         })}
