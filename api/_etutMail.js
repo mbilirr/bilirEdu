@@ -92,3 +92,26 @@ export function saatOzeti(saatlerListesi, saatler) {
   if (tekil.length <= 2) return tekil.join(', ');
   return `${tekil.slice(0, 2).join(', ')} +${tekil.length - 2}`;
 }
+
+// Aşama 693: "kaydedince hemen gitsin" etütlerinde e-postayı kaydeden kişinin tarayıcısı başlatır. İstek sunucuya
+// hiç ulaşmazsa (sekme kapandı, bağlantı koptu) e-posta hiç gitmiyordu. 10 dakikalık zamanlayıcı bu etütleri bulur.
+export const TELAFI_BEKLE_DK = 3; // tarayıcının kendi gönderimine pay
+export const TELAFI_PENCERE_DK = 120; // yalnız son 2 saatte kaydedilenler (eski etütlere toplu e-posta gitmez)
+
+/**
+ * Etüt telafi gönderimine aday mı? Yalnız: kaydederken "e-posta gönder" seçilmiş (anindaMail), zamanlı/kapalı değil,
+ * 3 dk – 2 saat önce kaydedilmiş, bitmemiş ve bu etüt için hiç "yeni etüt" e-posta kaydı yok (tarayıcı ulaşamamış).
+ * @param {{ id: string, anindaMail?: boolean, mailMode?: string, createdAt?: string, time?: string, duration?: number }} etut
+ * @param {{ nowMs: number, nowMinutes: number, kayitliIdler: Set<string> }} ctx
+ */
+export function anindaTelafiAdayi(etut, { nowMs, nowMinutes, kayitliIdler }) {
+  if (!etut || etut.anindaMail !== true || etut.mailMode) return false;
+  if (kayitliIdler && kayitliIdler.has(String(etut.id))) return false;
+  const t = Date.parse(String(etut.createdAt || ''));
+  if (Number.isNaN(t)) return false;
+  const gecen = (nowMs - t) / 60000;
+  if (gecen < TELAFI_BEKLE_DK || gecen > TELAFI_PENCERE_DK) return false;
+  const st = dakika(etut.time);
+  if (st !== null && nowMinutes > st + (Number(etut.duration) || 45)) return false; // bitmiş etüde gitmez
+  return true;
+}

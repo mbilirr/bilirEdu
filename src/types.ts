@@ -214,6 +214,7 @@ export interface Etut {
   createdByName?: string;
   recurrenceGroupId?: string; // Tekrarlayan etütlerde ortak kimlik
   etutGunuBildir?: boolean; // Aşama 626: ileri tarihe kopya / tekrar — veli SMS'i etüt günü gider
+  anindaMail?: boolean; // Aşama 693: kaydederken e-posta gönder seçildi; tarayıcı gönderemezse sunucu 10 dk içinde gönderir
   mailMode?: 'scheduled' | 'off'; // Aşama 19: 'scheduled' = e-posta etüt gününde otomatik gider, 'off' = e-posta gitmez; boşsa kaydedilirken gider
   /** Aşama 40 (mahremiyet): başka öğretmenin etüdü — yalnızca gün/saat/öğretmen/sınıf bilgisi gelir; değiştirilemez */
   privacyRedacted?: boolean;

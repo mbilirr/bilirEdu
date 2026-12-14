@@ -686,6 +686,8 @@ const EtutFormContent: React.FC<Props> = ({
               mailMode: scheduledMail ? (sendMail ? 'scheduled' : 'off') : undefined,
               // Aşama 626: kopya / tekrar ileri tarihte: veli SMS'i tanımdan 15 dk sonra değil, etüt günü gider
               etutGunuBildir: isCopy || occurrences.length > 1 ? true : undefined,
+              // Aşama 693: "e-posta gönder" seçili anında etüt: tarayıcı gönderemezse 10 dakikalık zamanlayıcı gönderir
+              anindaMail: !scheduledMail && sendMail ? true : undefined,
             });
             created.push(e);
           } catch {

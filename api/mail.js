@@ -3240,6 +3240,9 @@ function etutView(row) {
     createdById: meta.createdById || null,
     // Aşama 19: 'scheduled' = e-posta etüt gününde otomatik gider; 'off' = hiç gitmez; yoksa kaydedilirken anında gider
     mailMode: meta.mailMode === 'scheduled' || meta.mailMode === 'off' ? meta.mailMode : '',
+    // Aşama 693: kaydederken "e-posta gönder" seçildi (tarayıcı gönderemezse zamanlayıcı telafi eder)
+    anindaMail: meta.anindaMail === true,
+    createdAt: row.created_at || null,
   };
 }
 function uniqIds(list) {
@@ -3716,6 +3719,86 @@ function buildScheduledEtutItems(etut, people, url) {
   items.sort((x, y) => (x.role === 'ogretmen' ? 0 : 1) - (y.role === 'ogretmen' ? 0 : 1));
   return { owner, items };
 }
+// Aşama 693: "yeni etüt" e-postasının sunucuda hazırlanan hâli (actionEtutCreated ile aynı alıcılar ve içerik).
+// Gönderen etüdü kaydeden kişidir; kaydeden kişi aynı zamanda etüt öğretmeniyse kendisine e-posta gitmez.
+function buildCreatedEtutItems(etut, people, url) {
+  const students = etut.studentIds.map((id) => people.students.get(String(id))).filter(Boolean);
+  const teachers = etut.teacherIds.map((id) => people.teacherOf(id, etut.teacherIds.length === 1 ? etut.teacherName : null)).filter(Boolean);
+  const teacherName = teachers.length ? teachers.map((t) => t.name).join(', ') : etut.teacherName || 'Öğretmen';
+  const c = etut.createdById ? people.teachers.get(String(etut.createdById)) : null;
+  if (!c) return { owner: null, items: [] }; // kaydeden bilinmiyorsa gönderen de bilinmez: gönderilmez
+  const owner = { authId: c.auth_user_id || null, name: c.name, email: c.email || '' };
+  const refTitle = `${etut.subject} – ${etut.topic}`;
+  const items = students.map((s) => ({
+    event: 'etut-created',
+    refId: etut.id,
+    refTitle,
+    to: s.email,
+    toName: s.name,
+    role: 'ogrenci',
+    studentId: s.id,
+    ...etutStudentMail(etut, s, teacherName, url),
+  }));
+  for (const t of teachers) {
+    if (String(t.id) === String(etut.createdById) || (t.authId && t.authId === owner.authId)) continue;
+    if (!isEmail(t.email)) continue;
+    if (items.some((it) => String(it.to).toLowerCase() === t.email.toLowerCase())) continue;
+    items.push({
+      event: 'etut-created',
+      refId: etut.id,
+      refTitle,
+      to: t.email,
+      toName: t.name,
+      role: 'ogretmen',
+      ...etutTeacherMail('etut-created', etut, t, students, owner.name, url),
+    });
+  }
+  return { owner, items };
+}
+// Aşama 693: tarayıcısı "yeni etüt" e-postasını sunucuya ulaştıramayan etütler (bugünün satırlarından).
+// Etüt başına bir "yeni etüt" kaydı bile varsa tarayıcı ulaşmış demektir; dokunulmaz (her kişiye yine bir kez).
+async function etutAnindaTelafi(rows, now, url, deadline) {
+  const out = { aday: 0, total: null };
+  const mod = await etutMailMod();
+  if (!mod || typeof mod.anindaTelafiAdayi !== 'function') return out;
+  const views = [];
+  for (const row of rows || []) {
+    if (!row || typeof row.id !== 'string' || row.id.startsWith('__')) continue;
+    const v = etutView(row);
+    if (v.anindaMail && !v.mailMode) views.push(v);
+  }
+  if (!views.length) return out;
+  const kayitliIdler = new Set();
+  for (let i = 0; i < views.length; i += 50) {
+    const r = await rest(`mail_log?select=ref_id&event=eq.etut-created&ref_id=in.${inList(views.slice(i, i + 50).map((v) => v.id))}`, { token: 'service' });
+    for (const x of r || []) kayitliIdler.add(String(x.ref_id));
+  }
+  const nowMs = Date.now();
+  const adaylar = views.filter((v) => mod.anindaTelafiAdayi(v, { nowMs, nowMinutes: now.minutes, kayitliIdler }));
+  if (!adaylar.length) return out;
+  out.aday = adaylar.length;
+  for (const e of adaylar) await etutMailBilgiBagla(e); // Aşama 468: konu satırı
+  const people = await loadEtutPeople(adaylar);
+  const groups = new Map();
+  for (const e of adaylar) {
+    const { owner, items } = buildCreatedEtutItems(e, people, url);
+    if (!owner || !items.length) continue;
+    const key = `${owner.authId || ''}|${owner.name || ''}|${owner.email || ''}`;
+    if (!groups.has(key)) groups.set(key, { owner, items: [] });
+    groups.get(key).items.push(...items);
+  }
+  for (const g of groups.values()) {
+    if (Date.now() > deadline) break;
+    try {
+      const sender = await resolveSender(g.owner, { etutYonetim: true }); // Aşama 601: actionEtutCreated ile aynı gönderen
+      const summary = await deliver(sender, g.owner, g.items, deadline);
+      if (summary) out.total = mergeSummaries(out.total, summary);
+    } catch (err) {
+      console.error('[mail] etüt telafi e-postası hatası', g.owner && g.owner.name, err && err.message);
+    }
+  }
+  return out;
+}
 // Yarıda kesilen bir çağrıda "gönderiliyor"da kalan zamanlanmış etüt kaydı, 15 dakika sonra "başarısız" sayılır;
 // böylece o kişiye bir sonraki turda yeniden gönderilir (aksi hâlde hiç gitmezdi).
 const STALE_SENDING_MIN = 15;
@@ -3745,7 +3828,15 @@ async function actionEtutReminders(req, deadline) {
   const now = istanbulNow();
   const rows = await restEtuts(`date=like.${now.date}*`);
   const url = appUrl(req);
-  const out = { ok: true, date: now.date, scheduled: 0, due: 0, leftover: 0, total: null };
+  const out = { ok: true, date: now.date, scheduled: 0, due: 0, leftover: 0, total: null, telafi: 0 };
+  // Aşama 693: tarayıcıdan gitmeyen "yeni etüt" e-postaları (hata zamanlı e-postaları durdurmaz)
+  try {
+    const tf = await etutAnindaTelafi(rows, now, url, deadline);
+    out.telafi = tf.aday;
+    if (tf.total) out.total = mergeSummaries(out.total, tf.total);
+  } catch (err) {
+    console.error('[mail] etüt telafi hatası', err && err.message);
+  }
   const due = [];
   for (const row of rows || []) {
     if (!row || typeof row.id !== 'string' || row.id.startsWith('__')) continue;
@@ -3759,7 +3850,10 @@ async function actionEtutReminders(req, deadline) {
     if (st !== null && now.minutes > st + (Number(etut.duration) || 45)) continue;
     due.push({ etut, sort: st === null ? ETUT_DEFAULT_MAIL_MINUTE + 60 : st });
   }
-  if (!due.length) return { ...out, sent: 0, failed: 0, skipped: 0, noEmail: 0, errors: [], total: undefined };
+  if (!due.length) {
+    const t = out.total || {}; // Aşama 693: telafi gönderimi sayılarda görünsün
+    return { ...out, sent: t.sent || 0, failed: t.failed || 0, skipped: t.skipped || 0, noEmail: t.noEmail || 0, errors: t.errors || [], total: undefined };
+  }
   // Aşama 153: önce başlayacak etüt önce gönderilir
   due.sort((x, y) => x.sort - y.sort || String(x.etut.time || '').localeCompare(String(y.etut.time || '')));
   out.due = due.length;
@@ -8644,7 +8738,7 @@ export default async function handler(req, res) {
         } catch (err) {
           console.error('[mail] geri dönen e-posta tarama hatası', err && err.message);
         }
-        return res.status(200).json({ geriDonen: gd ? gd.isaretlenen : 0, veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, etutOzet: eo ? eo.sent : 0, dersOzet: doz ? doz.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
+        return res.status(200).json({ etutTelafi: er.telafi || 0, geriDonen: gd ? gd.isaretlenen : 0, veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, etutOzet: eo ? eo.sent : 0, dersOzet: doz ? doz.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
       }
       const r = await actionReminders(req, cronDeadline);
       // Günlük görevde de bir kez bakılır (10 dakikalık zamanlayıcı kurulmadıysa etüt e-postası hiç kaybolmasın)

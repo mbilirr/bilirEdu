@@ -121,6 +121,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
       recurrenceGroupId: parsedMeta.recurrenceGroupId || undefined,
       mailMode: parsedMeta.mailMode === 'scheduled' || parsedMeta.mailMode === 'off' ? parsedMeta.mailMode : undefined,
       etutGunuBildir: parsedMeta.etutGunuBildir === true ? true : undefined, // Aşama 626
+      anindaMail: parsedMeta.anindaMail === true ? true : undefined, // Aşama 693
       privacyRedacted: parsedMeta.__redacted__ === true ? true : undefined,
     };
   }
