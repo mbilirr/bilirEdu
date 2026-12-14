@@ -53,6 +53,10 @@ export function odevSinifIdleri(hw: Homework, students: Student[]): string[] {
   return Array.from(new Set(students.map((s) => s.classId).filter(Boolean))); // hedefi yazılmamış çok eski ödev: her sınıf
 }
 
+// Aşama 692 (Sistem Hızı): localeCompare(x, 'tr') her karşılaştırmada yeni bir sıralayıcı kurar (Ödev Kontrol açılışında
+// binlerce kez). Aynı dil ve ayarla tek sıralayıcı kullanılır: sıra birebir aynıdır (ECMA-402: localeCompare = Intl.Collator).
+const trKarsilastir = new Intl.Collator('tr').compare;
+
 /** Ödevin öğrencileri (sınıf sırası, sonra ad) */
 export function odevOgrencileri(hw: Homework, students: Student[], classes: ClassGroup[]): Student[] {
   let list: Student[];
@@ -68,8 +72,8 @@ export function odevOgrencileri(hw: Homework, students: Student[], classes: Clas
   return [...list].sort(
     (a, b) =>
       (sira.get(a.classId) ?? 1e6) - (sira.get(b.classId) ?? 1e6) ||
-      (ad.get(a.classId) || '').localeCompare(ad.get(b.classId) || '', 'tr') ||
-      a.name.localeCompare(b.name, 'tr')
+      trKarsilastir(ad.get(a.classId) || '', ad.get(b.classId) || '') ||
+      trKarsilastir(a.name, b.name)
   );
 }
 
