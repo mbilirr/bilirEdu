@@ -47,6 +47,8 @@ export interface AuthSession {
 export interface Student {
   id: string;
   auth_user_id?: string;
+  /** Aşama 695: kayıt koçluk grubu listesinden kuruldu; giriş hesabı / e-posta bilgisi bu ekranda bilinmiyor */
+  hesapBilinmiyor?: boolean;
   name: string;
   username: string;
   email?: string;

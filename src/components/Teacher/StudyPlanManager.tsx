@@ -88,18 +88,31 @@ const readMode = (): 'student' | 'class' | 'liste' => {
     return 'student';
   }
 };
-// Aşama 52: seçili öğrenci yalnızca uygulama açıkken hatırlanır (bölümler arası gidip gelince);
-// sayfa yenilenince / yeniden girişte liste "Öğrenci seçiniz" ile başlar.
+// Aşama 52: seçili öğrenci bölümler arası gidip gelince hatırlanır.
 // Aşama 581: öğretmene göre tutulur (çıkışta sayfa yenilenmez; aynı sekmede giren başka öğretmene geçmesin)
+// Aşama 695: sayfa yenilenince de aynı sekmede hatırlanır (Mustafa, 14 Ara: yenileyince öğrenci seçimine dönüyordu).
+// Sekme kapanınca unutulur (sessionStorage); başka öğretmenin kaydı okunmaz.
+const STORE_KEY2 = 'edu_plan_student_v2';
 let lastStudentId = '';
 let lastOwner = '';
 const sahip = () => dataService.getAuthSession()?.user?.id || '';
-const readSaved = () => (lastOwner === sahip() ? lastStudentId : '');
+const readSaved = () => {
+  const me = sahip();
+  if (lastOwner === me && lastStudentId) return lastStudentId;
+  try {
+    const v = JSON.parse(sessionStorage.getItem(STORE_KEY2) || 'null') as { o?: string; id?: string } | null;
+    return v && me && v.o === me && typeof v.id === 'string' ? v.id : '';
+  } catch {
+    return '';
+  }
+};
 const writeSaved = (id: string) => {
   lastStudentId = id;
   lastOwner = sahip();
   try {
     sessionStorage.removeItem(STORE_KEY); // eski sürümün kaydı kalmasın
+    if (id && lastOwner) sessionStorage.setItem(STORE_KEY2, JSON.stringify({ o: lastOwner, id }));
+    else sessionStorage.removeItem(STORE_KEY2);
   } catch {
     /* yoksay */
   }
@@ -133,9 +146,11 @@ interface Props {
   classes: ClassGroup[];
   /** Aşama 249: ana sayfadan gelen öğrenci — "Öğrenci" görünümünde o öğrencinin planı açılır */
   odakOgrenci?: { id: string; at: number } | null;
+  /** Aşama 695: koçluk grubu içinden açıldı — "Sınıf" planı yalnız grup öğrencilerine verilir (sınıfın tamamına değil) */
+  kocluk?: boolean;
 }
 
-export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgrenci }) => {
+export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgrenci, kocluk = false }) => {
   const me = dataService.getCurrentTeacher();
   const isAdmin = dataService.isCurrentUserAdmin();
   const mySubjects = dataService.getMyPlanSubjects(); // null = tüm dersler (Aşama 261)
@@ -179,27 +194,42 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'tr', { numeric: true }));
   }, [students, classes]);
   const listed = useMemo(() => sortedStudents.filter((s) => classFilter === 'all' || s.classId === classFilter), [sortedStudents, classFilter]);
-  // Aşama 52: sayfa ilk açıldığında öğrenci seçili gelmez ("Öğrenci seçiniz"); öğretmen kendisi seçer.
-  // Seçim bu sekmede hatırlanır (başka bölüme gidip geri gelince aynı öğrenci açılır).
+  // Aşama 52/692: seçim bu sekmede hatırlanır (başka bölüme gidip gelince ve sayfa yenilenince aynı öğrenci açılır).
   // Aşama 590: öğrenci seçilince (seçili haftada planı yoksa) bugünü kapsayan ya da en yakın gelecek planı açılır.
   // Yalnız seçim anında bir kez; öğretmen haftayı elle değiştirince karışmaz. Planlarım'dan açılışta kullanılmaz.
   const konumlaRef = useRef('');
   const ogrenciSec = (id: string) => {
+    bekleyenRef.current = '';
     konumlaRef.current = id;
     setStudentId(id);
   };
   // Aşama 670: öğrenci listesinde tiklenen öğrenciler → tek ortak canlı plan (536 tek kayıt: sınıfsız plan + seçili öğrenciler)
   const [isaretli, setIsaretli] = useState<string[]>([]);
   const [ortakBusy, setOrtakBusy] = useState(false);
+  // Aşama 695: yenilemeden sonra öğrenci listesi henüz yüklenmediyse kayıtlı öğrenci liste gelince seçilir
+  const bekleyenRef = useRef(readSaved());
   const [studentId, setStudentId] = useState<string>(() => {
-    const saved = readSaved();
-    return saved && students.some((s) => s.id === saved) ? saved : '';
+    const saved = bekleyenRef.current;
+    if (saved && students.some((s) => s.id === saved)) {
+      bekleyenRef.current = '';
+      return saved;
+    }
+    return '';
   });
+  useEffect(() => {
+    const b = bekleyenRef.current;
+    if (!b || studentId) return;
+    if (students.some((s) => s.id === b)) {
+      bekleyenRef.current = '';
+      setStudentId(b);
+    }
+  }, [students, studentId]);
   useEffect(() => {
     // Seçili öğrenci (ör. sınıf süzgeci değişince) listede kalmadıysa seçim boşaltılır; otomatik öğrenci seçilmez
     if (studentId && !listed.some((s) => s.id === studentId)) setStudentId('');
   }, [listed, studentId]);
   useEffect(() => {
+    if (!studentId && bekleyenRef.current) return; // kayıtlı öğrenci bekleniyor: silinmez
     writeSaved(studentId);
   }, [studentId]);
   useEffect(() => {
@@ -814,7 +844,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     );
   }
   if (mode === 'class') {
-    return <SinifPlani students={students} classes={classes} weekStart={weekStart} onWeekChange={openWeek} weekNav={renderWeekNav} modeSwitch={modeSwitch} />;
+    return <SinifPlani students={students} classes={classes} weekStart={weekStart} onWeekChange={openWeek} weekNav={renderWeekNav} modeSwitch={modeSwitch} kocluk={kocluk} />;
   }
 
   return (
@@ -978,9 +1008,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
             </>
           ),
           footer:
-            (student && !student.auth_user_id) || sent ? (
+            (student && !student.auth_user_id && !student.hesapBilinmiyor) || sent ? (
               <div className="space-y-1">
-                {student && !student.auth_user_id && (
+                {student && !student.auth_user_id && !student.hesapBilinmiyor /* Aşama 695 */ && (
                   <p className="flex items-start gap-1 text-xs text-warning-fg font-semibold" id="plan-no-account">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" /> Bu öğrencinin giriş hesabı görünmüyor; PDF/Excel ile verebilirsiniz.
                   </p>

@@ -69,12 +69,14 @@ interface Props {
   onWeekChange: (w: string) => void;
   weekNav: (slots: PlanWeekBarSlots) => React.ReactNode;
   modeSwitch: React.ReactNode;
+  /** Aşama 695: koçluk grubu içinden — students = grup üyeleri; plan sınıfa değil, üyelere tek tek (ekle) verilir */
+  kocluk?: boolean;
 }
 
 const SECILI_KEY = 'edu_ders_plani_secili_v1';
 const planAdiGoster = (p: DersPlani, sinifAdi: (id: string) => string) => p.ad || (p.siniflar.length ? `${p.siniflar.map(sinifAdi).join(', ')} Planı` : 'Adsız Plan');
 
-export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWeekChange, weekNav, modeSwitch }) => {
+export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWeekChange, weekNav, modeSwitch, kocluk = false }) => {
   const isAdmin = dataService.isCurrentUserAdmin();
   const mySubjects = dataService.getMyPlanSubjects();
   const canSubject = useCallback((s: string) => herDersMi(s) || isAdmin || !mySubjects || mySubjects.includes(s), [isAdmin, mySubjects]); // Aşama 680: Her Ders herkese açık
@@ -82,7 +84,18 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
   const setNotice = useBildirimKanali();
   const say = useCallback((tone: 'success' | 'warning' | 'danger' | 'info', text: string) => setNotice({ tone, text }), [setNotice]);
 
-  const sinifAdi = useCallback((cid: string) => classes.find((c) => c.id === cid)?.name || students.find((s) => s.classId === cid)?.className || cid, [classes, students]);
+  // Aşama 695: koçluk ekranında sınıf listesi yalnız üyelerin sınıfları; planın başka sınıfının adı okul listesinden bulunur
+  const sinifAdi = useCallback(
+    (cid: string) =>
+      classes.find((c) => c.id === cid)?.name ||
+      students.find((s) => s.classId === cid)?.className ||
+      dataService.getAllClasses().find((c) => c.id === cid)?.name ||
+      'Sınıf',
+    [classes, students]
+  );
+  // Aşama 695: koçluk grubu üyeleri ve sınıfları (plan listesi süzgeci ve Ata dönüşümü)
+  const uyeSet = useMemo(() => new Set(students.map((s) => s.id)), [students]);
+  const uyeSinifSet = useMemo(() => new Set(students.map((s) => s.classId).filter(Boolean)), [students]);
   const ogrenciById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const sinifSayisi = useMemo(() => {
     const m = new Map<string, number>();
@@ -129,7 +142,9 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
       if (!sessiz) setLoading(true);
       try {
         const ac = planiAcAl();
-        const list = await haftaninPlanlari(weekStart, ac?.planId);
+        const tum = await haftaninPlanlari(weekStart, ac?.planId);
+        // Aşama 695: koçluk ekranında yalnız grubu ilgilendiren planlar (grup planı ya da üyenin sınıfına verilmiş plan)
+        const list = kocluk ? tum.filter((p) => p.id === ac?.planId || p.ekle.some((id) => uyeSet.has(id)) || p.siniflar.some((c) => uyeSinifSet.has(c))) : tum;
         if (my !== seq.current) return;
         if (konumlaRef.current) {
           konumlaRef.current = false;
@@ -164,7 +179,8 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
         if (my === seq.current && !sessiz) setLoading(false);
       }
     },
-    [weekStart]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weekStart, kocluk, uyeSet, uyeSinifSet]
   );
   useEffect(() => {
     void yukle();
@@ -665,6 +681,12 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {/* Aşama 695: koçluk ekranında sınıfa verilmiş plan grup öğrencilerine gitmez (691c); Ata ile gruba çevrilir */}
+              {kocluk && plan.siniflar.length > 0 && (
+                <span className="ui-chip ui-chip-warning" id="plan-kocluk-sinif" title="Sınıfa verilen plan koçluk öğrencilerine gitmez. Grup öğrencilerinize vermek için Ata › Kaydet.">
+                  Sınıfa verilmiş · grup öğrencileriniz almıyor · Ata ile gruba verin
+                </span>
+              )}
               {plan.siniflar.map((cid) => (
                 <span key={cid} className="ui-chip ui-chip-neutral" data-plan-sinif={cid}>
                   {sinifAdi(cid)} · {alanlar.filter((id) => ogrenciById.get(id)?.classId === cid).length}
@@ -787,7 +809,17 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
           sinifAdi={sinifAdi}
           sinifSayisi={sinifSayisi}
           onClose={() => setAtaAcik(null)}
-          onKaydet={async (secim) => {
+          kocluk={kocluk}
+          onKaydet={async (secim0) => {
+            // Aşama 695: koçluk ekranında seçilen sınıf = o sınıftaki GRUP ÜYELERİ; plan sınıfa değil üyelere tek tek verilir
+            // (veritabanı koçun tek tek eklediği öğrenciye planı verir, sınıf yoluyla koçluk öğrencisini atlar: 691c)
+            const secim = kocluk
+              ? (() => {
+                  const ids = new Set(secim0.ekle);
+                  for (const s of students) if (secim0.siniflar.includes(s.classId) && !secim0.cikar.includes(s.id)) ids.add(s.id);
+                  return { ad: secim0.ad, siniflar: [] as string[], ekle: [...ids], cikar: [] as string[] };
+                })()
+              : secim0;
             if (ataAcik === 'yeni') {
               const p = await planOlustur(weekStart, secim.ad, secim.siniflar);
               if (secim.ekle.length || secim.cikar.length) await planAta(p, secim);
@@ -865,11 +897,16 @@ const AtaPenceresi: React.FC<{
   sinifSayisi: Map<string, number>;
   onClose: () => void;
   onKaydet: (secim: { ad: string; siniflar: string[]; ekle: string[]; cikar: string[] }) => Promise<void>;
-}> = ({ plan, weekStart, students, siniflar, sinifAdi, sinifSayisi, onClose, onKaydet }) => {
+  kocluk?: boolean;
+}> = ({ plan, weekStart, students, siniflar, sinifAdi, sinifSayisi, onClose, onKaydet, kocluk = false }) => {
   const [ad, setAd] = useState(plan?.ad || '');
-  const [secili, setSecili] = useState<string[]>(plan?.siniflar || []);
-  const [ekle, setEkle] = useState<string[]>(plan?.ekle || []);
-  const [cikar, setCikar] = useState<string[]>(plan?.cikar || []);
+  // Aşama 695: koçluk ekranında plan üyelere tek tek verilir; açılışta üyelerin sınıfları seçili, üye olmayanlar listede yok
+  const ilkSecili = kocluk && plan ? siniflar.filter((cid) => plan.siniflar.includes(cid) || students.some((s) => s.classId === cid && plan.ekle.includes(s.id))) : plan?.siniflar || [];
+  const [secili, setSecili] = useState<string[]>(ilkSecili);
+  const [ekle, setEkle] = useState<string[]>(kocluk ? [] : plan?.ekle || []);
+  const [cikar, setCikar] = useState<string[]>(
+    kocluk && plan ? students.filter((s) => ilkSecili.includes(s.classId) && !plan.ekle.includes(s.id) && !plan.siniflar.includes(s.classId)).map((s) => s.id) : plan?.cikar || []
+  );
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
 
@@ -934,7 +971,7 @@ const AtaPenceresi: React.FC<{
       tone="brand"
       size="lg"
       onClose={() => !kaydediliyor && onClose()}
-      title={plan ? 'Planı Ata' : 'Yeni Sınıf Planı'}
+      title={plan ? 'Planı Ata' : kocluk ? 'Yeni Grup Planı' : 'Yeni Sınıf Planı'}
       description={`${weekRangeLabel(weekStart)}${plan ? ` · ${plan.gorevler.length} görev` : ''}`}
       footer={
         <>
@@ -948,6 +985,12 @@ const AtaPenceresi: React.FC<{
       }
     >
       <div className="space-y-4">
+        {kocluk && (
+          <p className="rounded-xl bg-info-soft text-info-fg px-3 py-2 text-xs" id="plan-ata-kocluk">
+            Koçluk grubu planı: seçtiğiniz sınıflardaki yalnız grup öğrencilerinize gider; sınıfın diğer öğrencileri almaz.
+            {plan && plan.siniflar.length > 0 ? ' Bu plan şu an sınıflara verilmiş; kaydedince yalnız grup öğrencilerinize gider.' : ''}
+          </p>
+        )}
         {!plan && (
           <div>
             <FieldLabel htmlFor="plan-ata-ad">Plan Adı</FieldLabel>
