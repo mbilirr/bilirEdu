@@ -185,6 +185,12 @@ export async function planAdi(id: string, ad: string): Promise<void> {
   const res = await supabase.from('ders_planlari').update({ ad: temiz(ad, 80) }).eq('id', id).select('id');
   if (res.error) hata(res.error, 'Plan adı kaydedilemedi.');
 }
+// Aşama 696: taslak planı başka haftaya taşır (öğrenci görevleri veritabanında aynı işlemde yeni haftaya geçer: zz536_plan_esitle)
+export async function planHaftasiTasi(id: string, hafta: string): Promise<void> {
+  const res = await supabase.from('ders_planlari').update({ week_start: hafta }).eq('id', id).select('id');
+  if (res.error) hata(res.error, 'Plan haftası değiştirilemedi.');
+  if (!(res.data || []).length) throw new Error('Bu planı değiştirme yetkiniz yok.');
+}
 export async function planSil(id: string): Promise<void> {
   const res = await supabase.from('ders_planlari').delete().eq('id', id).select('id');
   if (res.error) hata(res.error, 'Plan silinemedi.');

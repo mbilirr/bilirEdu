@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, BookOpen, CalendarPlus, Check, Copy, Edit3, FileSpreadsheet, FileText, Library, Plus, Send, Trash2, Undo2, Users } from 'lucide-react';
+import { AlertCircle, BookOpen, CalendarPlus, Check, Copy, Edit3, FileSpreadsheet, FileText, Library, Pencil, Plus, Send, Trash2, Undo2, Users } from 'lucide-react';
 import type { ClassGroup, Student } from '../../types';
 import { dataService } from '../../services/dataService';
 import {
@@ -23,6 +23,7 @@ import {
   ogrenciDurumu,
   planAdi,
   planAta,
+  planHaftasiTasi,
   planGonder,
   planKopyala,
   planOlustur,
@@ -615,7 +616,8 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
           primary: plan ? (
             <>
               <button type="button" id="plan-ata" className={cx(planMainBtnCls, 'ui-btn-secondary')} disabled={busy} onClick={() => setAtaAcik('ata')}>
-                <Users className="w-4 h-4 shrink-0" /> Ata
+                {/* Aşama 696: Ata → Düzenle (ad, hafta, sınıflar, öğrenciler tek pencerede) */}
+                <Pencil className="w-4 h-4 shrink-0" /> Düzenle
               </button>
               {(!gonderildi || kalanlar.length > 0 || taslakGorev > 0) && (
                 <button
@@ -683,8 +685,8 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {/* Aşama 695: koçluk ekranında sınıfa verilmiş plan grup öğrencilerine gitmez (691c); Ata ile gruba çevrilir */}
               {kocluk && plan.siniflar.length > 0 && (
-                <span className="ui-chip ui-chip-warning" id="plan-kocluk-sinif" title="Sınıfa verilen plan koçluk öğrencilerine gitmez. Grup öğrencilerinize vermek için Ata › Kaydet.">
-                  Sınıfa verilmiş · grup öğrencileriniz almıyor · Ata ile gruba verin
+                <span className="ui-chip ui-chip-warning" id="plan-kocluk-sinif" title="Sınıfa verilen plan koçluk öğrencilerine gitmez. Grup öğrencilerinize vermek için Düzenle › Kaydet.">
+                  Sınıfa verilmiş · grup öğrencileriniz almıyor · Düzenle ile gruba verin
                 </span>
               )}
               {plan.siniflar.map((cid) => (
@@ -808,6 +810,7 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
           siniflar={sinifSecenekleri}
           sinifAdi={sinifAdi}
           sinifSayisi={sinifSayisi}
+          tasinabilir={!gonderildi && gonderilenSet.size === 0}
           onClose={() => setAtaAcik(null)}
           kocluk={kocluk}
           onKaydet={async (secim0) => {
@@ -817,7 +820,7 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
               ? (() => {
                   const ids = new Set(secim0.ekle);
                   for (const s of students) if (secim0.siniflar.includes(s.classId) && !secim0.cikar.includes(s.id)) ids.add(s.id);
-                  return { ad: secim0.ad, siniflar: [] as string[], ekle: [...ids], cikar: [] as string[] };
+                  return { ad: secim0.ad, hafta: secim0.hafta, siniflar: [] as string[], ekle: [...ids], cikar: [] as string[] };
                 })()
               : secim0;
             if (ataAcik === 'yeni') {
@@ -831,11 +834,21 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
             }
             if (!plan) return;
             const once = alanlar;
+            // Aşama 696: Düzenle = ad + öğrenci seçimi + (taslaksa) hafta
+            if (secim.ad.trim() !== plan.ad) await planAdi(plan.id, secim.ad);
             await planAta(plan, secim);
+            const tasindi = !!secim.hafta && secim.hafta !== plan.weekStart;
+            if (tasindi) await planHaftasiTasi(plan.id, secim.hafta!);
             setAtaAcik(null);
+            if (tasindi) {
+              setSeciliId(plan.id);
+              onWeekChange(secim.hafta!);
+              say('success', `Plan ${weekRangeLabel(secim.hafta!)} haftasına taşındı.`);
+              return;
+            }
             await sonraYukle(once, gonderildi);
             // Aşama 691: gönderilmiş plana yeni eklenen öğrenci taslakta bekler
-            say('success', gonderildi ? 'Atama kaydedildi. Yeni eklenen öğrenciler taslakta; göndermek için Kalanlara Gönder.' : 'Atama kaydedildi; plan öğrencilerin hepsine yansıdı.');
+            say('success', gonderildi ? 'Plan kaydedildi. Yeni eklenen öğrenciler taslakta; göndermek için Kalanlara Gönder.' : 'Plan kaydedildi.');
           }}
         />
       )}
@@ -896,10 +909,17 @@ const AtaPenceresi: React.FC<{
   sinifAdi: (id: string) => string;
   sinifSayisi: Map<string, number>;
   onClose: () => void;
-  onKaydet: (secim: { ad: string; siniflar: string[]; ekle: string[]; cikar: string[] }) => Promise<void>;
+  onKaydet: (secim: { ad: string; hafta?: string; siniflar: string[]; ekle: string[]; cikar: string[] }) => Promise<void>;
   kocluk?: boolean;
-}> = ({ plan, weekStart, students, siniflar, sinifAdi, sinifSayisi, onClose, onKaydet, kocluk = false }) => {
+  /** Aşama 696: plan hiç gönderilmediyse haftası değiştirilebilir */
+  tasinabilir?: boolean;
+}> = ({ plan, weekStart, students, siniflar, sinifAdi, sinifSayisi, onClose, onKaydet, kocluk = false, tasinabilir = false }) => {
   const [ad, setAd] = useState(plan?.ad || '');
+  // Aşama 696: plan haftası (başlangıç günü korunur; yalnız taslak plan taşınır)
+  const [haftaMod, setHaftaMod] = useState<'ayni' | 'next' | 'prev' | 'custom'>('ayni');
+  const [haftaTarih, setHaftaTarih] = useState(weekStart);
+  const hedefHafta =
+    haftaMod === 'ayni' ? weekStart : haftaMod === 'next' ? addDaysYmd(weekStart, 7) : haftaMod === 'prev' ? addDaysYmd(weekStart, -7) : weekStartOf(haftaTarih || weekStart, weekStartDayOf(weekStart));
   // Aşama 695: koçluk ekranında plan üyelere tek tek verilir; açılışta üyelerin sınıfları seçili, üye olmayanlar listede yok
   const ilkSecili = kocluk && plan ? siniflar.filter((cid) => plan.siniflar.includes(cid) || students.some((s) => s.classId === cid && plan.ekle.includes(s.id))) : plan?.siniflar || [];
   const [secili, setSecili] = useState<string[]>(ilkSecili);
@@ -952,6 +972,7 @@ const AtaPenceresi: React.FC<{
       // Seçili sınıfta olan öğrenci "ayrıca" listesinde tutulmaz; sınıfta olmayan "çıkarılan" da tutulmaz
       await onKaydet({
         ad,
+        hafta: plan && tasinabilir ? hedefHafta : undefined,
         siniflar: secili,
         ekle: ekle.filter((id) => disaridan.some((s) => s.id === id)),
         cikar: cikar.filter((id) => sinifOgrencileri.some((s) => s.id === id)),
@@ -967,11 +988,11 @@ const AtaPenceresi: React.FC<{
     <Modal
       open
       id="plan-ata-modal"
-      icon={Users}
+      icon={plan ? Pencil : Users}
       tone="brand"
       size="lg"
       onClose={() => !kaydediliyor && onClose()}
-      title={plan ? 'Planı Ata' : kocluk ? 'Yeni Grup Planı' : 'Yeni Sınıf Planı'}
+      title={plan ? 'Planı Düzenle' : kocluk ? 'Yeni Grup Planı' : 'Yeni Sınıf Planı'}
       description={`${weekRangeLabel(weekStart)}${plan ? ` · ${plan.gorevler.length} görev` : ''}`}
       footer={
         <>
@@ -991,10 +1012,41 @@ const AtaPenceresi: React.FC<{
             {plan && plan.siniflar.length > 0 ? ' Bu plan şu an sınıflara verilmiş; kaydedince yalnız grup öğrencilerinize gider.' : ''}
           </p>
         )}
-        {!plan && (
-          <div>
-            <FieldLabel htmlFor="plan-ata-ad">Plan Adı</FieldLabel>
-            <input id="plan-ata-ad" className={inputCls} value={ad} maxLength={80} placeholder="Örn. LGS Hafta 14" onChange={(e) => setAd(e.target.value)} />
+        <div>
+          <FieldLabel htmlFor="plan-ata-ad">Plan Adı</FieldLabel>
+          <input id="plan-ata-ad" className={inputCls} value={ad} maxLength={80} placeholder="Örn. LGS Hafta 14" onChange={(e) => setAd(e.target.value)} />
+        </div>
+        {plan && (
+          <div id="plan-ata-hafta">
+            <FieldLabel>Plan Haftası</FieldLabel>
+            {tasinabilir ? (
+              <>
+                <div className="flex flex-wrap gap-2 items-center">
+                  <button type="button" id="plan-hafta-ayni" className={chipCls(haftaMod === 'ayni')} onClick={() => setHaftaMod('ayni')}>
+                    Bu Hafta Kalsın
+                  </button>
+                  <button type="button" id="plan-hafta-onceki" className={chipCls(haftaMod === 'prev')} onClick={() => setHaftaMod('prev')}>
+                    Önceki Hafta
+                  </button>
+                  <button type="button" id="plan-hafta-sonraki" className={chipCls(haftaMod === 'next')} onClick={() => setHaftaMod('next')}>
+                    Gelecek Hafta
+                  </button>
+                  <button type="button" id="plan-hafta-baska" className={chipCls(haftaMod === 'custom')} onClick={() => setHaftaMod('custom')}>
+                    Başka Hafta
+                  </button>
+                  {haftaMod === 'custom' && (
+                    <input type="date" id="plan-hafta-tarih" aria-label="Hafta içinden bir gün" value={haftaTarih} onChange={(e) => setHaftaTarih(e.target.value)} className={cx(inputCls, 'w-44')} />
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-muted">
+                  {hedefHafta === weekStart ? 'Plan bu haftada kalır.' : <>Plan ve görevleri <strong>{weekRangeLabel(hedefHafta)}</strong> haftasına taşınır.</>}
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-muted" id="plan-hafta-kilit">
+                {weekRangeLabel(weekStart)} · Gönderilmiş plan taşınmaz. Başka haftaya vermek için Başka Haftaya Kopyala kullanın.
+              </p>
+            )}
           </div>
         )}
         <div>
