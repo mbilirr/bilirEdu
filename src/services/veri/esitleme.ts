@@ -50,6 +50,7 @@ import { normGender, ymdLocal, defaultQuestionWindowStart, egitimYiliBasi } from
 import { agHatasiMi } from '../../lib/baglanti';
 import { BulutDepoKatmani } from './bulutDepo';
 import { cleanStudentEmail, type RealtimeTableCfg, type VeriKonusu } from './ortak';
+import { sayfaKonulari } from '../../lib/sayfaKonulari'; // Aşama 698
 import type { PortalKod } from '../kurumTanimlari';
 
 /** Aşama 510: bir portalın bellekteki verisi (portal değişince saklanır, geri dönünce aynen gelir) */
@@ -2352,8 +2353,53 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     this.fullSyncInFlight = calisan;
     return calisan;
   }
-  /** Aşama 697: ağır listeler temel listeleri en fazla bu kadar bekler */
-  public static AGIR_BEKLEME_MS = 3000;
+  /** Aşama 697/698: bekletilen ağır listeler en fazla bu kadar bekler */
+  public static AGIR_BEKLEME_MS = 8000;
+
+  /**
+   * Aşama 698: açık sayfanın okuduğu veri konuları (sayfaKonulari.ts). null = bilinmiyor: hiçbir liste bekletilmez.
+   * İlk değer adresten (#/teacher/<bölüm>) okunur, çünkü açılış eşitlemesi ekran çizilmeden başlar; sonra App yazar.
+   */
+  protected acikKonular: ReadonlySet<VeriKonusu> | null = EsitlemeKatmani.adrestenKonular();
+  protected konuBekleyenler = new Set<() => void>();
+
+  protected static adrestenKonular(): ReadonlySet<VeriKonusu> | null {
+    try {
+      if (typeof window === 'undefined') return null;
+      const p = window.location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
+      if (p[0] !== 'teacher' || !p[1] || p[1] === 'home') return null;
+      return sayfaKonulari('sekme:' + p[1]);
+    } catch {
+      return null;
+    }
+  }
+
+  public acikSayfaKonulari(k: ReadonlySet<VeriKonusu> | null): void {
+    this.acikKonular = k;
+    for (const f of Array.from(this.konuBekleyenler)) f();
+  }
+
+  protected konuGerekli(konular: VeriKonusu[]): boolean {
+    return !this.acikKonular || konular.some((k) => this.acikKonular!.has(k));
+  }
+
+  /** Açık sayfa bu konulardan birini okuyorsa (ya da sayfa bilinmiyorsa) hemen; değilse sayfa ona geçince ya da `sonra`. */
+  protected konuSirasi(konular: VeriKonusu[], sonra: Promise<unknown>): Promise<void> {
+    const gerekli = () => this.konuGerekli(konular);
+    if (gerekli()) return Promise.resolve();
+    return new Promise<void>((bitti) => {
+      const bak = () => {
+        if (!gerekli()) return;
+        this.konuBekleyenler.delete(bak);
+        bitti();
+      };
+      this.konuBekleyenler.add(bak);
+      void sonra.then(() => {
+        this.konuBekleyenler.delete(bak);
+        bitti();
+      });
+    });
+  }
 
   protected backgroundDue(name: string, isBackground: boolean, everyMs = 10 * 60000): boolean {
     const last = this.backgroundSyncedAt.get(name) || 0;
@@ -2374,9 +2420,12 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         this.startPeriodicSync();
       });
       // Aşama 697 (Sistem Hızı B2): önce açık sayfanın dayandığı listeler (sınıf, öğrenci, öğretmen, yetki, kurum), sonra
-      // ağır listeler (teslim, yoklama, not, mesaj, soru kaydı, belge). Eskiden ~100 istek aynı anda başlıyordu; telefonda
-      // sayfanın kendi okuması 3 MB'lık indirmeyle bant paylaşıp 7–15 sn bekliyordu. Ağır grup, temel grup bitince ya da
-      // en geç AGIR_BEKLEME_MS sonra başlar (temel grup takılırsa ağır liste hiç gecikmesiz kalmasın). Okunan veri aynı.
+      // ağır listeler. Eskiden ~100 istek aynı anda başlıyordu; telefonda sayfanın kendi okuması 3 MB'lık indirmeyle bant
+      // paylaşıp 7–15 sn bekliyordu.
+      // Aşama 698: hiçbir bölüm yavaşlamaz. Ağır bir liste YALNIZ açık sayfa onu okumuyorsa bekletilir (sayfaKonulari.ts,
+      // `denetim:konu` ile denetlenen tablo); açık sayfa bilinmiyorsa (ana sayfa, öğrenci, tanımsız) hiçbiri beklemez.
+      // Mesajlar ve belgeler hiç beklemez (menüdeki sayaçlar her sayfada görünür). Bekleyen liste, sayfa onu okuyan bir
+      // bölüme geçince hemen başlar; aksi hâlde temel grup bitince ya da en geç AGIR_BEKLEME_MS sonra.
       const attendanceDue = this.backgroundDue('attendance', isBackground);
       const gradesDue = this.backgroundDue('grades', isBackground);
       const temel = Promise.allSettled([
@@ -2395,20 +2444,28 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         this.backgroundDue('planWeekStarts', isBackground) ? this.syncPlanWeekStarts() : Promise.resolve(),
         this.syncStudentNotifications(),
       ]);
+      // Aşama 698: açık sayfanın okuduğu ağır listeler (ve her zaman mesaj, belge) hemen başlar; bekleyenler temel grup
+      // ve bu hemen başlayanlar bitince başlar (açık sayfanın verisi bantı paylaşmaz), en geç AGIR_BEKLEME_MS sonra.
+      const agir: Array<{ konular: VeriKonusu[] | null; f: () => Promise<unknown> }> = [
+        { konular: ['teslim'], f: () => this.syncSubmissionsFromSupabase(isBackground) },
+        // yoklama ve notlar arka planda en fazla 10 dakikada bir yenilenir (anlık değişiklikler kanaldan gelir)
+        ...(attendanceDue ? [{ konular: ['yoklama'] as VeriKonusu[], f: () => kilitSonra(() => this.syncAttendanceFromSupabase(isBackground)) }] : []),
+        ...(gradesDue ? [{ konular: ['not'] as VeriKonusu[], f: () => kilitSonra(() => this.syncGradesFromSupabase(isBackground)) }] : []),
+        { konular: null, f: () => kilitSonra(() => this.syncMessagesFromSupabase(isBackground)) },
+        { konular: ['soru', 'hedef'], f: () => this.syncQuestionLogsAndTargetsFromSupabase(isBackground) },
+        { konular: null, f: () => this.syncTeacherDocumentsFromSupabase(isBackground) },
+      ];
+      const hemen: Promise<unknown>[] = [];
+      const bekleyen: typeof agir = [];
+      for (const x of agir) (!x.konular || this.konuGerekli(x.konular) ? hemen.push(x.f()) : bekleyen.push(x));
       const agirBasla: Promise<unknown> = Promise.race([
-        temel,
+        Promise.allSettled([temel, ...hemen]),
         new Promise<void>((r) => setTimeout(r, EsitlemeKatmani.AGIR_BEKLEME_MS)),
       ]);
-      const agirSonra = (f: () => Promise<unknown>) => agirBasla.then(f);
       await Promise.allSettled([
         temel,
-        agirSonra(() => this.syncSubmissionsFromSupabase(isBackground)),
-        // yoklama ve notlar arka planda en fazla 10 dakikada bir yenilenir (anlık değişiklikler kanaldan gelir)
-        attendanceDue ? agirSonra(() => kilitSonra(() => this.syncAttendanceFromSupabase(isBackground))) : Promise.resolve(),
-        gradesDue ? agirSonra(() => kilitSonra(() => this.syncGradesFromSupabase(isBackground))) : Promise.resolve(),
-        agirSonra(() => kilitSonra(() => this.syncMessagesFromSupabase(isBackground))),
-        agirSonra(() => this.syncQuestionLogsAndTargetsFromSupabase(isBackground)),
-        agirSonra(() => this.syncTeacherDocumentsFromSupabase(isBackground)),
+        ...hemen,
+        ...bekleyen.map((x) => this.konuSirasi(x.konular!, agirBasla).then(x.f)),
       ]);
       this.lastFullSyncAt = Date.now();
       // Aşama 597 (hız raporu H6): açılıştaki tam eşitleme kurum durumunu, yetkileri ve bölüm ayarını zaten okudu;

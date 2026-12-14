@@ -570,6 +570,8 @@ export default function App() {
   // listeler ilk çizimden ÖNCE yenilenir (React'in "önceki çizimden bilgi" kalıbı: yeni sayfa bayat veriyle hiç çizilmez).
   const sayfaAnahtari = !authSession ? 'giris' : role === 'student' ? 'ogrenci' : kabukluAnaSayfa ? `ana:${kabukluAnaSayfa}` : `sekme:${teacherTab}`;
   sayfaKonuRef.current = sayfaKonulari(sayfaAnahtari);
+  // Aşama 698: yenilemede açık bölümün listeleri beklemez; ana sayfada hiçbir liste bekletilmez (null)
+  dataService.acikSayfaKonulari(authSession && role === 'teacher' && teacherTab !== 'home' ? sayfaKonuRef.current : null);
   const [cizilenSayfa, setCizilenSayfa] = useState(sayfaAnahtari);
   if (cizilenSayfa !== sayfaAnahtari) {
     setCizilenSayfa(sayfaAnahtari);
