@@ -10,7 +10,7 @@
 //   yerinde kalır: içlerindeki seçimler korunur, kapanış canlandırması bozulmaz.
 // ============================================================================
 import React, { Suspense, useEffect } from 'react';
-import { lazyNamed, prefetchModules, useEverTrue } from '../../lib/lazyLoad';
+import { lazyNamed, modulHazir, prefetchModules, useEverTrue } from '../../lib/lazyLoad';
 import { IskeletListe } from '../ui/Durum';
 import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal';
 import { SentCommunicationsModal } from './SentCommunicationsModal';
@@ -40,6 +40,10 @@ const EtutAnalysisReportModal = lazyNamed<React.ComponentProps<typeof import('./
 const EtutNotificationModal = lazyNamed<React.ComponentProps<typeof import('./EtutNotificationModal').EtutNotificationModal>>(yukle.bilgilendirme, 'EtutNotificationModal');
 const EtutAttendanceModal = lazyNamed<React.ComponentProps<typeof import('./EtutAttendanceModal').EtutAttendanceModal>>(yukle.yoklamaPenceresi, 'EtutAttendanceModal');
 const EtutTeacherManagerModal = lazyNamed<React.ComponentProps<typeof import('./EtutTeacherManagerModal').EtutTeacherManagerModal>>(yukle.ogretmenler, 'EtutTeacherManagerModal');
+// Aşama 689 (Sistem Hızı): bölüm önceden indirilirken ilk açılan sekmesi de iner; ilk girişte bekleme olmaz
+export function parcaHazirla(): Promise<void> {
+  return yukle.takvim().then((m) => modulHazir(yukle.takvim, m));
+}
 
 export const EtutManagement: React.FC<EtutManagementProps> = (props) => {
   const s = useEtutYonetimi(props);

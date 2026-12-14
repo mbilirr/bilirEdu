@@ -9,11 +9,28 @@ import { IskeletSayfa } from '../components/ui/Durum'; // Aşama 348
 
 const RELOAD_KEY = 'edu_chunk_reload_at';
 
+// HIZ (Aşama 689): önceden indirilmiş (ya da daha önce açılmış) parçanın modülü burada durur. Bölüm ilk kez
+// açılırken React parçayı "bekleme"ye almaz, sayfa aynı karede çizilir (eskiden ~0,3 sn iskelet/gecikme).
+const hazirModuller = new WeakMap<object, Record<string, any>>();
+export function modulHazir(loader: object, m: unknown): void {
+  if (m && typeof m === 'object') hazirModuller.set(loader, m as Record<string, any>);
+}
+
 // Adlı dışa aktarımı (export const X) tembel yüklenen bileşene çevirir
 export function lazyNamed<P = any>(loader: () => Promise<Record<string, any>>, name: string) {
-  return lazy(async () => {
+  return lazy((() => {
+    const hazir = hazirModuller.get(loader);
+    if (hazir && hazir[name]) {
+      // Eşzamanlı "thenable": React.lazy sonucu hemen alır, askıya almaz
+      const sonuc = { default: hazir[name] as React.ComponentType<P> };
+      return { then: (coz: (v: typeof sonuc) => void) => coz(sonuc) } as unknown as Promise<typeof sonuc>;
+    }
+    return yukle();
+  }) as () => Promise<{ default: React.ComponentType<P> }>);
+  async function yukle() {
     try {
       const m = await loader();
+      modulHazir(loader, m);
       return { default: m[name] as React.ComponentType<P> };
     } catch (e) {
       // Yeni sürüm yayınlandıysa eski sayfa parçaları sunucuda bulunmayabilir: sayfa bir kez yenilenir
@@ -30,7 +47,7 @@ export function lazyNamed<P = any>(loader: () => Promise<Record<string, any>>, n
       }
       throw e;
     }
-  });
+  }
 }
 
 // ============================================================================
@@ -52,6 +69,7 @@ export function prefetchModules(loaders: Array<() => Promise<unknown>>, startDel
     const run = () => {
       if (cancelled) return;
       load()
+        .then((m) => modulHazir(load, m)) // Aşama 689: bölüm açılınca beklemeden çizilsin
         .catch(() => {
           /* yeni sürüm yayınlandıysa parça bulunamayabilir: bölüm açılınca normal yolla yüklenir */
         })

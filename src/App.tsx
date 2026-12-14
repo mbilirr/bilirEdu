@@ -23,7 +23,7 @@ import { useGorulmemisEtutNotu } from './components/Teacher/etutNotlari'; // Aş
 import { useVeriSecici } from './lib/useDataVersion'; // Aşama 349b
 import { sayfaKonulari } from './lib/sayfaKonulari'; // Aşama 349b
 import { dataService, type VeriKonusu } from './services/dataService';
-import { lazyNamed, PageLoading, prefetchModules } from './lib/lazyLoad';
+import { lazyNamed, modulHazir, PageLoading, prefetchModules } from './lib/lazyLoad';
 import { pushEsitle } from './lib/push'; // Aşama 461
 import { veliMenuSifirla } from './lib/veliSekme'; // Aşama 462
 import { OgretmenKarnesiHost } from './components/Teacher/OgretmenKarnesiHost'; // Aşama 436
@@ -622,17 +622,26 @@ export default function App() {
   useEffect(() => {
     if (sessionRole === 'student') return prefetchModules(STUDENT_LOADERS);
     if (sessionRole !== 'teacher') return;
-    const order: Array<keyof typeof PAGE_LOADERS> = ['students', 'homework', 'etuts', 'messages', 'grades', 'question_tracking', 'deneme', 'archive'];
+    // Aşama 689: kurumda açık olan diğer bölümler de (Haftam, takvim, oyunlar, veli, talepler) sıranın sonunda iner
+    const order: Array<keyof typeof PAGE_LOADERS> = ['students', 'homework', 'etuts', 'messages', 'grades', 'question_tracking', 'deneme', 'archive', 'haftam', 'akademik_takvim', 'oyunlar', 'veli_iletisim', 'talepler'];
     // Aşama 597 (hız raporu H9): Deneme (≈220 KB) yalnız denemeyle işi olan rollerde önceden iner; öteki öğretmen
     // Deneme'yi açınca indirir. Rol bilgisi sıra o parçaya gelince (kurum bilgisi gelmişken) sorulur.
     const denemeIsi = () =>
       dataService.isHeadAdmin() ||
       dataService.isKurumAdmin() ||
       ['olcme_degerlendirme', 'mudur', 'mudur_yardimcisi', 'rehberlik'].some((r) => dataService.hasRole(r));
+    // Aşama 689: bölüm izni sıra o parçaya gelince sorulur (kurum bilgisi açılışta henüz gelmemiş olabilir); inen parça
+    // bölüm açılınca beklemeden çizilsin diye kaydedilir.
+    const izinli = (t: keyof typeof PAGE_LOADERS) => dataService.canUseTab(t as TeacherTabType) && (t !== 'deneme' || denemeIsi());
     return prefetchModules(
-      order
-        .filter((t) => dataService.canUseTab(t as TeacherTabType))
-        .map((t) => (t === 'deneme' ? () => (denemeIsi() ? PAGE_LOADERS.deneme() : Promise.resolve()) : PAGE_LOADERS[t]))
+      order.map((t) => () =>
+        izinli(t)
+          ? PAGE_LOADERS[t]().then((m: Record<string, any>) => {
+              modulHazir(PAGE_LOADERS[t], m);
+              return typeof m.parcaHazirla === 'function' ? m.parcaHazirla() : undefined; // bölümün ilk sekmesi
+            })
+          : Promise.resolve()
+      )
     );
   }, [sessionRole]);
   // Aşama 461: girişte (ve hesap değişince) bu cihazın bildirimi oturumdaki hesaba bağlanır; tarayıcı aboneliği kaybolduysa

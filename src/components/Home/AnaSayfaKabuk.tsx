@@ -4,6 +4,7 @@ import { dataService } from '../../services/dataService';
 import { ogretmenMenuOgeleri, SolMenuDugmeleri, type AkMenuOge } from '../Layout/SolMenu'; // Aşama 260: ortak sol menü
 import type { Teacher, TeacherTabType } from '../../types';
 import { baslikYaz } from '../../lib/baslik'; // Aşama 331
+import { useEverTrue } from '../../lib/lazyLoad'; // Aşama 689
 import './anaSayfaKabuk.css';
 import './odakKabuk.css'; // Aşama 246
 
@@ -153,6 +154,9 @@ export const AkSheet: React.FC<{
 }> = ({ open, onClose, locked, kicker, title, desc, footer, children }) => {
   const ref = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
+  // Aşama 689 (Sistem Hızı): panelin içi ilk açılışa kadar çizilmez (kapalı "Sınıfa Ata" paneli sınıfsız öğrenci
+  // çoksa ana sayfaya her dönüşte binlerce satır çiziyordu). Bir kez açıldıktan sonra eskisi gibi yerinde kalır.
+  const cizildi = useEverTrue(open);
   useEffect(() => {
     if (!open) return;
     lastFocus.current = document.activeElement as HTMLElement | null;
@@ -181,8 +185,8 @@ export const AkSheet: React.FC<{
             ✕
           </button>
         </div>
-        <div className="sh-b">{children}</div>
-        <div className="sh-f">{footer}</div>
+        <div className="sh-b">{cizildi ? children : null}</div>
+        <div className="sh-f">{cizildi ? footer : null}</div>
       </div>
     </>
   );

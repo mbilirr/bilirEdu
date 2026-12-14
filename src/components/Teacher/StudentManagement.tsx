@@ -8,7 +8,7 @@
 //   (sayfa açıldıktan kısa süre sonra öğrenci/sınıf pencereleri arka planda hazırlanır, ilk açılış beklemez).
 // ============================================================================
 import React, { Suspense, useEffect } from 'react';
-import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
+import { lazyNamed, modulHazir } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
 import { IskeletListe } from '../ui/Durum';
 import type { StudentManagementProps } from './ogrenciler/ortak';
 import { OgrenciBaglam, useOgrenciYonetimi } from './ogrenciler/useOgrenciYonetimi';
@@ -28,6 +28,10 @@ const yukle = {
   cakisan: () => import('./ogrenciler/CakisanOgrenciPenceresi'),
 };
 const OgrenciListesiSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgrenciListesiSekmesi').default>>(yukle.liste, 'default');
+// Aşama 689 (Sistem Hızı): bölüm önceden indirilirken ilk açılan sekmesi de iner; ilk girişte bekleme olmaz
+export function parcaHazirla(): Promise<void> {
+  return yukle.liste().then((m) => modulHazir(yukle.liste, m));
+}
 const SiniflarSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/SiniflarSekmesi').default>>(yukle.siniflar, 'default');
 const OgretmenlerSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/OgretmenlerSekmesi').default>>(yukle.ogretmenler, 'default');
 const ZumrelerSekmesi = lazyNamed<React.ComponentProps<typeof import('./ogrenciler/ZumrelerSekmesi').default>>(yukle.zumreler, 'default');
