@@ -2352,6 +2352,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     this.fullSyncInFlight = calisan;
     return calisan;
   }
+  /** Aşama 697: ağır listeler temel listeleri en fazla bu kadar bekler */
+  public static AGIR_BEKLEME_MS = 3000;
+
   protected backgroundDue(name: string, isBackground: boolean, everyMs = 10 * 60000): boolean {
     const last = this.backgroundSyncedAt.get(name) || 0;
     if (isBackground && last && Date.now() - last < everyMs) return false;
@@ -2370,20 +2373,19 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         this.ensureRealtime();
         this.startPeriodicSync();
       });
-      await Promise.allSettled([
+      // Aşama 697 (Sistem Hızı B2): önce açık sayfanın dayandığı listeler (sınıf, öğrenci, öğretmen, yetki, kurum), sonra
+      // ağır listeler (teslim, yoklama, not, mesaj, soru kaydı, belge). Eskiden ~100 istek aynı anda başlıyordu; telefonda
+      // sayfanın kendi okuması 3 MB'lık indirmeyle bant paylaşıp 7–15 sn bekliyordu. Ağır grup, temel grup bitince ya da
+      // en geç AGIR_BEKLEME_MS sonra başlar (temel grup takılırsa ağır liste hiç gecikmesiz kalmasın). Okunan veri aynı.
+      const attendanceDue = this.backgroundDue('attendance', isBackground);
+      const gradesDue = this.backgroundDue('grades', isBackground);
+      const temel = Promise.allSettled([
         kanal,
         this.syncTombstonesFromCloud(),
         this.syncClassesFromSupabase(isBackground),
         this.syncStudentsFromSupabase(isBackground),
         this.syncEtutsFromSupabase(isBackground),
         this.syncHomeworksFromSupabase(isBackground),
-        this.syncSubmissionsFromSupabase(isBackground),
-        // yoklama ve notlar arka planda en fazla 10 dakikada bir yenilenir (anlık değişiklikler kanaldan gelir)
-        this.backgroundDue('attendance', isBackground) ? kilitSonra(() => this.syncAttendanceFromSupabase(isBackground)) : Promise.resolve(),
-        this.backgroundDue('grades', isBackground) ? kilitSonra(() => this.syncGradesFromSupabase(isBackground)) : Promise.resolve(),
-        kilitSonra(() => this.syncMessagesFromSupabase(isBackground)),
-        this.syncQuestionLogsAndTargetsFromSupabase(isBackground),
-        this.syncTeacherDocumentsFromSupabase(isBackground),
         this.syncTeachersFromSupabase(isBackground),
         // Aşama 284: öğrenci başvuru sayısı artık sorulmuyor (bölüm kullanılmıyor; her eşitlemede boşa istekti)
         this.syncMyTeacherAccess(),
@@ -2392,6 +2394,21 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         this.syncOgrenciBolum(), // Aşama 165
         this.backgroundDue('planWeekStarts', isBackground) ? this.syncPlanWeekStarts() : Promise.resolve(),
         this.syncStudentNotifications(),
+      ]);
+      const agirBasla: Promise<unknown> = Promise.race([
+        temel,
+        new Promise<void>((r) => setTimeout(r, EsitlemeKatmani.AGIR_BEKLEME_MS)),
+      ]);
+      const agirSonra = (f: () => Promise<unknown>) => agirBasla.then(f);
+      await Promise.allSettled([
+        temel,
+        agirSonra(() => this.syncSubmissionsFromSupabase(isBackground)),
+        // yoklama ve notlar arka planda en fazla 10 dakikada bir yenilenir (anlık değişiklikler kanaldan gelir)
+        attendanceDue ? agirSonra(() => kilitSonra(() => this.syncAttendanceFromSupabase(isBackground))) : Promise.resolve(),
+        gradesDue ? agirSonra(() => kilitSonra(() => this.syncGradesFromSupabase(isBackground))) : Promise.resolve(),
+        agirSonra(() => kilitSonra(() => this.syncMessagesFromSupabase(isBackground))),
+        agirSonra(() => this.syncQuestionLogsAndTargetsFromSupabase(isBackground)),
+        agirSonra(() => this.syncTeacherDocumentsFromSupabase(isBackground)),
       ]);
       this.lastFullSyncAt = Date.now();
       // Aşama 597 (hız raporu H6): açılıştaki tam eşitleme kurum durumunu, yetkileri ve bölüm ayarını zaten okudu;
