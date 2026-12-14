@@ -76,6 +76,9 @@ export interface StudentBook {
   studentId: string;
   title: string;
   subject: string; // boş = her ders
+  /** Aşama 701: kitabın sayfa aralığı (sayfa takibi; boş = tanımlanmadı; sql/701 kurulu değilse hep boş) */
+  sayfaBas?: number | null;
+  sayfaSon?: number | null;
 }
 export interface PlanItemDraft {
   day: number;
@@ -296,7 +299,8 @@ export async function setPlanItemsSent(studentIds: string[], weekStart: string, 
 }
 
 function bookFromRow(r: any): StudentBook {
-  return { id: String(r.id), studentId: String(r.student_id), title: String(r.title || ''), subject: String(r.subject || '') };
+  const sayi = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v) || null);
+  return { id: String(r.id), studentId: String(r.student_id), title: String(r.title || ''), subject: String(r.subject || ''), sayfaBas: sayi(r.sayfa_bas), sayfaSon: sayi(r.sayfa_son) };
 }
 
 // Veritabanı hatalarını anlaşılır Türkçeye çevirir
@@ -932,7 +936,8 @@ export async function renameBooks(rows: StudentBook[], newTitle: string, existin
   //    Ekleme başarısız olursa eski kayıt geri konur; böylece çift kayıt ya da kayıp oluşmaz.
   for (const b of pending) {
     const oldRow = { id: b.id, student_id: b.studentId, title: b.title, subject: b.subject || null };
-    const row = { id: newId('bk'), student_id: b.studentId, title: t, subject: subj(b) || null };
+    const row: Record<string, unknown> = { id: newId('bk'), student_id: b.studentId, title: t, subject: subj(b) || null };
+    if (b.sayfaBas && b.sayfaSon) Object.assign(row, { sayfa_bas: b.sayfaBas, sayfa_son: b.sayfaSon }); // Aşama 701: sayfa aralığı korunur
     const del = await supabase.from('student_books').delete().eq('id', b.id).select('id');
     if (del.error) fail(del.error, 'Kitap adı güncellenemedi.');
     if (!(del.data || []).length) throw new Error('Bu kitabın adını değiştirme yetkiniz yok.');
@@ -952,6 +957,53 @@ export async function renameBooks(rows: StudentBook[], newTitle: string, existin
     books.push(bookFromRow(ins.data || row));
   }
   return { books, removedIds };
+}
+
+// ----------------------------------------------------------------------------- Aşama 701: kitap sayfa takibi
+const sayfaSutunuYok = (e: any) => /sayfa_bas|sayfa_son/i.test(String(e?.message || '')) || ['42703', 'PGRST204'].includes(String(e?.code || ''));
+/** Kitabın sayfa aralığını yazar (aynı kitabın bütün öğrenci kayıtlarına). bas/son boş = aralık kaldırılır. */
+export async function setBookPages(ids: string[], bas: number | null, son: number | null): Promise<number> {
+  let a = bas && bas > 0 ? Math.min(5000, Math.round(bas)) : null;
+  let b = son && son > 0 ? Math.min(5000, Math.round(son)) : null;
+  if ((a === null) !== (b === null)) throw new Error('İlk ve son sayfayı birlikte yazın.');
+  if (a !== null && b !== null && a > b) [a, b] = [b, a];
+  let n = 0;
+  for (const part of chunks(Array.from(new Set(ids)), 100)) {
+    const res = await supabase.from('student_books').update({ sayfa_bas: a, sayfa_son: b }).in('id', part).select('id');
+    if (res.error) {
+      if (sayfaSutunuYok(res.error)) throw new Error('Kitap sayfa takibi için 701 numaralı SQL dosyasının Supabase\'te çalıştırılması gerekiyor.');
+      fail(res.error, 'Sayfa aralığı kaydedilemedi.');
+    }
+    n += (res.data || []).length;
+  }
+  if (!n) throw new Error('Bu kitabı değiştirme yetkiniz yok.');
+  return n;
+}
+/** Kitapların görevleri (yalnız sayfa okumak için gereken alanlar; bütün haftalar, sınıf planından gelenler dahil) */
+export async function listBookTasks(studentIds: string[], titles: string[]): Promise<Array<{ studentId: string; book: string; note: string; doneAt: string | null }>> {
+  const ts = Array.from(new Set(titles.map((t) => t.trim()).filter(Boolean)));
+  const ids = Array.from(new Set(studentIds));
+  if (!ts.length || !ids.length) return [];
+  const out: Array<{ studentId: string; book: string; note: string; doneAt: string | null }> = [];
+  await Promise.all(
+    chunks(ids, 50).map(async (part) => {
+      for (let from = 0; ; from += 1000) {
+        const res = await supabase
+          .from('study_plan_items')
+          .select('id,student_id,book,note,done_at')
+          .in('student_id', part)
+          .in('book', ts)
+          .not('note', 'is', null)
+          .order('id')
+          .range(from, from + 999);
+        if (res.error) fail(res.error, 'Kitap görevleri okunamadı.');
+        const rows = (res.data || []) as any[];
+        for (const r of rows) out.push({ studentId: String(r.student_id), book: String(r.book || ''), note: String(r.note || ''), doneAt: r.done_at ? String(r.done_at) : null });
+        if (rows.length < 1000) break;
+      }
+    })
+  );
+  return out;
 }
 
 // ----------------------------------------------------------------------------- Öğretmen: planı başkalarına uygula

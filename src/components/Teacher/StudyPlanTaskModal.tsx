@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, Plus, Search, X, CalendarRange } from 'lucide-react';
 import { Modal, cx } from '../ui/kit';
 import { FieldLabel, inputCls } from './FormParts';
-import { PLAN_DAYS, dateOfDay, planDayName, shortDayLabel, type PlanItemDraft, type StudentBook } from '../../services/studyPlanService';
+import { PLAN_DAYS, dateOfDay, listBookTasks, planDayName, shortDayLabel, type PlanItemDraft, type StudentBook } from '../../services/studyPlanService';
+import { araliklarYazi, kesisim, kitapAdiAnahtar, kitapKapsami, sayfalariOku, type KitapGorevi } from '../../lib/kitapSayfa'; // Aşama 701
+import { bittiKutla } from '../../lib/kitapBitti';
 import { HER_DERS, herDersMi, normalizeSubject } from '../../lib/subjects';
 
 // ============================================================================
@@ -243,9 +245,11 @@ export interface TaskModalProps {
   bookOwnerLabel?: string;
   /** Aşama 38: yönetici kitap listesinde bütün kitapları görür */
   showAllBooks?: boolean;
+  /** Aşama 701: görevi alacak öğrenciler (kitabın sayfa aralığı varsa kalan sayfalar gösterilir) */
+  pageStudentIds?: string[];
 }
 
-export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekStart, initial, subjectOptions, books, studentName, onClose, onSave, targetSlot, validateTarget, bookOwnerLabel, showAllBooks = false }) => {
+export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekStart, initial, subjectOptions, books, studentName, onClose, onSave, targetSlot, validateTarget, bookOwnerLabel, showAllBooks = false, pageStudentIds }) => {
   const [day, setDay] = useState(initial.day);
   // Aşama 519: yeni görev birden çok güne verilebilir (her gün ayrı görev olarak kaydedilir; öğrenci her günü ayrı işaretler)
   const [days, setDays] = useState<number[]>([initial.day]);
@@ -276,6 +280,38 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Aşama 701: seçili kitabın sayfa durumu (kitapta sayfa aralığı varsa; kitap seçilince bir kez okunur)
+  const sayfaKitabi = useMemo(() => {
+    const k = trLower(book);
+    return k ? books.find((b) => trLower(b.title) === k && b.sayfaBas && b.sayfaSon) || null : null;
+  }, [books, book]);
+  const sayfaOgr = pageStudentIds && pageStudentIds.length ? pageStudentIds : null;
+  const sayfaAnahtar = open && sayfaKitabi && sayfaOgr ? `${sayfaKitabi.title}|${sayfaOgr.join(',')}` : '';
+  const [kitapGorevleri, setKitapGorevleri] = useState<KitapGorevi[] | null>(null);
+  useEffect(() => {
+    setKitapGorevleri(null);
+    if (!sayfaAnahtar || !sayfaKitabi || !sayfaOgr) return;
+    let alive = true;
+    listBookTasks(sayfaOgr, [sayfaKitabi.title])
+      .then((g) => alive && setKitapGorevleri(g))
+      .catch(() => alive && setKitapGorevleri(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sayfaAnahtar, savedCount]);
+  const notSayfalari = useMemo(() => sayfalariOku(note), [note]);
+  const sayfaDurum = useMemo(() => {
+    if (!sayfaKitabi || !sayfaOgr || !kitapGorevleri) return null;
+    const k = kitapAdiAnahtar(sayfaKitabi.title);
+    const g = kitapGorevleri.filter((x) => kitapAdiAnahtar(x.book) === k);
+    const once = kitapKapsami(sayfaKitabi.sayfaBas!, sayfaKitabi.sayfaSon!, sayfaOgr, g);
+    const sonra = kitapKapsami(sayfaKitabi.sayfaBas!, sayfaKitabi.sayfaSon!, sayfaOgr, g, notSayfalari);
+    // düzenlemede görevin kendi sayfaları zaten verilmiş görünür; tekrar uyarısı yalnız yeni görevde
+    const tekrar = mode === 'add' ? kesisim(notSayfalari, once.verilen) : [];
+    return { once, sonra, tekrar };
+  }, [sayfaKitabi, sayfaOgr, kitapGorevleri, notSayfalari, mode]);
+
   const submit = async (keepOpen: boolean) => {
     if (saving) return;
     const targetError = validateTarget ? validateTarget() : null;
@@ -289,6 +325,8 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
     setError(null);
     try {
       await onSave({ day: list[0], subject, book: book.trim(), note: note.trim(), questionCount: qc }, keepOpen, list);
+      // Aşama 701: bu ödevle kitabın bütün sayfaları verildiyse kutlanır
+      if (sayfaDurum && sayfaKitabi && sayfaOgr && !sayfaDurum.once.bitti && sayfaDurum.sonra.bitti) bittiKutla(sayfaKitabi.title, sayfaOgr);
       if (keepOpen) {
         setBook('');
         setNote('');
@@ -438,6 +476,49 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
             placeholder="Örn: 45–52. sayfalardaki tüm soruları çöz / Üslü sayılar konusunu bitir ve sonundaki testi yap"
             className={cx(inputCls, 'resize-y')}
           />
+          {/* Aşama 701: kitabın kalan sayfaları (sayfalar "Sayfa 45-52" gibi yazılınca takip edilir) */}
+          {sayfaKitabi && sayfaOgr && (
+            <div className="mt-1.5 rounded-xl bg-surface-2 px-3 py-2 text-xs space-y-1" id="plan-task-pages" aria-live="polite">
+              {!sayfaDurum ? (
+                <p className="text-muted">
+                  Sayfa {sayfaKitabi.sayfaBas}–{sayfaKitabi.sayfaSon} · kalan sayfalar hesaplanıyor…
+                </p>
+              ) : sayfaDurum.once.bitti ? (
+                <p className="font-semibold text-success-fg" data-task-book-finished>
+                  Tebrikler, bu kitabın bütün sayfaları ödev olarak verildi.
+                </p>
+              ) : (
+                <>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-2">
+                    <span>
+                      Kalan sayfalar: <b>{araliklarYazi(sayfaDurum.once.kalan)}</b> ({sayfaDurum.once.kalanSayi}/{sayfaDurum.once.toplam})
+                    </span>
+                    {!notSayfalari.length && (
+                      <button
+                        type="button"
+                        id="plan-task-pages-start"
+                        className="ui-btn ui-btn-ghost ui-btn-sm text-brand-fg"
+                        onClick={() => setNote((n) => `Sayfa ${sayfaDurum.once.kalan[0][0]}-${n ? `\n${n}` : ''}`)}
+                      >
+                        Kalandan Başla
+                      </button>
+                    )}
+                  </p>
+                  {sayfaDurum.tekrar.length > 0 && (
+                    <p className="text-warning-fg font-semibold" data-task-pages-repeat>
+                      {araliklarYazi(sayfaDurum.tekrar)} daha önce verildi.
+                    </p>
+                  )}
+                  {sayfaDurum.sonra.bitti && (
+                    <p className="font-semibold text-success-fg" data-task-book-finishing>
+                      Bu ödevle kitabın bütün sayfaları verilmiş olacak. Tebrikler!
+                    </p>
+                  )}
+                </>
+              )}
+              {!notSayfalari.length && !sayfaDurum?.once.bitti && <p className="text-muted">Sayfaları "Sayfa 45-52" gibi yazın; kitap takibine işlenir.</p>}
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-[minmax(0,9rem)_1fr] items-end gap-3" id="plan-task-qcount-row">
           <div>

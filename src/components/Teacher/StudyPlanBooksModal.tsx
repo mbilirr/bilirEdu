@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Library, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
-import { addBook, addBookForStudents, deleteBooks, renameBooks, type StudentBook } from '../../services/studyPlanService';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookCheck, Check, Library, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { addBook, addBookForStudents, deleteBooks, listBookTasks, renameBooks, setBookPages, type StudentBook } from '../../services/studyPlanService';
+import { araliklarYazi, kitapAdiAnahtar, kitapKapsami, type Aralik, type KitapGorevi } from '../../lib/kitapSayfa'; // Aşama 701
 import { cx, Modal } from '../ui/kit';
 import { FieldLabel, inputCls } from './FormParts';
 import { normalizeSubject } from '../../lib/subjects';
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
+import { bittiKutla } from '../../lib/kitapBitti'; // Aşama 701
 
 // ============================================================================
 // Kitap tanımlama penceresi — öğrenci ve sınıf görünümünün ortak penceresi
@@ -25,6 +27,27 @@ interface BookEntry {
   subject: string;
   rows: StudentBook[];
 }
+/** Aşama 701: kitabın sayfa aralığı (kayıtlardan ilk tanımlı olan) */
+const sayfaAraligi = (e: BookEntry): Aralik | null => {
+  const r = e.rows.find((x) => x.sayfaBas && x.sayfaSon);
+  return r ? [r.sayfaBas!, r.sayfaSon!] : null;
+};
+
+// Aşama 701: sayfa haritası — verilen (mavi) ve yapılan (yeşil) sayfalar kitabın aralığı üzerinde
+const SayfaHaritasi: React.FC<{ aralik: Aralik; verilen: Aralik[]; yapilan: Aralik[] }> = ({ aralik, verilen, yapilan }) => {
+  const n = aralik[1] - aralik[0] + 1;
+  const yer = ([a, b]: Aralik) => ({ left: `${((a - aralik[0]) / n) * 100}%`, width: `${Math.max(((b - a + 1) / n) * 100, 0.6)}%` });
+  return (
+    <div className="relative h-2 rounded-full bg-surface-3 overflow-hidden" aria-hidden>
+      {verilen.map((r) => (
+        <span key={`v${r[0]}`} className="absolute inset-y-0 bg-info" style={yer(r)} />
+      ))}
+      {yapilan.map((r) => (
+        <span key={`y${r[0]}`} className="absolute inset-y-0 bg-success" style={yer(r)} />
+      ))}
+    </div>
+  );
+};
 
 export const StudyPlanBooksModal: React.FC<{
   title: string;
@@ -46,6 +69,9 @@ export const StudyPlanBooksModal: React.FC<{
   const [draft, setDraft] = useState('');
   const [draftSubject, setDraftSubject] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  // Aşama 701: sayfa aralığı düzenleme
+  const [draftBas, setDraftBas] = useState('');
+  const [draftSon, setDraftSon] = useState('');
 
   const ids = useMemo(() => Array.from(new Set(studentIds)), [studentIds]);
   const multi = ids.length > 1;
@@ -76,6 +102,33 @@ export const StudyPlanBooksModal: React.FC<{
   // Aşama 45f: "Ders" kutusunda bir ders seçiliyse yalnızca o dersin kitapları listelenir
   //            ("Her ders" seçiliyse — yalnızca yöneticide — bütün kitaplar)
   const shownGroups = useMemo(() => (subject ? groups.filter(([g]) => subjKey(g) === subjKey(subject)) : groups), [groups, subject]);
+  // Aşama 701: sayfa aralığı olan kitapların görevleri (pencere açılınca bir kez; yalnız sayfa aralığı olan kitaplar için)
+  const sayfaliKitaplar = useMemo(
+    () => Array.from(new Set(visible.filter((b) => b.sayfaBas && b.sayfaSon).map((b) => b.title))).sort(),
+    [visible]
+  );
+  const gorevAnahtar = `${ids.join(',')}|${sayfaliKitaplar.join('|')}`;
+  const [gorevler, setGorevler] = useState<KitapGorevi[] | null>(null);
+  useEffect(() => {
+    if (!sayfaliKitaplar.length) return setGorevler([]);
+    let alive = true;
+    setGorevler(null);
+    listBookTasks(ids, sayfaliKitaplar)
+      .then((g) => alive && setGorevler(g))
+      .catch(() => alive && setGorevler([]));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gorevAnahtar]);
+  const kapsamOf = (entry: BookEntry) => {
+    const ar = sayfaAraligi(entry);
+    if (!ar || !gorevler) return null;
+    const k = kitapAdiAnahtar(entry.title);
+    const ogr = Array.from(new Set(entry.rows.map((r) => r.studentId)));
+    const set = new Set(ogr);
+    return kitapKapsami(ar[0], ar[1], ogr, gorevler.filter((g) => set.has(g.studentId) && kitapAdiAnahtar(g.book) === k));
+  };
   const entryCount = shownGroups.reduce((n, [, list]) => n + list.length, 0);
   const totalCount = groups.reduce((n, [, list]) => n + list.length, 0);
 
@@ -129,23 +182,36 @@ export const StudyPlanBooksModal: React.FC<{
     setEditKey(entry.key);
     setDraft(entry.title);
     setDraftSubject(entry.subject || '');
+    const ar = sayfaAraligi(entry);
+    setDraftBas(ar ? String(ar[0]) : '');
+    setDraftSon(ar ? String(ar[1]) : '');
   };
   const cancelEdit = () => {
     setEditKey(null);
     setDraft('');
     setDraftSubject('');
+    setDraftBas('');
+    setDraftSon('');
   };
   // Ders listesi: tanımlı dersler + kitabın mevcut dersi (listede yoksa kaybolmasın)
   const subjectsFor = (current: string) => (current && !subjectOptions.includes(current) ? [current, ...subjectOptions] : subjectOptions);
 
   // Kitap adını ve/veya dersini kaydeder (sınıfta görünen öğrencilerin hepsine uygulanır)
-  const applyChange = async (entry: BookEntry, nextTitle: string, nextSubject: string): Promise<boolean> => {
+  // Aşama 701: sayfa verildiyse sayfa aralığı da kaydedilir (yeni adla kalan kayıtlara)
+  const applyChange = async (entry: BookEntry, nextTitle: string, nextSubject: string, sayfa?: { bas: number | null; son: number | null }): Promise<boolean> => {
     setBusy(true);
     reset();
     try {
-      const res = await renameBooks(entry.rows, nextTitle, books, nextSubject);
-      const drop = new Set([...res.removedIds, ...res.books.map((b) => b.id)]);
-      const merged = [...books.filter((x) => !drop.has(x.id)), ...res.books];
+      const degisti = nextTitle !== entry.title || nextSubject !== (entry.subject || '');
+      const res = degisti ? await renameBooks(entry.rows, nextTitle, books, nextSubject) : { books: entry.rows, removedIds: [] as string[] };
+      let yeni = res.books;
+      if (sayfa) {
+        await setBookPages(yeni.map((b) => b.id), sayfa.bas, sayfa.son);
+        const [a, b] = sayfa.bas && sayfa.son ? [Math.min(sayfa.bas, sayfa.son), Math.max(sayfa.bas, sayfa.son)] : [null, null];
+        yeni = yeni.map((x) => ({ ...x, sayfaBas: a, sayfaSon: b }));
+      }
+      const drop = new Set([...res.removedIds, ...yeni.map((b) => b.id)]);
+      const merged = [...books.filter((x) => !drop.has(x.id)), ...yeni];
       const seen = new Set<string>();
       onChange(merged.filter((b) => (seen.has(b.id) ? false : (seen.add(b.id), true))).sort(byTitle));
       return true;
@@ -169,11 +235,20 @@ export const StudyPlanBooksModal: React.FC<{
       setError('Kitap adı boş olamaz.');
       return;
     }
-    if (next === entry.title && draftSubject === (entry.subject || '')) {
+    // Aşama 701: sayfa aralığı (ikisi birlikte ya da ikisi boş)
+    const bas = parseInt(draftBas, 10) || null;
+    const son = parseInt(draftSon, 10) || null;
+    if ((bas === null) !== (son === null)) {
+      setError('Sayfa aralığı için ilk ve son sayfayı birlikte yazın (kaldırmak için ikisini de boşaltın).');
+      return;
+    }
+    const ar = sayfaAraligi(entry);
+    const sayfaDegisti = (ar ? `${ar[0]}-${ar[1]}` : '') !== (bas && son ? `${Math.min(bas, son)}-${Math.max(bas, son)}` : '');
+    if (next === entry.title && draftSubject === (entry.subject || '') && !sayfaDegisti) {
       cancelEdit();
       return;
     }
-    if (await applyChange(entry, next, draftSubject)) cancelEdit();
+    if (await applyChange(entry, next, draftSubject, sayfaDegisti ? { bas, son } : undefined)) cancelEdit();
   };
 
   const iconBtn = 'ui-btn ui-btn-ghost ui-btn-icon text-muted'; // Aşama 352: ortak simge düğmesi
@@ -307,6 +382,33 @@ export const StudyPlanBooksModal: React.FC<{
                                 </option>
                               ))}
                             </select>
+                            {/* Aşama 701: kitabın soru sayfaları (sayfa takibi) */}
+                            <span className="flex items-center gap-1" id="book-edit-pages">
+                              <label htmlFor="book-edit-bas" className="text-xs text-muted">
+                                Sayfa
+                              </label>
+                              <input
+                                id="book-edit-bas"
+                                inputMode="numeric"
+                                aria-label="İlk sayfa"
+                                placeholder="İlk"
+                                value={draftBas}
+                                disabled={busy}
+                                onChange={(e) => setDraftBas(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                                className={cx(inputCls, 'w-16 py-1.5 text-center')}
+                              />
+                              <span className="text-muted">–</span>
+                              <input
+                                id="book-edit-son"
+                                inputMode="numeric"
+                                aria-label="Son sayfa"
+                                placeholder="Son"
+                                value={draftSon}
+                                disabled={busy}
+                                onChange={(e) => setDraftSon(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                                className={cx(inputCls, 'w-16 py-1.5 text-center')}
+                              />
+                            </span>
                             <div className="flex items-center gap-1.5 ml-auto">
                               <button
                                 type="button"
@@ -337,6 +439,7 @@ export const StudyPlanBooksModal: React.FC<{
                             </span>
                           </div>
                         ) : (
+                          <>
                           <div className="flex items-center gap-2">
                             <span className="min-w-0 flex-1 break-words font-medium text-fg" data-book-title>
                               {entry.title}
@@ -392,6 +495,8 @@ export const StudyPlanBooksModal: React.FC<{
                               </button>
                             </span>
                           </div>
+                          <KitapSayfaDurumu entry={entry} kapsam={kapsamOf(entry)} yukleniyor={gorevler === null} onAralikEkle={() => startEdit(entry)} />
+                          </>
                         )}
                       </li>
                     );
@@ -403,5 +508,50 @@ export const StudyPlanBooksModal: React.FC<{
         )}
       </div>
     </Modal>
+  );
+};
+
+// ============================================================================ Aşama 701: kitap sayfa durumu
+const KitapSayfaDurumu: React.FC<{
+  entry: BookEntry;
+  kapsam: ReturnType<typeof kitapKapsami> | null;
+  yukleniyor: boolean;
+  onAralikEkle: () => void;
+}> = ({ entry, kapsam, yukleniyor, onAralikEkle }) => {
+  const ar = sayfaAraligi(entry);
+  const bitti = !!kapsam?.bitti;
+  // biten kitap bir kez kutlanır (aynı kitap + aynı öğrenciler için bu tarayıcıda tekrar çıkmaz; rozet hep görünür)
+  useEffect(() => {
+    if (bitti) bittiKutla(entry.title, entry.rows.map((r) => r.studentId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bitti]);
+  if (!ar)
+    return (
+      <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm mt-1 text-brand-fg" data-book-pages-add onClick={onAralikEkle}>
+        <Plus className="w-3 h-3" /> Sayfa Aralığı Ekle
+      </button>
+    );
+  if (yukleniyor || !kapsam) return <p className="mt-1 text-xs text-muted">Sayfa {ar[0]}–{ar[1]} · sayfalar hesaplanıyor…</p>;
+  const yuzde = Math.round((kapsam.verilenSayi / kapsam.toplam) * 100);
+  return (
+    <div className="mt-1.5 space-y-1" data-book-pages>
+      <SayfaHaritasi aralik={kapsam.aralik} verilen={kapsam.verilen} yapilan={kapsam.yapilan} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span className="text-muted">
+          Sayfa {ar[0]}–{ar[1]} · <b className="text-info-fg">%{yuzde} verildi</b> ({kapsam.verilenSayi}/{kapsam.toplam})
+          {kapsam.yapilanSayi > 0 && <> · <b className="text-success-fg">{kapsam.yapilanSayi} sayfa yapıldı</b></>}
+        </span>
+        {bitti ? (
+          <span className="ui-chip ui-chip-success" data-book-finished>
+            <BookCheck className="w-3.5 h-3.5" /> Tebrikler, kitap bitti
+          </span>
+        ) : (
+          <span className="text-fg-2" data-book-remaining>
+            Kalan: <b>{araliklarYazi(kapsam.kalan)}</b> ({kapsam.kalanSayi} sayfa)
+          </span>
+        )}
+      </div>
+      {kapsam.verilen.length > 0 && <p className="text-2xs text-muted">Verilen: {araliklarYazi(kapsam.verilen, 10)}</p>}
+    </div>
   );
 };

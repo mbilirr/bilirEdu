@@ -1077,6 +1077,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         studentName={student ? `${student.name}${student.className ? ` · ${student.className}` : ''} — ${weekRangeLabel(weekStart)}` : ''}
         onClose={() => setTaskModal(null)}
         onSave={saveTask}
+        pageStudentIds={student ? [student.id] : undefined} /* Aşama 701: kalan sayfalar */
       />
       <ConfirmDeleteModal
         isOpen={!!deleteItem}

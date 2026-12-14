@@ -783,6 +783,7 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
           onSave={gorevKaydet}
           targetSlot={kimeSlot}
           bookOwnerLabel="Planı alan öğrenciler"
+          pageStudentIds={kime ? alanlar.filter((id) => kime.includes(ogrenciById.get(id)?.classId || '')) : alanlar} /* Aşama 701: kalan sayfalar */
         />
       )}
       <ConfirmDeleteModal
