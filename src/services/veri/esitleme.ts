@@ -2310,6 +2310,23 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     setTimeout(() => void this.revalidateAndSyncAll(true, true), 0);
   }
 
+  /**
+   * Aşama 688 (Sistem Hızı B1): "Bu cihazda açık kal" ile yeni sekmede oturum kaydı, açılış eşitlemesi BAŞLADIKTAN sonra
+   * yazılır (kurumGecis.acikKalDevam). O eşitleme listeleri okur ama oturum isteyen okumaları (kurum bilgisi, yetkiler,
+   * bölüm ayarı, öğrenci kurum adı ve bildirimleri) "oturum yok" diye atlamıştı; ana sayfa kurum bilgisini 30–60 sn
+   * bekliyordu. Bu okumalar oturum yazılır yazılmaz başlatılır (şifreyle girişteki eşitlemenin aynı adımları).
+   */
+  public oturumSonradanYazildi(): void {
+    this.authCache = null;
+    void Promise.allSettled([
+      this.syncMyTeacherAccess(),
+      this.syncMyKurum(),
+      this.syncStudentBrand(),
+      this.syncOgrenciBolum(),
+      this.syncStudentNotifications(),
+    ]);
+  }
+
   public async revalidateAndSyncAll(isBackground = false, shortGap = false): Promise<void> {
     // Aşama 343: önce bekleyen kayıtlar gönderilir; hâlâ gönderilemiyorsa sunucudan tam okuma yapılmaz
     // (okunan liste, ekranda duran ama henüz sunucuya ulaşmamış değişikliği silerdi)

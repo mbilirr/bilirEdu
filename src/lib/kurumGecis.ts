@@ -102,10 +102,16 @@ export async function gecisKurumlari(): Promise<GecisKurum[]> {
 }
 
 /** Oturumdaki hesabın öğretmen kaydından uygulama oturumu kurulur (önbelleğe yazmadan) */
-async function teacherOfAuth(authUser: { id: string; created_at: string; app_metadata?: any; user_metadata?: any } | null | undefined): Promise<Teacher> {
+type AuthKullanici = { id: string; created_at: string; app_metadata?: any; user_metadata?: any };
+async function teacherOfAuth(authUser: AuthKullanici | null | undefined): Promise<Teacher> {
   if (!authUser) throw new Error('Oturum açılamadı.');
   const { data: row, error } = await supabase.from('teachers').select('*').eq('auth_user_id', authUser.id).maybeSingle();
   if (error || !row) throw new Error('Hesabın öğretmen kaydı okunamadı.');
+  return teacherFromRow(authUser, row);
+}
+
+/** Aşama 688: öğretmen kaydı satırından uygulama oturumu (açık kal açılışı satırı bir kez okur) */
+function teacherFromRow(authUser: AuthKullanici, row: any): Teacher {
   const appRole = authUser.app_metadata?.role;
   return {
     id: row.id,
@@ -152,12 +158,15 @@ export async function acikKalDevam(): Promise<void> {
     if (authUser.app_metadata?.role === 'student') {
       session = { role: 'student', user: await dataService.ogrenciOturumu(authUser) };
     } else {
-      const { data: row, error } = await supabase.from('teachers').select('status').eq('auth_user_id', authUser.id).maybeSingle();
+      // Aşama 688 (B6): öğretmen kaydı bir kez okunur (eskiden önce durum, sonra bütün satır: iki istek)
+      const { data: row, error } = await supabase.from('teachers').select('*').eq('auth_user_id', authUser.id).maybeSingle();
       if (error) return; // bağlantı sorunu: giriş ekranı açılır, cihazdaki oturum durur
       if (!row || (row.status && row.status !== 'approved')) return void (await kapat());
-      session = { role: 'teacher', user: await teacherOfAuth(authUser) };
+      session = { role: 'teacher', user: teacherFromRow(authUser, row) };
     }
     window.sessionStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    // Aşama 688 (B1): açılış eşitlemesi oturumsuz başlamıştı; kurum, yetki ve bölüm bilgisi şimdi okunur
+    dataService.oturumSonradanYazildi();
   } catch {
     /* kurulamadı: giriş ekranı açılır */
   }
