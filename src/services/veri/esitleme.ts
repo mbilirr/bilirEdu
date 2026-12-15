@@ -1515,6 +1515,13 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         // Aşama 84: değişmeyen ödevler ve teslimler aynen kalır; hiçbir şey değişmediyse kayıt / yeniden çizim yok
         const nextHws = adoptList(this.homeworks, validHws);
         const ids = new Set(validHws.map((h) => h.id));
+        // Aşama 716 (B9-05): sunucuda artık olmayan silinmiş ödev kimlikleri cihaz listesinden düşer (liste hiç kısalmıyordu)
+        const silinmis: Set<string> | undefined = (this as unknown as { deletedHomeworkIds?: Set<string> }).deletedHomeworkIds; // hesaplar.ts'te tanımlı
+        if (silinmis && silinmis.size) {
+          const once = silinmis.size;
+          silinmis.forEach((id) => !ids.has(id) && silinmis.delete(id));
+          if (silinmis.size !== once) saveData(STORAGE_KEYS.DELETED_HOMEWORK, Array.from(silinmis));
+        }
         const keptSubs = this.submissions.filter((s) => ids.has(s.homeworkId));
         const nextSubs = keptSubs.length === this.submissions.length ? this.submissions : keptSubs;
         if (nextHws !== this.homeworks || nextSubs !== this.submissions) {

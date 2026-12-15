@@ -153,6 +153,47 @@ async function rest(path, { token, method = 'GET', body, prefer } = {}) {
   }
   return data;
 }
+// Aşama 716 (B9-01 / B9-03): Silinenler'de 30 günü dolan ödevler. Dosyalar (başka kayıtta kullanılmayanlar) depodan,
+// sonra satır silinir. Dosya silinemezse satır kalır, ertesi gün yeniden denenir. sql/716 kurulu değilse hiçbir şey yapmaz.
+// Depo kutusu yoldan bulunur (src/lib/dosyaKovasi.ts storageBucketOf ile aynı kural).
+const DEPO_KOVA = 'okul-dosyalari';
+const depoKovasi = (yol) => {
+  const m = /^b(25|50|100)-\d{13}-/.exec(String(yol).slice(String(yol).lastIndexOf('/') + 1));
+  return m ? `${DEPO_KOVA}-${m[1]}` : DEPO_KOVA;
+};
+async function odevCopTemizle(deadline) {
+  const out = { odev: 0, dosya: 0, hata: 0 };
+  let rows;
+  try {
+    rows = (await rest('rpc/odev_cop_suresi_dolanlar', { token: 'service', method: 'POST', body: { p_limit: 50 } })) || [];
+  } catch (err) {
+    const yok = err && (err.code === 'PGRST202' || err.code === '42883' || err.status === 404);
+    if (!yok) console.error('[mail] silinenler temizliği okunamadı', err && err.message);
+    return out;
+  }
+  const e = env();
+  const baslik = { apikey: e.service, ...(e.service.startsWith('sb_') ? {} : { Authorization: `Bearer ${e.service}` }), 'Content-Type': 'application/json' };
+  for (const r of rows) {
+    if (deadline && Date.now() > deadline) break;
+    const kovalar = new Map();
+    for (const y of r.dosyalar || []) kovalar.set(depoKovasi(y), [...(kovalar.get(depoKovasi(y)) || []), y]);
+    let tamam = true;
+    for (const [kova, liste] of kovalar)
+      for (let i = 0; i < liste.length; i += 100) {
+        const yanit = await fetch(`${e.url}/storage/v1/object/${kova}`, { method: 'DELETE', headers: baslik, body: JSON.stringify({ prefixes: liste.slice(i, i + 100) }) }).catch(() => null);
+        if (!yanit || !yanit.ok) tamam = false;
+      }
+    if (!tamam) {
+      out.hata++;
+      continue;
+    }
+    await rest(`odev_cop?homework_id=eq.${encodeURIComponent(r.homework_id)}`, { token: 'service', method: 'DELETE', prefer: 'return=minimal' });
+    out.odev++;
+    out.dosya += (r.dosyalar || []).length;
+  }
+  return out;
+}
+
 // Aşama 368: dondurulmuş kurum denetimi için service okuma
 const okuServis = (path) => rest(path, { token: 'service' });
 const inList = (ids) => `(${ids.map((x) => `"${encodeURIComponent(String(x).replace(/["\\]/g, ''))}"`).join(',')})`;
@@ -8788,6 +8829,13 @@ export default async function handler(req, res) {
         return res.status(200).json({ etutTelafi: er.telafi || 0, geriDonen: gd ? gd.isaretlenen : 0, veliOgretmen: vo ? vo.sent + vo.sms : 0, etutEksik: ee ? ee.sent : 0, etutKonu: ek ? ek.sent : 0, ok: er.ok, date: er.date, scheduled: er.scheduled, due: er.due, leftover: er.leftover, sent: er.sent, failed: er.failed, skipped: er.skipped, noEmail: er.noEmail, planReports: pr ? pr.sent : 0, noAttendance: na ? na.sent : 0, etutOzet: eo ? eo.sent : 0, dersOzet: doz ? doz.sent : 0, dersGecikme: dg ? dg.sent : 0, veliDevamsizlik: dv ? dv.sent : 0, veliDersSonu: dd ? dd.sent : 0, devamsizlikSinir: ds ? ds.sent : 0, akademikTakvim: at ? at.sent : 0, akademikDurum: ad ? ad.sent : 0 });
       }
       const r = await actionReminders(req, cronDeadline);
+      // Aşama 716: Silinenler'de 30 günü dolan ödevler (dosyalar ve kayıt)
+      try {
+        const ct = await odevCopTemizle(cronDeadline);
+        if (ct.odev || ct.hata) console.log('[mail] silinenler temizliği', JSON.stringify(ct));
+      } catch (err) {
+        console.error('[mail] silinenler temizliği hatası', err && err.message);
+      }
       // Günlük görevde de bir kez bakılır (10 dakikalık zamanlayıcı kurulmadıysa etüt e-postası hiç kaybolmasın)
       let er = null;
       try {

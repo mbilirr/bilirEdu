@@ -11,6 +11,7 @@ import { GecmisYillarSeridi } from '../../Common/GecmisYillarSeridi'; // Aşama 
 import { useOdevBaglam } from './useOdevYonetimi';
 import { ODEV_DURUM, gecTeslimMi, kayitliSonuc, odevOzeti, teslimAnahtari } from '../../../lib/odevDurum';
 import { sonTeslimGecti, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713
+import { SilinenOdevlerDugmesi } from './SilinenOdevler'; // Aşama 716
 
 export function TumOdevler() {
   const { homeworks, classes, activeTab, focusHomeworkInTracker, expandedHwId, setExpandedHwId, setHomeworkToDelete, setViewingSubmissionKey, hwSearchQuery, setHwSearchQuery, hwFilterSubject, setHwFilterSubject, hwFilterClassId, setHwFilterClassId, seesOthers, hwFilterTeacher, setHwFilterTeacher, setActiveViewingHomework, formatDueDateTurkish, handleDownloadHomeworkDoc, canGive, openHomeworkForm, handleOpenEditResources, submissionsByHw, studentsForHw, ownerOptions, allTabHomeworks, pagedAllHw, visibleAllHw } = useOdevBaglam();
@@ -130,6 +131,7 @@ export function TumOdevler() {
                   <span className="text-xs text-muted font-medium">
                     Toplam <strong>{filteredHomeworks.length}</strong> / {homeworks.length} ödev
                   </span>
+                  {canGive && <SilinenOdevlerDugmesi />}
                   {canGive && (
                     <button
                       type="button"

@@ -10,6 +10,7 @@ import {
   HomeworkSubmission,
   HomeworkResource,
   HomeworkCheckStatus,
+  SilinenOdev,
   Etut,
   EtutStudentAttendance,
 } from '../../types';
@@ -431,6 +432,44 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     return out;
   }
 
+  // Aşama 716 (B9-03): Silinenler (sql/716). Ödev silinince 30 gün burada durur; sahibi geri alabilir.
+  protected static silinenlerDurumu: 'bilinmiyor' | 'var' | 'yok' = 'bilinmiyor';
+  public async silinenlerVar(): Promise<boolean> {
+    if (OdevEtutKatmani.silinenlerDurumu !== 'bilinmiyor') return OdevEtutKatmani.silinenlerDurumu === 'var';
+    const { error } = await supabase.from('odev_cop').select('homework_id').limit(1);
+    const yok = !!error && /odev_cop|PGRST205|42P01|schema cache/i.test(`${error.code || ''} ${error.message || ''}`);
+    if (!error || yok) OdevEtutKatmani.silinenlerDurumu = yok ? 'yok' : 'var';
+    return !error;
+  }
+  public async silinenOdevler(): Promise<SilinenOdev[]> {
+    const { data, error } = await supabase
+      .from('odev_cop')
+      .select('homework_id,baslik,ders,son_teslim,teslim_sayisi,silindi_at,temizlenecek_at')
+      .order('silindi_at', { ascending: false })
+      .limit(200);
+    if (error) {
+      if (/odev_cop|PGRST205|42P01|schema cache/i.test(`${error.code || ''} ${error.message || ''}`)) OdevEtutKatmani.silinenlerDurumu = 'yok';
+      throw new Error('Silinen ödevler okunamadı.');
+    }
+    OdevEtutKatmani.silinenlerDurumu = 'var';
+    return (data || []).map((r: any) => ({
+      id: String(r.homework_id),
+      baslik: r.baslik || 'Ödev',
+      ders: r.ders || '',
+      sonTeslim: r.son_teslim || '',
+      teslimSayisi: Number(r.teslim_sayisi) || 0,
+      silindiAt: r.silindi_at,
+      temizlenecekAt: r.temizlenecek_at,
+    }));
+  }
+  public async odevGeriYukle(id: string): Promise<void> {
+    const { error } = await supabase.rpc('odev_geri_yukle', { p_id: id });
+    if (error) throw new Error(error.message || 'Ödev geri alınamadı.');
+    if (this.deletedHomeworkIds.delete(id)) saveData(STORAGE_KEYS.DELETED_HOMEWORK, Array.from(this.deletedHomeworkIds));
+    await this.syncHomeworksFromSupabase(true);
+    await this.syncSubmissionsFromSupabase(true);
+  }
+
   public async deleteHomework(id: string): Promise<void> {
     const target = this.homeworks.find((h) => h.id === id);
     if (target) this.assertHomeworkEditable(target);
@@ -448,8 +487,9 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     this.notify();
     const yazarken = this.geriAlmaGoruntusu(); // Aşama 579: geri alma yalnız bu işlemin dokunduğu kayda daraltılır
 
-    // Teslim dosyaları ödev kaydı silinmeden ÖNCE silinir (öğretmenin yetkisi ödev kaydı varken geçerlidir).
-    // En güncel liste veritabanından okunur (başka cihazdan yapılmış güncellemeler dahil).
+    // Aşama 716 (B9-01): dosyalar artık kayıttan ÖNCE silinmez (kayıt silinemezse öğrenci dosyaları gitmiş oluyordu).
+    // sql/716 kuruluysa ödev 30 gün "Silinenler"de durur, dosyaları sunucu 30 gün sonra siler. Kurulu değilse dosyalar
+    // kayıt silindikten SONRA silinir (en iyi çaba).
     const submissionFiles = new Set(
       (prevSubmissions as HomeworkSubmission[]).filter((sb) => sb.homeworkId === id).flatMap((sb) => storedPathsOf(sb.resources))
     );
@@ -457,16 +497,17 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       const { data: subRows } = await supabase.from('homework_submissions').select('resources').eq('homework_id', id);
       (subRows || []).forEach((r: any) => storedPathsOf(Array.isArray(r.resources) ? r.resources : []).forEach((p) => submissionFiles.add(p)));
     } catch {}
-    if (submissionFiles.size > 0) await removeStoredFiles(Array.from(submissionFiles));
 
     try {
       const { error } = await deleteRowsVerified('homeworks', [id]);
       if (error) {
         throw error;
       }
-      // Ödevin kendi dosyaları kayıt silindikten sonra temizlenir (en iyi çaba)
-      const hwFiles = storedPathsOf(prevHomeworks.find((h: Homework) => h.id === id)?.resources);
-      if (hwFiles.length > 0) removeStoredFiles(hwFiles);
+      if (!(await this.silinenlerVar())) {
+        const hwFiles = storedPathsOf(prevHomeworks.find((h: Homework) => h.id === id)?.resources);
+        const hepsi = [...submissionFiles, ...hwFiles];
+        if (hepsi.length > 0) removeStoredFiles(hepsi);
+      }
     } catch (err: any) {
       // ROLLBACK: Buluttan silinemezse yerel state'i eski haline döndür
       this.geriAlDar(yazarken, () => {
@@ -479,14 +520,12 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       saveData(STORAGE_KEYS.DELETED_HOMEWORK, Array.from(this.deletedHomeworkIds));
       this.notify();
 
-      const errMsg =
-        err?.message ||
-        (err?.code === '42501'
-          ? 'Ödev silme yetkiniz bulunmamaktadır (RLS kuralı).'
-          : 'Ödev bulut veritabanından silinemedi.');
-
-      this.showFloatingErrorToast(`Hata: ${errMsg} Değişiklikler geri alındı.`);
-      throw new Error(`[deleteHomework] Ödev silinemedi: ${errMsg}`);
+      // Aşama 716 (B9-04): tek, sade mesaj (eskiden teknik metin iki kez görünüyordu); çağıran ayrıca bildirim göstermez
+      const errMsg = err?.code === '42501' ? 'Bu ödevi yalnız veren öğretmen silebilir.' : 'İnternet bağlantısını kontrol edip yeniden deneyin.';
+      this.showFloatingErrorToast(`Ödev silinemedi. ${errMsg} Ödev ve teslimler yerinde.`);
+      const hata = new Error(`Ödev silinemedi. ${errMsg}`);
+      (hata as any).gosterildi = true;
+      throw hata;
     }
   }
 

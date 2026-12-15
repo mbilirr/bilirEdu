@@ -168,6 +168,17 @@ export interface Homework {
 
 export type HomeworkCheckStatus = 'yapti' | 'yapmadi' | 'eksik' | 'izinli' | 'gelmedi' | 'getirmedi'; // Aşama 624: getirmedi
 
+// Aşama 716: Silinenler'deki ödev (30 gün geri alınabilir)
+export interface SilinenOdev {
+  id: string;
+  baslik: string;
+  ders: string;
+  sonTeslim: string;
+  teslimSayisi: number;
+  silindiAt: string;
+  temizlenecekAt: string;
+}
+
 export interface HomeworkSubmission {
   id: string;
   homeworkId: string;
