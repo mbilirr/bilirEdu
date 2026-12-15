@@ -169,7 +169,9 @@ const SINIFSIZ_IDS = new Set(['', 'class-default', 'unassigned', 'tanimsiz']);
 const isSinifsiz = (s: Student) => !s.classId || SINIFSIZ_IDS.has(s.classId);
 // variant 'classes': ödev — seçilen sınıflar hedeftir; sınıf seçilince öğrencileri de seçilir.
 // variant 'filter' : etüt — sınıf yalnızca listeyi süzer; seçilen öğrenciler her zaman özette görünür.
-export const StudentPicker: React.FC<{
+// Aşama 711 (B5-03): React.memo ile sarılır (aşağıda); formda başlık / açıklama yazarken 2.000 öğrencilik liste yeniden
+// çizilmez. Seçim kümeleri Set ile (her tıklamada liste × liste tarama yok).
+const StudentPickerIc: React.FC<{
   variant: 'classes' | 'filter';
   classes: ClassGroup[];
   students: Student[];
@@ -231,7 +233,8 @@ export const StudentPicker: React.FC<{
     if (variant === 'classes') {
       const ids = (byClass.get(id) || []).map((s) => s.id).filter((sid) => on || !kapali.stu.has(sid));
       onClassIdsChange(on ? classIds.filter((x) => x !== id) : [...classIds, id]);
-      onSelectedChange(on ? selectedIds.filter((x) => !ids.includes(x)) : Array.from(new Set([...selectedIds, ...ids])));
+      const idSet = new Set(ids); // Aşama 711
+      onSelectedChange(on ? selectedIds.filter((x) => !idSet.has(x)) : Array.from(new Set([...selectedIds, ...ids])));
     } else {
       onClassIdsChange(on ? [] : [id]);
     }
@@ -247,10 +250,10 @@ export const StudentPicker: React.FC<{
     .filter((g) => g.list.length > 0 || variant === 'classes');
   const visibleIds = groups.flatMap((g) => g.list.map((s) => s.id)).filter((id) => !kapali.stu.has(id) || selected.has(id));
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
-  const toggleVisible = () =>
-    onSelectedChange(
-      allVisibleSelected ? selectedIds.filter((id) => !visibleIds.includes(id)) : Array.from(new Set([...selectedIds, ...visibleIds]))
-    );
+  const toggleVisible = () => {
+    const gorunen = new Set(visibleIds); // Aşama 711
+    onSelectedChange(allVisibleSelected ? selectedIds.filter((id) => !gorunen.has(id)) : Array.from(new Set([...selectedIds, ...visibleIds])));
+  };
   const selectedStudents = students.filter((s) => selected.has(s.id));
   const showList = variant === 'classes' ? classIds.length > 0 : true;
 
@@ -419,6 +422,8 @@ export const StudentPicker: React.FC<{
     </div>
   );
 };
+
+export const StudentPicker = React.memo(StudentPickerIc); // Aşama 711
 
 // ----------------------------------------------------------------------------- Etiket (kazanım) girişi
 export const TagInput: React.FC<{ value: string[]; onChange: (v: string[]) => void; placeholder: string; id?: string }> = ({

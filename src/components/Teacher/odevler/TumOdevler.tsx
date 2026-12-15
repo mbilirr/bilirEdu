@@ -7,6 +7,7 @@ import { MoreMenu } from '../../ui/MoreMenu';
 import { submissionHasContent } from '../SubmissionViewModal';
 import { normalizeSubject } from '../../../lib/subjects';
 import { MINE } from './ortak';
+import { GecmisYillarSeridi } from '../../Common/GecmisYillarSeridi'; // Aşama 711
 import { useOdevBaglam } from './useOdevYonetimi';
 import { ODEV_DURUM, gecTeslimMi, kayitliSonuc, odevOzeti, teslimAnahtari } from '../../../lib/odevDurum';
 
@@ -145,6 +146,9 @@ export function TumOdevler() {
                 </div>
               </div>
             </div>
+
+            {/* Aşama 711 (B21-03): yalnız bu eğitim yılının ödevleri iner; eski yıl ödevi varsa buradan açılır */}
+            <GecmisYillarSeridi tablolar={['homeworks']} id="hw-gecmis-yillar" />
 
             {/* Sade, Minimalist ve Beyaz Arka Yüzeyli Ödev Kartları Grid */}
             {filteredHomeworks.length === 0 ? (

@@ -6,7 +6,7 @@ import { egitimYiliBasi } from '../../services/kayitKurallari';
 // Aşama 639: öğretmen / idare sayfalarında (Mesajlar, Dersler › Notlar) "Geçmiş yılları göster" satırı.
 // 595'ten beri bu sayfalar yalnız bu eğitim yılını (1 Ağustos'tan) gösteriyordu. Satır yalnız eski yıl kaydı
 // VARSA görünür; basınca bu oturumda eski yıllar da iner (uygulama yeniden açılınca yine yalnız bu yıl).
-type Tablo = 'messages' | 'grades' | 'attendance';
+type Tablo = 'messages' | 'grades' | 'attendance' | 'homeworks'; // Aşama 711: ödevler
 
 export const GecmisYillarSeridi: React.FC<{ tablolar: Tablo[]; id?: string }> = ({ tablolar, id }) => {
   const anahtar = tablolar.join(',');

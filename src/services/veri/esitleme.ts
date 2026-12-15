@@ -1485,7 +1485,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     try {
       const nesil = this.portalNesli; // Aşama 510
       // Aşama 595: sql/595 kuruluysa yalnız değişen ödevler + kimlik listesi iner; sonuç yine tam listedir
-      const { data: remoteHws, error: errHws } = await this.fetchRowsSmart('homeworks', isBackground, '*');
+      // Aşama 711 (B21-03): öğretmen / idare cihazına yalnız bu eğitim yılının ödevleri iner ("Geçmiş yılları göster" ile hepsi)
+      const { data: remoteHws, error: errHws } = await this.fetchRowsSmart('homeworks', isBackground, '*', this.odevPenceresi());
       if (nesil !== this.portalNesli) return this.homeworks; // Aşama 510: eski portalın okuması
       if (errHws) {
         if (!isBackground) console.warn('[HomeworkSync] Error fetching homeworks from Supabase:', errHws);
@@ -1543,10 +1544,19 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       const incremental =
         isBackground && this.submissionsSyncedAt && Date.now() - this.submissionsFullAt < 30 * 60000 ? this.submissionsSyncedAt : '';
       const nesil = this.portalNesli; // Aşama 510
-      const { data, error } = await fetchAllRows(
-        'homework_submissions',
-        incremental ? (q: any) => q.gte('updated_at', incremental) : undefined
-      );
+      // Aşama 711 (B21-01/02/03): öğretmen / idare cihazına bu eğitim yılının teslimleri ve yalnız durum sütunları iner
+      // (not, dosya listesi, bağlantı teslim penceresi açılınca). Öğrenci kendi teslimlerinin hepsini tam okur.
+      const pencere = this.teslimPenceresi();
+      const filtre = (q: any) => {
+        const p = pencere ? pencere(q) : q;
+        return incremental ? p.gte('updated_at', incremental) : p;
+      };
+      const hafif = this.getAuthSession()?.role !== 'student' && !this.teslimHafifYok;
+      let { data, error } = await fetchAllRows('homework_submissions', filtre, hafif ? { columns: EsitlemeKatmani.TESLIM_HAFIF } : {});
+      if (hafif && error && (error.code === '42703' || /ogrenci_teslim_at|kontrol_at/.test(String(error.message || '')))) {
+        this.teslimHafifYok = true; // sql/708 kurulu değil: eski yol (bütün sütunlar)
+        ({ data, error } = await fetchAllRows('homework_submissions', filtre));
+      }
       if (nesil !== this.portalNesli) return this.submissions; // Aşama 510: eski portalın okuması
       if (error) {
         if (!isBackground) console.warn('[SubmissionSync] Error:', error);
@@ -1562,7 +1572,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
         return this.submissions;
       }
       if (Array.isArray(data)) {
-        const rows = data.map((r: any) => this.submissionFromRow(r));
+        const rows = this.teslimAyrintisiniKoru(data.map((r: any) => this.submissionFromRow(r)), data);
         if (incremental) {
           if (data.some((r: any) => !r || typeof r.updated_at !== 'string' || r.updated_at > incremental)) {
             const ids = new Set(rows.map((r) => r.id));
@@ -1594,12 +1604,61 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     }
   }
 
+  // Aşama 711: öğretmen / idare cihazının teslim sütunları (not, dosya listesi, bağlantı, geri bildirim hariç)
+  protected static readonly TESLIM_HAFIF =
+    'id,homework_id,student_id,student_name,status,check_status,score,submitted_at,updated_at,ogrenci_teslim_at,kontrol_at';
+  protected teslimHafifYok = false;
+
+  /** Hafif satırda ayrıntı yoktur: aynı sürümün ayrıntısı cihazda varsa korunur, yoksa "ayrıntı yok" işaretlenir */
+  protected teslimAyrintisiniKoru(rows: HomeworkSubmission[], ham: any[]): HomeworkSubmission[] {
+    if (!ham.length || 'notes' in (ham[0] || {})) return rows;
+    const eski = new Map(this.submissions.map((s) => [s.id, s] as const));
+    return rows.map((r, i) => {
+      const e = eski.get(r.id);
+      const ayni = !!e && !e.ayrintiYok && !!e.updatedAt && e.updatedAt === ham[i]?.updated_at;
+      return ayni
+        ? { ...r, notes: e!.notes, attachmentLink: e!.attachmentLink, resources: e!.resources, feedback: e!.feedback, updatedAt: ham[i]?.updated_at }
+        : { ...r, notes: '', resources: [], attachmentLink: undefined, feedback: undefined, ayrintiYok: true, updatedAt: ham[i]?.updated_at };
+    });
+  }
+
+  /** Aşama 711: teslim penceresi açılınca tek teslimin bütün sütunları okunur (öğrencinin notu, dosyaları) */
+  public async teslimAyrintisiniGetir(submissionId: string): Promise<HomeworkSubmission | null> {
+    try {
+      const { data, error } = await supabase.from('homework_submissions').select('*').eq('id', submissionId).maybeSingle();
+      if (error || !data) return null;
+      const tam: HomeworkSubmission = { ...this.submissionFromRow(data), updatedAt: data.updated_at };
+      this.submissions = this.submissions.map((s) => (s.id === submissionId ? tam : s));
+      saveData(STORAGE_KEYS.SUBMISSIONS, this.submissions);
+      this.notify('teslim');
+      return tam;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Aşama 711 (B21-03): öğretmen / idare: son teslimi bu eğitim yılında olan ödevler (sistem satırları her zaman) */
+  protected odevPenceresi(): ((q: any) => any) | undefined {
+    if (this.getAuthSession()?.role === 'student' || this.gecmisYillarAcik) return undefined;
+    const bas = egitimYiliBasi();
+    return (q: any) => q.or(`due_date.gte.${bas},id.like.\\_\\_*`);
+  }
+
+  /** Aşama 711: teslimler, ödev penceresinden 60 gün önce başlar (yıl başından önce verilmiş ödevin teslimi kaçmaz) */
+  protected teslimPenceresi(): ((q: any) => any) | undefined {
+    if (this.getAuthSession()?.role === 'student' || this.gecmisYillarAcik) return undefined;
+    const b = new Date(`${egitimYiliBasi()}T00:00:00Z`);
+    b.setUTCDate(b.getUTCDate() - 60);
+    const bas = b.toISOString();
+    return (q: any) => q.gte('updated_at', bas);
+  }
+
   protected async refreshSubmissionsForHomework(homeworkId: string): Promise<void> {
     try {
       const { data, error } = await supabase.from('homework_submissions').select('*').eq('homework_id', homeworkId);
       if (error || !Array.isArray(data)) return;
       this.submissions = [
-        ...data.map((r: any) => this.submissionFromRow(r)),
+        ...data.map((r: any) => ({ ...this.submissionFromRow(r), updatedAt: r.updated_at })), // Aşama 711: tam satır
         ...this.submissions.filter((s) => s.homeworkId !== homeworkId),
       ];
       saveData(STORAGE_KEYS.SUBMISSIONS, this.submissions);
@@ -1904,17 +1963,19 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   }
 
   /** Bu eğitim yılından önce, kullanıcının görebildiği en az bir kayıt var mı (öğrencide her zaman hayır) */
-  public gecmisYilKaydiVarMi(tablolar: Array<'messages' | 'grades' | 'attendance'>): Promise<boolean> {
+  public gecmisYilKaydiVarMi(tablolar: Array<'messages' | 'grades' | 'attendance' | 'homeworks'>): Promise<boolean> {
     if (this.getAuthSession()?.role === 'student') return Promise.resolve(false);
     const bas = egitimYiliBasi();
-    const sor = (t: 'messages' | 'grades' | 'attendance'): Promise<boolean> => {
+    const sor = (t: 'messages' | 'grades' | 'attendance' | 'homeworks'): Promise<boolean> => {
       const k = `${t}|${bas}`;
       let p = this.gecmisVarSorusu.get(k);
       if (!p) {
-        const sutun = t === 'messages' ? 'created_at' : 'date';
+        const sutun = t === 'messages' ? 'created_at' : t === 'homeworks' ? 'due_date' : 'date'; // Aşama 711: ödev
         p = (async () => {
           if (!(await hasCloudSession())) return false;
-          const { data, error } = await supabase.from(t).select('id').lt(sutun, bas).limit(1);
+          let q: any = supabase.from(t).select('id').lt(sutun, bas);
+          if (t === 'homeworks') q = q.not('id', 'like', '\\_\\_%'); // sistem satırları ödev değildir
+          const { data, error } = await q.limit(1);
           if (error) {
             this.gecmisVarSorusu.delete(k); // hata saklanmaz; sonraki açılışta yeniden sorulur
             return false;
@@ -1938,6 +1999,9 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     if (this.gecmisYillarAcik) return;
     this.gecmisYillarAcik = true;
     await Promise.all([this.syncAttendanceFromSupabase(false), this.syncGradesFromSupabase(false), this.syncMessagesFromSupabase(false)]);
+    // Aşama 711: ödevler ve teslimleri de (önce ödevler: teslimler ödev listesine göre süzülür)
+    await this.syncHomeworksFromSupabase(false);
+    await this.syncSubmissionsFromSupabase(false);
   }
 
   protected soruIsaretiIlerlet(rows: any[] | null | undefined): void {

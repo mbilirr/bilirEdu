@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { dataService } from '../../services/dataService'; // Aşama 711
 
 import { FileText, Clock, CheckCircle2, AlertTriangle, MessageSquareText, Paperclip } from 'lucide-react';
 import { Homework, HomeworkSubmission, Student, HomeworkCheckStatus } from '../../types';
 import { HomeworkResourceViewer } from '../Common/HomeworkResourceViewer';
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
-import { OGRETMEN_KONTROL_NOTLARI, ilkTeslimZamani, kontroldenSonraTeslim, teslimGuncellendi } from '../../lib/odevTeslimZamani'; // Aşama 708
+import { OGRETMEN_KONTROL_NOTLARI, ilkTeslimZamani, kontroldenSonraTeslim, ogrenciTeslimEtti, teslimGuncellendi } from '../../lib/odevTeslimZamani'; // Aşama 708, 711
 
 // Öğretmenin "Yaptı / Eksik ..." işaretlerken otomatik yazılan notlar (öğrencinin yazdığı not değildir).
 // Aşama 708: liste ortak dosyada ("Ödev getirilmedi" eksikti)
@@ -35,8 +36,9 @@ export const getSubmissionAttachmentCount = (sub?: HomeworkSubmission | null): n
 };
 
 // Öğretmenin bakabileceği bir içerik (not, dosya veya bağlantı) var mı?
+// Aşama 711: ayrıntısı henüz inmemiş satırda öğrencinin gerçek teslimine bakılır (708'den beri boş teslim yok)
 export const submissionHasContent = (sub?: HomeworkSubmission | null): boolean =>
-  !!sub && (getSubmissionAttachmentCount(sub) > 0 || getStudentNote(sub) !== '');
+  !!sub && (sub.ayrintiYok ? ogrenciTeslimEtti(sub) : getSubmissionAttachmentCount(sub) > 0 || getStudentNote(sub) !== '');
 
 const formatDateTime = (iso?: string) => {
   if (!iso) return '';
@@ -52,7 +54,27 @@ interface SubmissionViewModalProps {
   onClose: () => void;
 }
 
-export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homework, student, submission, onClose }) => {
+export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homework, student, submission: gelen, onClose }) => {
+  // Aşama 711 (B21-02): öğretmen cihazında teslimin notu ve dosyaları pencere açılınca okunur
+  const [tam, setTam] = useState<HomeworkSubmission | null>(null);
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const eksikId = gelen?.ayrintiYok ? gelen.id : '';
+  useEffect(() => {
+    setTam(null);
+    if (!eksikId) return;
+    let iptal = false;
+    setYukleniyor(true);
+    void dataService.teslimAyrintisiniGetir(eksikId).then((s) => {
+      if (iptal) return;
+      setTam(s);
+      setYukleniyor(false);
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [eksikId]);
+  const submission = gelen?.ayrintiYok ? tam || gelen : gelen;
+  const bekliyor = !!gelen?.ayrintiYok && !tam;
   const isOpen = !!homework && !!submission;
 
 // Aşama 191: Esc ile kapanma ortak katmandan (OverlayLayer)
@@ -64,7 +86,7 @@ export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homewo
   const resources = Array.isArray(submission.resources) ? submission.resources : [];
   const hasAttachments = getSubmissionAttachmentCount(submission) > 0;
   const isLate = submission.status === 'late';
-  const isTeacherOnly = !note && !hasAttachments;
+  const isTeacherOnly = bekliyor ? !ogrenciTeslimEtti(submission) : !note && !hasAttachments;
   const check = submission.checkStatus ? CHECK_LABELS[submission.checkStatus] : null;
 
   return (
@@ -127,7 +149,11 @@ export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homewo
               <MessageSquareText className="w-4 h-4 text-brand-fg" />
               Öğrencinin Notu
             </h4>
-            {note ? (
+            {bekliyor ? (
+              <p className="text-xs text-subtle italic" id="teslim-ayrinti-yukleniyor">
+                {yukleniyor ? 'Yükleniyor…' : 'Teslim ayrıntısı okunamadı; bağlantınızı denetleyip pencereyi yeniden açın.'}
+              </p>
+            ) : note ? (
               <p className="text-sm text-fg whitespace-pre-wrap break-words bg-surface-2 border border-line rounded-xl p-3">
                 {note}
               </p>
@@ -142,7 +168,9 @@ export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homewo
               <Paperclip className="w-4 h-4 text-brand-fg" />
               Gönderilen Dosya ve Bağlantılar
             </h4>
-            {hasAttachments ? (
+            {bekliyor ? (
+              <p className="text-xs text-subtle italic">{yukleniyor ? 'Yükleniyor…' : 'Okunamadı.'}</p>
+            ) : hasAttachments ? (
               <div className="bg-fg rounded-xl p-3">
                 <HomeworkResourceViewer resources={resources} legacyAttachmentUrl={submission.attachmentLink} />
               </div>

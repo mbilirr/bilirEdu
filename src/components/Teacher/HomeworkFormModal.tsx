@@ -248,8 +248,15 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     onClose();
   };
 
-  const classStudents = students.filter((s) => classIds.includes(s.classId));
-  const chosen = selectedIds.filter((id) => classStudents.some((s) => s.id === id));
+  // Aşama 711 (B5-03): her tuşta öğrenci × seçili tarama yoktu: 2.000 öğrencide 150-230 ms
+  const classStudents = useMemo(() => {
+    const c = new Set(classIds);
+    return students.filter((s) => c.has(s.classId));
+  }, [students, classIds]);
+  const chosen = useMemo(() => {
+    const ids = new Set(classStudents.map((s) => s.id));
+    return selectedIds.filter((id) => ids.has(id));
+  }, [classStudents, selectedIds]);
   const todayStr = localDateStr(new Date());
 
   const handleSubmit = async (e?: React.FormEvent) => {

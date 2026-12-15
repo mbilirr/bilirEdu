@@ -510,7 +510,7 @@ function OdevKontrolIcerik() {
                                       <button type="button" onClick={() => setViewingSubmissionKey({ homeworkId: hw.id, studentId: std.id })} className="ui-link mt-0.5 inline-flex items-center gap-1">
                                         <Paperclip className="w-3 h-3" />
                                         <span>
-                                          Teslimi Gör{getSubmissionAttachmentCount(sub) > 0 ? ` (${getSubmissionAttachmentCount(sub)} ek)` : ' (not)'}
+                                          Teslimi Gör{sub.ayrintiYok ? '' : getSubmissionAttachmentCount(sub) > 0 ? ` (${getSubmissionAttachmentCount(sub)} ek)` : ' (not)'}
                                           {sub.status === 'late' ? ' · Geç' : ''}
                                         </span>
                                       </button>

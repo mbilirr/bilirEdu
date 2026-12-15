@@ -557,10 +557,15 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
   // Aşama 595: ödevler de (silinen ödev bir sonraki okumada hemen düşsün; yalnız 'id' sütunu, birkaç KB)
   protected static readonly IDS_EVERY_SYNC = new Set<string>(['students', 'student_contacts', 'teachers', 'classes', 'question_targets', 'homeworks']);
 
-  protected async fetchRowsSmart(table: RawTable, isBackground: boolean, columns: string): Promise<{ data: any[] | null; error: any }> {
+  protected async fetchRowsSmart(
+    table: RawTable,
+    isBackground: boolean,
+    columns: string,
+    pencere?: (q: any) => any // Aşama 711: ör. ödevlerde bu eğitim yılı
+  ): Promise<{ data: any[] | null; error: any }> {
     const delta = this.getAuthSession()?.role !== 'student' && (await this.deltaTables()).has(table);
     const cols = delta && columns !== '*' && !columns.split(',').includes('updated_at') ? `${columns},updated_at` : columns;
-    const full = () => fetchAllRows(table, undefined, { columns: cols });
+    const full = () => fetchAllRows(table, pencere, { columns: cols });
     if (!delta) {
       this.rawRows.delete(table);
       this.deltaState.delete(table);
@@ -569,7 +574,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
     const cache = this.rawRows.get(table);
     if (!cache) this.deltaState.delete(table); // bellekte liste yoksa ilk okuma tam yapılır
     const rr = this.rawRows; // Aşama 510: okuma başladığındaki portal görünümünün ham satırları
-    const res = await this.fetchTableSmart(table, isBackground, () => (cache ? cache.keys() : []), { columns: cols }, full);
+    const res = await this.fetchTableSmart(table, isBackground, () => (cache ? cache.keys() : []), { columns: cols, pencere }, full);
     if (res.mode === 'error') return { data: null, error: res.error };
     if (res.mode === 'full' || !cache) {
       const m = new Map<string, any>();

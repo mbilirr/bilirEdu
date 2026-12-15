@@ -184,6 +184,10 @@ export interface HomeworkSubmission {
   // Aşama 708: sunucunun tuttuğu saatler (sql/708). undefined = SQL kurulu değil ya da cihazdaki eski kayıt.
   ogrenciTeslimAt?: string | null; // öğrencinin İLK gerçek teslimi (öğretmen işaretiyle açılan satırda boş)
   kontrolAt?: string | null; // öğretmenin son kontrol işareti
+  // Aşama 711 (B21-02): öğretmen / idare cihazına teslimin yalnız durum sütunları iner; not, dosya ve bağlantı
+  // teslim penceresi açılınca okunur. true = bu alanlar henüz cihazda yok.
+  ayrintiYok?: boolean;
+  updatedAt?: string; // Aşama 711: satırın sunucudaki son değişme anı (ayrıntı aynı sürüm mü)
 }
 
 export interface EtutStudentAttendance {
