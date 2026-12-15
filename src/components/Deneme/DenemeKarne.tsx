@@ -941,6 +941,7 @@ export const DenemeKarne: React.FC<{
             value={mode}
             onChange={(v) => setMode(v)}
             size="sm"
+            className="max-sm:[&_button]:min-h-11" // Aşama 699: telefonda 44 px
             items={[
               { value: 'ogrenci', label: 'Öğrenci karnesi' },
               { value: 'sinif', label: 'Sınıf karnesi' },
@@ -953,7 +954,7 @@ export const DenemeKarne: React.FC<{
                   ]),
             ]}
           />
-          <Segmented value={scope} onChange={(v) => setScope(v)} size="sm" items={SCOPES} />
+          <Segmented value={scope} onChange={(v) => setScope(v)} size="sm" items={SCOPES} className="max-sm:[&_button]:min-h-11" />
         </div>
         {mode === 'sinif' && (
           <div className="flex flex-wrap items-center gap-2" id="karne-sinif-tur">
@@ -962,6 +963,7 @@ export const DenemeKarne: React.FC<{
               value={sinifTur}
               onChange={(v) => setSinifTur(v)}
               size="sm"
+              className="max-sm:[&_button]:min-h-11"
               items={[
                 { value: 'genel', label: 'Sınıf karnesi' },
                 { value: 'birlesik', label: 'Sınıf birleştirilmiş karnesi' },

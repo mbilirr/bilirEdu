@@ -4,7 +4,7 @@
 // ============================================================================
 import type { DenemeExam, DenemeResult, KarneEtut } from '../../services/denemeService';
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from './analiz';
-import { dersSonucu, examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, ortPuanAdi, puanAdi, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
+import { dersSonucu, examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, ortPuanAdi, puanAdi, karnePuanNotu, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
 import type { PdfBlock, PdfTone } from './karnePdf';
 import { examKarneData, percentile } from './karneDetay';
 import { averageKarneData, type KarneData } from './karneOrtalama';
@@ -341,7 +341,7 @@ export function studentKarneBlocks(inp: StudentKarneInput): PdfBlock[] {
   blocks.push(...heatBlocks(exams, inp.results, subs));
   if (!head.length) blocks.push(...kazanimKartBlocks(birlesik.dersler, birlesik.n));
   blocks.push(...adviceBlocks(analysis));
-  blocks.push({ kind: 'text', tone: 'muted', text: puanNotu(exams[exams.length - 1]) }); // Aşama 271
+  blocks.push({ kind: 'text', tone: 'muted', text: karnePuanNotu(exams[exams.length - 1]) }); // Aşama 271; 699: veli/öğrenci karnesinde formül ve "yaklaşık" yok
   return blocks;
 }
 

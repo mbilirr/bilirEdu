@@ -1,14 +1,34 @@
 // Deneme sihirbazı › 4. adım: kontrol ve kayıt (Aşama 363: ayrı parça, yalnız gerekince yüklenir)
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Download } from 'lucide-react';
 import { Panel } from '../../ui/kit';
 import { InfoTip } from '../../ui/Compact';
-import { puanNotu, fmtNet, fmtScore, tamOturum, SIRA_ADI } from '../../../lib/deneme/lgs';
+import { puanNotu, fmtNet, fmtScore, tamOturum, SIRA_ADI, OTURUM_ADI } from '../../../lib/deneme/lgs';
 import { siraRiskli } from '../../../lib/deneme/bKitapcik';
 import { cx } from '../../ui/kit';
 import { useSihirbazBaglam } from './useSihirbaz';
+import { yuklemeOzetiIndir, type YuklemeOzetiGirdi } from '../../../lib/deneme/olcmeKontrol'; // Aşama 699
 
 export function Adim4Kayit() {
-  const { existing, grade, lgs, scoring, step, counts, computed, siraOnay, setSiraOnay } = useSihirbazBaglam();
+  const { existing, grade, lgs, scoring, step, counts, computed, siraOnay, setSiraOnay, matches, name } = useSihirbazBaglam();
+  // Aşama 699: yükleme özeti (Excel; TC yazılmaz)
+  const ozetIndir = () => {
+    if (!computed) return;
+    const g: YuklemeOzetiGirdi = {
+      denemeAdi: name || 'Deneme',
+      sayilar: counts,
+      kaydedilen: computed.list.length,
+      atlananlar: matches
+        .filter((m) => m.skip || !m.studentId)
+        .map((m) => ({ kaynak: m.group.sources.join(', '), numara: m.group.number, ad: m.group.name, neden: m.skip ? `Atlandı${m.reason ? ` (${m.reason})` : ''}` : m.reason || 'Öğrenci bulunamadı' })),
+      uyarilar: [
+        ...computed.list.filter((r) => r.stats.bookletGuessed).map((r) => ({ ogrenci: r.studentName, uyari: 'Kitapçık türü boştu; cevaplarına göre belirlendi' })),
+        ...computed.list.filter((r) => r.stats.missing?.length).map((r) => ({ ogrenci: r.studentName, uyari: `${(r.stats.missing || []).map((o) => OTURUM_ADI[o] || o).join(', ')} oturumunda cevap yok; sıralama dışı` })),
+        ...computed.kitapSuphe.map((k) => ({ ogrenci: k.result.studentName, uyari: `${k.ad}: ${k.mevcut} kitapçığıyla ${k.dMevcut} doğru, ${k.oneri} kitapçığıyla ${k.dOneri} doğru; kitapçık yanlış kodlanmış olabilir` })),
+      ],
+      anahtar: computed.anahtar,
+    };
+    void yuklemeOzetiIndir(g, `${name || 'Deneme'} yükleme özeti`);
+  };
   return (
     <>
       {step === 4 && computed && (
@@ -76,6 +96,38 @@ export function Adim4Kayit() {
                     )}
                   </div>
                 )}
+                {/* Aşama 699: kayıttan önce ölçme kontrolleri */}
+                {computed.anahtar.length > 0 && (
+                  <div role="alert" id="sihirbaz-anahtar-suphesi" className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2.5 text-xs text-danger-fg space-y-1">
+                    <p className="font-bold">Cevap anahtarını kontrol edin: {computed.anahtar.length} soruda anahtar yanlış girilmiş olabilir. Kaydetmeden önce 1. adıma dönüp düzeltebilirsiniz.</p>
+                    <ul className="space-y-0.5">
+                      {computed.anahtar.slice(0, 10).map((a) => (
+                        <li key={`${a.subject.key}-${a.no}`}>
+                          <b>{a.subject.name} {a.no}. soru</b> (anahtar {a.answer}): {a.neden}.
+                        </li>
+                      ))}
+                      {computed.anahtar.length > 10 && <li>… ve {computed.anahtar.length - 10} soru daha.</li>}
+                    </ul>
+                  </div>
+                )}
+                {computed.kitapSuphe.length > 0 && (
+                  <div role="alert" id="sihirbaz-kitapcik-suphesi" className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2.5 text-xs text-warning-fg space-y-1">
+                    <p className="font-bold">{new Set(computed.kitapSuphe.map((k) => k.result.studentId)).size} öğrenci kitapçık türünü yanlış kodlamış olabilir. Kayıttan sonra Sonuçlar ekranında öğrencinin adına dokunup kitapçığını değiştirebilirsiniz.</p>
+                    <ul className="space-y-0.5">
+                      {computed.kitapSuphe.slice(0, 10).map((k) => (
+                        <li key={`${k.result.studentId}-${k.oturum}`}>
+                          <b>{k.result.studentName}</b> · {k.ad}: {k.mevcut} kitapçığıyla {k.dMevcut} doğru, {k.oneri} kitapçığıyla {k.dOneri} doğru
+                        </li>
+                      ))}
+                      {computed.kitapSuphe.length > 10 && <li>… ve {computed.kitapSuphe.length - 10} kayıt daha.</li>}
+                    </ul>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm min-h-11 sm:min-h-0" onClick={ozetIndir} id="sihirbaz-yukleme-ozeti">
+                    <Download /> Yükleme özetini indir (Excel)
+                  </button>
+                </div>
                 {existing && (
                   <p className="text-xs text-info-fg bg-info-soft rounded-xl px-3 py-2">
                     Bu denemede daha önce kaydedilmiş sonuçlar korunur; yeni yüklenen derslerin cevapları eklenir ve sıralamalar yeniden hesaplanır.

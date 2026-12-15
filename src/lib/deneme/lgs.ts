@@ -256,6 +256,16 @@ export function puanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettin
   return `Puan LGS yöntemiyle hesaplanır (${ceza}; Türkçe, Matematik ve Fen ×4, diğer dersler ×1; bütün sorular doğruysa 500). MEB'in bu sınıf için resmî puanı yoktur.`;
 }
 
+/**
+ * Aşama 699: öğrenci ve veli karnesindeki puan açıklaması. "Yaklaşık", "tahmin" ve formül yazılmaz
+ * (Mustafa, 10 Ara: veli/öğrenci karnesinde tahmin yazısı olmaz). Formüllü açıklama yalnız öğretmen ekranında (puanNotu).
+ */
+export function karnePuanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettings> | null } | null | undefined): string {
+  const w = examScoring(exam).wrongPerCorrect;
+  const ceza = w > 0 ? `${w} yanlış 1 doğruyu götürür` : 'yanlış doğruyu götürmez';
+  return `Puan, LGS puan yöntemiyle hesaplanmıştır (${ceza}).`;
+}
+
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 export const fmtNet = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? '-' : (Math.round(n * 100) / 100).toLocaleString('tr-TR'));
 /** Aşama 630: ortalama puanın adı ("Ort. LGS puanı", "Ort. deneme puanı"): kısaltma (LGS) büyük harf kalır */
@@ -300,8 +310,8 @@ export function markOf(given: string | undefined, q: ExamQuestion): 'D' | 'Y' | 
   const key = (q.answer || '').toUpperCase();
   if (key === 'X') return 'D'; // iptal edilen soru herkes için doğru
   if (!given || given === ' ') return 'B';
+  if (!key) return 'B'; // anahtarı girilmemiş soru değerlendirmeye girmez (Aşama 699: çift işaret de boş)
   if (given === '*') return 'Y'; // birden fazla işaretleme yanlış sayılır
-  if (!key) return 'B'; // anahtarı girilmemiş soru değerlendirmeye girmez
   return given === key ? 'D' : 'Y';
 }
 

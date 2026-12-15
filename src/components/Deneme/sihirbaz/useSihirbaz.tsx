@@ -9,6 +9,7 @@ import { aliasKeyOf, applyMerge, findSessionPairs, groupRows, matchGroups, nameS
 import { computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
 import { listFormats, listResults, loadAliases, saveAliases, saveExam, saveFormat, deleteFormat, saveResults, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
 import { newId } from '../../../lib/ids';
+import { anahtarSupheleri, kitapcikSupheliler } from '../../../lib/deneme/olcmeKontrol'; // Aşama 699
 import { hashTcs, validTc } from '../../../lib/tcApi';
 import { gradeOf } from '../../../lib/teacherGrades';
 import { type ExcelKeyResult } from '../../../lib/deneme/anahtarExcel';
@@ -819,7 +820,10 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     }
     // Aşama 658: B / C / D kitapçıklı öğrencisi olan derslerde kitapçık sırasının nereden geldiği (kayıttan önce gösterilir)
     const kitapSira = kitapSiraKontrolu(list, active, qs);
-    return { list, guessed, active, kitapSira, onayGerekir: siraOnayiGerekir(kitapSira) };
+    // Aşama 699: kayıttan önce cevap anahtarı şüphesi ve kitapçık yanlış kodlama uyarısı
+    const anahtar = anahtarSupheleri(active, qs, list);
+    const kitapSuphe = kitapcikSupheliler(list, active, qs, scoring);
+    return { list, guessed, active, kitapSira, onayGerekir: siraOnayiGerekir(kitapSira), anahtar, kitapSuphe };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, matches, questions, scoring.perWeighted, scoring.wrongPerCorrect]);
   // Aşama 658: öğretmen kitapçık sırasını kontrol ettiğini işaretlemeden sonuçlar kaydedilmez (anahtar değişince sıfırlanır)
