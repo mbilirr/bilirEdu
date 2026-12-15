@@ -1953,8 +1953,33 @@ async function actionOdevSonucVeli(caller, body, deadline) {
     }
     if (l.length) sonuclar.set(String(s.id), l);
   }
-  const out = { ok: true, ogrenci: sonuclar.size, sonucsuz: visible.length - sonuclar.size, noContact: 0, sms: null, mail: { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] }, kaydedilen: 0 };
+  const out = { ok: true, ogrenci: sonuclar.size, sonucsuz: visible.length - sonuclar.size, noContact: 0, sms: null, mail: { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] }, kaydedilen: 0, oncedenGiden: 0 };
   if (!sonuclar.size) return out;
+
+  // Aşama 714 (B4-02): tekrar koruması sonuç başına. Eskiden tek seferlik anahtar mesajdaki ödev grubundan üretiliyordu:
+  // aynı sonuç önce tek, sonra başka ödevle birleşik gönderilince anahtar değişip veliye aynı sonuç ikinci kez gidiyordu.
+  // Artık daha önce aynı kanaldan aynı alıcı türüne (veli / öğrenci) giden sonuç mesaja hiç yazılmaz.
+  // sql/714 kurulu değilse (alici sütunu yok) eski davranış sürer.
+  const gitti = new Set();
+  let aliciVar = true;
+  const basla = Number.isFinite(Number(body.baslangic)) && Number(body.baslangic) > 0 ? Number(body.baslangic) - 120000 : 0;
+  try {
+    const sidler = [...sonuclar.keys()];
+    for (let i = 0; i < sidler.length; i += 100) {
+      const rows = await rest(`odev_veli_gonderim?select=homework_id,student_id,durum,kanal,alici,created_at&homework_id=in.${inList(hwIds)}&student_id=in.${inList(sidler.slice(i, i + 100))}`, { token: 'service' });
+      // Aynı gönderimin e-posta turları (callMail "remaining") bu istekten sonra yazılanları önceki gönderim saymaz:
+      // aksi hâlde birinci turda bir veliye giden sonuç ikinci velinin bekleyen e-postasını düşürürdü (2 dk saat payı)
+      for (const r of rows || []) if (!(basla && Date.parse(r.created_at) >= basla)) gitti.add(`${r.homework_id}|${r.student_id}|${r.durum}|${r.kanal}|${r.alici}`);
+    }
+  } catch (err) {
+    aliciVar = false;
+    gitti.clear();
+  }
+  const gitmemis = (sid, liste, kanal, alici) => {
+    const l = liste.filter((x) => !gitti.has(`${x.hw}|${sid}|${x.durum}|${kanal}|${alici}`));
+    out.oncedenGiden += liste.length - l.length;
+    return l;
+  };
 
   const pmap = await studentParentsMap([...sonuclar.keys()]);
   const sm = wantSms ? await smsMod() : null;
@@ -1969,16 +1994,19 @@ async function actionOdevSonucVeli(caller, body, deadline) {
     const info = pmap.get(sid) || { phone: '', parents: [] };
     const veliler = toParents ? pickParents(info.parents, null) : [];
     let any = false;
+    const oncekiSay = out.oncedenGiden; // Aşama 714
     // SMS: öğrenci adı yok; aynı metin tek istekte gider
     if (sm) {
       const tel = [];
       if (toParents) for (const p of veliler) tel.push([sm.normPhone(p && p.phone), 'veli']);
       if (toStudents) tel.push([sm.normPhone(info.phone), 'ogrenci']);
+      const smsListe = {}; // Aşama 714: alıcı türü başına bir kez süzülür
+      for (const [phone, role] of tel) if (phone && !smsListe[role]) smsListe[role] = gitmemis(sid, liste, 'sms', role);
       for (const [phone, role] of tel) {
         if (!phone) continue;
-        for (const m of odevSmsMetinleri(liste, role === 'ogrenci', birlestir)) {
+        for (const m of odevSmsMetinleri(smsListe[role], role === 'ogrenci', birlestir)) {
           const refId = odevRefId(sid, m.grup);
-          refler.set(refId, { sid, grup: m.grup });
+          refler.set(refId, { sid, grup: m.grup, alici: role });
           jobs.push({ event: ODEV_SONUC_EVENT, refId, once: true, role, phone, text: m.text });
           any = true;
         }
@@ -1986,15 +2014,17 @@ async function actionOdevSonucVeli(caller, body, deadline) {
     }
     // E-posta: öğrenci adı ve ödev başlığı yazılır, öğretmen notu yazılmaz
     if (wantMail) {
-      const gruplar = birlestir ? [liste] : liste.map((x) => [x]);
       const alicilar = [];
       if (toParents) for (const p of veliler) alicilar.push({ em: String((p && p.email) || '').trim().toLowerCase(), ad: clean(p && p.name), role: 'veli' });
       if (toStudents) alicilar.push({ em: emailOf.get(sid) || '', ad: adOf.get(sid) || '', role: 'ogrenci' });
       for (const a of alicilar) {
         if (!(a.role === 'ogrenci' ? realMail(a.em) : isEmail(a.em))) continue;
+        const eListe = gitmemis(sid, liste, 'eposta', a.role); // Aşama 714
+        if (!eListe.length) continue;
+        const gruplar = birlestir ? [eListe] : eListe.map((x) => [x]);
         for (const g of gruplar) {
           const refId = odevRefId(sid, g);
-          refler.set(refId, { sid, grup: g });
+          refler.set(refId, { sid, grup: g, alici: a.role });
           const ogrAd = adOf.get(sid) || 'Öğrenci';
           const { html, text } = layout({
             heading: g.length > 1 ? 'Ödev sonuçları' : 'Ödev sonucu',
@@ -2024,7 +2054,7 @@ async function actionOdevSonucVeli(caller, body, deadline) {
         }
       }
     }
-    if (!any) out.noContact++;
+    if (!any && out.oncedenGiden === oncekiSay) out.noContact++; // Aşama 714: hepsi önceden gittiyse iletişimsiz sayılmaz
   }
 
   // 3) SMS ve e-posta aynı anda
@@ -2061,7 +2091,7 @@ async function actionOdevSonucVeli(caller, body, deadline) {
       for (const [rows, kanal] of [[sl, 'sms'], [ml, 'eposta']])
         for (const r of rows || []) {
           const ref = refler.get(r.ref_id);
-          if (ref) for (const x of ref.grup) giden.push({ homework_id: x.hw, student_id: ref.sid, durum: x.durum, kanal });
+          if (ref) for (const x of ref.grup) giden.push({ homework_id: x.hw, student_id: ref.sid, durum: x.durum, kanal, ...(aliciVar ? { alici: ref.alici } : {}) });
         }
     }
     if (giden.length) {
@@ -2070,8 +2100,8 @@ async function actionOdevSonucVeli(caller, body, deadline) {
       const kurumOf = new Map(kur.map((t) => [String(t.auth_user_id), t.kurum_id || null]));
       const hwKurum = new Map(hws.map((h) => [String(h.id), kurumOf.get(String(h.teacher_auth_id || '')) || caller.kurumId || null]));
       const tek = new Map();
-      for (const g of giden) tek.set(`${g.homework_id}|${g.student_id}|${g.durum}|${g.kanal}`, { ...g, gonderen: caller.authId, kurum_id: hwKurum.get(g.homework_id) || null });
-      await rest('odev_veli_gonderim?on_conflict=homework_id,student_id,durum,kanal', { token: 'service', method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: [...tek.values()] });
+      for (const g of giden) tek.set(`${g.homework_id}|${g.student_id}|${g.durum}|${g.kanal}|${g.alici || ''}`, { ...g, gonderen: caller.authId, kurum_id: hwKurum.get(g.homework_id) || null });
+      await rest(`odev_veli_gonderim?on_conflict=homework_id,student_id,durum,kanal${aliciVar ? ',alici' : ''}`, { token: 'service', method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: [...tek.values()] });
       out.kaydedilen = tek.size;
     }
   } catch (err) {
@@ -6962,7 +6992,7 @@ async function actionReminders(req, deadline) {
         : [];
       const items = pending.map((s) => ({
         event: 'homework-reminder',
-        refId: hw.id,
+        refId: `${hw.id}@${tomorrow}`, // Aşama 714 (B14-03): son teslim ertelenince yeni tarihe de hatırlatma (bir kez)
         refTitle: hw.title,
         to: s.email,
         toName: s.name,

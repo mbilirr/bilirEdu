@@ -644,7 +644,8 @@ async function tickHomeworkDue(now, deadline) {
             url: '/#/student/homework',
             tag: `hw-${hw.id}`,
           },
-          { dedupe: `${c.key}:${hw.id}`, deadline, policy: ['odev', 'ogrenci'] }
+          // Aşama 714 (B14-03): anahtarda son teslim günü var; tarih ertelenince yeni tarihe de hatırlatma gider
+          { dedupe: `${c.key}:${hw.id}:${c.day}`, deadline, policy: ['odev', 'ogrenci'] }
         )
       );
     }
@@ -1144,6 +1145,35 @@ async function visibleRow(table, filter, token) {
   return rows && rows[0] ? rows[0] : null;
 }
 
+// Aşama 714 (B14-03): öğretmen son teslimi değiştirince henüz teslim etmemiş öğrencilere "Son teslim değişti".
+// Kayıt sunucuda yeni tarihe geçmeden (çevrimdışı kuyruk) gelen istek atlanır: body.due kayıttakiyle aynı olmalı.
+export async function notifyHomeworkDueChanged(caller, body, deadline) {
+  if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca öğretmen.');
+  const id = String(body.homeworkId || '');
+  if (!id || id.length > 120) throw new HttpError(400, 'Geçersiz ödev.');
+  const hw = await visibleRow('homeworks', `id=eq.${encodeURIComponent(id)}`, caller.token);
+  if (!hw) throw new HttpError(404, 'Ödev bulunamadı.');
+  const local = toIstanbulLocal(hw.due_date);
+  // kayıt biçimi sunucuda düzeltilmiş olabilir: karşılaştırma İstanbul saatine çevrilerek (dakika)
+  const dk = (x) => toIstanbulLocal(String(x || '')).replace(' ', 'T').slice(0, 16);
+  if (!body.due || dk(body.due) !== dk(hw.due_date)) return { ...EMPTY, skipped: 'kayit-eski' };
+  if (!local) return EMPTY;
+  const pending = await homeworkPending(hw);
+  if (!pending.length) return EMPTY;
+  const users = await studentAuthIds(pending);
+  const saat = local.length >= 16 && local.slice(11, 16) !== '23:59' ? ` ${local.slice(11, 16)}` : '';
+  return sendToUsers(
+    users,
+    {
+      title: `Son teslim değişti: ${hw.title || 'Ödev'}`,
+      body: `${hw.subject || 'Ödev'} · yeni son teslim ${shortTr(local)}${saat}`,
+      url: '/#/student/homework',
+      tag: `hw-${hw.id}`,
+    },
+    { dedupe: `hw-due-chg:${hw.id}:${String(hw.due_date).slice(0, 16)}`, deadline, policy: ['odev', 'ogrenci'] }
+  );
+}
+
 export async function notifyHomeworkCreated(caller, body, deadline) {
   if (caller.role !== 'teacher') throw new HttpError(403, 'Yalnızca öğretmen.');
   const id = String(body.homeworkId || '');
@@ -1607,6 +1637,9 @@ export default async function handler(req, res) {
         switch (body.event) {
           case 'homework-created':
             result = await notifyHomeworkCreated(caller, body, deadline);
+            break;
+          case 'homework-due-changed': // Aşama 714
+            result = await notifyHomeworkDueChanged(caller, body, deadline);
             break;
           case 'announcement':
             result = await notifyAnnouncement(caller, body, deadline);

@@ -167,7 +167,8 @@ export const AdminMaintenancePanel: React.FC = () => {
         {/* Aşama 187: kısaltıldı, ayrıntı ⓘ içinde */}
         <p className="text-xs text-muted flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0" />
-          <span>Okunabilir arşiv: Excel ve JSON tek şifreli dosyada iner. Ayda bir yeter.</span>
+          {/* Aşama 714 (B20-02): dosyaların arşive girmediği ⓘ içinde kalıyordu; kurum "ödev dosyalarım da yedekte" sanıyordu */}
+          <span id="yedek-dosya-notu">Okunabilir arşiv: Excel ve JSON tek şifreli dosyada iner. Ödev ve teslim dosyaları (PDF, fotoğraf) arşive girmez; asıl yedeklerde durur. Ayda bir yeter.</span>
           <InfoTip text="Dosyada bütün öğrenci bilgileri olduğu için yedek, verdiğiniz parolayla şifrelenir (.biliryedek). Parola hiçbir yerde saklanmaz; unutulursa yedek açılamaz. Açmak için aşağıdaki 'Şifreli yedeği aç'. Excel okumak içindir, JSON tabloların kopyasıdır (giriş şifreleri, bağlantı anahtarları ve dosyalar girmez). Bu dosya geri yüklenmez; sistem bozulursa geri dönüş aşağıdaki asıl yedeklerdendir." />
         </p>
         {/* Aşama 587: asıl yedekler (Supabase Pro günlük yedeği + gece dış yedeği) ve geri dönme yolu */}

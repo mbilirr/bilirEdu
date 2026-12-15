@@ -380,6 +380,12 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       'Ödev güncellenemedi'
     );
 
+    // Aşama 714 (B14-03): son teslim değiştiyse teslim etmemiş öğrencilere bildirim (yalnız ileri tarihte; sunucu kayıttaki
+    // tarihle karşılaştırır, kayıt henüz gitmediyse göndermez)
+    if (updates.dueDate !== undefined && (existing.dueDate || '') !== (merged.dueDate || '') && sonTeslimMs(merged.dueDate) > Date.now()) {
+      notifyPush('homework-due-changed', { homeworkId: id, due: row.due_date });
+    }
+
     // Ödevden çıkarılan depo dosyaları silinir (kayıt başarılı olduktan sonra)
     if (updates.resources !== undefined) {
       const kept = new Set(storedPathsOf(merged.resources));

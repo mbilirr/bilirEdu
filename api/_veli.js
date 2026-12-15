@@ -224,7 +224,7 @@ export function ozetHesapla(v, now = Date.now()) {
           ...(o.puan !== null && o.puan !== undefined && Number.isFinite(Number(o.puan)) ? { puan: Number(o.puan) } : {}),
         }))
         .sort((a, b) => ODEV_SIRA[a.cls] - ODEV_SIRA[b.cls] || a.son.localeCompare(b.son));
-      out.odev = { toplam: list.length, satirlar: list.slice(0, 3), fazla: Math.max(0, list.length - 3), sorunlu: list.filter((x) => x.cls === 'bad').length }; // Aşama 612: sorunlu = gecikti / teslim etmedi · Aşama 625: + yapmadı / getirmedi
+      out.odev = { toplam: list.length, satirlar: list.slice(0, 3), kalan: list.slice(3, 40), fazla: Math.max(0, list.length - 3), /* Aşama 714 (B15-07): kalanlar açılır listede */ sorunlu: list.filter((x) => x.cls === 'bad').length }; // Aşama 612: sorunlu = gecikti / teslim etmedi · Aşama 625: + yapmadı / getirmedi
     }
     if (kartlar.has('soru')) {
       const gunluk = new Map();
@@ -317,7 +317,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webk
 .gun i:empty{background:var(--surface-2);border-radius:2px}
 .gun u{display:grid;place-items:center;color:var(--bg);font-size:9px;font-weight:700;line-height:1}.gun u.absent::after{content:'\\2715'}.gun u.late::after{content:'!'}.gun u.excused::after{content:'i';color:var(--muted)}
 .lejant{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;font-size:11px;color:var(--muted)}.lejant span{display:inline-flex;align-items:center;gap:4px}.lejant u{width:10px;height:10px;border-radius:2px;background:var(--ok);display:inline-block}.lejant u.absent{background:var(--bad)}.lejant u.late{background:var(--warn)}.lejant u.excused{background:var(--line-2)}
-.not{margin:8px 0 0;font-size:11px;color:var(--muted)}
+.not{margin:8px 0 0;font-size:11px;color:var(--muted)}.dahasi summary{margin:8px 0 0;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;padding:10px 0;list-style-position:inside}
 .satir{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}
 .satir:first-of-type{border-top:0}
 .satir .ad{flex:1;min-width:0}
@@ -361,6 +361,9 @@ function devamKart(d, hf) {
 }
 function listeKart(l, bosYazi, satir) {
   if (!l.toplam) return `<p class="bos">${esc(bosYazi)}</p>`;
+  // Aşama 714 (B15-07): "+N tane daha" tıklanamıyordu; kalan satırlar açılır listede (JavaScript gerekmez)
+  if (l.fazla && Array.isArray(l.kalan) && l.kalan.length)
+    return l.satirlar.map(satir).join('') + `<details class="dahasi"><summary>+${l.fazla} tane daha</summary>${l.kalan.map(satir).join('')}${l.fazla > l.kalan.length ? `<p class="not">+${l.fazla - l.kalan.length} tane daha</p>` : ''}</details>`;
   return l.satirlar.map(satir).join('') + (l.fazla ? `<p class="not">+${l.fazla} tane daha</p>` : '');
 }
 // Aşama 603: sayının okunuşuna göre iyelik eki ("%23'ü", "%40'ı", "%50'si"; eskiden hep "'i" yazılıyordu)

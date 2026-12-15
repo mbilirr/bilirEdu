@@ -41,6 +41,7 @@ export function VeliyeGonder({
   const [cikan, setCikan] = useState<Set<string>>(() => new Set());
   const [goster, setGoster] = useState<'hepsi' | 'secilmeyen'>('hepsi');
   const [gonderiyor, setGonderiyor] = useState(false);
+  const [onayBekliyor, setOnayBekliyor] = useState(false); // Aşama 714 (B4-01): geri alınamaz gönderim öncesi özet onayı
 
   // Her sonucun kaç öğrencide olduğu (seçili sınıflarda; çipte yazar)
   const durumSayisi = useMemo(() => {
@@ -76,9 +77,24 @@ export function VeliyeGonder({
     return n;
   };
   const gonderilebilir = secili.length > 0 && (sms || eposta) && (veli || ogrenci) && !gonderiyor;
+  // Aşama 714 (B4-01): onay özetindeki sayılar (mesaj = öğrenci başına SMS metni; birleşik seçiliyse ödevler tek metinde)
+  const mesajSayisi = useMemo(
+    () => secili.reduce((t, a) => t + smsOnizleme(a.sonuclar, !veli && ogrenci, birlestir).length, 0),
+    [secili, veli, ogrenci, birlestir],
+  );
+  const kime = [veli && 'velisine', ogrenci && 'kendisine'].filter(Boolean).join(' ve ');
+  const ozet = [
+    sms && `${mesajSayisi} SMS metni`,
+    eposta && `${secili.length} öğrenci için e-posta`,
+  ].filter(Boolean).join(', ');
 
   const gonder = async () => {
     if (!gonderilebilir) return;
+    if (!onayBekliyor) {
+      setOnayBekliyor(true);
+      return;
+    }
+    setOnayBekliyor(false);
     setGonderiyor(true);
     try {
       const r = await callMail('odev-sonuc-veli', {
@@ -88,6 +104,7 @@ export function VeliyeGonder({
         channels: { sms, email: eposta },
         audience: { parents: veli, students: ogrenci },
         birlestir,
+        baslangic: Date.now(), // Aşama 714: aynı gönderimin sonraki e-posta turları kendi kaydını 'önceden gitti' saymaz
       });
       if (!r.ok) {
         bildir({ tur: 'hata', baslik: 'Gönderilemedi', ayrinti: r.error || 'Bilinmeyen hata' });
@@ -112,6 +129,7 @@ export function VeliyeGonder({
         if (r.notConfigured) parca.push('e-posta hesabı ayarlı değil');
       }
       if (r.noContact) parca.push(`${r.noContact} öğrencinin iletişim bilgisi yok`);
+      if (r.oncedenGiden) parca.push(`${r.oncedenGiden} sonuç daha önce gönderilmişti, tekrar yazılmadı`); // Aşama 714 (B4-02)
       const sorun = !!(s && (s.failed || s.available === false)) || !!r.failed || !!r.notConfigured;
       bildir({ tur: sorun ? 'hata' : 'basari', baslik: sorun ? 'Gönderimde sorun var' : 'Ödev sonucu gönderildi', ayrinti: parca.join(' · ') || 'Gönderilecek kimse bulunamadı.' });
       onGonderildi();
@@ -131,15 +149,32 @@ export function VeliyeGonder({
       description={hws.length === 1 ? `${hws[0].subject} · ${hws[0].title}` : `${hws.length} ödev seçildi`}
       footer={
         <>
-          <span className="mr-auto self-center text-xs text-muted">Giden SMS geri alınamaz.</span>
-          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32" onClick={gonder} disabled={!gonderilebilir} aria-busy={gonderiyor}>
-            <Send className="w-3.5 h-3.5" />
-            {gonderiyor ? 'Gönderiliyor…' : 'Gönder'}
-          </button>
+          {onayBekliyor ? (
+            <>
+              <span className="mr-auto self-center text-xs font-semibold text-fg" id="veliye-gonder-onay" role="status">
+                {secili.length} öğrencinin {kime}: {ozet}. Geri alınamaz, gönderilsin mi?
+              </span>
+              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8" onClick={() => setOnayBekliyor(false)}>
+                Vazgeç
+              </button>
+              <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32" onClick={gonder} disabled={!gonderilebilir} id="veliye-gonder-evet">
+                <Send className="w-3.5 h-3.5" />
+                Evet, gönder
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="mr-auto self-center text-xs text-muted">Giden SMS geri alınamaz.</span>
+              <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32" onClick={gonder} disabled={!gonderilebilir} aria-busy={gonderiyor}>
+                <Send className="w-3.5 h-3.5" />
+                {gonderiyor ? 'Gönderiliyor…' : 'Gönder'}
+              </button>
+            </>
+          )}
         </>
       }
     >
-      <div className="space-y-5 text-sm" id="veliye-gonder">
+      <div className="space-y-5 text-sm" id="veliye-gonder" onChangeCapture={() => setOnayBekliyor(false)} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('button,input')) setOnayBekliyor(false); }}>{/* Aşama 714: seçim değişince onay yeniden istenir */}
         <section>
           <p className="ui-eyebrow mb-2">Hangi sonuçlar</p>
           <div className="flex flex-wrap gap-1.5">

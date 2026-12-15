@@ -79,6 +79,7 @@ const BACKUP_TABLES: BackupTableDef[] = [
   { table: 'teacher_student_access', sheet: 'Öğretmen-Öğrenci Yetkileri' },
   { table: 'homeworks', sheet: 'Ödevler' }, // sistem satırları (__ ile başlayan) aşağıda çıkarılır
   { table: 'homework_submissions', sheet: 'Ödev Teslimleri' },
+  { table: 'odev_veli_gonderim', sheet: 'Ödev Sonucu Gönderimleri' }, // Aşama 714 (B20-03): hangi öğrencinin hangi sonucu veliye / öğrenciye ne zaman gitti
   { table: 'attendance', sheet: 'Yoklama' },
   { table: 'grades', sheet: 'Notlar' },
   { table: 'etuts', sheet: 'Etütler' },
@@ -279,7 +280,7 @@ export async function createFullBackup(
     ['Not', 'Giriş şifreleri yedeğe girmez (güvenlik). Geri dönmek için Supabase\'in kendi yedeği esastır; bu dosya okunabilir bir kopyadır.'],
     ['Not', 'İşlem geçmişi bu dosyada yoktur; Yönetim › İşlem geçmişi\'nden görülür.'],
     ['Not', `Excel'de bir sayfa en çok ${EXCEL_ROW_LIMIT} satır gösterir; tamamı .json dosyasındadır.`],
-    ['Not', 'PDF, fotoğraf ve video dosyaları bu yedeğe dahil değildir; dosya deposunda güvenle durur.'],
+    ['Not', 'PDF, fotoğraf ve video dosyaları (ödev kaynakları, öğrenci teslim dosyaları) bu yedeğe dahil değildir; tablolarda yalnız yolları vardır. Dosyalar dosya deposunda ve asıl yedeklerde durur.'], // Aşama 714 (B20-02)
     ['Not', 'Gömülü dosyalar Excel\'de "[gömülü dosya]" olarak gösterilir. Tam yedek için .json dosyasını da saklayın.'],
   ];
   if (failedTables.length > 0) {
