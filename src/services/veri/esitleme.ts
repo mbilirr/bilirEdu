@@ -1606,7 +1606,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
 
   // Aşama 711: öğretmen / idare cihazının teslim sütunları (not, dosya listesi, bağlantı, geri bildirim hariç)
   protected static readonly TESLIM_HAFIF =
-    'id,homework_id,student_id,student_name,status,check_status,score,submitted_at,updated_at,ogrenci_teslim_at,kontrol_at';
+    'id,homework_id,student_id,student_name,status,check_status,score,feedback,submitted_at,updated_at,ogrenci_teslim_at,kontrol_at'; // Aşama 712: geri bildirim (kısa) satırda
   protected teslimHafifYok = false;
 
   /** Hafif satırda ayrıntı yoktur: aynı sürümün ayrıntısı cihazda varsa korunur, yoksa "ayrıntı yok" işaretlenir */
@@ -1617,8 +1617,8 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       const e = eski.get(r.id);
       const ayni = !!e && !e.ayrintiYok && !!e.updatedAt && e.updatedAt === ham[i]?.updated_at;
       return ayni
-        ? { ...r, notes: e!.notes, attachmentLink: e!.attachmentLink, resources: e!.resources, feedback: e!.feedback, updatedAt: ham[i]?.updated_at }
-        : { ...r, notes: '', resources: [], attachmentLink: undefined, feedback: undefined, ayrintiYok: true, updatedAt: ham[i]?.updated_at };
+        ? { ...r, notes: e!.notes, attachmentLink: e!.attachmentLink, resources: e!.resources, updatedAt: ham[i]?.updated_at }
+        : { ...r, notes: '', resources: [], attachmentLink: undefined, ayrintiYok: true, updatedAt: ham[i]?.updated_at };
     });
   }
 

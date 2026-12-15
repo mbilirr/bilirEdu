@@ -4,7 +4,7 @@
 // açılınca sınıf sekmeleri (Hepsi + her sınıf), toplu işaret yalnız İŞARETSİZLERE (eski işaretler değişmez — hata düzeltmesi),
 // "Getirmedi" durumu, "Kontrolü bitir", "Veliye gönder" (tek ödev ya da seçilen ödevler). Teslimler haritadan okunur (hız).
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Plus, Clock, ChevronDown, X, Paperclip, Search, Send, CheckCircle2, RotateCcw } from 'lucide-react';
+import { BookOpen, Plus, Clock, ChevronDown, X, Paperclip, Search, Send, CheckCircle2, RotateCcw, MessageSquareText } from 'lucide-react';
 import { Homework, HomeworkCheckStatus } from '../../../types';
 import { dataService } from '../../../services/dataService';
 import { submissionHasContent, getSubmissionAttachmentCount } from '../SubmissionViewModal';
@@ -15,6 +15,7 @@ import { usePagedList, ShowMoreBar } from '../../../lib/listPaging';
 import { bildir } from '../../../lib/bildirim';
 import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, kayitliSonuc, odevDizini, odevOgrencileri, odevSinifIdleriHizli, odevSinifOzetleriHizli, sinifOzetleri, teslimAnahtari, teslimDizini } from '../../../lib/odevDurum';
 import { VeliyeGonder } from './VeliyeGonder';
+import { DonemOzeti } from './DonemOzeti'; // Aşama 712
 import { useOdevBaglam } from './useOdevYonetimi';
 import { kontroldenSonraTeslim } from '../../../lib/odevTeslimZamani'; // Aşama 708
 
@@ -41,6 +42,7 @@ function OdevKontrolIcerik() {
   const sinifSuzgeci = selectedClassIdForCheck && classes.some((c) => c.id === selectedClassIdForCheck) ? selectedClassIdForCheck : '';
   const [secilenler, setSecilenler] = useState<Set<string>>(() => new Set());
   const [veliPanel, setVeliPanel] = useState<Homework[] | null>(null);
+  const [donemAcik, setDonemAcik] = useState(false); // Aşama 712 (B13-03)
   const [sekme, setSekme] = useState<string>(''); // açık ödevde sınıf sekmesi ('' = Hepsi)
   const [ozet, setOzet] = useState<Map<string, { ogrenci: number; son: string }>>(() => new Map());
   const [ozetSurum, setOzetSurum] = useState(0);
@@ -261,6 +263,9 @@ function OdevKontrolIcerik() {
                 <span>Süzgeci temizle</span>
               </button>
             )}
+            <button type="button" id="donem-ozeti-ac" onClick={() => setDonemAcik(true)} className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32">
+              <span>Dönem özeti</span>
+            </button>
           </div>
           <span className="text-xs text-muted font-medium shrink-0">
             {sinifSuzgeci ? (
@@ -521,6 +526,22 @@ function OdevKontrolIcerik() {
                                         Kontrolden sonra teslim
                                       </span>
                                     )}
+                                    {/* Aşama 712 (B13-01): öğrenciye kısa geri bildirim / puan (teslimi olmasa da) */}
+                                    {(yazabilir || sub?.feedback || (sub?.score !== null && sub?.score !== undefined)) && (
+                                      <button
+                                        type="button"
+                                        id={`geri-bildirim-${hw.id}-${std.id}`}
+                                        onClick={() => setViewingSubmissionKey({ homeworkId: hw.id, studentId: std.id })}
+                                        className="ui-link mt-0.5 ml-2 inline-flex items-center gap-1 min-h-6"
+                                      >
+                                        <MessageSquareText className="w-3 h-3" aria-hidden="true" />
+                                        <span>
+                                          {sub?.feedback || (sub?.score !== null && sub?.score !== undefined)
+                                            ? `Geri bildirim${sub?.score !== null && sub?.score !== undefined ? ` · ${sub.score}` : ''}`
+                                            : 'Geri bildirim yaz'}
+                                        </span>
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 shrink-0 md:w-[37rem]" role="group" aria-label={`${std.name} kontrol durumu`}>
@@ -552,6 +573,18 @@ function OdevKontrolIcerik() {
           })}
           <ShowMoreBar remaining={sayfa.remaining} total={sayfa.total} shown={sayfa.visible.length} onMore={sayfa.showMore} onAll={sayfa.showAll} />
         </div>
+      )}
+
+      {donemAcik && (
+        <DonemOzeti
+          homeworks={homeworks.filter(isaretleyebilir)}
+          teslimler={teslimler}
+          students={students}
+          classes={classes}
+          ilkSinif={sinifSuzgeci}
+          ilkDers={dersSuzgeci === 'all' ? '' : dersSuzgeci}
+          onClose={() => setDonemAcik(false)}
+        />
       )}
 
       {veliPanel && (

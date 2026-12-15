@@ -43,6 +43,11 @@ export function SilmeVeTeslimPencereleri() {
             : null
         }
         onClose={() => setViewingSubmissionKey(null)}
+        yazabilir={(() => {
+          // Aşama 712: Ödev kontrolündeki işaretleme yetkisiyle aynı
+          const hw = viewingSubmissionKey ? homeworks.find((h) => h.id === viewingSubmissionKey.homeworkId) : undefined;
+          return !!hw && (dataService.isMine(hw) || dataService.isHeadAdmin());
+        })()}
       />
     </>
   );

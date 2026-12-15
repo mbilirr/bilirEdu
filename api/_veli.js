@@ -214,7 +214,15 @@ export function ozetHesapla(v, now = Date.now()) {
       const list = (v.odev || [])
         .filter((o) => icinde(o.son) || icinde(o.verildi))
         .filter((o) => !o.verildi || o.verildi <= bugun) // ileri tarihli (zamanlanmış) ödev henüz verilmedi
-        .map((o) => ({ baslik: temiz(o.baslik) || 'Ödev', ders: temiz(o.ders), son: o.son || '', ...odevDurum(o, bugun) }))
+        .map((o) => ({
+          baslik: temiz(o.baslik) || 'Ödev',
+          ders: temiz(o.ders),
+          son: o.son || '',
+          ...odevDurum(o, bugun),
+          // Aşama 712 (B13-01): öğretmenin geri bildirimi ve puanı (sql/712 kurulu değilse alan yok)
+          ...(temiz(o.geri) ? { geri: temiz(o.geri).slice(0, 500) } : {}),
+          ...(o.puan !== null && o.puan !== undefined && Number.isFinite(Number(o.puan)) ? { puan: Number(o.puan) } : {}),
+        }))
         .sort((a, b) => ODEV_SIRA[a.cls] - ODEV_SIRA[b.cls] || a.son.localeCompare(b.son));
       out.odev = { toplam: list.length, satirlar: list.slice(0, 3), fazla: Math.max(0, list.length - 3), sorunlu: list.filter((x) => x.cls === 'bad').length }; // Aşama 612: sorunlu = gecikti / teslim etmedi · Aşama 625: + yapmadı / getirmedi
     }
@@ -315,6 +323,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webk
 .satir .ad{flex:1;min-width:0}
 .satir .ad b,.satir .ad small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .satir .ad small{color:var(--muted);font-size:11px;font-weight:400}
+.satir .ad small.geri{white-space:normal;overflow-wrap:anywhere;margin-top:2px} /* Aşama 712 */
 .cip{height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;display:inline-flex;align-items:center;flex:none}
 .cip.ok{background:var(--ok-soft);color:var(--ok-fg)}.cip.bad{background:var(--bad-soft);color:var(--bad)}.cip.warn{background:var(--warn-soft);color:var(--warn)}.cip.n{background:var(--surface-2);color:var(--muted)}
 .cubuk{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin:10px 0 6px}
@@ -389,7 +398,7 @@ function haftaKartlari(w, gecen) {
   if (w.devam) k.push(`<section class="kart"><div class="bas"><h2>Devam</h2><span>ders yoklaması</span></div>${devamKart(w.devam, hf)}</section>`);
   if (w.odev)
     k.push(
-      `<section class="kart"><div class="bas"><h2>Ödevler</h2><span>${kucuk} ${w.odev.toplam}</span></div>${listeKart(w.odev, `${hf} ödev yok.`, (o) => `<div class="satir"><div class="ad"><b>${esc(o.baslik)}</b><small>${esc(o.ders)}${o.son ? ` · son gün ${esc(kisaTarih(o.son))}` : ''}</small></div><span class="cip ${o.cls}">${esc(o.yazi)}</span></div>`)}</section>`
+      `<section class="kart"><div class="bas"><h2>Ödevler</h2><span>${kucuk} ${w.odev.toplam}</span></div>${listeKart(w.odev, `${hf} ödev yok.`, (o) => `<div class="satir"><div class="ad"><b>${esc(o.baslik)}</b><small>${esc(o.ders)}${o.son ? ` · son gün ${esc(kisaTarih(o.son))}` : ''}${o.puan !== undefined ? ` · puan ${esc(String(o.puan))}/100` : ''}</small>${o.geri ? `<small class="geri">Öğretmen: ${esc(o.geri)}</small>` : ''}</div><span class="cip ${o.cls}">${esc(o.yazi)}</span></div>`)}</section>`
     );
   if (w.soru) k.push(`<section class="kart"><div class="bas"><h2>Soru çözümü</h2><span>${w.soru.hedef ? 'haftalık hedef' : kucuk}</span></div>${soruKart(w.soru, hf)}</section>`);
   if (w.etut)

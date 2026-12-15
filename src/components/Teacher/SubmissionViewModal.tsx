@@ -52,9 +52,116 @@ interface SubmissionViewModalProps {
   student: Student | null;
   submission: HomeworkSubmission | null;
   onClose: () => void;
+  /** Aşama 712: öğretmen geri bildirim / puan yazabilir (ödevi veren öğretmen ya da başyönetici) */
+  yazabilir?: boolean;
 }
 
-export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homework, student, submission: gelen, onClose }) => {
+// Aşama 712 (B13-01): sık kullanılan kısa geri bildirimler (dokunup metne eklenir, değiştirilebilir)
+const HAZIR_CUMLELER = ['Emeğine sağlık, çok güzel.', 'Eksik kısımları tamamla.', 'Yanlışlarını düzeltip yeniden getir.', 'Daha özenli yazmalısın.', 'Konuyu yeniden çalış.'];
+
+const GeriBildirimAlani: React.FC<{ homework: Homework; studentId: string; submission: HomeworkSubmission | null; yazabilir: boolean }> = ({
+  homework,
+  studentId,
+  submission,
+  yazabilir,
+}) => {
+  const [metin, setMetin] = useState(submission?.feedback || '');
+  const [puan, setPuan] = useState(submission?.score === null || submission?.score === undefined ? '' : String(submission.score));
+  const [durum, setDurum] = useState<'' | 'kaydediliyor' | 'kaydedildi' | 'hata'>('');
+  const [hata, setHata] = useState('');
+  const kayitli = (submission?.feedback || '') !== '' || (submission?.score !== null && submission?.score !== undefined);
+  if (!yazabilir) {
+    if (!kayitli) return null;
+    return (
+      <div className="mt-4 p-3 rounded-xl border border-line bg-surface-2 text-sm" id="teslim-geri-bildirim">
+        <h4 className="text-xs font-bold text-fg-2 mb-1">Öğretmen geri bildirimi{submission?.score !== null && submission?.score !== undefined ? ` · ${submission.score}/100` : ''}</h4>
+        {submission?.feedback && <p className="whitespace-pre-wrap break-words text-fg">{submission.feedback}</p>}
+      </div>
+    );
+  }
+  const puanSayi = puan.trim() === '' ? null : Number(puan.replace(',', '.'));
+  const puanHatali = puanSayi !== null && (!Number.isFinite(puanSayi) || puanSayi < 0 || puanSayi > 100);
+  const degisti = metin.trim() !== (submission?.feedback || '').trim() || puanSayi !== (submission?.score ?? null);
+  const kaydet = async () => {
+    if (puanHatali) return;
+    setDurum('kaydediliyor');
+    setHata('');
+    try {
+      await dataService.odevGeriBildirimKaydet(homework.id, studentId, metin, puanSayi);
+      setDurum('kaydedildi');
+    } catch (e: any) {
+      setDurum('hata');
+      setHata(e?.message || 'Kaydedilemedi.');
+    }
+  };
+  return (
+    <div className="mt-4 pt-4 border-t border-line" id="teslim-geri-bildirim">
+      <label htmlFor="geri-bildirim-metin" className="text-xs font-bold text-fg-2 mb-1.5 flex items-center gap-1.5">
+        <MessageSquareText className="w-4 h-4 text-brand-fg" />
+        Öğretmen geri bildirimi <span className="font-normal text-subtle">(öğrenci ve veli görür)</span>
+      </label>
+      <div className="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Hazır cümleler">
+        {HAZIR_CUMLELER.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className="ui-btn ui-btn-secondary ui-btn-sm min-h-9"
+            onClick={() => {
+              setMetin((m) => (m.trim() ? `${m.trim()} ${c}` : c).slice(0, 500));
+              setDurum('');
+            }}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+      <textarea
+        id="geri-bildirim-metin"
+        value={metin}
+        maxLength={500}
+        rows={3}
+        onChange={(e) => {
+          setMetin(e.target.value);
+          setDurum('');
+        }}
+        placeholder="Örn. 3. soruyu yeniden çöz."
+        className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-base sm:text-sm text-fg"
+      />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <label htmlFor="geri-bildirim-puan" className="text-xs font-semibold text-fg-2">
+          Puan (isteğe bağlı)
+        </label>
+        <input
+          id="geri-bildirim-puan"
+          inputMode="decimal"
+          value={puan}
+          onChange={(e) => {
+            setPuan(e.target.value);
+            setDurum('');
+          }}
+          placeholder="0-100"
+          aria-invalid={puanHatali || undefined}
+          className="w-24 h-10 rounded-xl border border-line bg-surface px-3 text-base sm:text-sm text-fg"
+        />
+        <span className="text-2xs text-subtle">{metin.length}/500</span>
+        <button
+          type="button"
+          id="geri-bildirim-kaydet"
+          className="ui-btn ui-btn-primary ui-btn-sm min-h-10 ml-auto"
+          disabled={!degisti || puanHatali || durum === 'kaydediliyor'}
+          onClick={() => void kaydet()}
+        >
+          {durum === 'kaydediliyor' ? 'Kaydediliyor…' : 'Geri bildirimi kaydet'}
+        </button>
+      </div>
+      <p className="mt-1 text-xs min-h-4" role="status" aria-live="polite">
+        {puanHatali ? <span className="text-danger-fg">Puan 0 ile 100 arasında olmalı.</span> : durum === 'kaydedildi' ? <span className="text-success-fg">Kaydedildi.</span> : durum === 'hata' ? <span className="text-danger-fg">{hata}</span> : null}
+      </p>
+    </div>
+  );
+};
+
+export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homework, student, submission: gelen, onClose, yazabilir = false }) => {
   // Aşama 711 (B21-02): öğretmen cihazında teslimin notu ve dosyaları pencere açılınca okunur
   const [tam, setTam] = useState<HomeworkSubmission | null>(null);
   const [yukleniyor, setYukleniyor] = useState(false);
@@ -75,11 +182,32 @@ export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homewo
   }, [eksikId]);
   const submission = gelen?.ayrintiYok ? tam || gelen : gelen;
   const bekliyor = !!gelen?.ayrintiYok && !tam;
-  const isOpen = !!homework && !!submission;
+  const isOpen = !!homework && (!!submission || !!student); // Aşama 712: teslimi olmayan öğrenciye geri bildirim
 
 // Aşama 191: Esc ile kapanma ortak katmandan (OverlayLayer)
 
-  if (!isOpen || !homework || !submission) return null;
+  if (!isOpen || !homework) return null;
+  if (!submission) {
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        size="lg"
+        title={student?.name || 'Öğrenci'}
+        description={`Öğrenci teslimi · ${student?.studentNumber ? `No: ${student.studentNumber} · ` : ''}${homework.title}`}
+        footer={
+          <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary min-w-24">
+            Kapat
+          </button>
+        }
+      >
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border bg-surface-2 text-muted border-line">
+          Öğrenci sistemden teslim göndermemiş
+        </span>
+        <GeriBildirimAlani homework={homework} studentId={student!.id} submission={null} yazabilir={yazabilir} />
+      </Modal>
+    );
+  }
 
   const studentName = student?.name || submission.studentName || 'Öğrenci';
   const note = getStudentNote(submission);
@@ -181,6 +309,14 @@ export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homewo
               </p>
             )}
           </div>
+
+          <GeriBildirimAlani
+            key={submission.id}
+            homework={homework}
+            studentId={submission.studentId}
+            submission={submission}
+            yazabilir={yazabilir}
+          />
 
     </Modal>
   );

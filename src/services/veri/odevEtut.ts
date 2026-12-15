@@ -634,6 +634,51 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     );
   }
 
+  // Aşama 712 (B13-01): öğretmenin bir öğrenciye geri bildirimi (en çok 500 harf) ve isteğe bağlı puanı (0-100).
+  // Teslimi olmayan öğrenciye de yazılır (sunucu satır açar; teslim sayılmaz). Öğrenci ödev kartında, veli veli
+  // sayfasında görür. Boş metin + boş puan = geri bildirimi kaldır. sql/712 kurulu değilse var olan satıra eski yolla yazılır.
+  public async odevGeriBildirimKaydet(homeworkId: string, studentId: string, geri: string, puan: number | null): Promise<void> {
+    const metin = geri.trim().slice(0, 500);
+    if (puan !== null && (!Number.isFinite(puan) || puan < 0 || puan > 100)) throw new Error('Puan 0 ile 100 arasında olmalı.');
+    const prev = this.submissions;
+    const var_ = prev.find((s) => s.homeworkId === homeworkId && s.studentId === studentId);
+    const yeni: HomeworkSubmission = var_
+      ? { ...var_, feedback: metin || undefined, score: puan }
+      : {
+          id: newId(`sub-local-${studentId}`),
+          homeworkId,
+          studentId,
+          studentName: this.students.find((st) => st.id === studentId)?.name || 'Öğrenci',
+          submittedAt: new Date().toISOString(),
+          status: 'not_submitted',
+          notes: '',
+          resources: [],
+          feedback: metin || undefined,
+          score: puan,
+          ogrenciTeslimAt: null,
+        };
+    this.submissions = var_ ? prev.map((s) => (s === var_ ? yeni : s)) : [yeni, ...prev];
+    saveData(STORAGE_KEYS.SUBMISSIONS, this.submissions);
+    this.notify('teslim');
+    await this.runCloudWrite(
+      async () => {
+        const r = await supabase.rpc('odev_geri_bildirim_kaydet', { p_homework_id: homeworkId, p_student_id: studentId, p_geri: metin, p_puan: puan });
+        if (!r.error) return { error: null };
+        if (r.error.code !== 'PGRST202' && r.error.code !== '42883') return { error: r.error };
+        if (!var_) return { error: { code: 'P0001', message: 'Teslimi olmayan öğrenciye geri bildirim için sql/712 kurulmalı' } };
+        const u = await supabase.from('homework_submissions').update({ feedback: metin || null, score: puan }).eq('homework_id', homeworkId).eq('student_id', studentId).select('id');
+        if (u.error) return { error: u.error };
+        return u.data && u.data.length ? { error: null } : { error: { code: '42501', message: 'Geri bildirim yetkiniz yok' } };
+      },
+      () => {
+        this.submissions = prev;
+        saveData(STORAGE_KEYS.SUBMISSIONS, this.submissions);
+      },
+      'Geri bildirim kaydedilemedi'
+    );
+    if (!var_) void this.refreshSubmissionsForHomework(homeworkId); // sunucunun açtığı satırın kimliği gelsin
+  }
+
   // Öğretmenin "Yaptı / Yapmadı / Eksik / İzinli / Gelmedi" işaretleri — tek seferde, birden çok öğrenci için.
   // Öğrencinin kendi teslim notu ve dosyaları korunur; yalnızca kontrol durumu yazılır.
   // Aşama 708: sql/708 kuruluysa tek sunucu işlemi (odev_kontrol_kaydet): hepsi yazılır ya da hiçbiri (B18-01);

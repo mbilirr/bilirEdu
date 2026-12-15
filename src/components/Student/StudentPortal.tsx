@@ -809,15 +809,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     )}
 
                     {/* Teacher Feedback / Grade if available */}
-                    {mySubmission?.score !== undefined && mySubmission.score !== null && (
-                      <div className="p-3 bg-success-soft border border-success/30 rounded-xl mb-4 text-xs">
+                    {/* Aşama 712 (B13-01): geri bildirim puansız da görünür (eskiden yalnız puan varsa) */}
+                    {((mySubmission?.score !== undefined && mySubmission.score !== null) || !!mySubmission?.feedback) && (
+                      <div className="p-3 bg-success-soft border border-success/30 rounded-xl mb-4 text-xs" id={`ogretmen-geri-bildirim-${hw.id}`}>
                         <div className="flex items-center justify-between font-bold text-success-fg mb-1">
                           <span>Öğretmen Değerlendirmesi:</span>
-                          <span className="text-sm font-extrabold">{mySubmission.score} / 100</span>
+                          {mySubmission?.score !== undefined && mySubmission.score !== null && (
+                            <span className="text-sm font-extrabold">{mySubmission.score} / 100</span>
+                          )}
                         </div>
-                        {mySubmission.feedback && (
-                          <p className="text-fg-2 italic">{mySubmission.feedback}</p>
-                        )}
+                        {mySubmission?.feedback && <p className="text-fg-2 whitespace-pre-wrap break-words">{mySubmission.feedback}</p>}
                       </div>
                     )}
                   </div>
