@@ -29,6 +29,8 @@ export interface GelisimPanoData {
   denemeler: Array<{ ad: string; kisa: string; tarih: string; puan: number | null; tam: boolean; sinifOrt: number | null; sinifSira: string; kurumSira: string; toplamNet: number | null; netler: Array<string> }>;
   hedef: number | null;
   ortalama: number | null;
+  /** Aşama 704: kurum öğrenciye sırayı göstermiyor: sinifSira = sınıf ortalamasına göre fark, kurumSira = kurum içi yüzdelik */
+  siraGizli?: boolean;
   dersler: Array<{ ad: string; kisa: string; renk: RGB; soru: number; netler: Array<number | null>; sinifNetler: Array<number | null> }>;
 }
 export interface IsiNoktaData {
@@ -501,7 +503,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     const p = Math.round((last.puan / g.hedef) * 100);
     const kalan = g.hedef - last.puan;
     stat(2, `Hedef ${fmt1(g.hedef)}`, `%${Math.min(100, p)}`, kalan <= 0 ? OK : FG, kalan > 0 ? `${fmt1(kalan)} puan kaldı` : `Hedefin ${fmt1(-kalan)} puan üstünde`, ACIK, p);
-  } else stat(2, 'Son toplam net', fmt2(last.toplamNet), FG, `Sınıf sırası ${last.sinifSira}`, ACIK);
+  } else stat(2, 'Son toplam net', fmt2(last.toplamNet), FG, `${g.siraGizli ? 'Sınıf ortalamasına göre' : 'Sınıf sırası'} ${last.sinifSira}`, ACIK);
   c.y = y0 + R1 + 3;
 
   // ---------------------------------------------------------- 2. satır: son 5 denemenin kartları
@@ -524,7 +526,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
     T.text(fmt1(d.puan), x + 2.5, c.y + 9.4);
     T.font(5.6);
     T.ink(MUTED);
-    T.text(T.fit(`Sınıf ${d.sinifSira} · Kurum ${d.kurumSira} · Net ${fmt1(d.toplamNet)}`, kw - 5), x + 2.5, c.y + 13.2);
+    T.text(T.fit(g.siraGizli ? `Sınıf ort. ${d.sinifSira} · Yüzdelik ${d.kurumSira} · Net ${fmt1(d.toplamNet)}` : `Sınıf ${d.sinifSira} · Kurum ${d.kurumSira} · Net ${fmt1(d.toplamNet)}`, kw - 5), x + 2.5, c.y + 13.2);
   });
   c.y += kh + 3;
 
@@ -613,7 +615,7 @@ export function drawGelisimPano(c: PdfCtx, g: GelisimPanoData): void {
   c.y = py0 + ph + 3;
 
   // ---------------------------------------------------------- 4. satır: deneme sonuçları tablosu
-  const head = ['Deneme', ...g.dersler.map((d) => d.kisa), 'Toplam net', 'Puan', 'Sınıf', 'Kurum'];
+  const head = ['Deneme', ...g.dersler.map((d) => d.kisa), 'Toplam net', 'Puan', ...(g.siraGizli ? ['Ort. farkı', 'Yüzdelik'] : ['Sınıf', 'Kurum'])]; // Aşama 704
   const nameW = 38;
   const restW = (CW - nameW) / (head.length - 1);
   const xs = head.map((_, i) => (i === 0 ? c.M + 3 : c.M + nameW + restW * (i - 1) + restW / 2));

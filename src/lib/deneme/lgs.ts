@@ -130,7 +130,8 @@ export interface SubjectStat {
 export interface ResultStats {
   subjects: Record<string, SubjectStat>;
   weighted: number;
-  rank?: { overall: number; overallCount: number; cls: number; clsCount: number };
+  /** Aşama 704: gizli = kurum öğrenciye sırayı göstermiyor (yalnız öğrenci ekranında işaretlenir, kaydedilmez) */
+  rank?: { overall: number; overallCount: number; cls: number; clsCount: number; gizli?: boolean };
   missing?: string[]; // girmediği oturumlar (sozel / sayisal)
   bookletGuessed?: boolean;
   /**

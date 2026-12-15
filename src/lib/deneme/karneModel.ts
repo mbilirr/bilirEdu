@@ -6,7 +6,7 @@ import type { DenemeExam, DenemeResult, KarneEtut } from '../../services/denemeS
 import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type SubjectTopics } from './analiz';
 import { dersSonucu, examScoring, fmtNet, kitapcikEtiketi, fmtScore, ortalamaPuani, ortPuanAdi, puanAdi, karnePuanNotu, puanNotu, round2, subjectsOfExams, tamOturum, type ExamSubject } from './lgs';
 import type { PdfBlock, PdfTone } from './karnePdf';
-import { examKarneData, percentile } from './karneDetay';
+import { examKarneData, percentile, siraSatirlari, sinifFarki } from './karneDetay';
 import { averageKarneData, type KarneData } from './karneOrtalama';
 import { LGS_PERCENTILE_NOTE, isLgsExam, lgsPercentiles } from './lgsYuzdelik';
 import { denemeKarneAdi, denemeKisaAd } from './karneAdi'; // Aşama 135
@@ -125,22 +125,17 @@ function adviceBlocks(analysis: SubjectTopics[]): PdfBlock[] {
 // ----------------------------------------------------------------------------- Aşama 50: tek deneme karnesi (PDF)
 /** Aşama 141: birlesik verilirse "Konu ve kazanım analizi" B tasarımında tek bölüm (bu deneme + seçilen denemelerin toplamı) */
 export function examKarneBlocks(data: KarneData, studentName: string, className: string, birlesik?: { dersler: BirlesikDers[]; n: number }): PdfBlock[] {
-  const { exam, subjects, topics, rank } = data;
+  const { exam, subjects, topics } = data;
   // Aşama 92: ortalama karne (D / Y / B ortalamadır; cevap çizelgesi yoktur)
   const avg = data.avg;
   // Aşama 627: yarım puan (bir oturuma girmedi) sınıfla kıyaslanmaz, yüzdeliğe çevrilmez (ekranla aynı)
   const yarim = !avg && !tamOturum(data.result);
   const N = (v: number) => (avg ? fmtNet(v) : v);
-  const pct = percentile(rank);
   const clsTotal = subjects.reduce((a, s) => a + (s.clsAvgNet ?? 0), 0);
   const hasCls = subjects.some((s) => s.clsAvgNet !== null);
   const diff = (a: number | null, b: number | null, f: (n: number) => string) =>
     a === null || b === null || Math.abs(a - b) < 0.005 ? '-' : `${a - b > 0 ? '+' : '-'}${f(Math.abs(a - b))}`;
-  const side: Array<[string, string]> = [
-    [avg ? 'Ort. sınıf sırası' : 'Sınıf sırası', rank ? `${rank.cls} / ${rank.clsCount}` : '-'],
-    [avg ? 'Ort. kurum sırası' : 'Kurum sırası', rank ? `${rank.overall} / ${rank.overallCount}` : '-'],
-  ];
-  if (pct !== null) side.push(['Kurum içi yüzdelik', `%${pct}`]);
+  const side = siraSatirlari(data, !!avg, yarim, '-'); // Aşama 704: sıra gizliyse sınıf ortalamasına göre fark ve yüzdelik
   // Aşama 51: geçmiş LGS yıllarına göre Türkiye geneli yüzdelik tahmini
   const lgsP = isLgsExam(exam) && !yarim ? lgsPercentiles(data.score) : [];
   const lgsBlocks: PdfBlock[] = lgsP.length
@@ -372,12 +367,15 @@ export function gelisimPanoData(exams: DenemeExam[], rByExam: Map<string, Deneme
     const r = rByExam.get(e.id);
     return r?.classId ? (e.summary.classes || {})[r.classId] : undefined;
   };
+  const siraGizli = exams.some((e) => !!rByExam.get(e.id)?.stats.rank?.gizli); // Aşama 704
   return {
     hedef: target,
     ortalama,
+    siraGizli,
     denemeler: exams.map((e, i) => {
       const r = rByExam.get(e.id)!;
       const rk = r.stats.rank;
+      const yuzde = percentile(rk || null);
       return {
         ad: e.name,
         kisa: kisa[i],
@@ -385,8 +383,8 @@ export function gelisimPanoData(exams: DenemeExam[], rByExam: Map<string, Deneme
         puan: r.score,
         tam: tamOturum(r), // Aşama 627
         sinifOrt: cls(e)?.avgScore ?? null,
-        sinifSira: rk ? `${rk.cls}/${rk.clsCount}` : '-',
-        kurumSira: rk ? `${rk.overall}/${rk.overallCount}` : '-',
+        sinifSira: siraGizli ? sinifFarki(r.score, cls(e)?.avgScore ?? null, !tamOturum(r), '-', '') : rk ? `${rk.cls}/${rk.clsCount}` : '-',
+        kurumSira: siraGizli ? (yuzde !== null ? `%${yuzde}` : '-') : rk ? `${rk.overall}/${rk.overallCount}` : '-',
         toplamNet: r.totalNet,
         netler: subs.map((s) => {
           const x = dersSonucu(r, s); // Aşama 627: girmediği oturumun dersi '0/0/0' değil 'girmedi'

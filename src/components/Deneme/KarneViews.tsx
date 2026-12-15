@@ -6,7 +6,7 @@ import { LEVEL_INFO, classAverages, levelOf, targetGap, topicAnalysis, type Subj
 import { examScoring, fmtNet, fmtOrtNet, fmtScore, kitapcikEtiketi, ortalamaPuani, ortPuanAdi, puanAdi, round2, tamOturum } from '../../lib/deneme/lgs';
 import { HEAT_MAX_EXAMS, dateRange, dateTr, denemeEtiketleri, gelisimPanoData, isiNoktaData, usedSubjects } from '../../lib/deneme/karneModel';
 import { averageKarneData, type KarneData } from '../../lib/deneme/karneOrtalama';
-import { examKarneData, percentile } from '../../lib/deneme/karneDetay';
+import { examKarneData, siraSatirlari } from '../../lib/deneme/karneDetay';
 import { LGS_PERCENTILE_NOTE, isLgsExam, lgsPercentiles } from '../../lib/deneme/lgsYuzdelik';
 import { denemeKarneAdi } from '../../lib/deneme/karneAdi'; // Aşama 135
 import { AveragesPanel } from './KarneIleri';
@@ -177,13 +177,12 @@ export const LgsPercentileStrip: React.FC<{ exam: DenemeExam; score: number | nu
 
 /** Aşama 141: birlesik verilirse "Konu ve kazanım analizi" B tasarımında tek bölüm (bu deneme + seçilen denemelerin toplamı) */
 export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; className?: string; birlesik?: { dersler: BirlesikDers[]; n: number } }> = ({ data, studentName, className, birlesik }) => {
-  const { exam, subjects, topics, rank } = data;
+  const { exam, subjects, topics } = data;
   // Aşama 92: ortalama karnede D / Y / B ortalamadır (ondalıklı)
   const avg = data.avg;
   // Aşama 627: bir oturuma girmediği denemede yarım puan sınıfla kıyaslanmaz, yüzdeliğe çevrilmez
   const yarim = !avg && !tamOturum(data.result);
   const N = (v: number) => (avg ? fmtNet(v) : v);
-  const pct = percentile(rank);
   // Aşama 141: kurum ortalamaları karneden kalktı (sınıf ortalaması, kurum sırası ve yüzdelik kalır)
   const clsTotal = subjects.reduce((a, s) => a + (s.clsAvgNet ?? 0), 0);
   const hasCls = subjects.some((s) => s.clsAvgNet !== null);
@@ -194,11 +193,8 @@ export const ExamKarneCard: React.FC<{ data: KarneData; studentName: string; cla
   const subs = subjects.map((s) => s.subject);
   const renkOf = (key: string) => subjRgb(key, subs);
   // Aşama 272: başlık bandı ortak (kurum logosunun renkleri, PDF ile aynı)
-  const yan: Array<[string, string]> = [
-    [avg ? 'Ort. sınıf sırası' : 'Sınıf sırası', rank ? `${rank.cls} / ${rank.clsCount}` : '—'],
-    [avg ? 'Ort. kurum sırası' : 'Kurum sırası', rank ? `${rank.overall} / ${rank.overallCount}` : '—'],
-  ];
-  if (pct !== null) yan.push(['Kurum içi yüzdelik', `%${pct}`]);
+  // Aşama 704: kurum sırayı öğrenciye göstermiyorsa sıra yerine sınıf ortalamasına göre fark ve yüzdelik
+  const yan = siraSatirlari(data, !!avg, yarim, '—');
 
   return (
     <div className="space-y-4" id="exam-karne">

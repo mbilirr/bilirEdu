@@ -316,7 +316,7 @@ export const GelisimPano: React.FC<{ data: GelisimPanoData }> = ({ data: g }) =>
               <>
                 <p className="ui-eyebrow">Son toplam net</p>
                 <p className="text-2xl font-black tabular-nums text-fg">{fmt2(last.toplamNet)}</p>
-                <p className="text-xs text-muted">Sınıf sırası {last.sinifSira}</p>
+                <p className="text-xs text-muted">{g.siraGizli ? 'Sınıf ortalamasına göre' : 'Sınıf sırası'} {last.sinifSira}</p>
               </>
             )}
           </div>
@@ -334,7 +334,7 @@ export const GelisimPano: React.FC<{ data: GelisimPanoData }> = ({ data: g }) =>
                 {fmt1(d.puan)}
               </p>
               <p className="text-2xs leading-snug text-muted">
-                Sınıf {d.sinifSira} · Kurum {d.kurumSira} · Net {fmt1(d.toplamNet)}
+                {g.siraGizli ? `Sınıf ort. ${d.sinifSira} · Yüzdelik ${d.kurumSira}` : `Sınıf ${d.sinifSira} · Kurum ${d.kurumSira}`} · Net {fmt1(d.toplamNet)}
               </p>
             </div>
           );
@@ -363,8 +363,8 @@ export const GelisimPano: React.FC<{ data: GelisimPanoData }> = ({ data: g }) =>
               ))}
               <th className="px-2 py-2 text-center font-semibold">Toplam net</th>
               <th className="px-2 py-2 text-center font-semibold">Puan</th>
-              <th className="px-2 py-2 text-center font-semibold">Sınıf</th>
-              <th className="px-2 py-2 text-center font-semibold">Kurum</th>
+              <th className="px-2 py-2 text-center font-semibold">{g.siraGizli ? 'Ort. farkı' : 'Sınıf'}</th>
+              <th className="px-2 py-2 text-center font-semibold">{g.siraGizli ? 'Yüzdelik' : 'Kurum'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">

@@ -6,6 +6,8 @@ import type { Student } from '../../types';
 import { useHistoryState } from '../../lib/useHistoryState'; // Aşama 448
 import { getTarget, isSetupError, listKazanimlar, loadMyDenemeler, type BankRow, type DenemeExam, type DenemeResult } from '../../services/denemeService';
 import { useDenemeSurumu } from '../../lib/denemeCanli'; // Aşama 349c
+import { siraGizle } from '../../lib/deneme/karneDetay';
+import { denemeSiraGoster } from '../../services/denemeSiraAyar'; // Aşama 704
 import { SCOPES, pickScope, scopeLabel, type ScopeKey } from '../../lib/deneme/karneModel';
 import { buildStudentKarne, ogrenciKapsami } from '../../lib/deneme/karneBuilder'; // Aşama 502b: tek karne üreticisi
 import { KatilmadigiNot } from '../Deneme/KatilmadigiNot';
@@ -57,15 +59,12 @@ export const StudentDenemeSonuclari: React.FC<{ currentStudent: Student }> = ({ 
     (async () => {
       try {
         const r = await loadMyDenemeler({ anahtar: currentStudent.id, yenile: denemeSurum > 0 || deneme > 0 }); // Aşama 633: oturum içi önbellek; sinyal ve Tekrar dene tazeler
-        let tg: number | null = null;
-        try {
-          tg = await getTarget(currentStudent.id);
-        } catch {
-          tg = null;
-        }
+        // Aşama 704: kurum sırayı öğrenciye göstermiyorsa sıra yerine sınıf ortalamasına göre fark ve yüzdelik (okunamazsa bugünkü gibi)
+        const [tg, goster] = await Promise.all([getTarget(currentStudent.id).catch(() => null), denemeSiraGoster().catch(() => true)]);
         if (!alive) return;
+        const mine = r.results.filter((x) => x.studentId === currentStudent.id);
         setExams(r.exams);
-        setResults(r.results.filter((x) => x.studentId === currentStudent.id));
+        setResults(goster === false ? siraGizle(mine) : mine);
         setTarget(tg);
       } catch (e: any) {
         if (alive) setError(isSetupError(e) ? null : e?.message || 'Deneme sonuçların yüklenemedi.');

@@ -22,6 +22,7 @@ import {
 import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 import { EpostaRengi } from './EpostaRengi'; // Aşama 601
 import { OgrenciAyrilisKarti } from './OgrenciAyrilisKarti'; // Aşama 664
+import { DenemeSiraKarti } from './DenemeSiraKarti'; // Aşama 704
 
 // ============================================================================
 // KURUM AYARLARI (Aşama 82)
@@ -526,6 +527,8 @@ export const KurumSettingsPanel: React.FC<{ kurumId?: string; part?: 'all' | 'ge
 
             {/* Aşama 664: Ayrıldı / Nakil (varsayılan kapalı) ve Ayrılanlar listesi */}
             {show('genel') && <OgrenciAyrilisKarti kurumId={kurum.id} switchCls={switchCls} />}
+            {/* Aşama 704: öğrenciye deneme sırası (varsayılan açık) */}
+            {show('genel') && <DenemeSiraKarti kurumId={kurum.id} switchCls={switchCls} />}
 
             {/* Rol yetkileri */}
             {show('roller') && (

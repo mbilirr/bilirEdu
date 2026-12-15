@@ -86,6 +86,7 @@ export function averageKarneData(exams: DenemeExam[], results: DenemeResult[], s
           clsCount: Math.round(mean(ranks.map((x) => x.clsCount))!),
           overall: Math.round(mean(ranks.map((x) => x.overall))!),
           overallCount: Math.round(mean(ranks.map((x) => x.overallCount))!),
+          ...(ranks.some((x) => x.gizli) ? { gizli: true } : {}), // Aşama 704
         }
       : null;
   const n = per.length;

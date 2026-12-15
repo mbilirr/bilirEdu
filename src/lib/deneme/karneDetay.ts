@@ -6,7 +6,7 @@
 // (sınıf/kurum değerleri denemenin kişisel bilgi içermeyen özetindendir).
 // ============================================================================
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
-import { kitapcikOf, kitapNo, markOf, oturumaGirdi, round2, subjectsOfExams, type ExamSubject } from './lgs';
+import { fmtScore, kitapcikOf, kitapNo, markOf, oturumaGirdi, round2, subjectsOfExams, type ExamSubject } from './lgs';
 import { topicLabels } from './analiz';
 
 export type Mark = 'D' | 'Y' | 'B';
@@ -58,7 +58,7 @@ export interface ExamKarneData {
   kurumAvgScore: number | null;
   kurumMaxScore: number | null;
   totals: { count: number; d: number; y: number; b: number };
-  rank: { cls: number; clsCount: number; overall: number; overallCount: number } | null;
+  rank: { cls: number; clsCount: number; overall: number; overallCount: number; gizli?: boolean } | null;
 }
 
 const avgOf = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
@@ -151,4 +151,39 @@ export function examKarneData(exam: DenemeExam, result: DenemeResult): ExamKarne
 export function percentile(rank: { overall: number; overallCount: number } | null): number | null {
   if (!rank || !rank.overallCount) return null;
   return Math.max(1, Math.round((rank.overall / rank.overallCount) * 100));
+}
+
+/**
+ * Aşama 704: karne başlığının yanındaki sıra satırları (ekran ve PDF aynı).
+ * Kurum öğrenciye sırayı göstermiyorsa (rank.gizli) sıra yerine sınıf ortalamasına göre fark ve kurum içi yüzdelik yazılır.
+ * yarim: bir oturuma girmediği deneme sınıfla kıyaslanmaz (Aşama 627).
+ */
+export function siraSatirlari(
+  d: { rank: ExamKarneData['rank']; score: number | null; clsAvgScore: number | null },
+  ort: boolean,
+  yarim: boolean,
+  bos: string
+): Array<[string, string]> {
+  const { rank } = d;
+  const pct = percentile(rank);
+  const out: Array<[string, string]> = rank?.gizli
+    ? [[ort ? 'Sınıf ortalamasına göre (ort.)' : 'Sınıf ortalamasına göre', sinifFarki(d.score, d.clsAvgScore, yarim, bos)]]
+    : [
+        [ort ? 'Ort. sınıf sırası' : 'Sınıf sırası', rank ? `${rank.cls} / ${rank.clsCount}` : bos],
+        [ort ? 'Ort. kurum sırası' : 'Kurum sırası', rank ? `${rank.overall} / ${rank.overallCount}` : bos],
+      ];
+  if (pct !== null) out.push(['Kurum içi yüzdelik', `%${pct}`]);
+  return out;
+}
+
+/** Aşama 704: puanın sınıf ortalamasına göre farkı ("+12,40 puan") */
+export function sinifFarki(puan: number | null, sinifOrt: number | null, yarim: boolean, bos: string, birim = ' puan'): string {
+  if (yarim || puan === null || sinifOrt === null) return bos;
+  const f = puan - sinifOrt;
+  return Math.abs(f) < 0.005 ? '0' : `${f > 0 ? '+' : '-'}${fmtScore(Math.abs(f))}${birim}`;
+}
+
+/** Aşama 704: kurum öğrenciye sırayı göstermiyorsa sonuçların sırası "gizli" işaretlenir (yalnız öğrenci ekranında) */
+export function siraGizle<T extends { stats: { rank?: unknown } }>(results: T[]): T[] {
+  return results.map((r) => (r.stats.rank ? { ...r, stats: { ...r.stats, rank: { ...(r.stats.rank as object), gizli: true } } } : r));
 }
