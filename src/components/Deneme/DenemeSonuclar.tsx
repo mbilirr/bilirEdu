@@ -5,7 +5,7 @@ import { downloadKarnePdf, type PdfBlock } from '../../lib/deneme/karnePdf';
 import { Modal, Segmented, StatCard, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { geriAlGoster } from '../../lib/geriAl'; // Aşama 306
-import { getExam, listResults, saveExam, saveResults, setExamPublished, deleteExam, deleteResult, type DenemeExam, type DenemeResult } from '../../services/denemeService';
+import { getExam, listResults, kaydetDeneme, setExamPublished, deleteExam, type DenemeExam, type DenemeResult } from '../../services/denemeService';
 import { LGS_SCORING, OZET_SURUM, isLgsGrade, lgsScoring, lgsYillari, fmtNet, fmtScore, kitapcikEtiketi, normalizeQuestions, oturumKitapciklari, rankAndSummarize, recomputeFromAnswers, tamOturum, type ExamQuestions } from '../../lib/deneme/lgs';
 import { dateTr } from '../../lib/deneme/karneModel';
 import { AnahtarEditor } from './AnahtarEditor';
@@ -142,8 +142,8 @@ export const DenemeSonuclar: React.FC<{
     setBusy(true);
     setNotice(null);
     try {
-      await setExamPublished(exam.id, !exam.published);
-      setExam({ ...exam, published: !exam.published });
+      const updatedAt = await setExamPublished(exam.id, !exam.published);
+      setExam({ ...exam, published: !exam.published, updatedAt }); // Aşama 703
       setNotice(!exam.published ? 'Sonuçlar öğrencilere açıldı: her öğrenci yalnızca kendi sonucunu ve karnesini görür.' : 'Sonuçlar öğrencilerden gizlendi.');
     } catch (e: any) {
       setNotice(e?.message || 'Değiştirilemedi.');
@@ -180,8 +180,7 @@ export const DenemeSonuclar: React.FC<{
     try {
       const next = plan.next;
       const summary = rankAndSummarize(next, subs, qs);
-      const saved = await saveExam({ ...exam, questions: qs, summary });
-      await saveResults(exam.id, next, false);
+      const saved = await kaydetDeneme({ ...exam, questions: qs, summary }, next, { beklenen: exam.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
       setExam(saved);
       setResults(next);
       setKeyOpen(false);
@@ -299,8 +298,7 @@ export const DenemeSonuclar: React.FC<{
     try {
       const plan = planBRemap(subs, exam.questions, exam.questions, results, exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING);
       const summary = rankAndSummarize(plan.next, subs, exam.questions);
-      const saved = await saveExam({ ...exam, summary });
-      await saveResults(exam.id, plan.next, false);
+      const saved = await kaydetDeneme({ ...exam, summary }, plan.next, { beklenen: exam.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
       setExam(saved);
       setResults(plan.next);
       setNotice('Ortalamalar ve sıralama yeniden hesaplandı: girilmeyen oturumlar hesap dışı.');
@@ -321,8 +319,7 @@ export const DenemeSonuclar: React.FC<{
       const sc = yil ? lgsScoring(yil, wpc) : { ...LGS_SCORING, wrongPerCorrect: wpc };
       const plan = planBRemap(subs, exam.questions, exam.questions, results, sc);
       const summary = rankAndSummarize(plan.next, subs, exam.questions);
-      const saved = await saveExam({ ...exam, scoring: sc, summary });
-      await saveResults(exam.id, plan.next, false);
+      const saved = await kaydetDeneme({ ...exam, scoring: sc, summary }, plan.next, { beklenen: exam.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
       setExam(saved);
       setResults(plan.next);
       setNotice(yil ? `Puanlar ${yil} LGS ders katsayılarıyla yeniden hesaplandı.` : 'Puanlar eski yöntemle (tek katsayı) yeniden hesaplandı.');
@@ -345,8 +342,7 @@ export const DenemeSonuclar: React.FC<{
       const yeniR = kitapcikDegistir(r, degisim, subs, exam.questions, sc);
       const next = results.map((x) => (x.id === r.id ? yeniR : x));
       const summary = rankAndSummarize(next, subs, exam.questions);
-      const saved = await saveExam({ ...exam, summary });
-      await saveResults(exam.id, next, false);
+      const saved = await kaydetDeneme({ ...exam, summary }, next, { beklenen: exam.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
       setExam(saved);
       setResults(next);
       const yeniYazi = kitapcikEtiketi(yeniR, true);
@@ -364,8 +360,7 @@ export const DenemeSonuclar: React.FC<{
           }
         });
         const ozet = rankAndSummarize(geri, ex.subjects, ex.questions);
-        const kayitli = await saveExam({ ...ex, summary: ozet });
-        await saveResults(id, geri, false);
+        const kayitli = await kaydetDeneme({ ...ex, summary: ozet }, geri, { beklenen: ex.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
         if (acikDeneme.current !== id) return;
         setExam(kayitli);
         setResults(geri);
@@ -382,11 +377,10 @@ export const DenemeSonuclar: React.FC<{
     if (!removeTarget) return;
     setBusy(true);
     try {
-      await deleteResult(removeTarget.id);
       const rest = results.filter((r) => r.id !== removeTarget.id);
       const summary = rankAndSummarize(rest, subs, exam.questions);
-      const saved = await saveExam({ ...exam, summary });
-      await saveResults(exam.id, rest, false);
+      // Aşama 703: sonucun silinmesi ve yeni özet aynı işlemde (tam liste: listede olmayan sonuç silinir)
+      const saved = await kaydetDeneme({ ...exam, summary }, rest, { beklenen: exam.updatedAt, tamListe: true });
       setExam(saved);
       setResults(rest);
       setNotice(`${removeTarget.studentName} bu denemeden çıkarıldı; sıralamalar yeniden hesaplandı.`);
@@ -398,8 +392,7 @@ export const DenemeSonuclar: React.FC<{
         const [ex, rs] = await Promise.all([getExam(id), listResults(id)]);
         const hepsi = rs.some((r) => r.studentId === silinen.studentId) ? rs : [...rs, silinen];
         const ozet = rankAndSummarize(hepsi, ex.subjects, ex.questions);
-        const kayitli = await saveExam({ ...ex, summary: ozet });
-        await saveResults(id, hepsi, false);
+        const kayitli = await kaydetDeneme({ ...ex, summary: ozet }, hepsi, { beklenen: ex.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
         if (acikDeneme.current !== id) return;
         setExam(kayitli);
         setResults(hepsi);

@@ -7,7 +7,7 @@ import { HAZIR_FORMATLAR, hazirMi } from '../../../lib/deneme/hazirFormatlar';
 import { checkBlocksWithKey, fixSessionSubjects, remapFields, remapRows, suggestionMap, type KeySuggestion } from '../../../lib/deneme/oturum';
 import { aliasKeyOf, applyMerge, findSessionPairs, groupRows, matchGroups, nameSimilarity, resultNumber, type MatchItem, type SessionPair } from '../../../lib/deneme/eslestir';
 import { LGS_VARSAYILAN_YIL, lgsScoring, computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
-import { listFormats, listResults, loadAliases, saveAliases, saveExam, saveFormat, deleteFormat, saveResults, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
+import { listFormats, listResults, loadAliases, saveAliases, saveExam, kaydetDeneme, saveFormat, deleteFormat, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
 import { newId } from '../../../lib/ids';
 import { anahtarSupheleri, kitapcikSupheliler } from '../../../lib/deneme/olcmeKontrol'; // Aşama 699
 import { hashTcs, validTc } from '../../../lib/tcApi';
@@ -874,7 +874,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
 
       const summary = rankAndSummarize(results, active, qs);
       setProgress('Deneme kaydediliyor…');
-      await saveExam({
+      // Aşama 703: deneme ve bütün sonuçlar tek işlemde; ek yüklemede arada başkası değiştirdiyse hiçbir şey yazılmaz
+      await kaydetDeneme({
         id: examId,
         kurumId: existing ? existing.kurumId : undefined,
         name: name.trim(),
@@ -887,8 +888,7 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
         scoring,
         summary,
         published: existing?.published || false,
-      });
-      await saveResults(examId, results, false, (d, t) => setProgress(`Sonuçlar kaydediliyor… ${d}/${t}`));
+      }, results, { beklenen: existing?.updatedAt, onProgress: (d, t) => setProgress(`Sonuçlar kaydediliyor… ${d}/${t}`) });
 
       // Elle onaylanan eşleştirmeler sonraki denemeler için hatırlanır
       const remember = matches

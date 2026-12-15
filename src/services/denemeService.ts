@@ -23,6 +23,8 @@ export interface DenemeExam {
   summary: Partial<ExamSummary>;
   published: boolean;
   createdAt: string;
+  /** Aşama 703: son kaydın zamanı (sunucudaki updated_at, olduğu gibi); çakışma kontrolünde kullanılır */
+  updatedAt?: string;
   /** Aşama 90: yarım kalmış (taslak) yeni deneme: hangi adımda bırakıldığı (listede gösterilir) */
   draftInfo?: { step: number; at: string };
   /** Aşama 90: taslağın optik verisi ve eşleştirme ilerlemesi (yalnızca getExam ile gelir) */
@@ -117,6 +119,7 @@ export const examFromRowBase = (r: any): DenemeExam => ({
   summary: r.summary && typeof r.summary === 'object' ? r.summary : {},
   published: !!r.published,
   createdAt: r.created_at || '',
+  updatedAt: r.updated_at || '',
 });
 
 export const resultFromRow = (r: any): DenemeResult => ({
@@ -192,23 +195,26 @@ const stripDraftInfo = (sm: any) => {
   return rest;
 };
 
+/** Aşama 703: kayıt satırı (saveExam ve kaydetDeneme ortak) */
+const examRow = (exam: Partial<DenemeExam> & Pick<DenemeExam, 'name' | 'subjects' | 'questions' | 'scoring' | 'summary'>) => ({
+  id: exam.id || newId('dnm'),
+  kurum_id: exam.kurumId !== undefined ? exam.kurumId : myKurumId(),
+  name: exam.name.trim().slice(0, 200),
+  publisher: (exam.publisher || '').trim().slice(0, 120) || null,
+  exam_date: exam.examDate || null,
+  grade: exam.grade || '8',
+  exam_type: exam.examType || 'LGS',
+  subjects: exam.subjects,
+  // Aşama 90: taslak varsa sorularla birlikte saklanır; taslaksız kayıt (sonuçlar kaydedilince) taslağı siler
+  questions: exam.draftInfo && exam.draft ? { ...exam.questions, [DRAFT_KEY]: exam.draft } : exam.questions,
+  scoring: exam.scoring,
+  summary: exam.draftInfo ? { ...(exam.summary || {}), taslak: exam.draftInfo } : stripDraftInfo(exam.summary),
+  published: exam.draftInfo ? false : !!exam.published,
+  updated_at: new Date().toISOString(),
+});
+
 export async function saveExam(exam: Omit<DenemeExam, 'createdAt' | 'kurumId'> & { kurumId?: string | null }): Promise<DenemeExam> {
-  const row = {
-    id: exam.id || newId('dnm'),
-    kurum_id: exam.kurumId !== undefined ? exam.kurumId : myKurumId(),
-    name: exam.name.trim().slice(0, 200),
-    publisher: (exam.publisher || '').trim().slice(0, 120) || null,
-    exam_date: exam.examDate || null,
-    grade: exam.grade || '8',
-    exam_type: exam.examType || 'LGS',
-    subjects: exam.subjects,
-    // Aşama 90: taslak varsa sorularla birlikte saklanır; taslaksız kayıt (sonuçlar kaydedilince) taslağı siler
-    questions: exam.draftInfo && exam.draft ? { ...exam.questions, [DRAFT_KEY]: exam.draft } : exam.questions,
-    scoring: exam.scoring,
-    summary: exam.draftInfo ? { ...(exam.summary || {}), taslak: exam.draftInfo } : stripDraftInfo(exam.summary),
-    published: exam.draftInfo ? false : !!exam.published,
-    updated_at: new Date().toISOString(),
-  };
+  const row = examRow(exam);
   const { data, error } = await supabase.from('deneme_exams').upsert(row, { onConflict: 'id' }).select('*').maybeSingle();
   if (error) fail(error, 'Deneme kaydedilemedi.');
   if (!data) throw new Error('Deneme kaydedilemedi (yetki).');
@@ -233,10 +239,12 @@ export async function updateExamInfo(id: string, info: { name: string; publisher
   if (!data?.length) throw new Error('Deneme bilgileri kaydedilemedi (yetki).');
 }
 
-export async function setExamPublished(id: string, published: boolean): Promise<void> {
-  const { data, error } = await supabase.from('deneme_exams').update({ published, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+/** Aşama 703: yeni updated_at döner (ekrandaki deneme güncellenir; sonraki kayıtta kendi değişikliğimiz çakışma sayılmaz) */
+export async function setExamPublished(id: string, published: boolean): Promise<string> {
+  const { data, error } = await supabase.from('deneme_exams').update({ published, updated_at: new Date().toISOString() }).eq('id', id).select('id,updated_at');
   if (error) fail(error, 'Değişiklik kaydedilemedi.');
   if (!data?.length) throw new Error('Değişiklik kaydedilemedi (yetki).');
+  return String((data[0] as any).updated_at || '');
 }
 
 export async function deleteExam(id: string): Promise<void> {
@@ -291,6 +299,48 @@ export async function saveResults(examId: string, results: DenemeResult[], repla
       if (error) fail(error, 'Eski sonuçlar silinemedi.');
     }
   }
+}
+
+// ----------------------------------------------------------------------------- Aşama 703: tek işlemde kayıt
+export const CAKISMA_MSG = 'Bu deneme, siz açtıktan sonra başka biri tarafından değiştirildi; değişikliğiniz kaydedilemedi. Sayfayı yenileyip tekrar deneyin.'; // "kaydedilemedi": bildirim hata olarak gösterilir
+export const isCakisma = (e: unknown) => e instanceof Error && e.message === CAKISMA_MSG;
+
+/**
+ * Deneme + bütün sonuçlar TEK veritabanı işleminde (deneme_kaydet, SQL 703): ya hepsi ya hiçbiri.
+ *  - beklenen: ekrandaki denemenin updatedAt değeri; arada başkası kaydetmişse CAKISMA_MSG ile durur.
+ *  - tamListe: listede olmayan eski sonuçlar silinir (öğrenciyi denemeden çıkarma).
+ * SQL henüz çalıştırılmamışsa (işlev yok) ya da istek çok büyükse eski yola döner: önce çakışma kontrolü, sonra
+ * saveExam + saveResults (bu yolda kayıt bölünebilir; davranış 700 ile aynı).
+ */
+export async function kaydetDeneme(
+  exam: Omit<DenemeExam, 'createdAt' | 'kurumId'> & { kurumId?: string | null },
+  results: DenemeResult[],
+  opt: { beklenen?: string | null; tamListe?: boolean; onProgress?: (done: number, total: number) => void } = {}
+): Promise<DenemeExam> {
+  const row = examRow(exam);
+  const rows = results.map((r) => resultToRow({ ...r, examId: row.id }));
+  opt.onProgress?.(0, rows.length);
+  const { data, error } = await supabase.rpc('deneme_kaydet', { p_exam: row, p_sonuclar: rows, p_beklenen: opt.beklenen || null, p_tam: !!opt.tamListe });
+  if (!error) {
+    const ex = Array.isArray(data) ? data[0] : data;
+    if (!ex) throw new Error('Deneme kaydedilemedi (yetki).');
+    opt.onProgress?.(rows.length, rows.length);
+    return examFromRow(ex);
+  }
+  const code = String((error as any).code || '');
+  const msg = String((error as any).message || '');
+  if (/DENEME_CAKISMA/.test(msg) || code === '40001') throw new Error(CAKISMA_MSG);
+  const islevYok = code === 'PGRST202' || code === '42883' || /Could not find the function|deneme_kaydet/i.test(msg) && /not find|does not exist/i.test(msg);
+  const cokBuyuk = code === '413' || /payload too large|request entity too large/i.test(msg);
+  if (!islevYok && !cokBuyuk) fail(error, 'Deneme kaydedilemedi; hiçbir değişiklik yapılmadı.');
+  // Eski yol (SQL 703 yokken)
+  if (opt.beklenen && row.id) {
+    const { data: cur } = await supabase.from('deneme_exams').select('updated_at').eq('id', row.id).maybeSingle();
+    if (cur && (cur as any).updated_at && (cur as any).updated_at !== opt.beklenen && Date.parse((cur as any).updated_at) !== Date.parse(opt.beklenen)) throw new Error(CAKISMA_MSG);
+  }
+  const saved = await saveExam(exam);
+  await saveResults(saved.id, results.map((r) => ({ ...r, examId: saved.id })), !!opt.tamListe, opt.onProgress);
+  return saved;
 }
 
 export async function deleteResult(id: string): Promise<void> {
