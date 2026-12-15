@@ -15,6 +15,7 @@ import {
 import { Homework, Student, ClassGroup, HomeworkSubmission } from '../../types';
 import { HomeworkResourceViewer } from '../Common/HomeworkResourceViewer';
 import { dataService } from '../../services/dataService';
+import { sonTeslimGecti, sonTeslimYazisi } from '../../lib/sonTeslim'; // Aşama 713
 import { basariBildir } from '../../lib/bildirim'; // Aşama 353
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
 import { ODEV_DURUM, ODEV_DURUM_SIRASI, odevOzeti, teslimAnahtari } from '../../lib/odevDurum'; // Aşama 709
@@ -54,17 +55,11 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
   for (const s of submissions) if (s.homeworkId === homework.id) harita.set(teslimAnahtari(s.homeworkId, s.studentId), s);
   const ozet = odevOzeti(homework.id, hedefOgrenciler, harita);
 
-  const dueDateFormatted = new Date(homework.dueDate).toLocaleDateString('tr-TR', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-  const dueTimeFormatted = new Date(homework.dueDate).toLocaleTimeString('tr-TR', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  // Aşama 713: İstanbul saatiyle
+  const dueDateFormatted = sonTeslimYazisi(homework.dueDate, { day: 'numeric', month: 'long', year: 'numeric' });
+  const dueTimeFormatted = sonTeslimYazisi(homework.dueDate, { hour: '2-digit', minute: '2-digit' });
 
-  const isOverdue = new Date() > new Date(homework.dueDate);
+  const isOverdue = sonTeslimGecti(homework.dueDate);
 
   // Generate & Download clean printable / Word Document
   const handleDownloadHomeworkDoc = () => {

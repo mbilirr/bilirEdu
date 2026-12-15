@@ -975,7 +975,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
           ) : (
             <>
               <button type="button" id="plan-send" className={cx(planMainBtnCls, 'ui-btn-primary')} disabled={busy || myCount === 0} onClick={doSend}>
-                <Send className="w-4 h-4 shrink-0" /> Öğrenciye ödev olarak gönder
+                <Send className="w-4 h-4 shrink-0" /> Planı öğrenciye gönder {/* Aşama 713 (B17-01): "ödev" sözü Ödevler bölümüyle karışıyordu */}
               </button>
               {canUnsend && (
                 <button type="button" id="plan-unsend" className={cx(planMainBtnCls, 'ui-btn-secondary')} disabled={busy} onClick={doUnsend}>
@@ -1287,7 +1287,7 @@ const ApplyPlanModal: React.FC<{
         <div className="space-y-3" id="plan-apply-result">
           <div className="rounded-xl bg-success-soft text-success-fg px-4 py-3 text-sm font-semibold">
             {result.students} öğrenciye toplam {result.added} görev eklendi{result.skipped ? `, ${result.skipped} görev zaten vardı (atlandı)` : ''}.
-            {send ? ' Planlar öğrencilere ödev olarak gönderildi.' : ''}
+            {send ? ' Planlar öğrencilere gönderildi.' : ''}
           </div>
           {result.students > 0 && (
             <div className="rounded-xl border border-line px-4 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -1366,7 +1366,7 @@ const ApplyPlanModal: React.FC<{
             <label className="flex items-start gap-2.5 cursor-pointer rounded-xl border border-line px-3 py-2.5">
               <input type="checkbox" id="apply-send" checked={send} onChange={(e) => setSend(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[var(--color-brand)]" />
               <span className="text-sm">
-                <span className="font-semibold text-fg">Planlar hemen öğrencilere ödev olarak gönderilsin</span>
+                <span className="font-semibold text-fg">Planlar hemen öğrencilere gönderilsin</span>
                 <span className="block text-xs text-muted">İşareti kaldırırsanız her öğrencinin planı taslak kalır; sonra Planlarım › Taslaklar › Seç ile toplu gönderebilirsiniz.</span>
               </span>
             </label>

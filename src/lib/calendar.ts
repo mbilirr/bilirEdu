@@ -1,10 +1,11 @@
 import { Homework, Etut } from '../types';
+import { istanbulTarih } from './sonTeslim'; // Aşama 713: tarih İstanbul saatiyle (cihaz saat dilimi değil)
 
 /**
  * Formats a Date or ISO string into Google Calendar ISO format (YYYYMMDDTHHmmssZ)
  */
 export function formatToGoogleCalendarDate(dateStr: string, addHours = 1): string {
-  const d = new Date(dateStr);
+  const d = istanbulTarih(dateStr) || new Date(NaN);
   if (isNaN(d.getTime())) {
     const fallback = new Date();
     fallback.setDate(fallback.getDate() + 2);
@@ -14,7 +15,7 @@ export function formatToGoogleCalendarDate(dateStr: string, addHours = 1): strin
 }
 
 export function formatEndTime(dateStr: string, durationMinutes = 60): string {
-  const d = new Date(dateStr);
+  const d = istanbulTarih(dateStr) || new Date(NaN);
   d.setMinutes(d.getMinutes() + durationMinutes);
   return d.toISOString().replace(/-|:|\.\d\d\d/g, '');
 }
@@ -31,8 +32,10 @@ export function createGoogleCalendarUrlForHomework(homework: Homework): string {
     `📚 Ders: ${homework.subject}\n📝 Açıklama: ${homework.description}${outcomesText}\n\nÖğretmen: ${homework.createdByName || 'Öğretmen'}\nSistem: Eğitim & Öğrenci Takip Portalı`
   );
 
-  const startIso = formatToGoogleCalendarDate(homework.dueDate);
-  const endIso = formatEndTime(homework.dueDate, 60);
+  // Aşama 713: son teslimden 1 saat önce başlar, son teslimde biter
+  const bas = new Date((istanbulTarih(homework.dueDate)?.getTime() ?? Date.now()) - 3600000).toISOString();
+  const startIso = formatToGoogleCalendarDate(bas);
+  const endIso = formatEndTime(bas, 60);
 
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&details=${desc}&dates=${startIso}/${endIso}`;
 }
@@ -58,7 +61,7 @@ export function createGoogleCalendarUrlForEtut(etut: Etut): string {
  * Generates an .ics calendar file for universal calendar import
  */
 export function downloadIcsFile(filename: string, title: string, description: string, startDate: string, durationMinutes = 60, location = 'Online / Okul') {
-  const start = new Date(startDate);
+  const start = istanbulTarih(startDate) || new Date(); // Aşama 713
   const end = new Date(start.getTime() + durationMinutes * 60000);
 
   const formatDate = (d: Date) => d.toISOString().replace(/-|:|\.\d\d\d/g, '');

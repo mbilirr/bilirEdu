@@ -28,6 +28,7 @@ import { hataBildir } from '../../lib/bildirim';
 import { EsitlemeKatmani } from './esitleme';
 import { IletisimKatmani } from './iletisim';
 import { ETUT_COMMENT_KEYS, type EtutTeacherOption, type EtutTeacherRow, type EtutPushOpts } from './ortak';
+import { sonTeslimMs } from '../../lib/sonTeslim'; // Aşama 713
 // Bu modülde "localStorage" adı depodaki yönlendiriciyi ifade eder (dataService.ts ile aynı)
 const localStorage = appStorage;
 
@@ -512,7 +513,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     // Aşama 708 (B10-02): durum İLK teslime göre; zamanında teslim eden sonradan dosya eklerse "geç"e dönmez.
     // Sunucu (sql/708) aynısını kendisi hesaplar; bu yalnız ekranda anlık gösterilen tahmindir.
     const ilkTeslim = existing?.ogrenciTeslimAt || nowIso;
-    const isLate = homework ? new Date(ilkTeslim).getTime() > new Date(homework.dueDate).getTime() : false;
+    const isLate = homework ? new Date(ilkTeslim).getTime() > sonTeslimMs(homework.dueDate) : false; // Aşama 713
     const status: 'on_time' | 'late' = isLate ? 'late' : 'on_time';
     const studentName = student?.name || 'Öğrenci';
 
@@ -1085,7 +1086,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
         (s) => s.homeworkId === hw.id && s.studentId === studentId
       );
 
-      const dueTime = new Date(hw.dueDate).getTime();
+      const dueTime = sonTeslimMs(hw.dueDate); // Aşama 713
       const hoursRemaining = (dueTime - now) / (1000 * 60 * 60);
 
       let status: 'on_time' | 'late' | 'not_submitted' | 'due_soon' = 'not_submitted';

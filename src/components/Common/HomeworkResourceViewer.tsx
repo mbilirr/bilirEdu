@@ -14,8 +14,16 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { HomeworkResource } from '../../types';
-import { getSignedFileUrl, isStoredFileUrl, safeBlobMime, safeHttpUrl, storagePathFromUrl } from '../../lib/fileStorage';
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
+import { getSignedFileUrl, isStoredFileUrl, safeBlobMime, safeHttpUrl, storagePathFromUrl } from '../../lib/fileStorage';
+
+// Aşama 713 (B7-02): tarayıcı PDF'i sayfa içinde gösterebiliyor mu? Android Chrome / WebView göstermez; tarayıcı
+// "PDF görüntüleyici yok" diyorsa (navigator.pdfViewerEnabled === false) da gösterilmez.
+export function pdfGomuluGorunur(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  if ((navigator as any).pdfViewerEnabled === false) return false;
+  return !/Android/i.test(navigator.userAgent || '');
+}
 
 interface HomeworkResourceViewerProps {
   resources?: HomeworkResource[];
@@ -203,7 +211,7 @@ const FileViewerModal: React.FC<{ res: HomeworkResource; onClose: () => void }> 
       description={res.fileSize ? `${kindLabel} · ${res.fileSize}` : kindLabel}
       baslikSag={
         <>
-          <button type="button" onClick={() => openResourceInNewTab(res)} className="ui-btn ui-btn-secondary ui-btn-sm hidden sm:inline-flex">
+          <button type="button" onClick={() => openResourceInNewTab(res)} className="ui-btn ui-btn-secondary ui-btn-sm">
             <ExternalLink className="w-3.5 h-3.5" />
             <span>Yeni Sekmede Aç</span>
           </button>
@@ -215,8 +223,8 @@ const FileViewerModal: React.FC<{ res: HomeworkResource; onClose: () => void }> 
       }
       govdeClass="bg-canvas p-2 relative flex flex-col"
       footer={
-        !isImage ? (
-          <p className="w-full text-xs text-muted">PDF burada görünmüyorsa (özellikle telefonda) "PDF İndir" ya da "Yeni Sekmede Aç" ile açabilirsiniz.</p>
+        !isImage && pdfGomuluGorunur() ? (
+          <p className="w-full text-xs text-muted">PDF burada görünmüyorsa "Yeni Sekmede Aç" ya da "{kindLabel} İndir" ile açabilirsiniz.</p>
         ) : undefined
       }
     >
@@ -231,8 +239,24 @@ const FileViewerModal: React.FC<{ res: HomeworkResource; onClose: () => void }> 
             <div className="w-full h-full flex items-center justify-center overflow-auto">
               <img src={frameSrc} alt={res.title} className="max-w-full max-h-full object-contain rounded-xl" />
             </div>
-          ) : (
+          ) : pdfGomuluGorunur() ? (
             <iframe src={frameSrc} title={res.title} className="w-full h-full rounded-xl border border-line bg-surface" />
+          ) : (
+            // Aşama 713 (B7-02): Android tarayıcıları PDF'i sayfa içinde göstermez (boş kutu kalıyordu)
+            <div id="pdf-gomulu-yok" className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <FileText className="w-10 h-10 text-muted" aria-hidden="true" />
+              <p className="text-sm text-fg-2">Bu cihaz PDF'i pencere içinde göstermiyor.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button type="button" onClick={() => openResourceInNewTab(res)} className="ui-btn ui-btn-primary min-h-11">
+                  <ExternalLink className="w-4 h-4" />
+                  <span>PDF'i aç</span>
+                </button>
+                <button type="button" onClick={() => downloadResource(res)} className="ui-btn ui-btn-secondary min-h-11">
+                  <Download className="w-4 h-4" />
+                  <span>İndir</span>
+                </button>
+              </div>
+            </div>
           )}
         </div>
     </Modal>

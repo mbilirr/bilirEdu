@@ -3,6 +3,7 @@ import { dataService } from '../../../services/dataService';
 import { ConfirmDeleteModal } from '../../Common/ConfirmDeleteModal';
 import { SubmissionViewModal } from '../SubmissionViewModal';
 import { useOdevBaglam } from './useOdevYonetimi';
+import { sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713
 
 export function SilmeVeTeslimPencereleri() {
   const { homeworks, students, submissions, selectedHomeworkId, setSelectedHomeworkId, setSaveFeedback, showSaveError, homeworkToDelete, setHomeworkToDelete, viewingSubmissionKey, setViewingSubmissionKey } = useOdevBaglam();
@@ -27,7 +28,7 @@ export function SilmeVeTeslimPencereleri() {
           }
         }}
         title="Ödevi Sil"
-        itemBadge={homeworkToDelete ? `${homeworkToDelete.subject} • Son Teslim: ${new Date(homeworkToDelete.dueDate).toLocaleDateString('tr-TR')}` : undefined}
+        itemBadge={homeworkToDelete ? `${homeworkToDelete.subject} • Son Teslim: ${sonTeslimYazisi(homeworkToDelete.dueDate, { day: '2-digit', month: '2-digit', year: 'numeric' })}` : undefined}
         description={`"${homeworkToDelete?.title}" başlıklı ödevi silmek istediğinize emin misiniz? Bu ödeve ait tüm öğrenci teslimleri ve değerlendirmeler de silinecektir.`}
         confirmButtonText="Ödevi Sil"
       />

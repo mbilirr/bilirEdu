@@ -1,4 +1,5 @@
 import type { ClassGroup, Etut, Homework, HomeworkSubmission, Student } from '../../types';
+import { istanbulTarih } from '../../lib/sonTeslim'; // Aşama 713
 import { kontroldenSonraTeslim, ogrenciTeslimEtti } from '../../lib/odevTeslimZamani'; // Aşama 709
 
 // ============================================================================
@@ -12,15 +13,9 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
  * "YYYY-MM-DD", "YYYY-MM-DDTHH:mm(:ss)" (yerel) veya tam ISO ("...Z" / "+03:00") metni Date'e çevirir.
  * Yalnızca gün verilmişse o günün sonu (23:59:59) kabul edilir. Geçersizse null.
  */
+// Aşama 713 (B12-01): cihazın saat dilimi değil İstanbul saati (sunucuyla aynı); tek okuma lib/sonTeslim.ts
 export function parseLocalDateTime(value?: string | null): Date | null {
-  if (!value) return null;
-  const s = value.trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59, 999);
-  m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0);
-  const t = Date.parse(s);
-  return Number.isNaN(t) ? null : new Date(t);
+  return istanbulTarih(value);
 }
 
 /** Yerel tarih → YYYY-MM-DD */

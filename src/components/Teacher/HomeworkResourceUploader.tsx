@@ -5,6 +5,7 @@ import { uploadFile, removeStoredFiles, storagePathFromUrl, dosyaSiniriMesaji } 
 import { useDosyaSiniri } from '../../lib/dosyaSiniri'; // Aşama 560
 import { newId } from '../../lib/ids';
 import { Segmented, cx } from '../ui/kit';
+import { heicJpegYap, heicMi } from '../../lib/heicCevir'; // Aşama 713
 import { InfoTip } from '../ui/Compact'; // Aşama 186
 
 interface HomeworkResourceUploaderProps {
@@ -232,9 +233,19 @@ export const HomeworkResourceUploader: React.FC<HomeworkResourceUploaderProps> =
   };
 
   // PDF File Upload Handler
-  const handlePdfFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePdfFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    let file = e.target.files?.[0];
     if (!file) return;
+    // Aşama 713 (B7-01): HEIC fotoğraf JPEG'e çevrilir (Windows / Android cihazlar HEIC göstermez)
+    if (storageFolder && heicMi(file)) {
+      try {
+        file = await heicJpegYap(file);
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Fotoğraf çevrilemedi.');
+        if (pdfFileInputRef.current) pdfFileInputRef.current.value = '';
+        return;
+      }
+    }
 
     const isImage = !!storageFolder && (file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name));
     if (!isImage && !file.type.includes('pdf') && !file.name.toLowerCase().endsWith('.pdf')) {

@@ -49,6 +49,7 @@ import { PushOptInCard } from '../Common/PushOptInCard';
 import { useTaslak } from '../../lib/useTaslak'; // Aşama 344
 import { TaslakCubugu } from '../Common/TaslakCubugu';
 import { loadOgrBolumCache, myBolumAcik, ogrBolumOgrenciAcik, useOgrBolumSurum, type OgrBolum } from '../../lib/ogrenciBolum';
+import { sonTeslimMs, sonTeslimYazisi } from '../../lib/sonTeslim'; // Aşama 713
 import { basariBildir } from '../../lib/bildirim'; // Aşama 353
 import { ogrenciOyunlari } from '../../services/oyunOgrenciService'; // Aşama 397
 
@@ -397,8 +398,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const upcomingAlerts = myHomeworks.filter((hw) => {
     const sub = getStudentSubmission(hw);
     if (sub && (ogrenciTeslimEtti(sub) || sub.checkStatus)) return false; // Aşama 708: teslim etti ya da öğretmen işaretledi
-    const dueDate = new Date(hw.dueDate);
-    const diffHours = (dueDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+    const diffHours = (sonTeslimMs(hw.dueDate) - now.getTime()) / (1000 * 60 * 60); // Aşama 713: İstanbul saati
     return diffHours >= 0 && diffHours <= 48;
   });
 
@@ -776,7 +776,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         <span>
                           Son Teslim:{' '}
                           <strong className="text-fg font-medium">
-                            {new Date(hw.dueDate).toLocaleDateString('tr-TR', KISA_TARIH)}
+                            {sonTeslimYazisi(hw.dueDate, KISA_TARIH)}
                           </strong>
                         </span>
                       </div>
@@ -846,12 +846,15 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     </a>
 
                     <button
+                      disabled={!Number.isFinite(sonTeslimMs(hw.dueDate))}
                       onClick={() =>
                         downloadIcsFile(
                           `odev-${hw.id}`,
                           `[ÖDEV] ${hw.subject}: ${hw.title}`,
                           `${hw.description}\nKazanımlar:\n${outcomes.join('\n')}`,
-                          `${hw.dueDate}T18:00:00`,
+                          // Aşama 713 (B10-04): eskiden kayıtlı tarihe ikinci kez saat ekleniyor, dosya hiç inmiyordu.
+                          // Takvim kaydı son teslimden 1 saat önce başlar, son teslimde biter.
+                          new Date(sonTeslimMs(hw.dueDate) - 3600000).toISOString(),
                           60
                         )
                       }

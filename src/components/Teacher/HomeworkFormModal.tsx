@@ -8,6 +8,7 @@ import { removeStoredFiles, storedPathsOf } from '../../lib/fileStorage';
 import { useTaslak } from '../../lib/useTaslak'; // Aşama 344
 import { TaslakCubugu } from '../Common/TaslakCubugu';
 import { normalizeSubject, subjectsForBranch, subjectsForLevel } from '../../lib/subjects';
+import { sonTeslimMs } from '../../lib/sonTeslim'; // Aşama 713
 import { odevHazirOku, odevHazirTemizle } from '../../lib/haftamGecis'; // Aşama 483
 import {
   FormSection,
@@ -270,7 +271,7 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     if (!title.trim()) return setErrorText('Ödev başlığını yazın.');
     if (!dueDate || !/^\d{2}:\d{2}$/.test(dueTime)) return setErrorText('Son teslim tarihini ve saatini seçin.');
     const dueStr = `${dueDate}T${dueTime}`;
-    const dueMs = new Date(`${dueDate}T${dueTime}:00`).getTime();
+    const dueMs = sonTeslimMs(`${dueDate}T${dueTime}`); // Aşama 713: form İstanbul saatiyle
     if (!isEdit && dueMs <= Date.now()) return setErrorText('Son teslim zamanı geçmiş bir an olamaz.');
 
     const everyone = chosen.length === classStudents.length;

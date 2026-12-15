@@ -332,9 +332,13 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     return odevler
       .map((hw) => ({ hw, st: homeworkStateFor(hw, subOf(hw), ms) }))
       .filter((x) => x.st === 'open' || x.st === 'overdue')
-      .sort((a, b) => (a.hw.dueDate || '').localeCompare(b.hw.dueDate || ''));
+      // Aşama 713: B11-02 — süresi geçenler en üstü kaplamasın; önce yaklaşanlar, gecikmişler sonda
+      .sort((a, b) =>
+        a.st !== b.st ? (a.st === 'open' ? -1 : 1) : (a.hw.dueDate || '').localeCompare(b.hw.dueDate || ''),
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [odevler, submissions, simdi, dataVersion]);
+  const gecikmisSay = acikOdev.filter((x) => x.st === 'overdue').length;
   const teslimOrani = useMemo(() => {
     const bas = `${simdi.getFullYear()}-${pad(simdi.getMonth() + 1)}-01`;
     const ms = simdi.getTime();
@@ -745,6 +749,8 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                         {yeni.odev.includes(`h:${hw.id}`) && <span className="kl-chip hi">Yeni</span>}
                       </b>
                       <small>{[hw.subject, hw.teacherName ? kisaAd(hw.teacherName) : '', kaynak ? `${kaynak} kaynak` : ''].filter(Boolean).join(' · ')}</small>
+                      {/* Aşama 713: B11-01 — telefonda saat etiketi gizleniyordu; başlığın altında gösterilir */}
+                      <small className={'when-tel ' + c.c}>{c.t}</small>
                     </div>
                     <span className={'when kl-chip ' + c.c}>{c.t}</span>
                     {acil ? (
@@ -764,7 +770,11 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                 <i>✓</i> Bekleyen ödevin yok.
               </div>
             )}
-            {acikOdev.length > 5 && <div className="kl-more">+{acikOdev.length - 5} ödev daha</div>}
+            {acikOdev.length > 5 && (
+              <div className="kl-more">
+                +{acikOdev.length - 5} ödev daha{gecikmisSay ? ` · ${gecikmisSay} gecikmiş ödev` : ''}
+              </div>
+            )}
           </div>
           <div className="kl-foot">
             <span>{teslimOrani !== null ? <>Bu ay teslim oranın <b>%{teslimOrani}</b></> : 'Bu ay teslim tarihi geçen ödevin yok'}</span>

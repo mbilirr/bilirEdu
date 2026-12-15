@@ -211,6 +211,7 @@
 .kl-hw b > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kl-hw b > svg { flex-shrink: 0; width: calc(0.8125 * var(--ak-rem)); height: calc(0.8125 * var(--ak-rem)); color: var(--brand-fg); } /* Aşama 389: turnuva satırı */
 .kl-hw small { display: block; color: var(--muted); font-size: calc(0.71875 * var(--ak-rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kl-hw small.when-tel { display: none; } /* Aşama 713: B11-01 yalnız telefonda */
 .kl-ann { display: grid; grid-template-columns: calc(1.875 * var(--ak-rem)) minmax(0, 1fr) auto; gap: calc(0.625 * var(--ak-rem)); align-items: start; padding: calc(0.625 * var(--ak-rem)) 0; border-top: 1px solid var(--line); font-size: calc(0.75 * var(--ak-rem)); color: var(--fg); }
 .kl-ann:first-child { border-top: 0; }
 .kl-ann .av { width: calc(1.875 * var(--ak-rem)); height: calc(1.875 * var(--ak-rem)); border-radius: 50%; display: grid; place-items: center; font-size: calc(0.6875 * var(--ak-rem)); font-weight: 700; background: var(--brand-soft); color: var(--brand-fg); }
@@ -301,6 +302,8 @@
   .kl-task .when { display: none; }
   .kl-hw { grid-template-columns: calc(0.25 * var(--ak-rem)) minmax(0, 1fr) calc(5.5 * var(--ak-rem)); }
   .kl-hw .when { display: none; }
+  .kl-hw small.when-tel { display: block; font-weight: 600; color: var(--muted); }
+  .kl-hw small.when-tel.bad { color: var(--danger); } .kl-hw small.when-tel.warn { color: var(--warning-fg); }
   .kl-ex { grid-template-columns: minmax(0, 1fr) calc(3.25 * var(--ak-rem)) calc(4.5 * var(--ak-rem)); }
   .kl-ex .kl-spark { display: none; }
   .kl-mx { grid-template-columns: minmax(0, 1fr) repeat(3, calc(3.25 * var(--ak-rem))); }

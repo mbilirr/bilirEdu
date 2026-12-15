@@ -17,6 +17,7 @@ import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, kayitliSonuc, odevDizini,
 import { VeliyeGonder } from './VeliyeGonder';
 import { DonemOzeti } from './DonemOzeti'; // Aşama 712
 import { useOdevBaglam } from './useOdevYonetimi';
+import { sonTeslimMs } from '../../../lib/sonTeslim'; // Aşama 713
 import { kontroldenSonraTeslim } from '../../../lib/odevTeslimZamani'; // Aşama 708
 
 const durumDugmesi = (secili: boolean, d: HomeworkCheckStatus) =>
@@ -69,7 +70,7 @@ function OdevKontrolIcerik() {
     gun.setHours(23, 59, 59, 999);
     const bugunSonu = gun.getTime();
     const ms = (hw: Homework) => {
-      const t = new Date(hw.dueDate).getTime();
+      const t = sonTeslimMs(hw.dueDate); // Aşama 713
       return isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
     };
     return sinifOdevleri
@@ -331,13 +332,16 @@ function OdevKontrolIcerik() {
               >
                 <div className="p-3.5 sm:p-4 flex items-start gap-3">
                   {gonderebilir ? (
-                    <input
-                      type="checkbox"
-                      className="mt-2.5 w-4 h-4 shrink-0 accent-(--color-brand) cursor-pointer"
-                      checked={secilenler.has(hw.id)}
-                      onChange={() => secimDegistir(hw.id)}
-                      aria-label={`${hw.title} ödevini seç`}
-                    />
+                    // Aşama 713 (B22-03): 16 px kutu parmakla zor tutturuluyordu; dokunma alanı yaklaşık 40 px etiket
+                    <label className="-m-3.5 mt-0 p-3.5 shrink-0 cursor-pointer inline-flex" id={`hw-sec-${hw.id}`}>
+                      <input
+                        type="checkbox"
+                        className="w-4 h-4 accent-(--color-brand) cursor-pointer"
+                        checked={secilenler.has(hw.id)}
+                        onChange={() => secimDegistir(hw.id)}
+                        aria-label={`${hw.title} ödevini seç`}
+                      />
+                    </label>
                   ) : (
                     <span className="w-4 shrink-0" aria-hidden="true" />
                   )}

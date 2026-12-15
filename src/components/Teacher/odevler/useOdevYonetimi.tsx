@@ -14,6 +14,7 @@ import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { normalizeSubject } from '../../../lib/subjects';
 import { useBildirimKanali } from '../../../lib/bildirim';
 import { HOME_SCOPE_KEY, MINE, HomeworkManagementProps } from './ortak';
+import { gunFarki, istanbulTarih, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713
 import { kayitliSonuc, teslimHaritasi } from '../../../lib/odevDurum'; // Aşama 624
 
 // Aşama 610: hesap başına değil cihaz başına (aynı cihazda başka öğretmen girerse sınıf listesinde yoksa yok sayılır)
@@ -191,15 +192,9 @@ export function useOdevYonetimi({
 
     const assignedCount = students.filter((std) => dataService.isHomeworkForStudent(hw, std)).length;
 
-    const dueDateFormatted = new Date(hw.dueDate).toLocaleDateString('tr-TR', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-    const dueTimeFormatted = new Date(hw.dueDate).toLocaleTimeString('tr-TR', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    // Aşama 713: İstanbul saatiyle (cihazın saat diliminden bağımsız)
+    const dueDateFormatted = sonTeslimYazisi(hw.dueDate, { day: 'numeric', month: 'long', year: 'numeric' });
+    const dueTimeFormatted = sonTeslimYazisi(hw.dueDate, { hour: '2-digit', minute: '2-digit' });
 
     const docHtml = `
       <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -349,11 +344,10 @@ export function useOdevYonetimi({
 
   // Son teslim etiketi: "3 gün kaldı", "Bugün son gün", "Süresi doldu"
   const dueInfoOf = (dueDate?: string): { label: string; cls: string } => {
-    const d = dueDate ? new Date(dueDate) : null;
-    if (!d || isNaN(d.getTime())) return { label: 'Tarih yok', cls: 'bg-surface-2 text-muted' };
-    const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    const diff = Math.round((startOf(d) - startOf(new Date())) / 86400000);
-    if (diff < 0) return { label: 'Süresi doldu', cls: 'bg-surface-2 text-muted' };
+    const d = istanbulTarih(dueDate); // Aşama 713: İstanbul günü
+    if (!d) return { label: 'Tarih yok', cls: 'bg-surface-2 text-muted' };
+    const diff = gunFarki(new Date(), d);
+    if (diff < 0 || (diff === 0 && Date.now() > d.getTime())) return { label: 'Süresi doldu', cls: 'bg-surface-2 text-muted' };
     if (diff === 0) return { label: 'Bugün son gün', cls: 'bg-danger-soft text-danger-fg' };
     if (diff === 1) return { label: 'Yarın son gün', cls: 'bg-warning-soft text-warning-fg' };
     if (diff <= 3) return { label: `${diff} gün kaldı`, cls: 'bg-warning-soft text-warning-fg' };

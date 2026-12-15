@@ -10,6 +10,7 @@ import { MINE } from './ortak';
 import { GecmisYillarSeridi } from '../../Common/GecmisYillarSeridi'; // Aşama 711
 import { useOdevBaglam } from './useOdevYonetimi';
 import { ODEV_DURUM, gecTeslimMi, kayitliSonuc, odevOzeti, teslimAnahtari } from '../../../lib/odevDurum';
+import { sonTeslimGecti, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713
 
 export function TumOdevler() {
   const { homeworks, classes, activeTab, focusHomeworkInTracker, expandedHwId, setExpandedHwId, setHomeworkToDelete, setViewingSubmissionKey, hwSearchQuery, setHwSearchQuery, hwFilterSubject, setHwFilterSubject, hwFilterClassId, setHwFilterClassId, seesOthers, hwFilterTeacher, setHwFilterTeacher, setActiveViewingHomework, formatDueDateTurkish, handleDownloadHomeworkDoc, canGive, openHomeworkForm, handleOpenEditResources, submissionsByHw, studentsForHw, ownerOptions, allTabHomeworks, pagedAllHw, visibleAllHw } = useOdevBaglam();
@@ -183,7 +184,7 @@ export function TumOdevler() {
                   const hwHarita = new Map(hwSubmissions.map((x) => [teslimAnahtari(x.homeworkId, x.studentId), x] as const));
                   const ozet = odevOzeti(hw.id, hwStudents, hwHarita);
 
-                  const isOverdue = new Date() > new Date(hw.dueDate);
+                  const isOverdue = sonTeslimGecti(hw.dueDate); // Aşama 713
                   const targetClassNames = (hw.targetClassIds || [])
                     .map((cid) => classes.find((c) => c.id === cid)?.name)
                     .filter(Boolean);
@@ -213,7 +214,7 @@ export function TumOdevler() {
                             }`}
                           >
                             <Clock className="w-3 h-3" />
-                            {new Date(hw.dueDate).toLocaleDateString('tr-TR')}
+                            {sonTeslimYazisi(hw.dueDate, { day: '2-digit', month: '2-digit', year: 'numeric' })}
                           </span>
                           {resourceCount > 0 && (
                             <span className="px-2 py-0.5 rounded-lg text-xs font-medium bg-surface-2 text-muted inline-flex items-center gap-1">

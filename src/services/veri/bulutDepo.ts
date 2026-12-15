@@ -856,7 +856,7 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
       description: rh.description || '',
       subject: rh.subject || 'Genel',
       learningOutcomes: Array.isArray(rh.learning_outcomes) ? rh.learning_outcomes : [],
-      dueDate: rh.due_date || new Date().toISOString(),
+      dueDate: rh.due_date || '', // Aşama 713 (B12-03): boş son teslim 'şimdi' sayılıp ödev anında gecikmiş görünüyordu
       createdAt: rh.created_at || localHw?.createdAt || new Date().toISOString(),
       assignedDate: localHw?.assignedDate || rh.created_at || new Date().toISOString(),
       classId: targetClassIds[0] || rh.class_id || 'class-default',
