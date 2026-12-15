@@ -96,6 +96,113 @@ export function sinifOzetleri(hw: Homework, ogrenciler: Student[], harita: Map<s
   return Array.from(m.values());
 }
 
+// Aşama 705 (Sistem Hızı): Ödev Kontrol her çizimde görünen HER şerit için öğrencileri süzüp Türkçe sıralıyordu
+// (odevOgrencileri + sinifOzetleri); telefonda büyük kurumda 0,5 sn. Bu, veri gelirken başka bölüme geçişi de tutuyordu.
+// Aşağıdaki iki işlev AYNI sonucu (aynı sınıflar, aynı sıra, aynı sayılar) sıralamadan üretir; testi odevOzet705.test.ts.
+
+/** Bir kez kurulan dizin: öğrencinin sırası ve sınıfı, sınıfa göre öğrenciler, her sınıf listesi */
+export interface OdevDizini {
+  sira: Map<string, number>;
+  ad: Map<string, string>;
+  sinifOgr: Map<string, Student[]>;
+  idx: Map<Student, number>;
+  /** ada göre sıra (Türkçe; eşit adda özgün sıra): sınıfın "ilk öğrencisi" tek sayı karşılaştırmasıyla bulunur */
+  adSirasi: Map<Student, number>;
+  byId: Map<string, Student[]>;
+  hepsi: string[];
+}
+export function odevDizini(students: Student[], classes: ClassGroup[]): OdevDizini {
+  const sinifOgr = new Map<string, Student[]>();
+  const idx = new Map<Student, number>();
+  const byId = new Map<string, Student[]>();
+  students.forEach((s, i) => {
+    idx.set(s, i);
+    const l = sinifOgr.get(s.classId);
+    if (l) l.push(s);
+    else sinifOgr.set(s.classId, [s]);
+    const b = byId.get(s.id);
+    if (b) b.push(s);
+    else byId.set(s.id, [s]);
+  });
+  const adSirasi = new Map<Student, number>();
+  students
+    .map((s, i) => [s, i] as const)
+    .sort((a, b) => trKarsilastir(a[0].name, b[0].name) || a[1] - b[1])
+    .forEach(([s], r) => adSirasi.set(s, r));
+  return {
+    sira: new Map(classes.map((c, i) => [c.id, i] as const)),
+    ad: new Map(classes.map((c) => [c.id, c.name] as const)),
+    sinifOgr,
+    idx,
+    adSirasi,
+    byId,
+    hepsi: Array.from(new Set(students.map((s) => s.classId).filter(Boolean))),
+  };
+}
+
+/** odevSinifIdleri ile aynı sonuç; öğrenci listesini her ödevde baştan taramaz */
+export function odevSinifIdleriHizli(hw: Homework, d: OdevDizini): string[] {
+  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length) {
+    const secili: Student[] = [];
+    for (const id of new Set(hw.assignedTo)) for (const s of d.byId.get(id) || []) secili.push(s);
+    secili.sort((a, b) => d.idx.get(a)! - d.idx.get(b)!);
+    return Array.from(new Set(secili.map((s) => s.classId).filter(Boolean)));
+  }
+  const t = (hw.targetClassIds || []).filter(Boolean);
+  if (t.length) return Array.from(new Set(t));
+  if (hw.classId && hw.classId !== 'class-default') return [hw.classId];
+  return d.hepsi;
+}
+
+/** Teslimler ödeve göre bir kez gruplanır (öğrenci başına "ödev|öğrenci" anahtarı kurmamak için) */
+export function teslimDizini(submissions: Iterable<HomeworkSubmission>): Map<string, Map<string, HomeworkSubmission>> {
+  const m = new Map<string, Map<string, HomeworkSubmission>>();
+  for (const t of submissions) {
+    let h = m.get(t.homeworkId);
+    if (!h) m.set(t.homeworkId, (h = new Map()));
+    h.set(t.studentId, t); // teslimHaritasi gibi: aynı anahtarda sonuncusu kalır
+  }
+  return m;
+}
+
+/** sinifOzetleri(hw, odevOgrencileri(hw, students, classes), harita, classes) ile aynı sonuç */
+export function odevSinifOzetleriHizli(
+  hw: Homework,
+  d: OdevDizini,
+  harita: Map<string, HomeworkSubmission>,
+  tDizin?: Map<string, Map<string, HomeworkSubmission>>
+): SinifOzeti[] {
+  const hwTeslim = tDizin ? tDizin.get(hw.id) : undefined;
+  const teslimOf = (sid: string) => (tDizin ? hwTeslim?.get(sid) : harita.get(teslimAnahtari(hw.id, sid)));
+  let list: Student[];
+  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length) {
+    list = [];
+    for (const id of new Set(hw.assignedTo)) for (const s of d.byId.get(id) || []) list.push(s);
+  } else {
+    list = [];
+    for (const c of new Set(odevSinifIdleriHizli(hw, d))) for (const s of d.sinifOgr.get(c) || []) list.push(s);
+  }
+  // sınıf başına: sayılar + sıralı listede o sınıfın İLK öğrencisi (ad, eşitse özgün sıra) — sınıfın yeri ve adı ondan
+  const m = new Map<string, { o: SinifOzeti; ilk: Student }>();
+  for (const s of list) {
+    let g = m.get(s.classId);
+    if (!g) {
+      g = { o: { id: s.classId, ad: '', toplam: 0, isaretli: 0 }, ilk: s };
+      m.set(s.classId, g);
+    } else if (d.adSirasi.get(s)! < d.adSirasi.get(g.ilk)!) g.ilk = s;
+    g.o.toplam++;
+    if (kayitliSonuc(teslimOf(s.id))) g.o.isaretli++;
+  }
+  const gruplar = Array.from(m.values());
+  gruplar.sort(
+    (a, b) =>
+      (d.sira.get(a.o.id) ?? 1e6) - (d.sira.get(b.o.id) ?? 1e6) ||
+      trKarsilastir(d.ad.get(a.o.id) || '', d.ad.get(b.o.id) || '') ||
+      d.adSirasi.get(a.ilk)! - d.adSirasi.get(b.ilk)!
+  );
+  return gruplar.map((g) => ({ ...g.o, ad: d.ad.get(g.o.id) || g.ilk.className || 'Sınıfsız' }));
+}
+
 export function durumSayilari(hwId: string, ogrenciler: Student[], harita: Map<string, HomeworkSubmission>): Record<HomeworkCheckStatus, number> & { bos: number } {
   const t = { yapti: 0, yapmadi: 0, eksik: 0, getirmedi: 0, gelmedi: 0, izinli: 0, bos: 0 };
   for (const s of ogrenciler) {

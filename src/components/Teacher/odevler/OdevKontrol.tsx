@@ -13,7 +13,7 @@ import { normalizeSubject } from '../../../lib/subjects';
 import { profilResmi } from '../../../lib/profilResmi';
 import { usePagedList, ShowMoreBar } from '../../../lib/listPaging';
 import { bildir } from '../../../lib/bildirim';
-import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, odevOgrencileri, odevSinifIdleri, sinifOzetleri, teslimAnahtari } from '../../../lib/odevDurum';
+import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, odevDizini, odevOgrencileri, odevSinifIdleriHizli, odevSinifOzetleriHizli, sinifOzetleri, teslimAnahtari, teslimDizini } from '../../../lib/odevDurum';
 import { VeliyeGonder } from './VeliyeGonder';
 import { useOdevBaglam } from './useOdevYonetimi';
 
@@ -47,7 +47,9 @@ function OdevKontrolIcerik() {
   const ogrArama = useDeferredValue(studentSearchInput.trim());
 
   // 1) Ödevin sınıfları (bir kez) ve sınıf süzgeci
-  const sinifIdleri = useMemo(() => new Map(homeworks.map((h) => [h.id, odevSinifIdleri(h, students)] as const)), [homeworks, students]);
+  // Aşama 705: öğrenci / sınıf dizini bir kez kurulur; şerit özetleri sıralamadan hesaplanır (sonuç aynı)
+  const dizin = useMemo(() => odevDizini(students, classes), [students, classes]);
+  const sinifIdleri = useMemo(() => new Map(homeworks.map((h) => [h.id, odevSinifIdleriHizli(h, dizin)] as const)), [homeworks, dizin]);
   const sinifOdevleri = useMemo(
     () => (sinifSuzgeci ? homeworks.filter((h) => (sinifIdleri.get(h.id) || []).includes(sinifSuzgeci)) : homeworks),
     [homeworks, sinifIdleri, sinifSuzgeci]
@@ -99,6 +101,13 @@ function OdevKontrolIcerik() {
 
   // Seçilenlerden listede kalmayanlar düşer
   const seciliOdevler = useMemo(() => homeworks.filter((h) => secilenler.has(h.id)), [homeworks, secilenler]);
+
+  // Aşama 705: kapalı şeritlerin sınıf hapları (görünen şeritler için, veri değişince bir kez)
+  const tDizin = useMemo(() => teslimDizini(teslimler.values()), [teslimler]);
+  const seritOzeti = useMemo(
+    () => new Map(gorunenSeritler.filter((h) => h.id !== acik?.id).map((h) => [h.id, odevSinifOzetleriHizli(h, dizin, teslimler, tDizin)] as const)),
+    [gorunenSeritler, acik, dizin, teslimler, tDizin]
+  );
 
   // 4) Açık ödevin öğrencileri, sekme ve sayaçlar
   const acikOgrenciler = useMemo(() => (acik ? odevOgrencileri(acik, students, classes) : []), [acik, students, classes]);
@@ -300,8 +309,7 @@ function OdevKontrolIcerik() {
         <div id="tracker-hw-strips" className="space-y-2.5">
           {gorunenSeritler.map((hw) => {
             const isOpen = acik?.id === hw.id;
-            const ogr = isOpen ? acikOgrenciler : odevOgrencileri(hw, students, classes);
-            const siniflar = isOpen ? acikSiniflar : sinifOzetleri(hw, ogr, teslimler, classes);
+            const siniflar = isOpen ? acikSiniflar : seritOzeti.get(hw.id) || [];
             const toplam = siniflar.reduce((a, s) => a + s.toplam, 0);
             const isaretli = siniflar.reduce((a, s) => a + s.isaretli, 0);
             const pct = toplam > 0 ? Math.round((isaretli / toplam) * 100) : 0;
