@@ -1,5 +1,5 @@
 import type { ClassGroup, Etut, Homework, HomeworkSubmission, Student } from '../../types';
-import { istanbulTarih } from '../../lib/sonTeslim'; // Aşama 713
+import { sonTeslimAni } from '../../lib/sonTeslim'; // Aşama 713, 717
 import { kontroldenSonraTeslim, ogrenciTeslimEtti } from '../../lib/odevTeslimZamani'; // Aşama 709
 
 // ============================================================================
@@ -14,8 +14,9 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
  * Yalnızca gün verilmişse o günün sonu (23:59:59) kabul edilir. Geçersizse null.
  */
 // Aşama 713 (B12-01): cihazın saat dilimi değil İstanbul saati (sunucuyla aynı); tek okuma lib/sonTeslim.ts
+// Aşama 717 (B12-05): son teslim karşılaştırması için; saniyesiz saat dakikanın sonuna kadar sürer
 export function parseLocalDateTime(value?: string | null): Date | null {
-  return istanbulTarih(value);
+  return sonTeslimAni(value);
 }
 
 /** Yerel tarih → YYYY-MM-DD */

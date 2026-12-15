@@ -62,6 +62,7 @@ export interface MailResult {
   total?: number;
   teacher?: { status: 'queued' | 'self' | 'no-email' | 'none'; name?: string };
   unchanged?: boolean;
+  gecici?: boolean; // Aşama 717: sunucuya ulaşılamadı ya da geçici hata (bildirim kutusu yeniden dener)
   teachers?: Array<{ status: 'queued' | 'self' | 'no-email'; name?: string }>;
   [key: string]: any;
 }
@@ -86,7 +87,8 @@ async function postOnce(action: MailAction, payload: Record<string, any>): Promi
       body: JSON.stringify({ action, ...payload }),
     });
   } catch {
-    return { ok: false, error: 'E-posta servisine ulaşılamadı (internet bağlantısını kontrol edin).' };
+    // Aşama 717: gecici = bildirim kutusu yeniden dener
+    return { ok: false, gecici: true, error: 'E-posta servisine ulaşılamadı (internet bağlantısını kontrol edin).' };
   }
   const text = await res.text();
   let data: any = null;
@@ -98,13 +100,14 @@ async function postOnce(action: MailAction, payload: Record<string, any>): Promi
   if (!data || typeof data !== 'object') {
     return {
       ok: false,
+      gecici: res.status >= 500 || res.status === 429, // Aşama 717
       error:
         res.status === 404
           ? 'E-posta servisi bu sürümde bulunamadı (sunucu dosyası api/mail.js yüklenmemiş).'
           : `E-posta servisi beklenmeyen yanıt verdi (${res.status}).`,
     };
   }
-  if (!res.ok) return { ok: false, ...data, error: data.error || `E-posta servisi hata verdi (${res.status}).` };
+  if (!res.ok) return { ok: false, ...data, gecici: res.status >= 500 || res.status === 429, error: data.error || `E-posta servisi hata verdi (${res.status}).` }; // Aşama 717: gecici
   return data as MailResult;
 }
 
@@ -125,6 +128,7 @@ export async function callMail(action: MailAction, payload: Record<string, any> 
       total.errors = [...(total.errors || []), ...(r.errors || [])].slice(0, 5);
       total.remaining = r.remaining;
       total.ok = total.ok && r.ok;
+      if (r.gecici) total.gecici = true; // Aşama 717
     }
     if (!r.ok || !r.remaining || r.notConfigured || r.authError || (r.sent || 0) === 0) break;
   }

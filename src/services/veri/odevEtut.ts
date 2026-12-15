@@ -18,7 +18,7 @@ import { supabase } from '../../lib/supabase';
 import { removeStoredFiles, storedPathsOf } from '../../lib/fileStorage';
 import { subjectsForBranch, normalizeSubject } from '../../lib/subjects';
 import { newId } from '../../lib/ids';
-import { notifyPush } from '../../lib/push';
+import { bildirimGonder } from '../../lib/bildirimKutusu'; // Aşama 717 (eskiden notifyPush)
 import { STORAGE_KEYS, appStorage, saveData } from '../depo';
 import { assertInlineResourcesFit, homeworkTargets, homeworkToRow } from '../satirDonusumleri';
 import { isEtutYoklamaMissing, isEtutCommentColumnMissing } from '../hataMetinleri';
@@ -325,7 +325,8 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     // Bildirimler yalnızca ödev gerçekten kaydedildikten sonra hazırlanır
     this.dispatchHomeworkNotificationsAndEmails(newHw);
     // Aşama 34: öğrencilerin telefonuna "Yeni ödev" bildirimi (alıcıları sunucu bulur)
-    notifyPush('homework-created', { homeworkId: newHw.id });
+    // Aşama 717 (B14-02): bildirim kutusundan (yolda kaybolursa bağlantı gelince yeniden gider)
+    void bildirimGonder('push', 'homework-created', { homeworkId: newHw.id });
     this.notify();
     return newHw;
   }
@@ -360,31 +361,70 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       throw e;
     }
 
+    // Aşama 717 (B18-04): yalnız değişen sütunlar yazılır ve ödev bu cihazın bildiği sürümdeyse (updated_at) yazılır.
+    // Eskiden bütün satır cihazdaki kopyadan yazılıyordu; iki cihazda açık ödevde son kaydeden öbürünün değişikliğini
+    // (kaynak, kazanım, hedef) sessizce siliyordu.
+    let eskiRow: Record<string, unknown> | null = null;
+    try {
+      eskiRow = homeworkToRow(existing);
+    } catch {
+      eskiRow = null;
+    }
+    const yazilacak: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(row)) {
+      if (!eskiRow || JSON.stringify(eskiRow[k]) !== JSON.stringify(v)) yazilacak[k] = v;
+    }
+    if (Object.keys(yazilacak).length === 0) return; // değişiklik yok
+    const surum = existing.updatedAt;
+
     const prevHomeworks = [...this.homeworks];
     this.homeworks = this.homeworks.map((h) => (h.id === id ? merged : h));
     saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
     this.notify();
 
-    await this.runCloudWrite(
-      async () => {
-        const { data, error } = await supabase.from('homeworks').update(row).eq('id', id).select('id');
-        if (error) return { error };
-        if (!data || data.length === 0) {
-          return { error: { code: '42501', message: 'Ödevi yalnızca oluşturan öğretmen veya yönetici değiştirebilir' } };
-        }
-        return { error: null };
-      },
-      () => {
-        this.homeworks = prevHomeworks;
-        saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
-      },
-      'Ödev güncellenemedi'
-    );
+    let cakisma = false;
+    try {
+      await this.runCloudWrite(
+        async () => {
+          let q = supabase.from('homeworks').update(yazilacak).eq('id', id);
+          if (surum) q = q.eq('updated_at', surum);
+          const { data, error } = await q.select('id,updated_at');
+          if (error) return { error };
+          if (!data || data.length === 0) {
+            if (surum) {
+              const guncel = await supabase.from('homeworks').select('id,updated_at').eq('id', id).maybeSingle();
+              if (!guncel.error && guncel.data && guncel.data.updated_at !== surum) {
+                cakisma = true;
+                return { error: { code: 'CAKISMA', message: 'Bu ödev başka bir cihazda değiştirilmiş. Ödevin son hâli ekrana getirildi; değişikliğinizi yeniden yapın' } };
+              }
+            }
+            return { error: { code: '42501', message: 'Ödevi yalnızca oluşturan öğretmen veya yönetici değiştirebilir' } };
+          }
+          const yeniSurum = (data[0] as { updated_at?: string }).updated_at;
+          if (yeniSurum) {
+            this.homeworks = this.homeworks.map((h) => (h.id === id ? { ...h, updatedAt: yeniSurum } : h));
+            saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
+          }
+          return { error: null };
+        },
+        () => {
+          this.homeworks = prevHomeworks;
+          saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
+        },
+        'Ödev güncellenemedi'
+      );
+    } catch (e) {
+      if (cakisma) await this.syncHomeworksFromSupabase(true).catch(() => undefined);
+      throw e;
+    }
+
+    // Aşama 717 (B5-02): son teslim değiştiyse sunucu (sql/717) gerçek teslimleri yeni tarihe göre zamanında / geç yapar
+    if (yazilacak.due_date !== undefined) void this.refreshSubmissionsForHomework(id);
 
     // Aşama 714 (B14-03): son teslim değiştiyse teslim etmemiş öğrencilere bildirim (yalnız ileri tarihte; sunucu kayıttaki
     // tarihle karşılaştırır, kayıt henüz gitmediyse göndermez)
     if (updates.dueDate !== undefined && (existing.dueDate || '') !== (merged.dueDate || '') && sonTeslimMs(merged.dueDate) > Date.now()) {
-      notifyPush('homework-due-changed', { homeworkId: id, due: row.due_date });
+      void bildirimGonder('push', 'homework-due-changed', { homeworkId: id, due: row.due_date }); // Aşama 717: kutudan
     }
 
     // Ödevden çıkarılan depo dosyaları silinir (kayıt başarılı olduktan sonra)
@@ -407,9 +447,15 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     this.notify();
     await this.runCloudWrite(
       async () => {
-        const { data, error } = await supabase.from('homeworks').update({ kontrol_bitti_at: deger ?? null }).eq('id', id).select('id');
+        const { data, error } = await supabase.from('homeworks').update({ kontrol_bitti_at: deger ?? null }).eq('id', id).select('id,updated_at');
         if (error) return { error };
         if (!data || data.length === 0) return { error: { code: '42501', message: 'Kontrolü yalnız ödevi veren öğretmen bitirebilir' } };
+        // Aşama 717 (B18-04): ödevin yeni sürümü cihaza işlenir (sonraki düzenleme "başka cihazda değişmiş" sanılmasın)
+        const yeniSurum = (data[0] as { updated_at?: string }).updated_at;
+        if (yeniSurum) {
+          this.homeworks = this.homeworks.map((h) => (h.id === id ? { ...h, updatedAt: yeniSurum } : h));
+          saveData(STORAGE_KEYS.HOMEWORK, this.homeworks);
+        }
         return { error: null };
       },
       () => {
@@ -733,13 +779,14 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
   protected odevKontrolIslemiYok = false;
   protected odevKontrolSirasi = new Map<string, Promise<void>>();
 
+  // Aşama 717 (B3-04): checkStatus null = işareti kaldır (sql/717 'temizle'; öğrencinin kendi teslimi korunur)
   public async saveHomeworkCheckStatuses(
     homeworkId: string,
-    entries: { studentId: string; checkStatus: HomeworkCheckStatus }[]
+    entries: { studentId: string; checkStatus: HomeworkCheckStatus | null }[]
   ): Promise<void> {
-    const byStudent = new Map<string, HomeworkCheckStatus>();
+    const byStudent = new Map<string, HomeworkCheckStatus | null>();
     entries.forEach((e) => {
-      if (e?.studentId && e.checkStatus) byStudent.set(e.studentId, e.checkStatus);
+      if (e?.studentId && e.checkStatus !== undefined) byStudent.set(e.studentId, e.checkStatus);
     });
     if (byStudent.size === 0) return;
 
@@ -748,7 +795,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     const updatedLocal = new Map<string, HomeworkSubmission>();
     this.submissions.forEach((s) => {
       if (s.homeworkId === homeworkId && byStudent.has(s.studentId)) {
-        const checkStatus = byStudent.get(s.studentId)!;
+        const checkStatus = byStudent.get(s.studentId) ?? undefined;
         // Aşama 708: ekrandaki tahmin sunucunun kuralıyla aynı (B3-01: öğretmenin "Yaptı"sıyla açılan satır,
         // işaret değişince teslim sayılmaz; öğrencinin gerçek teslimi olduğu gibi kalır)
         const status =
@@ -761,7 +808,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       }
     });
     byStudent.forEach((checkStatus, studentId) => {
-      if (updatedLocal.has(studentId)) return;
+      if (updatedLocal.has(studentId) || !checkStatus) return; // Aşama 717: satırı olmayanın işareti zaten yok
       updatedLocal.set(studentId, {
         id: newId(`sub-local-${studentId}`),
         homeworkId,
@@ -790,21 +837,21 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
 
     const eskiYol = async (): Promise<{ error: any }> => {
       // 1) Satırı olmayan öğrenciler için kayıt aç (var olan teslimlere dokunmaz)
-      const baseRows = Array.from(byStudent.entries()).map(([studentId, checkStatus]) => ({
+      const baseRows = Array.from(byStudent.entries()).flatMap(([studentId, checkStatus]) => (!checkStatus ? [] : [{
         homework_id: homeworkId,
         student_id: studentId,
         student_name: this.students.find((st) => st.id === studentId)?.name || 'Öğrenci',
         status: checkStatus === 'yapti' ? 'on_time' : 'not_submitted',
         notes: defaultCheckNote(checkStatus),
         check_status: checkStatus,
-      }));
-      const ins = await supabase
+      }]));
+      const ins = baseRows.length === 0 ? { error: null } : await supabase
         .from('homework_submissions')
         .upsert(baseRows, { onConflict: 'homework_id,student_id', ignoreDuplicates: true });
       if (ins.error) return { error: ins.error };
 
       // 2) Kontrol durumlarını durum grubuna göre yaz
-      const groups = new Map<HomeworkCheckStatus, string[]>();
+      const groups = new Map<HomeworkCheckStatus | null, string[]>();
       byStudent.forEach((checkStatus, studentId) => {
         groups.set(checkStatus, [...(groups.get(checkStatus) || []), studentId]);
       });
@@ -816,7 +863,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
           .in('student_id', ids)
           .select('student_id');
         if (upd.error) return { error: upd.error };
-        if ((upd.data?.length || 0) < ids.length) {
+        if (checkStatus !== null && (upd.data?.length || 0) < ids.length) { // Aşama 717: kaldırmada satırı olmayan zaten işaretsiz
           return { error: { code: '42501', message: 'Bazı öğrencilerin kontrol durumu kaydedilemedi' } };
         }
         if (checkStatus === 'yapti') {
@@ -854,7 +901,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
         }
         const { data, error } = await supabase.rpc('odev_kontrol_kaydet', {
           p_homework_id: homeworkId,
-          p_kayitlar: Array.from(byStudent.entries()).map(([s, d]) => ({ s, d })),
+          p_kayitlar: Array.from(byStudent.entries()).map(([s, d]) => ({ s, d: d ?? 'temizle' })),
           p_taban: Object.keys(taban).length > 0 ? taban : null,
         });
         if (error) {

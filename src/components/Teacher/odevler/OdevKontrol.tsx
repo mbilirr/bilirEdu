@@ -3,7 +3,7 @@
 // Aşama 624: ödev odaklı kontrol — sınıf seçmek zorunlu değil; şeritte ödevin bütün sınıfları (işaretli/toplam hapları),
 // açılınca sınıf sekmeleri (Hepsi + her sınıf), toplu işaret yalnız İŞARETSİZLERE (eski işaretler değişmez — hata düzeltmesi),
 // "Getirmedi" durumu, "Kontrolü bitir", "Veliye gönder" (tek ödev ya da seçilen ödevler). Teslimler haritadan okunur (hız).
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Plus, Clock, ChevronDown, X, Paperclip, Search, Send, CheckCircle2, RotateCcw, MessageSquareText } from 'lucide-react';
 import { Homework, HomeworkCheckStatus } from '../../../types';
 import { dataService } from '../../../services/dataService';
@@ -47,6 +47,11 @@ function OdevKontrolIcerik() {
   const [sekme, setSekme] = useState<string>(''); // açık ödevde sınıf sekmesi ('' = Hepsi)
   const [ozet, setOzet] = useState<Map<string, { ogrenci: number; son: string }>>(() => new Map());
   const [ozetSurum, setOzetSurum] = useState(0);
+  // Aşama 717 (B3-03): kaydı süren öğrencinin düğmeleri kilitli (hızlı iki dokunuşta iki yazma yarışmasın)
+  const [bekleyen, setBekleyen] = useState<Set<string>>(() => new Set());
+  const kilit = useRef(new Set<string>()); // ekran yenilenmeden gelen ikinci dokunuş için (durum bir sonraki çizimde güncellenir)
+  // Aşama 717 (B3-07): işaretsiz öğrenci varken "Kontrolü bitir" onayı (telefonda ipucu görünmüyordu)
+  const [bitirOnay, setBitirOnay] = useState<string | null>(null);
   const arama = useDeferredValue(trackerSearch.trim());
   const ogrArama = useDeferredValue(studentSearchInput.trim());
 
@@ -150,11 +155,23 @@ function OdevKontrolIcerik() {
   }
 
   // Durum düğmesi: anında kaydedilir
-  const isaretle = async (hw: Homework, studentId: string, status: HomeworkCheckStatus) => {
+  // Aşama 717 (B3-04): seçili düğmeye yeniden dokunmak işareti kaldırır (status null)
+  const isaretle = async (hw: Homework, studentId: string, status: HomeworkCheckStatus | null) => {
+    const anahtar = `${hw.id}|${studentId}`;
+    if (kilit.current.has(anahtar)) return;
+    kilit.current.add(anahtar);
+    setBekleyen((x) => new Set(x).add(anahtar));
     try {
       await dataService.saveHomeworkCheckStatuses(hw.id, [{ studentId, checkStatus: status }]);
     } catch (err: any) {
-      showSaveError(err, 'Kontrol durumu kaydedilemedi.');
+      showSaveError(err, status ? 'Kontrol durumu kaydedilemedi.' : 'İşaret kaldırılamadı.');
+    } finally {
+      kilit.current.delete(anahtar);
+      setBekleyen((x) => {
+        const n = new Set(x);
+        n.delete(anahtar);
+        return n;
+      });
     }
   };
   // Aşama 624 (hata): toplu işaret yalnız işaretsiz öğrencilere; daha önce işaretlenmiş olanlar korunur
@@ -422,8 +439,9 @@ function OdevKontrolIcerik() {
                           <button
                             type="button"
                             className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32"
-                            onClick={() => kontrolBitir(hw, !hw.kontrolBittiAt)}
+                            onClick={() => (!hw.kontrolBittiAt && bos > 0 ? setBitirOnay(hw.id) : kontrolBitir(hw, !hw.kontrolBittiAt))}
                             title={!hw.kontrolBittiAt && bos > 0 ? `${bos} öğrenci işaretsiz` : undefined}
+                            id={`hw-kontrol-bitir-${hw.id}`}
                           >
                             {hw.kontrolBittiAt ? <RotateCcw className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                             {hw.kontrolBittiAt ? 'Yeniden aç' : 'Kontrolü bitir'}
@@ -437,6 +455,25 @@ function OdevKontrolIcerik() {
                         )}
                       </div>
                     </div>
+                    {bitirOnay === hw.id && !hw.kontrolBittiAt && bos > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2 p-2" role="alert" id="hw-kontrol-bitir-onay">
+                        <span className="mr-auto text-xs font-semibold text-fg">{bos} öğrenci işaretsiz. Yine de kontrol bitirilsin mi?</span>
+                        <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8" onClick={() => setBitirOnay(null)}>
+                          Vazgeç
+                        </button>
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn-primary ui-btn-sm h-8"
+                          id="hw-kontrol-bitir-evet"
+                          onClick={() => {
+                            setBitirOnay(null);
+                            void kontrolBitir(hw, true);
+                          }}
+                        >
+                          Evet, bitir
+                        </button>
+                      </div>
+                    )}
 
                     {acikSiniflar.length > 1 && (
                       <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Ödevin verildiği sınıflar">
@@ -554,9 +591,12 @@ function OdevKontrolIcerik() {
                                       key={d}
                                       type="button"
                                       aria-pressed={durum === d}
-                                      disabled={!yazabilir}
-                                      title={yazabilir ? undefined : 'Yalnız ödevi veren öğretmen işaretler'}
-                                      onClick={() => durum !== d && isaretle(hw, std.id, d)}
+                                      aria-busy={bekleyen.has(`${hw.id}|${std.id}`) || undefined}
+                                      disabled={!yazabilir || bekleyen.has(`${hw.id}|${std.id}`)}
+                                      title={!yazabilir ? 'Yalnız ödevi veren öğretmen işaretler' : sub?.checkStatus === d ? 'Yeniden dokunursanız işaret kalkar' : undefined}
+                                      // Aşama 717 (B3-04): öğretmenin kendi işaretine yeniden dokunmak işareti kaldırır; öğrencinin
+                                      // teslimiyle gelen "Yaptı" (işaret yok) aynı kalır
+                                      onClick={() => (sub?.checkStatus === d ? isaretle(hw, std.id, null) : durum !== d && isaretle(hw, std.id, d))}
                                       className={durumDugmesi(durum === d, d)}
                                     >
                                       {ODEV_DURUM[d].ad}

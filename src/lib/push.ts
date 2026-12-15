@@ -189,6 +189,22 @@ export function notifyPush(event: PushEvent, payload: Record<string, string>): v
   void post({ action: 'notify', event, ...payload }).catch(() => undefined);
 }
 
+/** Aşama 717 (B14-02): bildirim kutusu için; sunucuya hiç ulaşılamadıysa ya da sunucu geçici hata verdiyse gecici: true */
+export async function notifyPushSonuc(event: PushEvent, payload: Record<string, string>): Promise<{ ok: boolean; gecici: boolean }> {
+  const token = await accessToken();
+  if (!token) return { ok: false, gecici: true };
+  try {
+    const r = await fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: 'notify', event, ...payload }),
+    });
+    return { ok: r.ok, gecici: r.status >= 500 || r.status === 429 };
+  } catch {
+    return { ok: false, gecici: true };
+  }
+}
+
 /** Aşama 652: vekil yazılınca vekil öğretmene telefon bildirimi (kayıttan sonra; hata kullanıcıya gösterilmez) */
 export function vekilBildir(classId: string, tarih: string, sira: number): void {
   void post({ action: 'vekil-bildir', classId, tarih, sira }).catch(() => undefined);

@@ -24,8 +24,18 @@ export function istanbulTarih(value?: string | null): Date | null {
   return Number.isNaN(t) ? null : new Date(t);
 }
 
+// Aşama 717 (B12-05): saniyesiz "SS:DD" son teslim o dakikanın SONUNA kadar sürer (23:59 → 23:59:59.999); sunucu
+// (odev_son_teslim_ani) aynı kuralı uygular. Yalnız karşılaştırmada kullanılır; takvim ve yazı istanbulTarih'i kullanır.
+const DAKIKA_SONU = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/;
+/** Son teslim anı: saniyesiz saat o dakikanın sonuna kadar geçerlidir. */
+export function sonTeslimAni(due?: string | null): Date | null {
+  const d = istanbulTarih(due);
+  if (!d) return null;
+  return DAKIKA_SONU.test(String(due).trim()) ? new Date(d.getTime() + 59999) : d;
+}
+
 /** Son teslim (ms). Okunamazsa NaN. */
-export const sonTeslimMs = (due?: string | null): number => istanbulTarih(due)?.getTime() ?? NaN;
+export const sonTeslimMs = (due?: string | null): number => sonTeslimAni(due)?.getTime() ?? NaN;
 
 /** Son teslim geçti mi (şimdiye göre) */
 export const sonTeslimGecti = (due?: string | null, simdi: number = Date.now()): boolean => {

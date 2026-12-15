@@ -485,6 +485,13 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
               Son teslim: {shortTrDate(dueDate)}, {dueTime}
             </p>
           )}
+          {isEdit && (dueDate !== initial.dueDate || dueTime !== initial.dueTime) && (
+            <p className="text-xs text-info-fg bg-info-soft rounded-lg px-2.5 py-1.5 flex items-center gap-1.5" id="hw-tarih-degisti-bilgi">
+              <Info className="w-3.5 h-3.5" />
+              {/* Aşama 717 (B5-02) */}
+              Teslim etmiş öğrencilerin "zamanında / geç" durumu yeni tarihe göre güncellenir; teslim etmeyenlere bildirim gider.
+            </p>
+          )}
         </FormSection>
 
         <FormSection title="5. Materyaller" hint="isteğe bağlı">

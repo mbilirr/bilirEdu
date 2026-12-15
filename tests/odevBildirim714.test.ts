@@ -31,7 +31,7 @@ test('son teslim değişince bildirim, hatırlatma anahtarında tarih', () => {
   const p = oku('api/push.js');
   assert.match(p, /case 'homework-due-changed'/);
   assert.match(p, /dedupe: `\$\{c\.key\}:\$\{hw\.id\}:\$\{c\.day\}`/);
-  assert.match(oku('src/services/veri/odevEtut.ts'), /notifyPush\('homework-due-changed'/);
+  assert.match(oku('src/services/veri/odevEtut.ts'), /bildirimGonder\('push', 'homework-due-changed'/); // Aşama 717: bildirim kutusundan
 });
 
 test('yedek: veli gönderim kaydı listede, dosya notu görünür', () => {

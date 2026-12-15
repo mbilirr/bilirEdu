@@ -7,7 +7,8 @@ import { Homework, HomeworkSubmission, Student, HomeworkResource, HomeworkCheckS
 import { dataService } from '../../../services/dataService';
 import { removeStoredFiles, storedPathsOf } from '../../../lib/fileStorage';
 import type { HomeworkFormMode, HomeworkFormSaved } from '../HomeworkFormModal';
-import { callMail, describeMailResult } from '../../../lib/mailApi';
+import { describeMailResult } from '../../../lib/mailApi';
+import { bildirimGonder } from '../../../lib/bildirimKutusu'; // Aşama 717
 import { useQuickFocus } from '../../../lib/quickFocus';
 import { useHistoryState } from '../../../lib/useHistoryState';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
@@ -293,7 +294,14 @@ export function useOdevYonetimi({
     setSaveFeedback(`"${hw.title}" ödevi kaydedildi.`);
     if (sendMail) {
       setMailNotice({ tone: 'info', text: 'Öğrencilere e-posta gönderiliyor…' });
-      callMail('homework-created', { homeworkId: hw.id }).then((r) => setMailNotice(describeMailResult(r)));
+      // Aşama 717 (B14-02): kutudan; yolda kaybolursa bağlantı gelince yeniden gider (sunucu öğrenciye bir kez yollar)
+      bildirimGonder('mail', 'homework-created', { homeworkId: hw.id }).then((r) =>
+        setMailNotice(
+          r.gecici
+            ? { tone: 'warning', text: 'E-posta şu an gönderilemedi; bağlantı gelince bu cihazdan kendiliğinden yeniden denenecek.' }
+            : describeMailResult(r)
+        )
+      );
     } else {
       setMailNotice(null);
     }

@@ -53,6 +53,7 @@ import { agHatasiMi } from '../../lib/baglanti';
 import { BulutDepoKatmani } from './bulutDepo';
 import { cleanStudentEmail, type RealtimeTableCfg, type VeriKonusu } from './ortak';
 import { sayfaKonulari } from '../../lib/sayfaKonulari'; // Aşama 698
+import { bildirimKutusunuBosalt } from '../../lib/bildirimKutusu'; // Aşama 717
 import type { PortalKod } from '../kurumTanimlari';
 
 /** Aşama 510: bir portalın bellekteki verisi (portal değişince saklanır, geri dönünce aynen gelir) */
@@ -1548,8 +1549,12 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
     if (!(await hasCloudSession())) return this.submissions;
     try {
       // Aşama 15: arka planda (uygulamaya dönüşte) yalnız son değişen teslimler okunur; tamamı 30 dakikada bir
-      const incremental =
+      const isaret =
         isBackground && this.submissionsSyncedAt && Date.now() - this.submissionsFullAt < 30 * 60000 ? this.submissionsSyncedAt : '';
+      // Aşama 717 (B18-05): okuma son işaretten 15 sn geriden başlar (örtüşmeli). Uzun süren bir yazma işareti geçtikten
+      // sonra daha eski zaman damgasıyla görünürse eskiden 30 dakikaya kadar ekrana gelmiyordu.
+      const isaretMs = isaret ? Date.parse(isaret) : NaN;
+      const incremental = isaret ? (Number.isFinite(isaretMs) ? new Date(isaretMs - 15000).toISOString() : isaret) : '';
       const nesil = this.portalNesli; // Aşama 510
       // Aşama 711 (B21-01/02/03): öğretmen / idare cihazına bu eğitim yılının teslimleri ve yalnız durum sütunları iner
       // (not, dosya listesi, bağlantı teslim penceresi açılınca). Öğrenci kendi teslimlerinin hepsini tam okur.
@@ -1581,7 +1586,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       if (Array.isArray(data)) {
         const rows = this.teslimAyrintisiniKoru(data.map((r: any) => this.submissionFromRow(r)), data);
         if (incremental) {
-          if (data.some((r: any) => !r || typeof r.updated_at !== 'string' || r.updated_at > incremental)) {
+          if (data.length > 0) { // Aşama 717: örtüşen satırlar da işlenir (değişmeyen liste adoptList ile aynı kalır)
             const ids = new Set(rows.map((r) => r.id));
             const nextSubs = adoptList(this.submissions, [...rows, ...this.submissions.filter((x) => !ids.has(x.id))]);
             if (nextSubs !== this.submissions) {
@@ -1600,7 +1605,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
           }
         }
         // işaret, sunucunun saatine göre (cihaz saati yanlış olabilir): en son değişen teslimin zamanı
-        let mark = incremental;
+        let mark = isaret; // Aşama 717: işaret geri gitmez (örtüşme yalnız okumada)
         for (const r of data) if (r && typeof r.updated_at === 'string' && r.updated_at > mark) mark = r.updated_at;
         this.submissionsSyncedAt = mark;
       }
@@ -2412,6 +2417,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
   }
 
   public async revalidateAndSyncAll(isBackground = false, shortGap = false): Promise<void> {
+    void bildirimKutusunuBosalt().catch(() => undefined); // Aşama 717 (B14-02): yolda kalmış ödev bildirimleri
     // Aşama 343: önce bekleyen kayıtlar gönderilir; hâlâ gönderilemiyorsa sunucudan tam okuma yapılmaz
     // (okunan liste, ekranda duran ama henüz sunucuya ulaşmamış değişikliği silerdi)
     if (this.gidenKutusu.length) {

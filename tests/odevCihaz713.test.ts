@@ -26,7 +26,9 @@ test('boş / bozuk son teslim gecikmiş sayılmaz', () => {
 test('gecikme sınırı İstanbul saatine göre', () => {
   const due = '2026-12-15T18:00';
   assert.equal(sonTeslimGecti(due, Date.parse('2026-12-15T14:59:59Z')), false);
-  assert.equal(sonTeslimGecti(due, Date.parse('2026-12-15T15:00:01Z')), true);
+  // Aşama 717 (B12-05): 18:00 son teslimi 18:00:59.999'a kadar sürer
+  assert.equal(sonTeslimGecti(due, Date.parse('2026-12-15T15:00:59Z')), false);
+  assert.equal(sonTeslimGecti(due, Date.parse('2026-12-15T15:01:00Z')), true);
 });
 
 test('gün farkı ve İstanbul günü gece yarısında doğru', () => {
