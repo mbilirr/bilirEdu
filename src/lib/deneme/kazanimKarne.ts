@@ -12,7 +12,7 @@
 //  * Madde analizi: soru başına doğru/yanlış/boş, şık dağılımı (çeldirici), kurum farkı, ayırt edicilik.
 // ============================================================================
 import type { BankRow, DenemeExam, DenemeResult } from '../../services/denemeService';
-import { dersSonucu, examScoring, kitapcikOf, kitapNo, markOf, ortalamaNeti, ortalamaPuani, oturumaGirdi, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
+import { dersSonucu, examScoring, kitapcikOf, kitapNo, markOf, netPuani, ortalamaNeti, ortalamaPuani, oturumaGirdi, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
 import { LEVEL_INFO, levelOf, topicLabels } from './analiz';
 import { bankSubjectKey, codeKey, isBadKonu } from './kazanimBank';
 
@@ -228,7 +228,7 @@ export function kazanimTracking(exams: DenemeExam[], results: DenemeResult[], su
       row.trend = trendOf(aps);
       row.status = statusOf(row.rate, row.lastRate);
       row.lostNet = round2(row.lostNet);
-      row.lostPoints = round2(row.lostNet * sub.coef * lastScoring.perWeighted);
+      row.lostPoints = round2(row.lostNet * netPuani(sub, lastScoring)); // Aşama 700: ders katsayısı
       row.perExamLoss = order.length ? round2(row.lostPoints / order.length) : 0; // Aşama 627: yalnız dersin oturumuna girdiği denemeler
       row.fewData = row.questions < 3;
     }

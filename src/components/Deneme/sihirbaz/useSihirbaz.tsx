@@ -6,7 +6,7 @@ import { otomatikAlanlar } from '../../../lib/deneme/optikOtomatik';
 import { HAZIR_FORMATLAR, hazirMi } from '../../../lib/deneme/hazirFormatlar';
 import { checkBlocksWithKey, fixSessionSubjects, remapFields, remapRows, suggestionMap, type KeySuggestion } from '../../../lib/deneme/oturum';
 import { aliasKeyOf, applyMerge, findSessionPairs, groupRows, matchGroups, nameSimilarity, resultNumber, type MatchItem, type SessionPair } from '../../../lib/deneme/eslestir';
-import { computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
+import { LGS_VARSAYILAN_YIL, lgsScoring, computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
 import { listFormats, listResults, loadAliases, saveAliases, saveExam, saveFormat, deleteFormat, saveResults, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
 import { newId } from '../../../lib/ids';
 import { anahtarSupheleri, kitapcikSupheliler } from '../../../lib/deneme/olcmeKontrol'; // Aşama 699
@@ -25,7 +25,9 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
   subjectsRef.current = subjects;
   // 8'de LGS puanı (değişmez); 5-7'de yanlış etkisi yayınevine göre seçilir (Excel'de yazıyorsa oradan)
   const [yanlis, setYanlis] = useState<number>(() => examScoring(src).wrongPerCorrect);
-  const scoring = existing ? examScoring(existing) : scoringFor(subjects, lgs ? 3 : yanlis);
+  // Aşama 700: 8. sınıfta puan, seçilen LGS yılının ders katsayılarıyla (0 = eski yöntem: tek katsayı). Kayıtlı denemede değişmez.
+  const [puanYili, setPuanYili] = useState<number>(() => (src ? examScoring(src).yil || 0 : LGS_VARSAYILAN_YIL));
+  const scoring = existing ? examScoring(existing) : lgs && puanYili ? lgsScoring(puanYili) : scoringFor(subjects, lgs ? 3 : yanlis);
   const [countNote, setCountNote] = useState<string | null>(null);
   const draftData: DenemeDraft | undefined = draft?.draft;
   const [step, setStep] = useState<Step>(() => (draft ? (Math.min(3, Math.max(1, draftData?.step || draft.draftInfo?.step || 1)) as Step) : startStep));
@@ -825,7 +827,7 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     const kitapSuphe = kitapcikSupheliler(list, active, qs, scoring);
     return { list, guessed, active, kitapSira, onayGerekir: siraOnayiGerekir(kitapSira), anahtar, kitapSuphe };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, matches, questions, scoring.perWeighted, scoring.wrongPerCorrect]);
+  }, [step, matches, questions, scoring.perWeighted, scoring.wrongPerCorrect, scoring.yil]);
   // Aşama 658: öğretmen kitapçık sırasını kontrol ettiğini işaretlemeden sonuçlar kaydedilmez (anahtar değişince sıfırlanır)
   const [siraOnay, setSiraOnay] = useState(false);
   useEffect(() => setSiraOnay(false), [questions]);
@@ -1004,6 +1006,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     subjectsRef,
     yanlis,
     setYanlis,
+    puanYili,
+    setPuanYili,
     scoring,
     countNote,
     setCountNote,

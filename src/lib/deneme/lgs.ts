@@ -114,6 +114,10 @@ export interface ScoringSettings {
   base: number; // hiç net yokken puan
   perWeighted: number; // ağırlıklı net başına puan
   wrongPerCorrect: number; // kaç yanlış bir doğruyu götürür
+  /** Aşama 700: ders → 1 netin puanı (LGS yıl katsayıları). Yoksa her ders coef × perWeighted (eski yöntem). */
+  dersPuan?: Record<string, number>;
+  /** Aşama 700: katsayıların alındığı LGS yılı (yalnız bilgi ve açıklama için) */
+  yil?: number;
 }
 
 export interface SubjectStat {
@@ -184,6 +188,32 @@ export const LGS_SUBJECTS: ExamSubject[] = [
 // Gerçek LGS puanı Türkiye geneli ortalamalarla hesaplanır; bu değer tahmindir ve ayarlardan değiştirilebilir.
 export const LGS_SCORING: ScoringSettings = { base: 194.752082, perWeighted: 305.247918 / 270, wrongPerCorrect: 3 };
 
+// ----------------------------------------------------------------------------- Aşama 700: yıla göre ders katsayıları
+// MEB, LGS'de 1 netin kaç puan ettiğini YAYIMLAMAZ; puan Türkiye geneli ortalama ve standart sapmayla hesaplanır.
+// Aşağıdaki değerler o yılın sonuçlarından geriye doğru hesaplanmış, yaygın kullanılan değerlerdir (kaynak:
+// denetim/deneme-asama2-arastirma-2026-12-14.md, [3]). Tam net tam 500 olsun diye ders puanları aynı oranla ölçeklenir
+// (2024'te toplam 499,96 → 500). Yeni yıl gelince yalnız bu tabloya bir satır eklenir.
+export const LGS_YIL_KATSAYILARI: Record<number, { taban: number; puan: Record<string, number> }> = {
+  2024: { taban: 196.62, puan: { tr: 4.107, mat: 4.632, fen: 3.889, sos: 1.729, din: 1.818, ing: 1.531 } },
+  2023: { taban: 194.752, puan: { tr: 4.348, mat: 4.253, fen: 4.123, sos: 1.666, din: 1.899, ing: 1.507 } },
+};
+export const LGS_VARSAYILAN_YIL = 2024;
+export const lgsYillari = (): number[] => Object.keys(LGS_YIL_KATSAYILARI).map(Number).sort((a, b) => b - a);
+
+/** O yılın LGS katsayılarıyla puan ayarı (yalnız 8. sınıf LGS dersleri). Yıl tabloda yoksa eski yöntem. */
+export function lgsScoring(yil: number, wrongPerCorrect = 3): ScoringSettings {
+  const k = LGS_YIL_KATSAYILARI[yil];
+  if (!k) return { ...LGS_SCORING, wrongPerCorrect };
+  const tam = LGS_SUBJECTS.reduce((a, s) => a + (k.puan[s.key] || 0) * s.count, 0);
+  const f = tam > 0 ? (500 - k.taban) / tam : 1;
+  const dersPuan = Object.fromEntries(LGS_SUBJECTS.map((s) => [s.key, Math.round((k.puan[s.key] || 0) * f * 1e6) / 1e6]));
+  return { base: k.taban, perWeighted: (500 - k.taban) / maxWeighted(LGS_SUBJECTS), wrongPerCorrect, dersPuan, yil };
+}
+
+/** Bir dersin 1 netinin puanı (yıl katsayısı varsa o, yoksa katsayı × ağırlıklı net başına puan) */
+export const netPuani = (sub: Pick<ExamSubject, 'key' | 'coef'>, s: ScoringSettings = LGS_SCORING): number =>
+  s.dersPuan && typeof s.dersPuan[sub.key] === 'number' ? s.dersPuan[sub.key] : sub.coef * s.perWeighted;
+
 // ----------------------------------------------------------------------------- Aşama 271: sınıf düzeyi (5-6-7-8)
 // Bir deneme tek sınıf düzeyine aittir (deneme_exams.grade). Ders anahtarları her sınıfta aynıdır; "sos" 8'de
 // T.C. İnkılap Tarihi, 5-7'de Sosyal Bilgiler'dir. Soru sayıları denemeye kaydedilir (exam.subjects), bu yüzden
@@ -230,7 +260,14 @@ export function scoringFor(subjects: ExamSubject[], wrongPerCorrect = LGS_SCORIN
 /** Denemenin kayıtlı puan ayarı (eski kayıtlarda LGS) */
 export const examScoring = (exam: { scoring?: Partial<ScoringSettings> | null } | null | undefined): ScoringSettings =>
   exam?.scoring && typeof exam.scoring.base === 'number' && typeof exam.scoring.perWeighted === 'number'
-    ? { base: exam.scoring.base, perWeighted: exam.scoring.perWeighted, wrongPerCorrect: typeof exam.scoring.wrongPerCorrect === 'number' ? exam.scoring.wrongPerCorrect : 3 }
+    ? {
+        base: exam.scoring.base,
+        perWeighted: exam.scoring.perWeighted,
+        wrongPerCorrect: typeof exam.scoring.wrongPerCorrect === 'number' ? exam.scoring.wrongPerCorrect : 3,
+        // Aşama 700: yıl katsayıları korunur
+        ...(exam.scoring.dersPuan && typeof exam.scoring.dersPuan === 'object' ? { dersPuan: exam.scoring.dersPuan } : {}),
+        ...(typeof exam.scoring.yil === 'number' ? { yil: exam.scoring.yil } : {}),
+      }
     : LGS_SCORING;
 
 /**
@@ -252,6 +289,8 @@ export const puanAdi = (grade: unknown) => (isLgsGrade(grade) ? 'LGS puanı' : '
 export function puanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettings> | null } | null | undefined): string {
   const w = examScoring(exam).wrongPerCorrect;
   const ceza = w > 0 ? `${w} yanlış 1 doğruyu götürür` : 'yanlış doğruyu götürmez';
+  const sc = examScoring(exam);
+  if (isLgsGrade(exam?.grade) && sc.dersPuan && sc.yil) return `Puanlar yaklaşık LGS puanıdır (${ceza}; ${sc.yil} LGS ders katsayılarıyla, tam net 500).`;
   if (isLgsGrade(exam?.grade)) return `Puanlar yaklaşık LGS puanıdır (${ceza}; ağırlıklı net × 1,13 + 194,75).`;
   return `Puan LGS yöntemiyle hesaplanır (${ceza}; Türkçe, Matematik ve Fen ×4, diğer dersler ×1; bütün sorular doğruysa 500). MEB'in bu sınıf için resmî puanı yoktur.`;
 }
@@ -338,15 +377,17 @@ const hamNet = (st: SubjectStat, s: ScoringSettings) =>
 export function scoreOf(stats: Record<string, SubjectStat>, subjects: ExamSubject[], s: ScoringSettings = LGS_SCORING): { weighted: number; score: number; totalNet: number } {
   let weighted = 0;
   let totalNet = 0;
+  let puan = 0; // Aşama 700: ders katsayılarıyla puan (yıl katsayısı yoksa weighted × perWeighted ile aynı)
   for (const sub of subjects) {
     const st = stats[sub.key];
     if (!st) continue;
     const net = hamNet(st, s);
     weighted += sub.coef * net;
     totalNet += net;
+    if (s.dersPuan) puan += netPuani(sub, s) * net;
   }
   weighted = Math.max(0, weighted);
-  const score = Math.min(500, Math.max(0, s.base + weighted * s.perWeighted));
+  const score = Math.min(500, Math.max(0, s.base + (s.dersPuan ? Math.max(0, puan) : weighted * s.perWeighted)));
   return { weighted: round2(weighted), score: Math.round(score * 1000) / 1000, totalNet: round2(totalNet) };
 }
 
