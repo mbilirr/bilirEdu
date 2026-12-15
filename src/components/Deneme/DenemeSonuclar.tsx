@@ -1,6 +1,6 @@
 import React, { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
-import { ArrowLeft, Download, Eye, EyeOff, KeyRound, KeySquare, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, CheckCheck, Download, Eye, EyeOff, KeyRound, KeySquare, Trash2, Upload } from 'lucide-react';
 import { downloadKarnePdf, type PdfBlock } from '../../lib/deneme/karnePdf';
 import { Modal, Segmented, StatCard, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
@@ -13,7 +13,7 @@ import { MaddeAnalizi } from './MaddeAnalizi';
 import { BOOKLET_MIN, bookletConsistency, keyBProblems, kitapSiraKontrolu, siraRiskli } from '../../lib/deneme/bKitapcik';
 import { planBRemap, type BChange, type BRemapPlan } from '../../lib/deneme/bYenidenDuzen';
 import { kitapcikDegistir } from '../../lib/deneme/kitapcikDegistir'; // Aşama 466
-import { anahtarSupheleri, kitapcikSupheliler } from '../../lib/deneme/olcmeKontrol'; // Aşama 699
+import { anahtarOnayla, anahtarSupheleri, kitapcikOnayla, kitapcikSupheliler, onaysizAnahtar, onaysizKitapcik } from '../../lib/deneme/olcmeKontrol'; // Aşama 699 · 706
 
 /** Aşama 336: eşleşmesi değişen kitapçıklar ("B", "B / C") */
 const kitapListesi = (ch: BChange[]) => Array.from(new Set(ch.map((c) => c.kitapcik))).sort().join(' / ');
@@ -113,9 +113,13 @@ export const DenemeSonuclar: React.FC<{
   // Aşama 658: B / C / D sırası girilmemiş ya da harflerden tahmin edilmiş dersler (yalnız öğretmen ekranında)
   const siraRisk = useMemo(() => (exam && results.length ? kitapSiraKontrolu(results, exam.subjects, exam.questions).filter(siraRiskli) : []), [exam, results]);
   // Aşama 699: cevap anahtarı şüphesi ve kitapçığı yanlış kodlamış olabilecek öğrenciler (yalnız düzenleyebilenler görür)
-  const anahtarSuphe = useMemo(() => (exam && results.length && !readOnly && !limited ? anahtarSupheleri(exam.subjects, exam.questions, results) : []), [exam, results, readOnly, limited]);
+  // Aşama 706: "Kontrol ettim" denenler gösterilmez (anahtar / kitapçık değişirse yeniden çıkar)
+  const anahtarSuphe = useMemo(
+    () => (exam && results.length && !readOnly && !limited ? onaysizAnahtar(anahtarSupheleri(exam.subjects, exam.questions, results), exam.questions) : []),
+    [exam, results, readOnly, limited]
+  );
   const kitapSuphe = useMemo(
-    () => (exam && results.length && !readOnly ? kitapcikSupheliler(results, exam.subjects, exam.questions, exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING) : []),
+    () => (exam && results.length && !readOnly ? onaysizKitapcik(kitapcikSupheliler(results, exam.subjects, exam.questions, exam.scoring && exam.scoring.base ? exam.scoring : LGS_SCORING)) : []),
     [exam, results, readOnly]
   );
 
@@ -333,6 +337,36 @@ export const DenemeSonuclar: React.FC<{
   // Aşama 466: öğrencinin kitapçığını düzelt (oturuma göre: sözel ve sayısal ayrı). Cevaplar yeni kitapçığa göre yeniden
   // sıralanır; özet ve bütün sıralama yeniden hesaplanıp kaydedilir (denemeden çıkarmadaki gibi). 10 sn içinde "Geri al":
   // deneme ve sonuçlar sunucudan TAZE okunur, öğrencinin oturum kitapçıkları eskisine döndürülür.
+  // Aşama 706: öğretmen anahtarı kontrol edip doğru bulduysa uyarı bu denemede kapanır (puan ve sonuçlar değişmez)
+  const anahtarKontrolEdildi = async () => {
+    if (busy || !anahtarSuphe.length) return;
+    setBusy(true);
+    try {
+      const saved = await kaydetDeneme({ ...exam, questions: anahtarOnayla(exam.questions, anahtarSuphe) }, [], { beklenen: exam.updatedAt });
+      setExam(saved);
+      setNotice(`Anahtar kontrol edildi olarak kaydedildi (${anahtarSuphe.length} soru); bu uyarı bu denemede bir daha çıkmaz.`);
+    } catch (e: any) {
+      setNotice(e?.message || 'Kaydedilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const kitapcikKontrolEdildi = async () => {
+    if (busy || !kitapSuphe.length) return;
+    setBusy(true);
+    try {
+      const onayli = kitapcikOnayla(kitapSuphe);
+      const saved = await kaydetDeneme(exam, onayli, { beklenen: exam.updatedAt });
+      setExam(saved);
+      setResults((cur) => cur.map((x) => onayli.find((o) => o.id === x.id) || x));
+      setNotice('Kitapçık kodlamaları kontrol edildi olarak kaydedildi; bu uyarı bu denemede bir daha çıkmaz.');
+    } catch (e: any) {
+      setNotice(e?.message || 'Kaydedilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const kitapcikKaydet = async (r: DenemeResult, degisim: Record<string, string>) => {
     setBusy(true);
     try {
@@ -591,8 +625,9 @@ export const DenemeSonuclar: React.FC<{
         </div>
       )}
       {anahtarSuphe.length > 0 && (
-        <div role="alert" id="deneme-anahtar-suphesi" className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2.5 text-xs text-danger-fg space-y-1.5">
-          <p className="font-bold">Cevap anahtarını kontrol edin: {anahtarSuphe.length} soruda anahtar yanlış girilmiş olabilir.</p>
+        <div role="status" id="deneme-anahtar-suphesi" className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2.5 text-xs text-warning-fg space-y-1.5">
+          <p className="font-bold">Kontrol önerisi: {anahtarSuphe.length} soruda öğrenci cevapları anahtarla beklenenden farklı dağılıyor.</p>
+          <p>Anahtar doğruysa “Kontrol ettim, anahtar doğru” deyin; uyarı bu denemede bir daha çıkmaz. Puanlar değişmez.</p>
           <ul className="space-y-0.5">
             {anahtarSuphe.slice(0, 12).map((a) => (
               <li key={`${a.subject.key}-${a.no}`}>
@@ -613,6 +648,9 @@ export const DenemeSonuclar: React.FC<{
             >
               <KeyRound /> Cevap anahtarını aç
             </button>
+            <button type="button" id="deneme-anahtar-onay" className="ui-btn ui-btn-secondary ui-btn-sm min-h-11 sm:min-h-0" disabled={busy} onClick={() => void anahtarKontrolEdildi()}>
+              <CheckCheck /> Kontrol ettim, anahtar doğru
+            </button>
             <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm min-h-11 sm:min-h-0" onClick={() => setView('questions')}>
               Soru analizine git
             </button>
@@ -620,7 +658,7 @@ export const DenemeSonuclar: React.FC<{
         </div>
       )}
       {kitapSuphe.length > 0 && (
-        <div role="alert" id="deneme-kitapcik-suphesi" className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2.5 text-xs text-warning-fg space-y-1.5">
+        <div role="status" id="deneme-kitapcik-suphesi" className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2.5 text-xs text-warning-fg space-y-1.5">
           <p className="font-bold">Kitapçık türünü yanlış kodlamış olabilecek {new Set(kitapSuphe.map((k) => k.result.id)).size} öğrenci var.</p>
           <p>Bu öğrenciler öbür kitapçığın anahtarıyla belirgin şekilde daha çok doğru yapıyor. Öğrencinin adına dokunup cevaplarını inceleyin; gerekirse kitapçığını oradan değiştirin.</p>
           <ul className="space-y-1">
@@ -634,6 +672,11 @@ export const DenemeSonuclar: React.FC<{
             ))}
             {kitapSuphe.length > 20 && <li>… ve {kitapSuphe.length - 20} kayıt daha.</li>}
           </ul>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" id="deneme-kitapcik-onay" className="ui-btn ui-btn-secondary ui-btn-sm min-h-11 sm:min-h-0" disabled={busy} onClick={() => void kitapcikKontrolEdildi()}>
+              <CheckCheck /> Kontrol ettim, kodlama doğru
+            </button>
+          </div>
         </div>
       )}
       {!limited && bCheck && !bCheck.enough && bCheck.nB > 0 && (

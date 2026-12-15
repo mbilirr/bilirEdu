@@ -63,7 +63,8 @@ export interface DenemeResult {
   score: number | null;
   matchedBy: string;
   /** Aşama 94: kag = kâğıttaki (kitapçık) sırasıyla cevaplar; B eşleşmesi değişince sonuçlar bundan yeniden kurulur (TC YOK) */
-  optik: { number?: string; name?: string; grade?: string; section?: string; kag?: Record<string, string> };
+  /** Aşama 706: kitapOnay = "kitapçık kodlaması doğru" denen oturumlar ('oturum:kitapçık'; kitapçık değişirse uyarı yeniden çıkar) */
+  optik: { number?: string; name?: string; grade?: string; section?: string; kag?: Record<string, string>; kitapOnay?: string[] };
 }
 
 export interface DenemeFormat {

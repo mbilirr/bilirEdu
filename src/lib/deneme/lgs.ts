@@ -28,6 +28,8 @@ export interface ExamQuestion {
   ai?: string; // Aşama 48: kazanımı yapay zekâ önerdiyse sağlayıcının adı (gemini / mistral)
   srcCode?: string; // Aşama 48d: yayınevi Excel'indeki kazanım kodu (yalnızca bankayla eşleştirmek için; analizde kullanılmaz)
   srcText?: string; // Aşama 48d: yayınevi Excel'indeki kazanım/konu metni (yalnızca eşleştirme için)
+  /** Aşama 706: öğretmen "Kontrol ettim, anahtar doğru" dedi; o andaki anahtar harfi (anahtar değişirse uyarı yeniden çıkar) */
+  anahtarOnay?: string;
   konuCode?: string; // Aşama 128: bankadaki konu kodu (F.8.1.1). Kazanım seçilmeyip yalnız konu atanan sorularda da dolu
   /**
    * Aşama 658: ek kitapçık sırası yayınevi dosyasında yoktu, cevap harflerinden kuruldu (tahmini). Kurulan numara

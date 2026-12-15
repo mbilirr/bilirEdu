@@ -140,3 +140,42 @@ export async function yuklemeOzetiIndir(g: YuklemeOzetiGirdi, dosyaAdi: string):
   XLSX.utils.book_append_sheet(wb, ws, 'Yükleme Özeti');
   XLSX.writeFile(wb, `${dosyaAdi.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'yukleme-ozeti'}.xlsx`);
 }
+
+// ----------------------------------------------------------------------------- Aşama 706: "Kontrol ettim" (uyarıyı kapatma)
+// Öğretmen anahtarı / kitapçığı kontrol edip doğru bulursa uyarı o denemede bir daha çıkmaz. Onay o andaki anahtar harfine
+// (ya da öğrencinin kitapçığına) bağlıdır: anahtar ya da kitapçık değişirse uyarı yeniden değerlendirilir.
+
+/** Onaylanmamış anahtar uyarıları */
+export function onaysizAnahtar(supheler: AnahtarSuphesi[], qs: ExamQuestions): AnahtarSuphesi[] {
+  return supheler.filter((a) => {
+    const q = (qs[a.subject.key] || []).find((x) => x.no === a.no);
+    return !(q && q.anahtarOnay && q.anahtarOnay === q.answer);
+  });
+}
+
+/** Uyarılı soruların anahtarı "doğru" diye işaretlenmiş soru listesi (yeni nesne) */
+export function anahtarOnayla(qs: ExamQuestions, supheler: AnahtarSuphesi[]): ExamQuestions {
+  const out: ExamQuestions = {};
+  for (const k of Object.keys(qs)) {
+    out[k] = qs[k].map((q) => (supheler.some((a) => a.subject.key === k && a.no === q.no) ? { ...q, anahtarOnay: q.answer } : q));
+  }
+  return out;
+}
+
+const kitapAnahtari = (k: KitapcikSuphesi) => `${k.oturum}:${k.mevcut}`;
+
+/** Onaylanmamış kitapçık uyarıları */
+export function onaysizKitapcik(supheler: KitapcikSuphesi[]): KitapcikSuphesi[] {
+  return supheler.filter((k) => !(k.result.optik?.kitapOnay || []).includes(kitapAnahtari(k)));
+}
+
+/** Uyarılı öğrencilerin kitapçık kodlaması "doğru" diye işaretlenmiş sonuçları (yalnız değişenler) */
+export function kitapcikOnayla(supheler: KitapcikSuphesi[]): DenemeResult[] {
+  const byId = new Map<string, DenemeResult>();
+  for (const k of supheler) {
+    const r = byId.get(k.result.id) || k.result;
+    const onay = Array.from(new Set([...(r.optik?.kitapOnay || []), kitapAnahtari(k)]));
+    byId.set(r.id, { ...r, optik: { ...(r.optik || {}), kitapOnay: onay } });
+  }
+  return Array.from(byId.values());
+}
