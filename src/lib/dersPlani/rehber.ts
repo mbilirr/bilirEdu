@@ -32,7 +32,8 @@ const YANILGI = /yanilg|karistir|sanilma|sanisi|sanir|yanlis anla/;
 /** Yanılgılar: "Yanılgı" önerileri + ders sonrası notundaki yanılgı cümlesi (tekrarsız) */
 export function yanilgilar(d: Ders): string[] {
   const out = d.oneriler.filter((o) => YANILGI.test(katla(o.tur)) || YANILGI.test(katla(o.metin))).map((o) => o.metin);
-  for (const c of (d.sonrasi.ogretmen || '').split(/(?<=[.;])\s+/)) if (YANILGI.test(katla(c)) && !out.includes(c)) out.push(c.trim());
+  // Aşama 707: geriye bakışsız bölme (Safari 16.4 öncesi); sonuç aynı
+  for (const c of (d.sonrasi.ogretmen || '').replace(/([.;])\s+/g, '$1\u0002').split('\u0002')) if (YANILGI.test(katla(c)) && !out.includes(c)) out.push(c.trim());
   return out;
 }
 
@@ -95,7 +96,8 @@ export function adimDizisi(d: Ders) {
 /** Hazırlık listesi: ders öncesi öğretmen cümleleri + materyaller (tekrarsız) */
 export function hazirlik(d: Ders): string[] {
   // "83. sayfadaki" gibi sayıdan sonraki nokta cümle sonu sayılmaz
-  return (d.oncesi.ogretmen || '').split(/(?<=[^\d\s]\.)\s+(?=[A-ZÇĞİÖŞÜ0-9])|;\s+/).map((x) => x.trim()).filter(Boolean).map((x) => x.charAt(0).toLocaleUpperCase('tr-TR') + x.slice(1));
+  // Aşama 707: geriye bakışsız bölme (Safari 16.4 öncesi); sonuç aynı
+  return (d.oncesi.ogretmen || '').replace(/([^\d\s]\.)\s+(?=[A-ZÇĞİÖŞÜ0-9])|;\s+/g, (_, n) => (n ? n + '\u0002' : '\u0002')).split('\u0002').map((x) => x.trim()).filter(Boolean).map((x) => x.charAt(0).toLocaleUpperCase('tr-TR') + x.slice(1));
 }
 
 /** Aşama 432: şubenin konuyla ilgili deneme ortalamasına göre tek öneri (eşikler karnelerle aynı: 50 / 70) */

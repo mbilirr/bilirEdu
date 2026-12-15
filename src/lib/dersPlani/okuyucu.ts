@@ -186,7 +186,9 @@ export function adimlaraBol(metin: string): Adim[] {
     return `\u0000${korunan.length - 1}\u0000`;
   });
   const cumleler = k
-    .split(/(?<=[.;!?])\s+(?=[A-ZÇĞİÖŞÜ0-9“"\u0000])/)
+    // Aşama 707: geriye bakış (?<=…) Safari 16.4 öncesinde hata verir; nokta korunarak işaretle bölünür (sonuç aynı)
+    .replace(/([.;!?])\s+(?=[A-ZÇĞİÖŞÜ0-9“"\u0000])/g, '$1\u0002')
+    .split('\u0002')
     .map((c) => c.trim())
     .filter(Boolean);
   const geri = (s: string) => s.replace(/\u0000(\d+)\u0000/g, (_, i) => `“${korunan[Number(i)]}”`);

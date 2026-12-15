@@ -15,6 +15,9 @@ export default defineConfig(() => {
     // değişmedikçe aynı kalır ve tarayıcıda kalıcı önbelleklidir; yeni paket kurulduğunda kullanıcı yalnız
     // değişen uygulama dosyasını indirir, kitaplıkları yeniden indirmez. Davranış değişmez.
     build: {
+      // Aşama 707: eski iPhone/iPad (iOS 15 – 16.3) için çıktı söz dizimi açıkça düşürülür. Varsayılan hedefte
+      // çekirdek dosyaya ES2022 `static{}` bloğu giriyordu; Safari 16.4 öncesi bunu okuyamadığı için uygulama hiç açılmıyordu.
+      target: ['es2020', 'safari15', 'chrome90', 'edge90', 'firefox90'],
       rollupOptions: {
         output: {
           manualChunks(id: string) {

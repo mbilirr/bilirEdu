@@ -46,6 +46,8 @@ import {
 import { isEtutYoklamaMissing } from '../hataMetinleri';
 import { isMissingGenderColumn } from '../hataMetinleri';
 import { fetchAllRows, hasCloudSession } from '../bulutIslemleri';
+import { KESIK_HATA_KODU } from '../../lib/sayfaliOkuma'; // Aşama 707
+import { hataBildir } from '../../lib/bildirim'; // Aşama 707
 import { normGender, ymdLocal, defaultQuestionWindowStart, egitimYiliBasi } from '../kayitKurallari';
 import { agHatasiMi } from '../../lib/baglanti';
 import { BulutDepoKatmani } from './bulutDepo';
@@ -1532,6 +1534,7 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
 
   protected submissionsSyncedAt = '';
   protected submissionsFullAt = 0;
+  protected teslimSinirUyarildi = false; // Aşama 707
   // Ödev teslimleri ayrı tablodan okunur (her öğrenci-ödev için tek satır)
   public async syncSubmissionsFromSupabase(isBackground = false): Promise<HomeworkSubmission[]> {
     if (!(await hasCloudSession())) return this.submissions;
@@ -1547,6 +1550,15 @@ export abstract class EsitlemeKatmani extends BulutDepoKatmani {
       if (nesil !== this.portalNesli) return this.submissions; // Aşama 510: eski portalın okuması
       if (error) {
         if (!isBackground) console.warn('[SubmissionSync] Error:', error);
+        // Aşama 707: okuma sınırı aşıldıysa teslimler HİÇ gelmez (yeni cihazda bütün ödevler %0 görünür).
+        // Eskiden sessizdi; artık oturum başına bir kez açık uyarı verilir. Kalıcı çözüm: sunucu özeti (ödev denetimi E paketi).
+        if (error.code === KESIK_HATA_KODU && !this.teslimSinirUyarildi) {
+          this.teslimSinirUyarildi = true;
+          hataBildir(
+            'Ödev teslimleri yüklenemedi',
+            'Kurumdaki teslim kaydı okuma sınırını (100.000) aştı. Ödev sayıları ve teslim oranları eksik ya da sıfır görünebilir; sistem yöneticinize bildirin.'
+          );
+        }
         return this.submissions;
       }
       if (Array.isArray(data)) {

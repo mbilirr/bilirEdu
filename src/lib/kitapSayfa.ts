@@ -16,11 +16,13 @@ const LISTE = String.raw`${PARCA}(?:${AYRAC}${PARCA})*`;
 const KELIME = String.raw`(?:sayfa\p{L}*|syf\.?|sf\.?|s\.)`;
 // sayıdan sonra miktar sözcüğü gelirse sayfa değildir ("sayfada 10 soru")
 const MIKTAR_DEGIL = String.raw`(?!\d)(?![.,]\d)(?!\s*(?:soru|test|dk|dakika|tane|adet|kez|defa))`;
-const ONCE = new RegExp(String.raw`(?<![\p{L}\d])${KELIME}\s*:?\s*(?:no\.?\s*)?(${LISTE})${MIKTAR_DEGIL}`, 'giu');
+// Aşama 707: geriye bakış (?<!…) Safari 16.4 öncesinde modülü düşürür; yerine öndeki tek karakter (ya da metin başı) tüketilir.
+// Yakalanan grup (m[1]) aynı kalır.
+const ONCE = new RegExp(String.raw`(?:^|[^\p{L}\d])${KELIME}\s*:?\s*(?:no\.?\s*)?(${LISTE})${MIKTAR_DEGIL}`, 'giu');
 // Sayıdan sonra: "45. sayfa", "45–52. sayfalar", "45-52 sayfaları", "10 ile 20 arası sayfalar".
 // Noktasız tekil "5 sayfa" miktardır (beş sayfa), sayfa numarası sayılmaz.
 const SONRA = new RegExp(
-  String.raw`(?<![\p{L}\d.])(${LISTE})\s*(?:\.\s*${KELIME}|(?:arası\p{L}*\s*)?sayfalar\p{L}*|arası\p{L}*\s*sayfa\p{L}*)`,
+  String.raw`(?:^|[^\p{L}\d.])(${LISTE})\s*(?:\.\s*${KELIME}|(?:arası\p{L}*\s*)?sayfalar\p{L}*|arası\p{L}*\s*sayfa\p{L}*)`,
   'giu'
 );
 
