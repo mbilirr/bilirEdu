@@ -25,6 +25,7 @@ import { createGoogleCalendarUrlForHomework, createGoogleCalendarUrlForEtut, dow
 import { HomeworkResourceViewer } from '../Common/HomeworkResourceViewer';
 import { HomeworkResourceUploader } from '../Teacher/HomeworkResourceUploader';
 import { getStudentNote } from '../Teacher/SubmissionViewModal';
+import { ilkTeslimZamani, kontroldenSonraTeslim, ogrenciTeslimEtti, teslimGuncellendi, teslimIcerigiVar } from '../../lib/odevTeslimZamani'; // Aşama 708
 import { removeStoredFiles, safeHttpUrl, storedPathsOf } from '../../lib/fileStorage';
 import { WeeklyEtutCalendar } from '../Teacher/WeeklyEtutCalendar';
 import { StudentNotificationCenterModal, bildirimAcik } from './StudentNotificationCenterModal';
@@ -395,7 +396,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const now = new Date();
   const upcomingAlerts = myHomeworks.filter((hw) => {
     const sub = getStudentSubmission(hw);
-    if (sub) return false; // already submitted
+    if (sub && (ogrenciTeslimEtti(sub) || sub.checkStatus)) return false; // Aşama 708: teslim etti ya da öğretmen işaretledi
     const dueDate = new Date(hw.dueDate);
     const diffHours = (dueDate.getTime() - now.getTime()) / (1000 * 60 * 60);
     return diffHours >= 0 && diffHours <= 48;
@@ -425,6 +426,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     const finalResources = pendingSubmissionResource
       ? [...submissionResources, { ...pendingSubmissionResource, id: `res-${Date.now()}` }]
       : submissionResources;
+    // Aşama 708 (B10-01): boş teslim gönderilmez; pencere açık kalır, ne yapılacağı yazılır
+    if (!teslimIcerigiVar(submissionNotes, submissionLink, finalResources)) {
+      setSubmitError('Teslim için kısa bir not yazın ya da dosya / bağlantı ekleyin.');
+      return;
+    }
 
     setIsSubmittingHw(true);
     try {
@@ -775,12 +781,22 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         </span>
                       </div>
 
-                      {mySubmission?.submittedAt && (
+                      {/* Aşama 708: yalnız öğrencinin gerçek teslimi gösterilir (öğretmen işaretiyle açılan satır değil); ilk teslim + son güncelleme */}
+                      {ilkTeslimZamani(mySubmission) && (
                         <div className="text-right text-xs text-muted">
-                          Teslim: {new Date(mySubmission.submittedAt).toLocaleDateString('tr-TR', KISA_TARIH)}
+                          Teslim: {new Date(ilkTeslimZamani(mySubmission)!).toLocaleDateString('tr-TR', KISA_TARIH)}
+                          {teslimGuncellendi(mySubmission) && (
+                            <span className="block">Güncellendi: {new Date(mySubmission!.submittedAt).toLocaleDateString('tr-TR', KISA_TARIH)}</span>
+                          )}
                         </div>
                       )}
                     </div>
+
+                    {kontroldenSonraTeslim(mySubmission) && (
+                      <p className="mb-4 p-2.5 rounded-xl border border-info/30 bg-info-soft text-xs text-info-fg">
+                        Öğretmeniniz işaretledikten sonra teslim ettiniz; öğretmeniniz yeniden bakacak.
+                      </p>
+                    )}
 
                     {/* Student's own submitted resources */}
                     {mySubmission?.resources && mySubmission.resources.length > 0 && (
@@ -811,10 +827,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     <button
                       data-yazma
                       onClick={() => teslimAc(hw)}
-                      className={`ui-btn ui-btn-sm ${mySubmission ? 'ui-btn-secondary' : 'ui-btn-primary'}`}
+                      className={`ui-btn ui-btn-sm ${ogrenciTeslimEtti(mySubmission) ? 'ui-btn-secondary' : 'ui-btn-primary'}`}
                     >
                       <UploadCloud className="w-3.5 h-3.5" />
-                      <span>{mySubmission ? 'Teslimi Güncelle' : 'Ödevi Teslim Et'}</span>
+                      <span>{ogrenciTeslimEtti(mySubmission) ? 'Teslimi Güncelle' : 'Ödevi Teslim Et'}</span>
                     </button>
 
                     <a

@@ -4,15 +4,11 @@ import { FileText, Clock, CheckCircle2, AlertTriangle, MessageSquareText, Paperc
 import { Homework, HomeworkSubmission, Student, HomeworkCheckStatus } from '../../types';
 import { HomeworkResourceViewer } from '../Common/HomeworkResourceViewer';
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
+import { OGRETMEN_KONTROL_NOTLARI, ilkTeslimZamani, kontroldenSonraTeslim, teslimGuncellendi } from '../../lib/odevTeslimZamani'; // Aşama 708
 
-// Öğretmenin "Yaptı / Eksik ..." işaretlerken otomatik yazılan notlar (öğrencinin yazdığı not değildir)
-const TEACHER_CHECK_NOTES = new Set([
-  'Ödev tamamlandı',
-  'Eksik ödev',
-  'Ödev yapılmadı',
-  'İzinli',
-  'Derse gelmedi',
-]);
+// Öğretmenin "Yaptı / Eksik ..." işaretlerken otomatik yazılan notlar (öğrencinin yazdığı not değildir).
+// Aşama 708: liste ortak dosyada ("Ödev getirilmedi" eksikti)
+const TEACHER_CHECK_NOTES = OGRETMEN_KONTROL_NOTLARI;
 
 const CHECK_LABELS: Record<HomeworkCheckStatus, { label: string; cls: string }> = {
   yapti: { label: 'Yaptı', cls: 'bg-success-soft text-success-fg border-success/30' },
@@ -100,15 +96,27 @@ export const SubmissionViewModal: React.FC<SubmissionViewModalProps> = ({ homewo
                 {isLate ? 'Geç teslim' : 'Zamanında teslim'}
               </span>
             )}
-            {!isTeacherOnly && formatDateTime(submission.submittedAt) && (
+            {/* Aşama 708: ilk teslim saati (durum buna göre) ve varsa son güncelleme ayrı gösterilir */}
+            {!isTeacherOnly && formatDateTime(ilkTeslimZamani(submission) || submission.submittedAt) && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-surface-2 text-muted border-line">
                 <Clock className="w-3.5 h-3.5" />
-                {formatDateTime(submission.submittedAt)}
+                {teslimGuncellendi(submission) ? 'İlk teslim: ' : ''}
+                {formatDateTime(ilkTeslimZamani(submission) || submission.submittedAt)}
+              </span>
+            )}
+            {!isTeacherOnly && teslimGuncellendi(submission) && formatDateTime(submission.submittedAt) && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-surface-2 text-muted border-line">
+                Son güncelleme: {formatDateTime(submission.submittedAt)}
               </span>
             )}
             {check && (
               <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${check.cls}`}>
                 Kontrol: {check.label}
+              </span>
+            )}
+            {kontroldenSonraTeslim(submission) && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border bg-info-soft text-info-fg border-info/30">
+                Kontrolden sonra teslim edildi
               </span>
             )}
           </div>

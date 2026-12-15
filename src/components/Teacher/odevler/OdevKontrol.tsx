@@ -16,6 +16,7 @@ import { bildir } from '../../../lib/bildirim';
 import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, odevDizini, odevOgrencileri, odevSinifIdleriHizli, odevSinifOzetleriHizli, sinifOzetleri, teslimAnahtari, teslimDizini } from '../../../lib/odevDurum';
 import { VeliyeGonder } from './VeliyeGonder';
 import { useOdevBaglam } from './useOdevYonetimi';
+import { kontroldenSonraTeslim } from '../../../lib/odevTeslimZamani'; // Aşama 708
 
 const durumDugmesi = (secili: boolean, d: HomeworkCheckStatus) =>
   `ui-btn ui-btn-sm w-full border ${secili ? ODEV_DURUM[d].secili : 'bg-surface text-muted border-line hover:bg-surface-2 hover:text-fg'}`;
@@ -515,6 +516,12 @@ function OdevKontrolIcerik() {
                                           {sub.status === 'late' ? ' · Geç' : ''}
                                         </span>
                                       </button>
+                                    )}
+                                    {/* Aşama 708: işaretten sonra gelen teslim (öğretmen yeniden bakmalı) */}
+                                    {kontroldenSonraTeslim(sub) && (
+                                      <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-lg text-2xs font-bold border bg-info-soft text-info-fg border-info/30">
+                                        Kontrolden sonra teslim
+                                      </span>
                                     )}
                                   </div>
                                 </div>

@@ -177,6 +177,9 @@ export interface HomeworkSubmission {
   resources?: HomeworkResource[]; // Student solution PDF, video or links
   score?: number | null;
   feedback?: string;
+  // Aşama 708: sunucunun tuttuğu saatler (sql/708). undefined = SQL kurulu değil ya da cihazdaki eski kayıt.
+  ogrenciTeslimAt?: string | null; // öğrencinin İLK gerçek teslimi (öğretmen işaretiyle açılan satırda boş)
+  kontrolAt?: string | null; // öğretmenin son kontrol işareti
 }
 
 export interface EtutStudentAttendance {

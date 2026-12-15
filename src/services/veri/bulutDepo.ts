@@ -885,6 +885,9 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
       resources: Array.isArray(r.resources) ? r.resources : [],
       score: r.score === null || r.score === undefined ? null : Number(r.score),
       feedback: r.feedback || undefined,
+      // Aşama 708: sütun yoksa (sql/708 kurulu değil) alan hiç eklenmez; ekranlar eski tahmine döner
+      ...(r.ogrenci_teslim_at !== undefined ? { ogrenciTeslimAt: r.ogrenci_teslim_at || null } : {}),
+      ...(r.kontrol_at !== undefined ? { kontrolAt: r.kontrol_at || null } : {}),
     };
   }
 
