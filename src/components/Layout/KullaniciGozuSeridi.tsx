@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, Loader2 } from 'lucide-react';
 import { exitKurum, readGozu } from '../../lib/kurumGecis';
 
@@ -7,6 +8,8 @@ import { exitKurum, readGozu } from '../../lib/kurumGecis';
 // Sistem sahibi bir kişinin gözüyle bakarken her sayfada (öğrenci portalı, öğretmen sayfaları, ana sayfalar,
 // portal seçimi) görünür. "Çık" sekmeyi sistem sahibinin kendi paneline döndürür; bakış kaydı kapanır.
 // Odak renkleri: lacivert zemin, açık yazı; düğme açık zemin + lacivert yazı.
+// Aşama 702: telefonda şerit saat/pil yazılarının altına giriyordu (viewport-fit=cover, güvenli alan payı yoktu);
+// şerit artık güvenli alan kadar aşağıdan başlar (pt-safe). Ana sayfalarda yapışkan üst menünün içinde durur, "Çık" hep görünür.
 // ============================================================================
 
 const TUR: Record<string, string> = { ogrenci: 'Öğrenci', ogretmen: 'Personel' };
@@ -30,7 +33,7 @@ export const KullaniciGozuSeridi: React.FC = () => {
   };
 
   return (
-    <div className="bg-fg text-canvas" id="kullanici-gozu-seridi" role="region" aria-label="Kullanıcı gözüyle bakış">
+    <div className="bg-fg text-canvas pt-safe" id="kullanici-gozu-seridi" role="region" aria-label="Kullanıcı gözüyle bakış">
       <div className="app-container flex items-center gap-3 h-11 text-xs">
         <span className="relative flex w-2 h-2 shrink-0" aria-hidden="true">
           <span className="absolute inset-0 rounded-full bg-canvas/60 animate-ping motion-reduce:animate-none" />
@@ -57,14 +60,17 @@ export const KullaniciGozuSeridi: React.FC = () => {
           {busy ? 'Çıkılıyor…' : 'Çık'}
         </button>
       </div>
-      {busy && (
-        <div className="fixed inset-0 z-(--z-perde) flex items-center justify-center bg-slate-950/40 backdrop-blur-[1px]" role="status" aria-live="polite">
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs font-semibold text-fg shadow-lg">
-            <Loader2 className="w-4 h-4 animate-spin text-brand-fg" />
-            Kendi panelinize dönülüyor…
-          </div>
-        </div>
-      )}
+      {/* Aşama 702: perde body'ye çizilir (üst menünün bulanık zemini fixed öğeyi menüye hapsetmesin) */}
+      {busy &&
+        createPortal(
+          <div className="fixed inset-0 z-(--z-perde) flex items-center justify-center bg-slate-950/40 backdrop-blur-[1px]" role="status" aria-live="polite">
+            <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs font-semibold text-fg shadow-lg">
+              <Loader2 className="w-4 h-4 animate-spin text-brand-fg" />
+              Kendi panelinize dönülüyor…
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };

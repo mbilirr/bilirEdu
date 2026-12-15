@@ -9,7 +9,8 @@ import { SyncStatusIndicator } from './Common/SyncStatusIndicator';
 import { dataService, PORTAL_ADI, type PortalKod } from '../services/dataService';
 import { PortalDegistirPencere } from './Auth/PortalSecimi'; // Aşama 254c
 import { HesapSecPencere, BagliHesaplarPencere } from './Auth/HesapSecimi'; // Aşama 256
-import { bagliHesaplar, bagliKullanilir, gozuBagYonetimi, readBagli, readGecis, sahipKarti } from '../lib/kurumGecis'; // Aşama 256 / 263 / 267
+import { bagliHesaplar, bagliKullanilir, gozuBagYonetimi, readBagli, readGecis, readGozu, sahipKarti } from '../lib/kurumGecis'; // Aşama 256 / 263 / 267 / 702
+import { KullaniciGozuSeridi } from './Layout/KullaniciGozuSeridi'; // Aşama 702
 import { ogretmenMenuOgeleri } from './Layout/SolMenu'; // Aşama 448 · 457: tablet üst sırası sol menüyle aynı gruplar
 import { AltSayfaMenusu } from './Layout/BottomNav'; // Aşama 448
 import { GIDEN_ULASMADI_OLAYI } from '../lib/bildirimHedef'; // Aşama 636
@@ -267,7 +268,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       {portallar.length > 1 && (
         <PortalDegistirPencere open={portalPencere} onClose={() => setPortalPencere(false)} onSec={() => goTab('home')} />
       )}
-      <header className="sticky top-0 z-40 w-full bg-surface/90 backdrop-blur-md border-b border-line pt-safe">
+      {/* Aşama 702: gözüyle bakarken şerit üst menünün içinde en üstte; güvenli alan payını şerit alır (çift boşluk olmaz) */}
+      <header className={cx('sticky top-0 z-40 w-full bg-surface/90 backdrop-blur-md border-b border-line', !readGozu() && 'pt-safe')}>
+        <KullaniciGozuSeridi />
         <div className="app-container">
           <div className="flex items-center gap-2 sm:gap-3 h-14 sm:h-16">
             {brand}

@@ -827,8 +827,7 @@ export default function App() {
     <div
       className={`min-h-screen text-fg flex flex-col overflow-x-clip w-full max-w-full ${showTeacherChrome || (role === 'student' && currentStudent) ? 'has-bottom-nav' : ''}`}
     >
-      {/* Aşama 252: kullanıcı gözüyle bakarken üstte şerit (bütün sayfalarda) */}
-      <KullaniciGozuSeridi />
+      {/* Aşama 252: kullanıcı gözüyle bakarken üstte şerit — Aşama 702: bu düzende üst menünün (Navbar) içinde */}
       <NetworkSyncStatusBanner />
       <GeriAlCubugu /> {/* Aşama 306 */}
       <BildirimKatmani /> {/* Aşama 348 */}
