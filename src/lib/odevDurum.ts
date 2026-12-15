@@ -3,6 +3,7 @@
 // Sunucudaki karşılığı api/mail.js (ODEV_DURUM_SMS, odevSonucu, odevSmsMetinleri); kural değişirse ikisi birlikte.
 // ============================================================================
 import type { ClassGroup, Homework, HomeworkCheckStatus, HomeworkSubmission, Student } from '../types';
+import { ogrenciTeslimEtti } from './odevTeslimZamani';
 
 export const ODEV_DURUM_SIRASI: HomeworkCheckStatus[] = ['yapti', 'yapmadi', 'eksik', 'getirmedi', 'gelmedi', 'izinli'];
 
@@ -26,11 +27,50 @@ export const ODEV_DURUM_SMS: Record<HomeworkCheckStatus, string> = {
   izinli: 'İZİNLİ',
 };
 
-/** Kayıtlı sonuç: öğretmen işaretlediyse o; işaret yoksa zamanında / geç teslim "Yaptı" sayılır */
+/** Kayıtlı sonuç: öğretmen işaretlediyse o; işaret yoksa öğrencinin gerçek teslimi "Yaptı" sayılır.
+ *  Aşama 709 (tek durum sözlüğü): BÜTÜN ekranlar (Ödev kontrolü, Tüm ödevler, ayrıntı penceresi, öğrenci ve öğretmen
+ *  ana sayfası, raporlar) bu kuraldan sayar. Boş satır ya da öğretmenin işaretiyle açılıp işareti kalkmış satır sayılmaz. */
 export function kayitliSonuc(sub?: HomeworkSubmission): HomeworkCheckStatus | '' {
   if (!sub) return '';
   if (sub.checkStatus) return sub.checkStatus;
-  return sub.status === 'on_time' || sub.status === 'late' ? 'yapti' : '';
+  return ogrenciTeslimEtti(sub) ? 'yapti' : '';
+}
+
+/** Aşama 709 (B4-03): öğrencinin kendi teslimi son tarihten sonra mı geldi (veliye "GEÇ YAPILDI") */
+export function gecTeslimMi(sub?: HomeworkSubmission): boolean {
+  return !!sub && sub.status === 'late' && ogrenciTeslimEtti(sub);
+}
+
+/** SMS / e-postada yazan sonuç; geç yapılan teslim ayrıca belirtilir (sunucudaki odevSonucYazisi ile aynı) */
+export function sonucYazisi(durum: HomeworkCheckStatus, gec?: boolean): string {
+  return gec && durum === 'yapti' ? 'GEÇ YAPILDI' : ODEV_DURUM_SMS[durum];
+}
+
+/** Ödevin hedef öğrencileri üzerinden tek özet (Tüm ödevler şeridi, ayrıntı penceresi): durum sayıları, hedef,
+ *  yaptı ve yapma oranı (Eksik ayrı sayılır, orana girmez: kurum raporu ve müdür ekranıyla aynı, B16-01).
+ *  İzinli öğrenci oranın paydasından çıkar. Hedef dışı kayıtlar sayılmaz (B8-02). */
+export interface OdevOzeti {
+  sayilar: Record<HomeworkCheckStatus, number> & { bos: number };
+  hedef: number;
+  isaretli: number;
+  yapti: number;
+  gec: number;
+  oran: number | null;
+}
+export function odevOzeti(hwId: string, ogrenciler: Student[], harita: Map<string, HomeworkSubmission>): OdevOzeti {
+  const sayilar = durumSayilari(hwId, ogrenciler, harita);
+  let gec = 0;
+  for (const s of ogrenciler) if (gecTeslimMi(harita.get(teslimAnahtari(hwId, s.id)))) gec++;
+  const yapti = sayilar.yapti;
+  const payda = ogrenciler.length - sayilar.izinli;
+  return {
+    sayilar,
+    hedef: ogrenciler.length,
+    isaretli: ogrenciler.length - sayilar.bos,
+    yapti,
+    gec,
+    oran: payda > 0 ? Math.round((yapti / payda) * 100) : null,
+  };
 }
 
 /** Teslimler ödev + öğrenci anahtarıyla bir kez dizinlenir (satır başına bütün listeyi taramamak için) */
@@ -215,7 +255,7 @@ export function durumSayilari(hwId: string, ogrenciler: Student[], harita: Map<s
 
 export interface VeliAdayi {
   ogrenci: Student;
-  sonuclar: Array<{ hw: Homework; durum: HomeworkCheckStatus }>;
+  sonuclar: Array<{ hw: Homework; durum: HomeworkCheckStatus; gec?: boolean }>;
 }
 /** Seçilen sonuçlara ve sınıflara uyan öğrenciler (Veliye gönder panelinin listesi) */
 export function veliAdaylari(
@@ -230,10 +270,11 @@ export function veliAdaylari(
   for (const hw of hws)
     for (const s of odevOgrencileri(hw, students, classes)) {
       if (!siniflar.has(s.classId)) continue;
-      const d = kayitliSonuc(harita.get(teslimAnahtari(hw.id, s.id)));
+      const sub = harita.get(teslimAnahtari(hw.id, s.id));
+      const d = kayitliSonuc(sub);
       if (!d || !durumlar.has(d)) continue;
       const a = by.get(s.id) || { ogrenci: s, sonuclar: [] };
-      a.sonuclar.push({ hw, durum: d });
+      a.sonuclar.push({ hw, durum: d, ...(d === 'yapti' && gecTeslimMi(sub) ? { gec: true } : {}) }); // Aşama 709
       by.set(s.id, a);
     }
   return Array.from(by.values());
@@ -246,13 +287,13 @@ export function kisaTarih(due?: string): string {
 }
 
 /** SMS önizlemesi (sunucudaki odevSmsMetinleri ile aynı biçim; öğrenci adı yok) */
-export function smsOnizleme(sonuclar: Array<{ hw: Homework; durum: HomeworkCheckStatus }>, ogrenciye: boolean, birlestir: boolean): string[] {
+export function smsOnizleme(sonuclar: Array<{ hw: Homework; durum: HomeworkCheckStatus; gec?: boolean }>, ogrenciye: boolean, birlestir: boolean): string[] {
   const bas = ogrenciye ? 'Sevgili öğrencimiz, ' : 'Sayın veli, öğrencinizin ';
   const son = ' Ayrıntı: https://www.biliredu.com';
-  const x = sonuclar.map((s) => ({ ders: (s.hw.subject || 'Ödev').slice(0, 40), tarih: kisaTarih(s.hw.dueDate), durum: s.durum }));
+  const x = sonuclar.map((s) => ({ ders: (s.hw.subject || 'Ödev').slice(0, 40), tarih: kisaTarih(s.hw.dueDate), durum: s.durum, yazi: sonucYazisi(s.durum, s.gec) })); // Aşama 709: geç yapılan ayrıca
   if (!birlestir || x.length === 1)
-    return x.map((o) => `${bas}${o.ders} dersi ${o.tarih ? `${o.tarih} son teslimli ` : ''}ödev${ogrenciye ? 'in' : 'i'} kontrol edildi: ${ODEV_DURUM_SMS[o.durum]}.${son}`.slice(0, 300));
-  const metin = (g: typeof x) => `${bas}ödev sonuçlar${ogrenciye ? 'ın' : 'ı'}: ${g.map((o) => `${o.ders}${o.tarih ? ` ${o.tarih}` : ''}: ${ODEV_DURUM_SMS[o.durum]}`).join('; ')}.${son}`;
+    return x.map((o) => `${bas}${o.ders} dersi ${o.tarih ? `${o.tarih} son teslimli ` : ''}ödev${ogrenciye ? 'in' : 'i'} kontrol edildi: ${o.yazi}.${son}`.slice(0, 300));
+  const metin = (g: typeof x) => `${bas}ödev sonuçlar${ogrenciye ? 'ın' : 'ı'}: ${g.map((o) => `${o.ders}${o.tarih ? ` ${o.tarih}` : ''}: ${o.yazi}`).join('; ')}.${son}`;
   const out: string[] = [];
   let g: typeof x = [];
   for (const o of x) {

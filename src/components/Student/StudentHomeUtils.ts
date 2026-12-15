@@ -1,4 +1,5 @@
 import type { ClassGroup, Etut, Homework, HomeworkSubmission, Student } from '../../types';
+import { kontroldenSonraTeslim, ogrenciTeslimEtti } from '../../lib/odevTeslimZamani'; // Aşama 709
 
 // ============================================================================
 // Öğrenci ana sayfası yardımcıları
@@ -63,12 +64,17 @@ export function odevRozeti(hw: Homework, sub: HomeworkSubmission | undefined, no
   const st = homeworkStateFor(hw, sub, nowMs);
   const cs = sub?.checkStatus;
   if (st === 'excused') return { label: 'İzinli', emoji: '\u{1F4CB}', badgeClass: notr };
+  // Aşama 709: öğretmenin olumsuz işaretinden SONRA teslim etti: öğretmen yeniden bakacak
+  if (kontroldenSonraTeslim(sub) && cs !== 'yapti' && cs !== 'izinli')
+    return { label: 'Teslim Edildi · Kontrol Bekliyor', emoji: '\u{1F4E8}', badgeClass: uyari };
   if (st === 'done') {
-    if (sub?.status === 'late') return { label: 'Gecikmeli Teslim', emoji: '\u26A0\uFE0F', badgeClass: uyari };
+    if (sub?.status === 'late' && ogrenciTeslimEtti(sub)) return { label: 'Gecikmeli Teslim', emoji: '\u26A0\uFE0F', badgeClass: uyari };
     return { label: sub?.status === 'on_time' ? 'Zamanında Teslim Edildi' : 'Tamamlandı', emoji: '\u{1F31F}', badgeClass: iyi };
   }
-  if (cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi' || cs === 'getirmedi') // Aşama 624: getirmedi
-    return { label: cs === 'yapmadi' ? 'Yapılmadı' : cs === 'eksik' ? 'Eksik' : cs === 'getirmedi' ? 'Getirilmedi' : 'Gelmedi', emoji: '\u{1F6A8}', badgeClass: kotu };
+  // Aşama 709 (tek durum sözlüğü): Gelmedi nötr (Ödev kontrolü ve veli sayfasıyla aynı renk)
+  if (cs === 'gelmedi') return { label: 'Gelmedi', emoji: '\u{1F4CB}', badgeClass: notr };
+  if (cs === 'yapmadi' || cs === 'eksik' || cs === 'getirmedi') // Aşama 624: getirmedi
+    return { label: cs === 'yapmadi' ? 'Yapılmadı' : cs === 'eksik' ? 'Eksik' : 'Getirilmedi', emoji: '\u{1F6A8}', badgeClass: kotu };
   if (st === 'overdue') return { label: 'Teslim Edilmedi (Gecikti)', emoji: '\u{1F6A8}', badgeClass: kotu };
   const due = parseLocalDateTime(hw.dueDate);
   if (due && due.getTime() - nowMs <= 48 * 3600000) return { label: 'Yaklaşıyor (Son 48s)', emoji: '\u23F3', badgeClass: uyari };
@@ -79,7 +85,8 @@ export function homeworkStateFor(hw: Homework, sub: HomeworkSubmission | undefin
   const cs = sub?.checkStatus;
   if (cs === 'izinli') return 'excused';
   const negative = cs === 'yapmadi' || cs === 'eksik' || cs === 'gelmedi' || cs === 'getirmedi'; // Aşama 624
-  if (sub && !negative && (cs === 'yapti' || sub.status === 'on_time' || sub.status === 'late')) return 'done';
+  // Aşama 709: "teslim" yalnız öğrencinin gerçek teslimi (öğretmenin açıp işaretini değiştirdiği satır değil)
+  if (sub && !negative && (cs === 'yapti' || ogrenciTeslimEtti(sub))) return 'done';
   const due = parseLocalDateTime(hw.dueDate);
   if (due && due.getTime() < nowMs) return 'overdue';
   return 'open';

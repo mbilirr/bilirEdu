@@ -31,6 +31,7 @@ import { ikiAdimEksik, IKI_ADIM_MESAJ } from './_ikiAdim.js'; // Aşama 294
 import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 379: tek yerde
 import { kisaYoklamaUrl } from './_yoklamaKisa.js'; // Aşama 694
+import { hatirlatmaGerekir } from './_odevKural.js'; // Aşama 709
 // Aşama 75: izin dosyası güvenli yüklenir; eksikse bildirimler eskisi gibi gider
 let policyModCache;
 async function policyMod() {
@@ -595,8 +596,9 @@ async function homeworkPending(hw) {
         .filter((s) => !s.status || s.status === 'active')
         .map((s) => s.id);
   if (!studentIds.length) return [];
-  const subs = await rest(`homework_submissions?select=student_id,status,check_status&homework_id=eq.${encodeURIComponent(hw.id)}`, { token: 'service' });
-  const done = new Set((subs || []).filter((s) => s.status === 'on_time' || s.status === 'late' || s.check_status === 'yapti').map((s) => s.student_id));
+  // Aşama 709 (B14-01): e-posta hatırlatmasıyla aynı kural (api/_odevKural.js)
+  const subs = await rest(`homework_submissions?select=*&homework_id=eq.${encodeURIComponent(hw.id)}`, { token: 'service' });
+  const done = new Set((subs || []).filter((s) => !hatirlatmaGerekir(s)).map((s) => s.student_id));
   return studentIds.filter((id) => !done.has(id));
 }
 

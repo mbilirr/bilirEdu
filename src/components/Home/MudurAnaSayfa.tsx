@@ -394,7 +394,7 @@ export const MudurAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
       const oP = pct1(sP.done, sP.exp);
       const f4 = farkYaz(oW === null ? null : Math.round(oW), oP === null ? null : Math.round(oP), 'puan');
       out.push({
-        k: 'Ödev teslimi',
+        k: 'Ödev yapma', // Aşama 709: Ödev kontrolüyle aynı kural (Yaptı oranı)
         v: oW === null ? '—' : `%${Math.round(oW)}`,
         dizi: Array.from(gW.entries())
           .sort((a, b) => a[0].localeCompare(b[0]))

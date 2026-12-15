@@ -42,5 +42,5 @@ test('odevDurumu: kontrol önce, sonra teslim, sonra tarih', () => {
   assert.equal(odevDurumu({ durum: 'on_time', kontrol: null, son: '2026-12-01' }, '2026-12-05'), 'teslim');
   assert.equal(odevDurumu({ durum: null, kontrol: null, son: '2026-12-08' }, '2026-12-05'), 'bekliyor');
   assert.equal(odevDurumu({ durum: null, kontrol: null, son: '2026-12-01' }, '2026-12-05'), 'yapmadi');
-  assert.equal(odevDurumu({ durum: null, kontrol: 'gelmedi', son: '2026-12-08' }, '2026-12-05'), 'yapmadi');
+  assert.equal(odevDurumu({ durum: null, kontrol: 'gelmedi', son: '2026-12-08' }, '2026-12-05'), 'gelmedi'); // Aşama 709: Gelmedi ayrı (B16-03)
 });

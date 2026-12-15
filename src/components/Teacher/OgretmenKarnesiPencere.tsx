@@ -17,6 +17,7 @@ import { donemAraligi, type Donem360 } from '../../lib/ogrenci360';
 import { etkinlikSay, type EtkinlikSatiri } from '../../lib/ogretmenEtkinlik';
 import { odevTeslimGruplari } from '../../lib/odevTeslim';
 import { tabloYazdir } from '../../lib/tabloYazdir';
+import { ogrenciTeslimEtti } from '../../lib/odevTeslimZamani'; // Aşama 709
 
 const BTN = 'ui-btn ui-btn-sm ui-btn-secondary h-8 w-28 justify-center';
 const DONEMLER: Array<{ value: Donem360; label: string }> = [
@@ -90,7 +91,7 @@ export const OgretmenKarnesiPencere: React.FC<{ teacherId: string; ad: string; o
     const subs = dataService.getSubmissions();
     const g = odevTeslimGruplari(homeworks, subs, dataService.getStudents(), dataService.getClasses(), bas, bit, 'ogretmen').get(teacherId);
     const benimOdev = new Set(homeworks.filter((h) => dataService.homeworkOwner(h).id === teacherId).map((h) => h.id));
-    const bekleyen = subs.filter((s) => benimOdev.has(s.homeworkId) && (s.status === 'on_time' || s.status === 'late') && !s.checkStatus && (s as any).score == null).length;
+    const bekleyen = subs.filter((s) => benimOdev.has(s.homeworkId) && ogrenciTeslimEtti(s) && !s.checkStatus && (s as any).score == null).length;
     return { ...row, teslimBeklenen: g?.exp || 0, teslim: g?.done || 0, bekleyen };
   }, [teacherId, bas, bit, bugun]);
 

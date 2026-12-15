@@ -20,7 +20,8 @@ export interface Ozet360 {
     ders: number; gelmedi: number; gec: number; izinliDers: number; oran: number | null; ozursuzGun: number; izinGun: number;
     serit: Array<{ t: string; d: GunDurum }>; dersler: Array<{ ad: string; kisa: string; gelmedi: number; gec: number; toplam: number }>;
   };
-  odev: null | { verilen: number; teslim: number; gec: number; deg: number; oran: number | null; son: Array<{ b: string; d: string; son: string; durum: string; ton: string }> };
+  // Aşama 709: teslim = "Yaptı" (öğretmen işareti ya da işaretsiz gerçek teslim); eksik / yapmadi ayrı; İzinli oran dışı
+  odev: null | { verilen: number; teslim: number; eksik: number; yapmadi: number; gec: number; deg: number; oran: number | null; son: Array<{ b: string; d: string; son: string; durum: string; ton: string }> };
   etut: null | { toplam: number; geldi: number; gelmedi: number; yaklasan: number; dersler: Array<{ ad: string; n: number }>; son: Array<{ d: string; k: string; t: string; durum: string; ton: string }> };
   plan: null | { haftalar: Array<{ w: string; oran: number }>; ortalama: number | null; sonHafta: number | null };
   soru: null | { toplam: number; gun: number; dersler: Array<{ ad: string; n: number }>; kitap: number };
@@ -88,17 +89,36 @@ export function ozet360(v: any, bugun: string): Ozet360 {
   let odev: Ozet360['odev'] = null;
   if (has('odev')) {
     const liste = dizi(v.odev).filter((h) => !metin(h.v) || metin(h.v) <= bugun); // ileri tarihli (zamanlanmış) ödev henüz verilmedi
-    const teslim = liste.filter((h) => h.st === 'on_time' || h.st === 'late').length;
-    const gec = liste.filter((h) => h.st === 'late').length;
+    // Aşama 709 (B13-02, tek durum sözlüğü): Ödev kontrolüyle aynı kural. Öğretmen işareti (cs) önce; yoksa öğrencinin
+    // gerçek teslimi (ot; sql/709 kurulu değilse eski yol: st). İzinli oranın paydasında yok.
+    const sonuc = (h: any): string => {
+      const cs = metin(h.cs);
+      if (cs) return cs;
+      const teslimEtti = h.ot === undefined ? h.st === 'on_time' || h.st === 'late' : h.ot === true;
+      return teslimEtti ? 'yapti' : '';
+    };
+    const hesapta = liste.filter((h) => sonuc(h) !== 'izinli');
+    const teslim = hesapta.filter((h) => sonuc(h) === 'yapti').length;
+    const eksik = hesapta.filter((h) => sonuc(h) === 'eksik').length;
+    const yapmadi = hesapta.filter((h) => sonuc(h) === 'yapmadi' || sonuc(h) === 'getirmedi').length;
+    const gec = liste.filter((h) => h.st === 'late' && sonuc(h) === 'yapti').length;
     const deg = liste.filter((h) => h.deg === true).length;
-    const oran = yuzde(teslim, liste.length);
-    const durum = (h: any): [string, string] =>
-      h.st === 'on_time' ? ['Teslim', 'text-success-fg'] : h.st === 'late' ? ['Geç teslim', 'text-warning-fg'] : h.st === 'not_submitted' || (metin(h.son) && metin(h.son) < bugun) ? ['Teslim etmedi', 'text-danger-fg'] : ['Bekliyor', 'text-muted'];
+    const oran = yuzde(teslim, hesapta.length);
+    const ISARET: Record<string, [string, string]> = {
+      eksik: ['Eksik', 'text-warning-fg'], yapmadi: ['Yapmadı', 'text-danger-fg'], getirmedi: ['Getirmedi', 'text-danger-fg'],
+      gelmedi: ['Gelmedi', 'text-muted'], izinli: ['İzinli', 'text-muted'],
+    };
+    const durum = (h: any): [string, string] => {
+      const d = sonuc(h);
+      if (ISARET[d]) return ISARET[d];
+      if (d === 'yapti') return h.st === 'late' ? ['Geç yaptı', 'text-warning-fg'] : [metin(h.cs) ? 'Yaptı' : 'Teslim', 'text-success-fg'];
+      return metin(h.son) && metin(h.son) < bugun ? ['Teslim etmedi', 'text-danger-fg'] : ['Bekliyor', 'text-muted'];
+    };
     odev = {
-      verilen: liste.length, teslim, gec, deg, oran,
+      verilen: liste.length, teslim, eksik, yapmadi, gec, deg, oran,
       son: liste.slice(0, 2).map((h) => { const [d, ton] = durum(h); return { b: metin(h.b) || 'Ödev', d: metin(h.d), son: metin(h.son), durum: d, ton }; }),
     };
-    if (oran !== null && liste.length >= 3 && oran < ESIK.odev) dikkat.push(`Ödev teslimi %${oran}`);
+    if (oran !== null && liste.length >= 3 && oran < ESIK.odev) dikkat.push(`Ödev yapma %${oran}`);
   }
 
   // ---- etüt

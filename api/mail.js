@@ -26,6 +26,7 @@ import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 109/379: genel yönetici e-postası tek yerde
 import { istemciIp, robotGecerli } from './_robot.js'; // Aşama 550
 import { kisaKodMu, kisaYoklamaCoz } from './_yoklamaKisa.js'; // Aşama 694
+import { ODEV_DURUMLAR, gecTeslimMi, hatirlatmaGerekir, odevSonucYazisi, odevSonucu } from './_odevKural.js'; // Aşama 709
 // Aşama 75: yardımcı dosyalar (bildirim izinleri, SMS) GÜVENLİ yüklenir. Dosya eksik ya da hatalıysa
 // e-posta sistemi çökmez; izinler varsayılan (eski davranış) kalır, SMS gönderilmez. Hata Vercel günlüğüne yazılır.
 let policyModCache;
@@ -1862,29 +1863,22 @@ async function actionParentAnnounce(caller, body, deadline) {
 // Gerçekten gidenler odev_veli_gonderim'e yazılır (ödev listesindeki "Veliye gitti · N"). Dondurulmuş kurum getCaller'da durur.
 const ODEV_SONUC_EVENT = 'odev-sonuc-veli';
 const ODEV_SONUC_MAX_ODEV = 20;
-const ODEV_DURUMLAR = ['yapti', 'yapmadi', 'eksik', 'getirmedi', 'gelmedi', 'izinli'];
-const ODEV_DURUM_SMS = { yapti: 'YAPILDI', yapmadi: 'YAPILMADI', eksik: 'EKSİK YAPILDI', getirmedi: 'GETİRİLMEDİ', gelmedi: 'ÖĞRENCİ DERSTE YOKTU', izinli: 'İZİNLİ' };
+// Aşama 709: durum listesi, SMS adları ve sonuç kuralı ortak dosyada (api/_odevKural.js; istemcide lib/odevDurum.ts)
 const ODEV_DURUM_AD = { yapti: 'Yaptı', yapmadi: 'Yapmadı', eksik: 'Eksik', getirmedi: 'Getirmedi', gelmedi: 'Gelmedi', izinli: 'İzinli' };
 const AYLAR_KISA = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 function odevKisaTarih(due) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(due || ''));
   return m ? `${Number(m[3])} ${AYLAR_KISA[Number(m[2]) - 1] || ''}`.trim() : '';
 }
-// Kayıttaki sonuç: öğretmen işaretlediyse o; işaret yoksa zamanında / geç teslim "Yaptı" sayılır (Ödev Kontrol ile aynı kural)
-function odevSonucu(sub) {
-  if (!sub) return '';
-  if (sub.check_status && ODEV_DURUMLAR.includes(sub.check_status)) return sub.check_status;
-  return sub.status === 'on_time' || sub.status === 'late' ? 'yapti' : '';
-}
 // SMS metinleri en çok 300 karakter; birleşik gönderimde sığmayan ödevler ikinci SMS'e kalır
 function odevSmsMetinleri(liste, ogrenciye, birlestir) {
   const bas = ogrenciye ? 'Sevgili öğrencimiz, ' : 'Sayın veli, öğrencinizin ';
   const son = ` Ayrıntı: ${MAIN_APP_URL}`;
-  const parca = (x) => `${x.ders}${x.tarih ? ` ${x.tarih}` : ''}: ${ODEV_DURUM_SMS[x.durum]}`;
+  const parca = (x) => `${x.ders}${x.tarih ? ` ${x.tarih}` : ''}: ${odevSonucYazisi(x.durum, x.gec)}`;
   if (!birlestir || liste.length === 1)
     return liste.map((x) => ({
       grup: [x],
-      text: `${bas}${x.ders} dersi ${x.tarih ? `${x.tarih} son teslimli ` : ''}ödev${ogrenciye ? 'in' : 'i'} kontrol edildi: ${ODEV_DURUM_SMS[x.durum]}.${son}`.slice(0, 300),
+      text: `${bas}${x.ders} dersi ${x.tarih ? `${x.tarih} son teslimli ` : ''}ödev${ogrenciye ? 'in' : 'i'} kontrol edildi: ${odevSonucYazisi(x.durum, x.gec)}.${son}`.slice(0, 300),
     }));
   const out = [];
   let grup = [];
@@ -1900,7 +1894,7 @@ function odevSmsMetinleri(liste, ogrenciye, birlestir) {
   return out;
 }
 const odevRefId = (sid, grup) =>
-  `o624:${String(sid).slice(0, 60)}:${crypto.createHash('sha1').update(grup.map((x) => `${x.hw}=${x.durum}`).sort().join(',')).digest('hex').slice(0, 16)}`;
+  `o624:${String(sid).slice(0, 60)}:${crypto.createHash('sha1').update(grup.map((x) => `${x.hw}=${x.durum}${x.gec ? '~gec' : ''}`).sort().join(',')).digest('hex').slice(0, 16)}`; // Aşama 709: geç olmayanın anahtarı aynı kalır
 
 async function actionOdevSonucVeli(caller, body, deadline) {
   const hwIds = uniqIds(arr(body.homeworkIds).map(String)).slice(0, ODEV_SONUC_MAX_ODEV + 1);
@@ -1933,7 +1927,8 @@ async function actionOdevSonucVeli(caller, body, deadline) {
   const subs = new Map();
   for (let i = 0; i < visible.length; i += 100) {
     const part = visible.slice(i, i + 100).map((s) => s.id);
-    const rows = await rest(`homework_submissions?select=homework_id,student_id,status,check_status&homework_id=in.${inList(hwIds)}&student_id=in.${inList(part)}`, { token: 'service' });
+    // Aşama 709: bütün sütunlar (öğrencinin gerçek teslimi: ogrenci_teslim_at ya da içerik; sql/708 kurulu değilse de çalışır)
+    const rows = await rest(`homework_submissions?select=*&homework_id=in.${inList(hwIds)}&student_id=in.${inList(part)}`, { token: 'service' });
     for (const r of rows || []) subs.set(`${r.homework_id}|${r.student_id}`, r);
   }
   const hedefMi = (h, s) => {
@@ -1945,9 +1940,11 @@ async function actionOdevSonucVeli(caller, body, deadline) {
     const l = [];
     for (const h of hws) {
       if (!hedefMi(h, s)) continue;
-      const d = odevSonucu(subs.get(`${h.id}|${s.id}`));
+      const sub = subs.get(`${h.id}|${s.id}`);
+      const d = odevSonucu(sub);
       if (!d || !durumlar.has(d)) continue;
-      l.push({ hw: String(h.id), ders: clean(h.subject).slice(0, 40) || 'Ödev', tarih: odevKisaTarih(h.due_date), baslik: clean(h.title).slice(0, 120), durum: d });
+      const gec = d === 'yapti' && gecTeslimMi(sub); // Aşama 709 (B4-03): veliye "GEÇ YAPILDI"
+      l.push({ hw: String(h.id), ders: clean(h.subject).slice(0, 40) || 'Ödev', tarih: odevKisaTarih(h.due_date), baslik: clean(h.title).slice(0, 120), durum: d, ...(gec ? { gec: true } : {}) });
     }
     if (l.length) sonuclar.set(String(s.id), l);
   }
@@ -1998,7 +1995,7 @@ async function actionOdevSonucVeli(caller, body, deadline) {
             heading: g.length > 1 ? 'Ödev sonuçları' : 'Ödev sonucu',
             greeting: a.role === 'veli' ? `Sayın ${a.ad || 'Veli'},` : `Merhaba ${ogrAd},`,
             intro: a.role === 'veli' ? `${ogrAd} öğrencimizin ödev kontrol sonucu aşağıdadır.` : 'Ödev kontrol sonucun aşağıdadır.',
-            rows: g.map((x) => [`${x.ders}${x.tarih ? ` · ${x.tarih}` : ''}`, `${x.baslik} — ${ODEV_DURUM_AD[x.durum]}`]),
+            rows: g.map((x) => [`${x.ders}${x.tarih ? ` · ${x.tarih}` : ''}`, `${x.baslik} — ${ODEV_DURUM_AD[x.durum]}${x.gec ? ' (geç)' : ''}`]),
             buttonLabel: 'Uygulamayı aç',
             url: MAIN_APP_URL,
             footer: a.role === 'veli'
@@ -6927,13 +6924,14 @@ async function actionReminders(req, deadline) {
     try {
       const students = await homeworkStudents(hw, 'service');
       if (!students.length) continue;
+      // Aşama 709 (B14-01): tek kural (api/_odevKural.js): gerçek teslim, "Yaptı" ve "İzinli" hatırlatma almaz; boş teslim alır
       const subs = await rest(
-        `homework_submissions?select=student_id,status,check_status&homework_id=eq.${encodeURIComponent(hw.id)}`,
+        `homework_submissions?select=*&homework_id=eq.${encodeURIComponent(hw.id)}`,
         { token: 'service' },
       );
       const done = new Set(
         (subs || [])
-          .filter((s) => s.status === 'on_time' || s.status === 'late' || s.check_status === 'yapti')
+          .filter((s) => !hatirlatmaGerekir(s))
           .map((s) => s.student_id),
       );
       const pending = students.filter((s) => !done.has(s.id));

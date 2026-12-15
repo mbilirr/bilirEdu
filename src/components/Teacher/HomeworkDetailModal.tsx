@@ -17,6 +17,7 @@ import { HomeworkResourceViewer } from '../Common/HomeworkResourceViewer';
 import { dataService } from '../../services/dataService';
 import { basariBildir } from '../../lib/bildirim'; // Aşama 353
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
+import { ODEV_DURUM, ODEV_DURUM_SIRASI, odevOzeti, teslimAnahtari } from '../../lib/odevDurum'; // Aşama 709
 
 interface HomeworkDetailModalProps {
   isOpen: boolean;
@@ -44,17 +45,14 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
     .filter(Boolean);
 
   // Assigned students count
-  const assignedCount = students.filter((s) => dataService.isHomeworkForStudent(homework, s)).length;
+  const hedefOgrenciler = students.filter((s) => dataService.isHomeworkForStudent(homework, s));
+  const assignedCount = hedefOgrenciler.length;
 
-  // Submissions for this homework
-  const hwSubmissions = submissions.filter((s) => s.homeworkId === homework.id);
-  const yaptiCount = hwSubmissions.filter(
-    (s) => s.checkStatus === 'yapti' || s.status === 'on_time' || s.status === 'late'
-  ).length;
-  const yapmadiCount = hwSubmissions.filter(
-    (s) => s.checkStatus === 'yapmadi' || s.checkStatus === 'getirmedi' || s.status === 'not_submitted' // Aşama 624: getirmedi yapmadı sayılır
-  ).length;
-  const eksikCount = hwSubmissions.filter((s) => s.checkStatus === 'eksik').length;
+  // Aşama 709 (B8-01, B8-02, B8-07): sayılar Ödev kontrolüyle aynı kuraldan (tek durum sözlüğü) ve yalnız hedef
+  // öğrencilerden; her durum yazıyla. Eskiden üçüncü ayrı kural vardı (bir öğrenci iki yerde sayılabiliyordu).
+  const harita = new Map<string, HomeworkSubmission>();
+  for (const s of submissions) if (s.homeworkId === homework.id) harita.set(teslimAnahtari(s.homeworkId, s.studentId), s);
+  const ozet = odevOzeti(homework.id, hedefOgrenciler, harita);
 
   const dueDateFormatted = new Date(homework.dueDate).toLocaleDateString('tr-TR', {
     day: 'numeric',
@@ -254,7 +252,7 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                   {isOverdue ? 'Süre Doldu' : 'Aktif Ödev'}
                 </p>
                 <p className="text-2xs text-muted">
-                  {hwSubmissions.length} Öğrenci İşlendi
+                  {ozet.isaretli} / {assignedCount} öğrenci işaretli
                 </p>
               </div>
 
@@ -263,11 +261,14 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                   <Award className="w-3 h-3 text-brand-fg" />
                   <span>Ödev Kontrol Sonucu</span>
                 </span>
-                <div className="flex items-center space-x-2 text-xs font-semibold mt-0.5">
-                  <span className="text-success-fg font-bold">✅ {yaptiCount}</span>
-                  <span className="text-danger-fg font-bold">❌ {yapmadiCount}</span>
-                  <span className="text-warning-fg font-bold">⚠️ {eksikCount}</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold mt-0.5">
+                  {ODEV_DURUM_SIRASI.filter((d) => ozet.sayilar[d] > 0 || d === 'yapti' || d === 'yapmadi').map((d) => (
+                    <span key={d} className={`font-bold ${ODEV_DURUM[d].yazi}`}>
+                      {ODEV_DURUM[d].ad} {ozet.sayilar[d]}
+                    </span>
+                  ))}
                 </div>
+                {ozet.oran !== null && <p className="text-2xs text-muted mt-0.5">Yapma oranı %{ozet.oran}{ozet.gec > 0 ? ` · ${ozet.gec} geç teslim` : ''}</p>}
               </div>
             </div>
 

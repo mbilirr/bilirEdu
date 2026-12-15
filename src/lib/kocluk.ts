@@ -924,17 +924,20 @@ export function soruSerisi(gunler: DosyaSoruGunu[], bugun: string, gun = 28): Do
   return l;
 }
 
-export type OdevDurumu = 'yapti' | 'eksik' | 'yapmadi' | 'bekliyor' | 'teslim' | 'izinli';
+// Aşama 709 (B16-03): Gelmedi ve Getirmedi ayrı (Ödev kontrolü, veli sayfası ve öğrenci rozetiyle aynı sözlük)
+export type OdevDurumu = 'yapti' | 'eksik' | 'yapmadi' | 'getirmedi' | 'gelmedi' | 'bekliyor' | 'teslim' | 'izinli';
 /** Ödevin öğrenci için durumu: öğretmen kontrolü önce, sonra teslim; son tarih geçmeden teslim yoksa bekliyor */
 export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'>, bugun: string): OdevDurumu {
   if (o.kontrol === 'yapti') return 'yapti';
   if (o.kontrol === 'eksik') return 'eksik';
   if (o.kontrol === 'izinli') return 'izinli';
-  if (o.kontrol === 'yapmadi' || o.kontrol === 'gelmedi' || o.kontrol === 'getirmedi') return 'yapmadi'; // Aşama 624: getirmedi
+  if (o.kontrol === 'yapmadi') return 'yapmadi';
+  if (o.kontrol === 'getirmedi') return 'getirmedi';
+  if (o.kontrol === 'gelmedi') return 'gelmedi';
   if (o.durum === 'on_time' || o.durum === 'late') return 'teslim';
   return o.son >= bugun ? 'bekliyor' : 'yapmadi';
 }
-export const ODEV_DURUM_ADI: Record<OdevDurumu, string> = { yapti: 'Yaptı', eksik: 'Eksik', yapmadi: 'Yapmadı', bekliyor: 'Bekliyor', teslim: 'Teslim etti', izinli: 'İzinli' };
+export const ODEV_DURUM_ADI: Record<OdevDurumu, string> = { yapti: 'Yaptı', eksik: 'Eksik', yapmadi: 'Yapmadı', getirmedi: 'Getirmedi', gelmedi: 'Gelmedi', bekliyor: 'Bekliyor', teslim: 'Teslim etti', izinli: 'İzinli' };
 
 export const YOKLAMA_ADI: Record<string, string> = { present: 'Geldi', absent: 'Gelmedi', late: 'Geç geldi', excused: 'İzinli' };
 

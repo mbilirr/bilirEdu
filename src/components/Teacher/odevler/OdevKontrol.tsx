@@ -13,7 +13,7 @@ import { normalizeSubject } from '../../../lib/subjects';
 import { profilResmi } from '../../../lib/profilResmi';
 import { usePagedList, ShowMoreBar } from '../../../lib/listPaging';
 import { bildir } from '../../../lib/bildirim';
-import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, odevDizini, odevOgrencileri, odevSinifIdleriHizli, odevSinifOzetleriHizli, sinifOzetleri, teslimAnahtari, teslimDizini } from '../../../lib/odevDurum';
+import { ODEV_DURUM, ODEV_DURUM_SIRASI, durumSayilari, kayitliSonuc, odevDizini, odevOgrencileri, odevSinifIdleriHizli, odevSinifOzetleriHizli, sinifOzetleri, teslimAnahtari, teslimDizini } from '../../../lib/odevDurum';
 import { VeliyeGonder } from './VeliyeGonder';
 import { useOdevBaglam } from './useOdevYonetimi';
 import { kontroldenSonraTeslim } from '../../../lib/odevTeslimZamani'; // Aşama 708
@@ -123,9 +123,7 @@ function OdevKontrolIcerik() {
   const ogrSayfa = usePagedList(listedekiler, `${acik?.id || ''}|${etkinSekme}|${ogrArama}`);
   const sinifAdi = useMemo(() => new Map(classes.map((c) => [c.id, c.name] as const)), [classes]);
   const durumOf = (hwId: string, sid: string) => {
-    const sub = teslimler.get(teslimAnahtari(hwId, sid));
-    if (!sub) return '';
-    return sub.checkStatus || (sub.status === 'on_time' || sub.status === 'late' ? 'yapti' : '');
+    return kayitliSonuc(teslimler.get(teslimAnahtari(hwId, sid))); // Aşama 709: tek kural (sayaçlarla aynı)
   };
 
   if (homeworks.length === 0) {

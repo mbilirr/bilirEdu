@@ -23,6 +23,7 @@ import { ayAdi as veliAyAdi, aySonunaGun, veliGorunumIste } from '../../../lib/v
 import { saatYazi, type Toplanti } from '../../../lib/veliRandevu'; // Aşama 412
 import { veliToplantilar } from '../../../services/veliIletisimService'; // Aşama 412
 import { useTabloSurumu } from '../../../lib/tabloSurumu'; // Aşama 412
+import { ogrenciTeslimEtti } from '../../../lib/odevTeslimZamani'; // Aşama 709
 
 const VELI_RANDEVU_TABLOLARI = ['veli_randevu'] as const;
 
@@ -228,7 +229,7 @@ export function useOgretmenAnaSayfa({
       let isaretsiz = 0;
       for (const id of ids) {
         const s = subBy.get(`${h.id}|${id}`);
-        const verdi = s?.status === 'on_time' || s?.status === 'late';
+        const verdi = ogrenciTeslimEtti(s); // Aşama 709: öğretmenin açtığı satır teslim sayılmaz
         if (verdi) teslimTum++;
         if (s?.checkStatus) kontrol++;
         else if (verdi) teslim++;
@@ -272,7 +273,7 @@ export function useOgretmenAnaSayfa({
     return submissions
       .filter(
         (s) =>
-          (s.status === 'on_time' || s.status === 'late') &&
+          ogrenciTeslimEtti(s) && // Aşama 709
           benim.has(s.homeworkId) &&
           ogrIds.has(s.studentId) &&
           new Date(s.submittedAt || 0).getTime() >= sinir,
@@ -773,7 +774,7 @@ export function useOgretmenAnaSayfa({
     if (can.odev) {
       const hw = new Map(benimOdev.map((h) => [h.id, h] as const));
       for (const x of submissions) {
-        if (x.status !== 'on_time' && x.status !== 'late') continue;
+        if (!ogrenciTeslimEtti(x)) continue; // Aşama 709
         const h = hw.get(x.homeworkId);
         const o = ogrById.get(x.studentId);
         const t = new Date(x.submittedAt || 0).getTime();

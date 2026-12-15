@@ -236,12 +236,12 @@ export const KurumRaporu: React.FC<Props> = ({ open, onClose, ilkBolum = 'yoklam
       };
     }
     return {
-      baslik: `Ödev teslim oranı (${odevBy === 'sinif' ? 'sınıfa' : 'öğretmene'} göre)`,
+      baslik: `Ödev yapma oranı (${odevBy === 'sinif' ? 'sınıfa' : 'öğretmene'} göre)`,
       alt: `Teslim tarihi ${aralikYazi}`,
       yatay: false,
       tablo: {
-        head: [odevBy === 'sinif' ? 'Sınıf' : 'Öğretmen', 'Ödev', 'Beklenen', 'Teslim', 'Oran %'],
-        rows: odevSatirlar.map((r) => [r.ad, r.odev, r.exp, r.done, r.oran]),
+        head: [odevBy === 'sinif' ? 'Sınıf' : 'Öğretmen', 'Ödev', 'Beklenen', 'Yaptı', 'Eksik', 'Oran %'], // Aşama 709
+        rows: odevSatirlar.map((r) => [r.ad, r.odev, r.exp, r.done, r.eksik, r.oran]),
         sayiDan: 1,
       },
     };
@@ -471,9 +471,9 @@ export const KurumRaporu: React.FC<Props> = ({ open, onClose, ilkBolum = 'yoklam
               <p className="text-xs text-muted">Bu aralıkta teslim tarihi olan ödev yok.</p>
             ) : (
               <RaporTablo
-                head={[odevBy === 'sinif' ? 'Sınıf' : 'Öğretmen', 'Ödev', 'Beklenen', 'Teslim', 'Oran %']}
+                head={[odevBy === 'sinif' ? 'Sınıf' : 'Öğretmen', 'Ödev', 'Beklenen', 'Yaptı', 'Eksik', 'Oran %']}
                 sayiDan={1}
-                rows={odevSatirlar.map((r) => [r.ad, r.odev, r.exp, r.done, r.oran])}
+                rows={odevSatirlar.map((r) => [r.ad, r.odev, r.exp, r.done, r.eksik, r.oran])}
               />
             )}
           </>

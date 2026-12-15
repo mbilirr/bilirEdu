@@ -26,7 +26,11 @@ const students = [st('a1', '7A', 'Ayşe'), st('a2', '7A', 'Burak'), st('b1', '7B
 test('getirmedi durum sırasında ve kayıtlı sonuç kuralı (teslim = yaptı, işaret önce)', () => {
   assert.deepEqual(ODEV_DURUM_SIRASI, ['yapti', 'yapmadi', 'eksik', 'getirmedi', 'gelmedi', 'izinli']);
   assert.equal(kayitliSonuc(undefined), '');
-  assert.equal(kayitliSonuc(sub('h', 's', { status: 'on_time' })), 'yapti');
+  assert.equal(kayitliSonuc(sub('h', 's', { status: 'on_time', notes: 'yaptım' })), 'yapti');
+  // Aşama 709: boş teslim ve öğretmenin açtığı satır (işareti kalkmış) sayılmaz
+  assert.equal(kayitliSonuc(sub('h', 's', { status: 'on_time' })), '');
+  assert.equal(kayitliSonuc(sub('h', 's', { status: 'on_time', notes: 'Ödev tamamlandı' })), '');
+  assert.equal(kayitliSonuc(sub('h', 's', { status: 'on_time', ogrenciTeslimAt: null, notes: 'yaptım' })), '');
   assert.equal(kayitliSonuc(sub('h', 's', { status: 'late', checkStatus: 'eksik' })), 'eksik');
   assert.equal(kayitliSonuc(sub('h', 's', { checkStatus: 'getirmedi' })), 'getirmedi');
   assert.equal(kayitliSonuc(sub('h', 's')), '');
@@ -37,7 +41,7 @@ test('çok sınıflı ödev: bütün sınıflar tek listede, sınıf sırasıyla
   assert.deepEqual(odevSinifIdleri(h, students).sort(), ['7A', '7B']);
   const ogr = odevOgrencileri(h, students, classes);
   assert.deepEqual(ogr.map((s) => s.id), ['a1', 'a2', 'b1', 'b2']);
-  const harita = teslimHaritasi([sub('h1', 'a1', { checkStatus: 'yapti' }), sub('h1', 'a2', { checkStatus: 'getirmedi' }), sub('h1', 'b1', { status: 'on_time' })]);
+  const harita = teslimHaritasi([sub('h1', 'a1', { checkStatus: 'yapti' }), sub('h1', 'a2', { checkStatus: 'getirmedi' }), sub('h1', 'b1', { status: 'on_time', notes: 'yaptım' })]);
   assert.deepEqual(
     sinifOzetleri(h, ogr, harita, classes).map((s) => [s.ad, s.isaretli, s.toplam]),
     [['7/A', 2, 2], ['7/B', 1, 2]]

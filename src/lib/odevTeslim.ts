@@ -1,5 +1,6 @@
 import type { ClassGroup, Homework, HomeworkSubmission, Student } from '../types';
 import { dataService } from '../services/dataService';
+import { kayitliSonuc } from './odevDurum';
 
 // ============================================================================
 // Aşama 246: ÖDEV TESLİM HESABI — tek yer.
@@ -12,6 +13,8 @@ export interface OdevTeslimGrup {
   odev: number;
   exp: number;
   done: number;
+  /** Aşama 709: "Eksik" işaretliler ayrı (oran yalnız Yaptı'dan) */
+  eksik: number;
 }
 
 /**
@@ -33,11 +36,20 @@ export function odevTeslimGruplari(
     classOf.set(s.id, s.classId);
     size.set(s.classId, (size.get(s.classId) || 0) + 1);
   }
+  // Aşama 709 (B16-01, tek durum sözlüğü): Ödev kontrolüyle aynı kural (kayitliSonuc): öğretmen işareti varsa o,
+  // yoksa öğrencinin gerçek teslimi. Yaptı oranı yalnız "Yaptı"dan; Eksik ayrı; İzinli beklenen sayısından düşer.
+  // Eskiden yalnız teslim durumuna bakılıyordu ("Eksik" ve Yaptı→Yapmadı düzeltilenler teslim sayılıyordu).
   const done = new Map<string, number>();
+  const eksik = new Map<string, number>();
+  const izin = new Map<string, number>();
+  const ekle = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) || 0) + 1);
   for (const s of submissions) {
-    if (s.status !== 'on_time' && s.status !== 'late') continue;
+    const d = kayitliSonuc(s);
+    if (!d) continue;
     const k = `${s.homeworkId}|${classOf.get(s.studentId) || ''}`;
-    done.set(k, (done.get(k) || 0) + 1);
+    if (d === 'yapti') ekle(done, k);
+    else if (d === 'eksik') ekle(eksik, k);
+    else if (d === 'izinli') ekle(izin, k);
   }
   const grp = new Map<string, OdevTeslimGrup>();
   const cName = new Map(classes.map((c) => [c.id, c.name] as const));
@@ -60,10 +72,13 @@ export function odevTeslimGruplari(
       const key = by === 'sinif' ? c : by === 'ogretmen' ? o!.id : d;
       const ad = by === 'sinif' ? cName.get(c) || '' : by === 'ogretmen' ? o!.name : d;
       if (!ad) return;
-      const g = grp.get(key) || { ad, odev: 0, exp: 0, done: 0 };
+      const g = grp.get(key) || { ad, odev: 0, exp: 0, done: 0, eksik: 0 };
+      const k = `${h.id}|${c}`;
+      const beklenen = Math.max(0, exp - (izin.get(k) || 0));
       g.odev++;
-      g.exp += exp;
-      g.done += Math.min(exp, done.get(`${h.id}|${c}`) || 0);
+      g.exp += beklenen;
+      g.done += Math.min(beklenen, done.get(k) || 0);
+      g.eksik += Math.min(beklenen, eksik.get(k) || 0);
       grp.set(key, g);
     });
   }

@@ -66,7 +66,9 @@ export const DosyaKutulari: React.FC<{ d: KoclukDosya; onSekme: (s: DosyaSekme) 
   const onceki = son ? d.denemeler.slice(d.denemeler.indexOf(son) + 1).find((x) => x.net != null) || null : null;
   const fark = son && onceki && son.net != null && onceki.net != null ? Math.round((son.net - onceki.net) * 100) / 100 : null;
   const odevler = d.odevler.map((o) => odevDurumu(o, d.bugun));
-  const yapmadi = odevler.filter((x) => x === 'yapmadi' || x === 'eksik').length;
+  // Aşama 709 (B16-03): "yapmadı" ve "eksik" ayrı sayılır (Gelmedi derse gelmeme, ödev sonucu sayılmaz)
+  const yapmadi = odevler.filter((x) => x === 'yapmadi' || x === 'getirmedi').length;
+  const eksik = odevler.filter((x) => x === 'eksik').length;
   const bekliyor = odevler.filter((x) => x === 'bekliyor').length;
   const gelmedi = d.devam?.son30.gelmedi ?? 0;
   const kutular: React.ReactNode[] = [];
@@ -87,8 +89,9 @@ export const DosyaKutulari: React.FC<{ d: KoclukDosya; onSekme: (s: DosyaSekme) 
     );
   if (d.odev_acik)
     kutular.push(
-      <Kutu key="odev" ton={yapmadi ? 'warning' : 'success'} Ikon={ClipboardList} e="Ödevler"
-        deger={yapmadi ? `${yapmadi} eksik` : d.odevler.length ? 'Tamam' : '—'} alt={`${bekliyor} bekliyor · son 30 gün`} onClick={() => onSekme('odev')} />,
+      <Kutu key="odev" ton={yapmadi || eksik ? 'warning' : 'success'} Ikon={ClipboardList} e="Ödevler"
+        deger={yapmadi ? `${yapmadi} yapmadı` : eksik ? `${eksik} eksik` : d.odevler.length ? 'Tamam' : '—'}
+        alt={`${yapmadi && eksik ? `${eksik} eksik · ` : ''}${bekliyor} bekliyor · son 30 gün`} onClick={() => onSekme('odev')} />,
     );
   if (d.devam_acik && d.devam)
     kutular.push(
@@ -305,7 +308,7 @@ export const DenemeSekmesi: React.FC<{ d: KoclukDosya }> = ({ d }) => {
 };
 
 // ---------------------------------------------------------------- Ödev ve etüt
-const ODEV_TON: Record<OdevDurumu, string> = { yapti: 'ui-chip-success', teslim: 'ui-chip-info', bekliyor: 'ui-chip-neutral', eksik: 'ui-chip-warning', yapmadi: 'ui-chip-danger', izinli: 'ui-chip-neutral' };
+const ODEV_TON: Record<OdevDurumu, string> = { yapti: 'ui-chip-success', teslim: 'ui-chip-info', bekliyor: 'ui-chip-neutral', eksik: 'ui-chip-warning', yapmadi: 'ui-chip-danger', getirmedi: 'ui-chip-danger', gelmedi: 'ui-chip-neutral', izinli: 'ui-chip-neutral' };
 const ETUT_TON: Record<string, string> = { present: 'ui-chip-success', absent: 'ui-chip-danger', late: 'ui-chip-warning', excused: 'ui-chip-neutral' };
 
 export const OdevEtutSekmesi: React.FC<{ d: KoclukDosya }> = ({ d }) => (

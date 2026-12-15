@@ -163,11 +163,13 @@ export function gunlukHedef(ymd, hedefler) {
 // ----------------------------------------------------------------------------- özet
 const ODEV_SIRA = { bad: 0, n: 1, warn: 2, ok: 3 };
 // Aşama 625: öğretmenin kontrol sonucu (check_status) teslim durumundan önce gelir; ekrandaki etiketlerle aynı
-const ODEV_KONTROL = { yapmadi: ['bad', 'Yapmadı'], getirmedi: ['bad', 'Getirmedi'], eksik: ['warn', 'Eksik'], gelmedi: ['warn', 'Gelmedi'], izinli: ['n', 'İzinli'] };
+// Aşama 709 (tek durum sözlüğü, B15-01/03): renkler ve adlar Ödev kontrolüyle aynı (src/lib/odevDurum.ts ODEV_DURUM);
+// Gelmedi nötr (derse gelmeme ödev sonucu değildir); geç yapılan ödev SMS'teki "GEÇ YAPILDI" ile aynı: "Geç yaptı"
+const ODEV_KONTROL = { yapmadi: ['bad', 'Yapmadı'], getirmedi: ['bad', 'Getirmedi'], eksik: ['warn', 'Eksik'], gelmedi: ['n', 'Gelmedi'], izinli: ['n', 'İzinli'] };
 function odevDurum(o, bugun) {
   const k = ODEV_KONTROL[o.kontrol];
   if (k) return { cls: k[0], yazi: k[1] };
-  if (o.kontrol === 'yapti') return o.teslim === 'late' ? { cls: 'warn', yazi: 'Geç teslim' } : { cls: 'ok', yazi: 'Yaptı' };
+  if (o.kontrol === 'yapti') return o.teslim === 'late' ? { cls: 'warn', yazi: 'Geç yaptı' } : { cls: 'ok', yazi: 'Yaptı' };
   if (o.teslim === 'on_time') return { cls: 'ok', yazi: 'Teslim' };
   if (o.teslim === 'late') return { cls: 'warn', yazi: 'Geç teslim' };
   if (o.teslim === 'not_submitted') return { cls: 'bad', yazi: 'Teslim etmedi' };

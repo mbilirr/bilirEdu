@@ -19,5 +19,6 @@ test('öğretmen işareti rozete yansır', () => {
   assert.equal(odevRozeti(hw('2026-12-10'), sub({ status: 'on_time', checkStatus: 'izinli' }), now).label, 'İzinli');
   assert.equal(odevRozeti(hw('2026-12-10'), sub({ status: 'on_time', checkStatus: 'yapmadi' }), now).label, 'Yapılmadı');
   assert.equal(odevRozeti(hw('2026-12-10'), sub({ checkStatus: 'yapti' }), now).label, 'Tamamlandı');
-  assert.equal(odevRozeti(hw('2026-12-10'), sub({ status: 'late' }), now).label, 'Gecikmeli Teslim');
+  assert.equal(odevRozeti(hw('2026-12-10'), sub({ status: 'late', notes: 'yaptım' }), now).label, 'Gecikmeli Teslim');
+  assert.equal(odevRozeti(hw('2026-12-10'), sub({ status: 'late' }), now).label, 'Teslim Edilmedi (Gecikti)'); // Aşama 709: boş teslim sayılmaz
 });

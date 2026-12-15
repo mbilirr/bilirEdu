@@ -8,6 +8,7 @@ import { submissionHasContent } from '../SubmissionViewModal';
 import { normalizeSubject } from '../../../lib/subjects';
 import { MINE } from './ortak';
 import { useOdevBaglam } from './useOdevYonetimi';
+import { ODEV_DURUM, gecTeslimMi, kayitliSonuc, odevOzeti, teslimAnahtari } from '../../../lib/odevDurum';
 
 export function TumOdevler() {
   const { homeworks, classes, activeTab, focusHomeworkInTracker, expandedHwId, setExpandedHwId, setHomeworkToDelete, setViewingSubmissionKey, hwSearchQuery, setHwSearchQuery, hwFilterSubject, setHwFilterSubject, hwFilterClassId, setHwFilterClassId, seesOthers, hwFilterTeacher, setHwFilterTeacher, setActiveViewingHomework, formatDueDateTurkish, handleDownloadHomeworkDoc, canGive, openHomeworkForm, handleOpenEditResources, submissionsByHw, studentsForHw, ownerOptions, allTabHomeworks, pagedAllHw, visibleAllHw } = useOdevBaglam();
@@ -174,6 +175,9 @@ export function TumOdevler() {
 
                   const hwStudents = studentsForHw(hw);
                   const assignedCount = hwStudents.length;
+                  // Aşama 709 (B2-01): sayılar Ödev kontrolüyle aynı kuraldan ve yalnız hedef öğrencilerden; İzinli paydada yok
+                  const hwHarita = new Map(hwSubmissions.map((x) => [teslimAnahtari(x.homeworkId, x.studentId), x] as const));
+                  const ozet = odevOzeti(hw.id, hwStudents, hwHarita);
 
                   const isOverdue = new Date() > new Date(hw.dueDate);
                   const targetClassNames = (hw.targetClassIds || [])
@@ -217,7 +221,7 @@ export function TumOdevler() {
                       }
                       title={hw.title}
                       meta={`${classText} · ${whoText}${hw.description ? ` · ${hw.description}` : ''}`}
-                      stats={<StripProgress label="Teslim" value={hwSubmissions.length} total={assignedCount} />}
+                      stats={<StripProgress label="Yaptı" value={ozet.yapti} total={ozet.hedef - ozet.sayilar.izinli} />}
                       actions={
                         <>
                           <StripAction label="Kontrol Et" tone="success" onClick={() => focusHomeworkInTracker(hw)}>
@@ -306,32 +310,30 @@ export function TumOdevler() {
 
                         <div className="min-w-0">
                           <h4 className="text-xs font-bold uppercase tracking-wide text-muted mb-1.5">
-                            Öğrenci Teslim Listesi ({hwSubmissions.length}/{assignedCount})
+                            Öğrenci Sonuçları ({ozet.isaretli}/{assignedCount} işaretli)
                           </h4>
                           <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
                             {hwStudents.length === 0 && <p className="text-xs text-muted">Bu ödeve atanmış öğrenci yok.</p>}
                             {hwStudents.map((student) => {
-                              const sub = hwSubmissions.find((s) => s.studentId === student.id);
+                              const sub = hwHarita.get(teslimAnahtari(hw.id, student.id));
+                              // Aşama 709 (B2-02): satır rengi ve yazısı tek kuraldan: öğretmen işareti, yoksa öğrencinin
+                              // gerçek teslimi, yoksa süreye göre "Bekleniyor" / "Teslim edilmedi"
+                              const d = kayitliSonuc(sub);
+                              const yazi = d
+                                ? `${!sub?.checkStatus ? 'Teslim etti' : ODEV_DURUM[d].ad}${gecTeslimMi(sub) ? ' · Geç' : ''}`
+                                : isOverdue
+                                  ? 'Teslim edilmedi'
+                                  : 'Bekleniyor';
                               return (
                                 <div
                                   key={student.id}
                                   className={`flex items-center justify-between p-2 rounded-xl text-xs border ${
-                                    sub
-                                      ? 'bg-success-soft/60 border-success/30 text-success-fg'
-                                      : 'bg-surface-2 border-line text-muted'
+                                    d ? ODEV_DURUM[d].secili : 'bg-surface-2 border-line text-muted'
                                   }`}
                                 >
                                   <span className="font-semibold truncate">{student.name}</span>
                                   <span className="flex items-center gap-2 shrink-0">
-                                    <span className="text-xs font-bold">
-                                      {sub
-                                        ? sub.status === 'late'
-                                          ? '⚠️ Geç Teslim'
-                                          : sub.status === 'not_submitted'
-                                            ? 'Teslim Edilmedi'
-                                            : '✓ Teslim Edildi'
-                                        : 'Teslim Edilmedi'}
-                                    </span>
+                                    <span className="text-xs font-bold">{yazi}</span>
                                     {sub && submissionHasContent(sub) && (
                                       <button
                                         type="button"

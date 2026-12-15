@@ -175,7 +175,7 @@ test('veli ödev kontrol sonucu', () => {
   assert.equal(o.bu.odev.sorunlu, 2);
   assert.deepEqual(o.bu.odev.satirlar.map((x: any) => x.yazi), ['Yapmadı', 'Getirmedi', 'İzinli']); // var olan sıra: kötü › nötr › uyarı › iyi
   const tum = (veri.odev as any[]).map((x) => v.ozetHesapla({ ...veri, odev: [x] }, SIMDI).bu.odev.satirlar[0].yazi);
-  assert.deepEqual(tum, ['Yapmadı', 'Getirmedi', 'Eksik', 'Yaptı', 'Geç teslim', 'İzinli', 'Gelmedi']);
+  assert.deepEqual(tum, ['Yapmadı', 'Getirmedi', 'Eksik', 'Yaptı', 'Geç yaptı', 'İzinli', 'Gelmedi']); // Aşama 709: geç yapılan SMS'le aynı ad
   const html = v.veliSayfasi(veri, SIMDI);
   assert.ok(html.includes('Yapmadı'));
   assert.ok(html.includes('2 ödev tamamlanmadı'));

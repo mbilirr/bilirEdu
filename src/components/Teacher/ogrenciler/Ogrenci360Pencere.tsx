@@ -136,16 +136,17 @@ const Kartlar: React.FC<{ o: Ozet360; donemYazi: string }> = ({ o, donemYazi }) 
     )}
 
     {o.odev && (
-      <Kart baslik="Ödev" icon={NotebookPen} ek={donemYazi} alt={<span>Değerlendirilen {o.odev.deg}</span>}>
+      <Kart baslik="Ödev" icon={NotebookPen} ek={donemYazi} alt={<span>Değerlendirilen {o.odev.deg}{o.odev.gec ? ` · Geç ${o.odev.gec}` : ''}</span>}>
         {o.odev.verilen === 0 ? (
           <Bos yazi="Bu dönemde ödev yok." />
         ) : (
           <>
-            <Buyuk v={`%${o.odev.oran}`} e="teslim" ton={(o.odev.oran ?? 100) < 50 ? 'text-warning-fg' : undefined} />
+            <Buyuk v={`%${o.odev.oran}`} e="yaptı" ton={(o.odev.oran ?? 100) < 50 ? 'text-warning-fg' : undefined} />
+            {/* Aşama 709: Yaptı / Eksik ayrı (Ödev kontrolüyle aynı); geç sayısı kartın alt satırında */}
             <div className="grid grid-cols-3 gap-1.5">
               <Kutu n={o.odev.verilen} e="Verilen" />
-              <Kutu n={o.odev.teslim} e="Teslim" />
-              <Kutu n={o.odev.gec} e="Geç" ton={o.odev.gec ? 'text-warning-fg' : undefined} />
+              <Kutu n={o.odev.teslim} e="Yaptı" />
+              <Kutu n={o.odev.eksik} e="Eksik" ton={o.odev.eksik ? 'text-warning-fg' : undefined} />
             </div>
           </>
         )}
@@ -305,7 +306,7 @@ const BaskiSayfa: React.FC<{ o: Ozet360; zaman: string }> = ({ o, zaman }) => (
       )}
       {o.odev && (
         <div className="p-kart"><h2>Ödev</h2>
-          <PS a="Verilen" b={o.odev.verilen} /><PS a="Teslim" b={o.odev.teslim} /><PS a="Geç" b={o.odev.gec} /><PS a="Teslim oranı" b={o.odev.oran === null ? '—' : `%${o.odev.oran}`} />
+          <PS a="Verilen" b={o.odev.verilen} /><PS a="Yaptı" b={o.odev.teslim} /><PS a="Eksik" b={o.odev.eksik} /><PS a="Yapmadı" b={o.odev.yapmadi} /><PS a="Geç" b={o.odev.gec} /><PS a="Yapma oranı" b={o.odev.oran === null ? '—' : `%${o.odev.oran}`} />
         </div>
       )}
       {o.plan && (
