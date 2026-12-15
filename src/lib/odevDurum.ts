@@ -4,6 +4,7 @@
 // ============================================================================
 import type { ClassGroup, Homework, HomeworkCheckStatus, HomeworkSubmission, Student } from '../types';
 import { ogrenciTeslimEtti } from './odevTeslimZamani';
+import { odevHedefIdleri } from '../services/satirDonusumleri'; // Aşama 710
 
 export const ODEV_DURUM_SIRASI: HomeworkCheckStatus[] = ['yapti', 'yapmadi', 'eksik', 'getirmedi', 'gelmedi', 'izinli'];
 
@@ -83,8 +84,9 @@ export function teslimHaritasi(submissions: HomeworkSubmission[]): Map<string, H
 
 /** Ödevin verildiği sınıflar (kişiye özel ödevde öğrencilerin sınıfları) */
 export function odevSinifIdleri(hw: Homework, students: Student[]): string[] {
-  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length) {
-    const ids = new Set(hw.assignedTo);
+  const hedef = odevHedefIdleri(hw); // Aşama 710: dondurulmuş liste ya da seçili öğrenciler
+  if (hedef) {
+    const ids = new Set(hedef);
     return Array.from(new Set(students.filter((s) => ids.has(s.id)).map((s) => s.classId).filter(Boolean)));
   }
   const t = (hw.targetClassIds || []).filter(Boolean);
@@ -100,8 +102,9 @@ const trKarsilastir = new Intl.Collator('tr').compare;
 /** Ödevin öğrencileri (sınıf sırası, sonra ad) */
 export function odevOgrencileri(hw: Homework, students: Student[], classes: ClassGroup[]): Student[] {
   let list: Student[];
-  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length) {
-    const ids = new Set(hw.assignedTo);
+  const hedef = odevHedefIdleri(hw); // Aşama 710
+  if (hedef) {
+    const ids = new Set(hedef);
     list = students.filter((s) => ids.has(s.id));
   } else {
     const sinif = new Set(odevSinifIdleri(hw, students));
@@ -182,9 +185,10 @@ export function odevDizini(students: Student[], classes: ClassGroup[]): OdevDizi
 
 /** odevSinifIdleri ile aynı sonuç; öğrenci listesini her ödevde baştan taramaz */
 export function odevSinifIdleriHizli(hw: Homework, d: OdevDizini): string[] {
-  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length) {
+  const hedef = odevHedefIdleri(hw); // Aşama 710
+  if (hedef) {
     const secili: Student[] = [];
-    for (const id of new Set(hw.assignedTo)) for (const s of d.byId.get(id) || []) secili.push(s);
+    for (const id of new Set(hedef)) for (const s of d.byId.get(id) || []) secili.push(s);
     secili.sort((a, b) => d.idx.get(a)! - d.idx.get(b)!);
     return Array.from(new Set(secili.map((s) => s.classId).filter(Boolean)));
   }
@@ -215,9 +219,10 @@ export function odevSinifOzetleriHizli(
   const hwTeslim = tDizin ? tDizin.get(hw.id) : undefined;
   const teslimOf = (sid: string) => (tDizin ? hwTeslim?.get(sid) : harita.get(teslimAnahtari(hw.id, sid)));
   let list: Student[];
-  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length) {
+  const hedef = odevHedefIdleri(hw); // Aşama 710
+  if (hedef) {
     list = [];
-    for (const id of new Set(hw.assignedTo)) for (const s of d.byId.get(id) || []) list.push(s);
+    for (const id of new Set(hedef)) for (const s of d.byId.get(id) || []) list.push(s);
   } else {
     list = [];
     for (const c of new Set(odevSinifIdleriHizli(hw, d))) for (const s of d.sinifOgr.get(c) || []) list.push(s);

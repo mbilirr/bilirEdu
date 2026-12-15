@@ -283,6 +283,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       createdByName: homeworkData.createdByName || currentTeacher?.name || 'Öğretmen',
       isGlobalForNewStudents: false,
       submissions: undefined,
+      hedefOgrenciler: undefined, // Aşama 710: kopyalanan ödevin eski listesi taşınmaz; yenisini sunucu kurar
     };
     const { classIds, studentIds } = homeworkTargets(newHw);
     newHw.targetClassIds = classIds;
@@ -340,6 +341,11 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     merged.targetClassIds = classIds;
     merged.assignedTo = studentIds.length > 0 ? studentIds : 'all';
     merged.classId = classIds[0] || merged.classId;
+    // Aşama 710: hedef değiştiyse eski dondurulmuş liste bırakılır; yenisini sunucu kurar, bir sonraki eşitlemede gelir
+    const eskiHedef = homeworkTargets(existing);
+    if (eskiHedef.classIds.join('|') !== classIds.join('|') || eskiHedef.studentIds.join('|') !== studentIds.join('|')) {
+      merged.hedefOgrenciler = undefined;
+    }
 
     let row: ReturnType<typeof homeworkToRow>;
     try {
@@ -1023,7 +1029,7 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
     // Students can see homework if:
     // 1) assignedTo is 'all'
     // 2) assignedTo array includes studentId
-    // 3) isGlobalForNewStudents is true (any student who registers later can see all prior homework)
+    // 3) Aşama 710: ödevin dondurulmuş öğrenci listesinde (sonradan gelen öğrenci eski ödevi görmez)
     // 4) targetClassIds matches student class
     const eligibleHomeworks = this.homeworks.filter((hw) =>
       this.isHomeworkForStudent(hw, { id: studentId, classId: student?.classId })

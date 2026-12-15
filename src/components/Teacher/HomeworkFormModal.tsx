@@ -98,10 +98,20 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     const knownClass = (id: string) => classes.some((c) => c.id === id);
     let classIds: string[] = [];
     let selected: string[] = [];
+    // Aşama 710 (B5-01): düzenlemede öğretmenin listesinde olmayan sınıf ve öğrenciler hedeften DÜŞMEZ (kaydedince aynen kalır)
+    let gizliSiniflar: string[] = [];
+    let gizliOgrenciler: string[] = [];
+    let gizliSecim = false; // gizli öğrenciler tek tek seçilmiş (yoksa sınıfın tamamı)
     if (isEdit && source) {
-      classIds = (source.targetClassIds && source.targetClassIds.length ? source.targetClassIds : source.classId && source.classId !== 'class-default' ? [source.classId] : []).filter(knownClass);
+      const tumSiniflar = source.targetClassIds && source.targetClassIds.length ? source.targetClassIds : source.classId && source.classId !== 'class-default' ? [source.classId] : [];
+      classIds = tumSiniflar.filter(knownClass);
+      gizliSiniflar = tumSiniflar.filter((id) => !knownClass(id));
       const inClasses = students.filter((s) => classIds.includes(s.classId)).map((s) => s.id);
-      selected = Array.isArray(source.assignedTo) && source.assignedTo.length ? source.assignedTo.filter((id) => inClasses.includes(id)) : inClasses;
+      const secili = Array.isArray(source.assignedTo) && source.assignedTo.length ? source.assignedTo : null;
+      selected = secili ? secili.filter((id) => inClasses.includes(id)) : inClasses;
+      const gorunen = new Set(inClasses);
+      gizliOgrenciler = (secili || source.hedefOgrenciler || []).filter((id) => !gorunen.has(id));
+      gizliSecim = !!secili && gizliOgrenciler.length > 0;
     } else if (mode === 'create' && hazir && knownClass(hazir.classId)) {
       // Aşama 483: Haftam › Ders bitince › Ödev ver: sınıf seçili gelir
       classIds = [hazir.classId];
@@ -117,6 +127,9 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     return {
       classIds,
       selected,
+      gizliSiniflar,
+      gizliOgrenciler,
+      gizliSecim,
       subject,
       title: source ? (mode === 'copy' ? source.title : source.title) : hazir?.title || '',
       description: source?.description || '',
@@ -244,7 +257,7 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     if (isSaving) return;
     setErrorText(null);
     setConfirmDiscard(false);
-    if (classIds.length === 0) return setErrorText('En az bir sınıf seçin.');
+    if (classIds.length === 0 && initial.gizliSiniflar.length === 0) return setErrorText('En az bir sınıf seçin.');
     if (classStudents.length > 0 && chosen.length === 0) return setErrorText('En az bir öğrenci seçin.');
     if (!effectiveSubject) return setErrorText('Ders seçin.');
     if (!title.trim()) return setErrorText('Ödev başlığını yazın.');
@@ -254,7 +267,14 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     if (!isEdit && dueMs <= Date.now()) return setErrorText('Son teslim zamanı geçmiş bir an olamaz.');
 
     const everyone = chosen.length === classStudents.length;
-    const assignedTo: 'all' | string[] = everyone ? 'all' : chosen;
+    // Aşama 710 (B5-01): listede görünmeyen hedef korunur
+    const gizliSinif = initial.gizliSiniflar;
+    if (!everyone && gizliSinif.length > 0 && initial.gizliOgrenciler.length === 0) {
+      return setErrorText('Bu ödevde listenizde olmayan bir sınıf var; öğrenci seçimini değiştirmek için ödevi veren öğretmene ya da idareye başvurun.');
+    }
+    const assignedTo: 'all' | string[] =
+      everyone && !initial.gizliSecim ? 'all' : Array.from(new Set([...chosen, ...initial.gizliOgrenciler]));
+    const hedefSiniflar = Array.from(new Set([...classIds, ...gizliSinif]));
     const finalResources = pendingResource ? [...resources, { ...pendingResource, id: `res-${Date.now()}` }] : resources;
     const levels = Array.from(new Set(classIds.map((id) => classLevel(classes.find((c) => c.id === id)))));
     const schoolLevel = levels.length === 1 ? levels[0] : undefined;
@@ -271,7 +291,7 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
           dueDate: dueStr,
           outcomes,
           learningOutcomes: outcomes,
-          targetClassIds: classIds,
+          targetClassIds: hedefSiniflar,
           assignedTo,
           resources: finalResources,
         };
@@ -370,6 +390,14 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
             selectedIds={selectedIds}
             onSelectedChange={setSelectedIds}
           />
+          {(initial.gizliSiniflar.length > 0 || initial.gizliOgrenciler.length > 0) && (
+            // Aşama 710 (B5-01): listede görünmeyen hedef sessizce düşmez
+            <p id="hw-gizli-hedef" className="mt-2 text-xs font-medium text-warning-fg bg-warning-soft rounded-lg px-3 py-2">
+              Bu ödev listenizde olmayan{' '}
+              {initial.gizliSiniflar.length > 0 ? `${initial.gizliSiniflar.length} sınıfa da` : `${initial.gizliOgrenciler.length} öğrenciye de`} verilmiş;
+              kaydettiğinizde onlar da hedefte kalır.
+            </p>
+          )}
         </FormSection>
 
         <FormSection title="2. Ders" hint={mySubjects ? 'Branşınıza göre' : level ? level : undefined}>

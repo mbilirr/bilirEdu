@@ -1,6 +1,7 @@
 import type { ClassGroup, Homework, HomeworkSubmission, Student } from '../types';
 import { dataService } from '../services/dataService';
 import { kayitliSonuc } from './odevDurum';
+import { odevHedefIdleri } from '../services/satirDonusumleri'; // Aşama 710
 
 // ============================================================================
 // Aşama 246: ÖDEV TESLİM HESABI — tek yer.
@@ -57,8 +58,9 @@ export function odevTeslimGruplari(
     const d = (h.dueDate || '').slice(0, 10);
     if (!d || d < bas || d > bit) continue;
     const expBy = new Map<string, number>();
-    if (Array.isArray(h.assignedTo)) {
-      for (const sid of h.assignedTo) {
+    const hedef = odevHedefIdleri(h); // Aşama 710: dondurulmuş liste (sonradan gelen öğrenci sayılmaz)
+    if (hedef) {
+      for (const sid of hedef) {
         const c = classOf.get(sid);
         if (c) expBy.set(c, (expBy.get(c) || 0) + 1);
       }

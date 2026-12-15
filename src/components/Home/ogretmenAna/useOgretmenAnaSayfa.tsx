@@ -2,7 +2,7 @@
 import React, { createContext, useContext, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, CalendarDays, HelpCircle, UserPlus } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
-import { homeworkTargets } from '../../../services/satirDonusumleri'; // Aşama 581
+import { homeworkTargets, odevHedefIdleri } from '../../../services/satirDonusumleri'; // Aşama 581, 710
 import { useDenemeSurumu } from '../../../lib/denemeCanli';
 import { type Etut, type Homework, type HomeworkSubmission, type StudentQuestionLog } from '../../../types';
 import { Bekleyen, GUN_ADLARI, HaftaHucre, HaftaVeri, bekleyenlerim, dersCanliDinle, gunEkle, haftaBasi, haftaOku, hucreSaati, isoGun, nobetlerim, tarihUzun, trBugun, trSaat } from '../../../services/dersService';
@@ -222,7 +222,8 @@ export function useOgretmenAnaSayfa({
       // Aşama 581: hedef öğrenciler Ödevler sayfasıyla aynı kuraldan (isHomeworkForStudent = homeworkTargets): hedefsiz eski
       // ödev kimseye sayılmaz, 'class-default' sınıf sayılmaz, listede görünmeyen öğrenci sayılmaz
       const { classIds: cIds, studentIds } = homeworkTargets(h);
-      const ids = studentIds.length ? studentIds.filter((id) => ogrVar.has(id)) : cIds.flatMap((c) => sinifOgr.get(c) || []);
+      const hedef = odevHedefIdleri(h); // Aşama 710: dondurulmuş liste varsa o
+      const ids = hedef ? hedef.filter((id) => ogrVar.has(id)) : cIds.flatMap((c) => sinifOgr.get(c) || []);
       let kontrol = 0;
       let teslim = 0;
       let teslimTum = 0;

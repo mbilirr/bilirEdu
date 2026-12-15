@@ -37,3 +37,12 @@ export function hatirlatmaGerekir(sub) {
   if (sub.check_status === 'yapti' || sub.check_status === 'izinli') return false;
   return !ogrenciTeslimEtti(sub);
 }
+
+/**
+ * Aşama 710: ödevin dondurulmuş öğrenci listesi (sql/710, homeworks.hedef_ogrenciler). Varsa öğrenciler YALNIZ bu
+ * listedir (sonradan sınıfa gelen eski ödevi almaz; sınıf değiştiren eski ödevinde kalır). Sütun yoksa null: eski kural.
+ * İstemcideki karşılığı src/services/satirDonusumleri.ts odevHedefIdleri.
+ */
+export function odevHedefListesi(hw) {
+  return hw && Array.isArray(hw.hedef_ogrenciler) ? hw.hedef_ogrenciler.filter(Boolean).map(String) : null;
+}

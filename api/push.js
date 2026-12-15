@@ -31,7 +31,7 @@ import { ikiAdimEksik, IKI_ADIM_MESAJ } from './_ikiAdim.js'; // Aşama 294
 import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 379: tek yerde
 import { kisaYoklamaUrl } from './_yoklamaKisa.js'; // Aşama 694
-import { hatirlatmaGerekir } from './_odevKural.js'; // Aşama 709
+import { hatirlatmaGerekir, odevHedefListesi } from './_odevKural.js'; // Aşama 709, 710
 // Aşama 75: izin dosyası güvenli yüklenir; eksikse bildirimler eskisi gibi gider
 let policyModCache;
 async function policyMod() {
@@ -590,7 +590,14 @@ async function ogretmeneYoklamaSms(e) {
 }
 
 async function homeworkPending(hw) {
-  const studentIds = arr(hw.target_student_ids).length
+  const liste = odevHedefListesi(hw); // Aşama 710: dondurulmuş liste (pasif öğrenciler aşağıda süzülür)
+  const studentIds = liste
+    ? liste.length
+      ? (await chunked(liste, 100, (part) => rest(`students?select=id,status&id=in.${inList(part)}`, { token: 'service' })))
+          .filter((s) => !s.status || s.status === 'active')
+          .map((s) => s.id)
+      : []
+    : arr(hw.target_student_ids).length
     ? arr(hw.target_student_ids)
     : (await chunked(arr(hw.target_class_ids), 50, (part) => rest(`students?select=id,status&class_id=in.${inList(part)}`, { token: 'service' })))
         .filter((s) => !s.status || s.status === 'active')
@@ -1143,7 +1150,10 @@ export async function notifyHomeworkCreated(caller, body, deadline) {
   if (!id || id.length > 120) throw new HttpError(400, 'Geçersiz ödev.');
   const hw = await visibleRow('homeworks', `id=eq.${encodeURIComponent(id)}`, caller.token);
   if (!hw) throw new HttpError(404, 'Ödev bulunamadı.');
-  const studentIds = arr(hw.target_student_ids).length
+  const liste = odevHedefListesi(hw); // Aşama 710: yeni ödevde sunucunun kurduğu liste
+  const studentIds = liste
+    ? liste
+    : arr(hw.target_student_ids).length
     ? arr(hw.target_student_ids)
     : (await chunked(arr(hw.target_class_ids), 50, (part) => rest(`students?select=id&class_id=in.${inList(part)}`, { token: 'service' }))).map((s) => s.id);
   const local = toIstanbulLocal(hw.due_date);

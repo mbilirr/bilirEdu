@@ -26,7 +26,7 @@ import * as dondurma from './_dondurma.js'; // Aşama 368
 import { HEAD_ADMIN_EMAIL } from './_sahip.js'; // Aşama 109/379: genel yönetici e-postası tek yerde
 import { istemciIp, robotGecerli } from './_robot.js'; // Aşama 550
 import { kisaKodMu, kisaYoklamaCoz } from './_yoklamaKisa.js'; // Aşama 694
-import { ODEV_DURUMLAR, gecTeslimMi, hatirlatmaGerekir, odevSonucYazisi, odevSonucu } from './_odevKural.js'; // Aşama 709
+import { ODEV_DURUMLAR, gecTeslimMi, hatirlatmaGerekir, odevHedefListesi, odevSonucYazisi, odevSonucu } from './_odevKural.js'; // Aşama 709, 710
 // Aşama 75: yardımcı dosyalar (bildirim izinleri, SMS) GÜVENLİ yüklenir. Dosya eksik ya da hatalıysa
 // e-posta sistemi çökmez; izinler varsayılan (eski davranış) kalır, SMS gönderilmez. Hata Vercel günlüğüne yazılır.
 let policyModCache;
@@ -1916,7 +1916,10 @@ async function actionOdevSonucVeli(caller, body, deadline) {
   const birlestir = body.birlestir !== false;
 
   // 1) Ödevler çağıranın kendi oturumuyla okunur (görebildiği ödevler); gönderme: ödevin sahibi ya da idare
-  const hws = (await rest(`homeworks?select=id,title,subject,due_date,teacher_auth_id,target_class_ids,target_student_ids&id=in.${inList(hwIds)}`, { token: caller.token })) || [];
+  // Aşama 710: dondurulmuş öğrenci listesi de okunur; sql/710 kurulu değilse (sütun yok) eski sütunlarla
+  const hwSutun = 'id,title,subject,due_date,teacher_auth_id,target_class_ids,target_student_ids';
+  const hwOku = (sutun) => rest(`homeworks?select=${sutun}&id=in.${inList(hwIds)}`, { token: caller.token });
+  const hws = (await hwOku(`${hwSutun},hedef_ogrenciler`).catch((e) => (/hedef_ogrenciler/.test(String(e && e.message)) ? hwOku(hwSutun) : Promise.reject(e)))) || [];
   if (hws.length !== hwIds.length) throw new HttpError(404, 'Seçilen ödevlerden bazılarına erişiminiz yok.');
   const idare = caller.isAdmin || caller.isKurumAdmin;
   if (!idare && hws.some((h) => String(h.teacher_auth_id || '') !== String(caller.authId))) throw new HttpError(403, 'Yalnız kendi verdiğiniz ödevin sonucunu veliye gönderebilirsiniz.');
@@ -1932,6 +1935,8 @@ async function actionOdevSonucVeli(caller, body, deadline) {
     for (const r of rows || []) subs.set(`${r.homework_id}|${r.student_id}`, r);
   }
   const hedefMi = (h, s) => {
+    const liste = odevHedefListesi(h); // Aşama 710
+    if (liste) return liste.includes(String(s.id));
     const sids = arr(h.target_student_ids);
     return sids.length ? sids.includes(String(s.id)) : arr(h.target_class_ids).includes(String(s.class_id || ''));
   };
@@ -3180,6 +3185,8 @@ async function studentsByClasses(classIds, token) {
 }
 // Ödevin hedefi yalnızca veritabanının denetlediği target_* sütunlarından okunur
 async function homeworkStudents(hw, token) {
+  const liste = odevHedefListesi(hw); // Aşama 710: dondurulmuş liste (etkin olanlar studentsByIds ile süzülür)
+  if (liste) return liste.length ? studentsByIds(liste, token) : [];
   const ids = arr(hw.target_student_ids);
   if (ids.length) return studentsByIds(ids, token);
   return studentsByClasses(arr(hw.target_class_ids), token);

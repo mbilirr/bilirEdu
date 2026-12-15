@@ -151,7 +151,11 @@ export interface Homework {
   attachmentUrl?: string;
   schoolLevel?: 'Ortaokul' | 'Lise';
   resources?: HomeworkResource[]; // Video, Internet Link, and PDF resources
-  isGlobalForNewStudents?: boolean; // Bir öğrenci sonradan kayıt olmuş ise daha önceki ödevleri de görebilir
+  // Aşama 710 (B17-03): KULLANILMIYOR, hep false yazılır. Sonradan sınıfa gelen öğrenci eski ödevleri görmez (hedefOgrenciler).
+  isGlobalForNewStudents?: boolean;
+  // Aşama 710: ödevin verildiği andaki öğrenci listesi (sunucu yazar: sql/710). Varsa öğrenci kuralı bu listedir; yoksa
+  // (sql/710 kurulmadan önce, ya da yeni kaydedilip henüz eşitlenmemiş ödevde) eski kural: seçili öğrenciler ya da sınıf.
+  hedefOgrenciler?: string[];
   createdByName?: string;
   teacherId?: string; // Ödevi oluşturan öğretmen ID'si
   teacherName?: string;

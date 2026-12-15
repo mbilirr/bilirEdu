@@ -75,12 +75,20 @@ export function assertInlineResourcesFit(resources?: HomeworkResource[]): void {
 }
 
 // Ödevin hedefi: sınıflar + (isteğe bağlı) yalnızca seçilen öğrenciler.
-// Öğrenci listesi boşsa hedef sınıfların TÜM öğrencileri (sonradan katılanlar dahil) ödevi görür.
+// Öğrenci listesi boşsa hedef sınıfların öğrencileri; Aşama 710'dan beri ödev verildiği andaki liste dondurulur (odevHedefIdleri).
 export function homeworkTargets(hw: Homework): { classIds: string[]; studentIds: string[] } {
   const studentIds = Array.isArray(hw.assignedTo) ? Array.from(new Set(hw.assignedTo.filter(Boolean))) : [];
   let classIds = Array.from(new Set((hw.targetClassIds || []).filter(Boolean)));
   if (classIds.length === 0 && hw.classId && hw.classId !== 'class-default') classIds = [hw.classId];
   return { classIds, studentIds };
+}
+
+// Aşama 710: ödevin öğrencileri belli bir liste mi? Dondurulmuş hedef listesi (sunucunun yazdığı) varsa o, yoksa seçili
+// öğrenciler; ikisi de yoksa null (o zaman sınıf kuralı: homeworkTargets().classIds). Liste veritabanına GÖNDERİLMEZ.
+export function odevHedefIdleri(hw: Homework): string[] | null {
+  if (Array.isArray(hw.hedefOgrenciler)) return hw.hedefOgrenciler;
+  if (Array.isArray(hw.assignedTo) && hw.assignedTo.length > 0) return hw.assignedTo;
+  return null;
 }
 
 export function homeworkToRow(hw: Homework) {

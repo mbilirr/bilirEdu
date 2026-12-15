@@ -22,7 +22,7 @@ import { supabase } from '../../lib/supabase';
 import { cleanParents } from '../../lib/parents';
 import { wipeSecureCache, resumeSecureCache, hasSecureKey, saveSecureCache, type SecurePayload } from '../../lib/secureCache';
 import { STORAGE_KEYS, browserLocalStorage, saveData } from '../depo';
-import { MAX_INLINE_FILE_CHARS, applyHomeworkRowExtras, homeworkTargets } from '../satirDonusumleri';
+import { MAX_INLINE_FILE_CHARS, applyHomeworkRowExtras, homeworkTargets, odevHedefIdleri } from '../satirDonusumleri';
 import { sameData, geriAlYalnizDokunulan } from '../listeBirlestirme';
 import { isMissingTable } from '../hataMetinleri';
 import { isMissingGenderColumn, isMissingBirthColumn } from '../hataMetinleri';
@@ -834,7 +834,8 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
   }
 
   public isHomeworkForStudent(hw: Homework, student: { id: string; classId?: string }): boolean {
-    if (Array.isArray(hw.assignedTo) && hw.assignedTo.length > 0) return hw.assignedTo.includes(student.id);
+    const hedef = odevHedefIdleri(hw); // Aşama 710: dondurulmuş liste (sonradan gelen öğrenci eski ödevi görmez)
+    if (hedef) return hedef.includes(student.id);
     const { classIds } = homeworkTargets(hw);
     return !!student.classId && classIds.includes(student.classId);
   }
@@ -860,6 +861,8 @@ export abstract class BulutDepoKatmani extends KurumYetkiKatmani {
       teacherAuthId: rh.teacher_auth_id || undefined,
       updatedAt: rh.updated_at || undefined,
       kontrolBittiAt: rh.kontrol_bitti_at || undefined, // Aşama 624: yeniden açılınca yerel eski değer kalmasın
+      // Aşama 710: dondurulmuş öğrenci listesi; sütun yoksa (sql/710 öncesi) yerel eski değer de kalmaz
+      hedefOgrenciler: Array.isArray(rh.hedef_ogrenciler) ? rh.hedef_ogrenciler.filter(Boolean).map(String) : undefined,
       submissions: undefined,
     };
     const withExtras = applyHomeworkRowExtras(rh, base);

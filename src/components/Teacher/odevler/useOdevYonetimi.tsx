@@ -341,26 +341,8 @@ export function useOdevYonetimi({
 
 
   // ---- Ödev Kontrol yardımcıları ----
-  // Ödev bu sınıfa verilmiş mi? (öğrenciye özel ödevlerde sınıftan en az bir öğrenci olmalı)
-  const homeworkTargetsClass = (hw: Homework, classId: string, classStudents: Student[]): boolean => {
-    if (Array.isArray(hw.assignedTo) && hw.assignedTo.length > 0) {
-      const ids = hw.assignedTo;
-      return classStudents.some((s) => ids.includes(s.id));
-    }
-    const targetIds = (hw.targetClassIds || []).filter(Boolean);
-    if (targetIds.length > 0) return targetIds.includes(classId);
-    if (hw.classId && hw.classId !== 'class-default') return hw.classId === classId;
-    return true; // hedefi belirtilmemiş eski ödevler tüm sınıflarda görünür
-  };
-
-  // Sınıftaki öğrencilerden bu ödevin verildikleri
-  const studentsForHomeworkInClass = (hw: Homework, classStudents: Student[]): Student[] => {
-    if (Array.isArray(hw.assignedTo) && hw.assignedTo.length > 0) {
-      const ids = hw.assignedTo;
-      return classStudents.filter((s) => ids.includes(s.id));
-    }
-    return classStudents;
-  };
+  // Aşama 710 (B1-06, B6-04): kullanılmayan iki hedef kuralı kopyası (homeworkTargetsClass, studentsForHomeworkInClass)
+  // kaldırıldı; ödevin öğrencileri tek kuraldan: lib/odevDurum odevOgrencileri ← satirDonusumleri odevHedefIdleri.
 
   // Kayıtlı kontrol durumu: ortak kural (lib/odevDurum)
   const savedCheckStatusOf = kayitliSonuc;
@@ -429,7 +411,7 @@ export function useOdevYonetimi({
           return false;
         }
         if (hwFilterClassId !== 'all') {
-          // Aşama 116: Ödev Kontrol'deki kuralla (homeworkTargetsClass) ve veritabanındaki öğrenci kuralıyla aynı:
+          // Aşama 116: Ödev Kontrol'deki kuralla (odevSinifIdleri) ve veritabanındaki öğrenci kuralıyla aynı:
           // kişiye özel ödev yalnız öğrencilerinden biri o sınıftaysa; sınıfa verilen ödev kendi sınıflarında;
           // hedef bilgisi hiç olmayan eski kayıt eskisi gibi her sınıfta kalır
           const studs = Array.isArray(hw.assignedTo) ? hw.assignedTo : [];
@@ -542,8 +524,6 @@ export function useOdevYonetimi({
     closeEditResourcesModal,
     handleOpenEditResources,
     handleSaveEditedResources,
-    homeworkTargetsClass,
-    studentsForHomeworkInClass,
     savedCheckStatusOf,
     teslimler,
     dueInfoOf,
