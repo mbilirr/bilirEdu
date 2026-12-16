@@ -19,6 +19,7 @@ import {
   Mic2,
   Pencil,
   Plus,
+  SlidersHorizontal,
   Trash2,
   Upload,
   Users,
@@ -112,6 +113,8 @@ export const AkademikTakvim: React.FC = () => {
   const [fZumre, setFZumre] = useState(''); // Aşama 327: zümre süzgeci
   const [fKapsam, setFKapsam] = useState<'' | AktKapsam>('');
   const [fYer, setFYer] = useState<'' | AktYer>('');
+  const [suzgecAcik, setSuzgecAcik] = useState(false); // Aşama 725: telefonda süzgeçler bir düğmenin altında
+  const aySeridi = useRef<HTMLDivElement>(null);
   const [kademe, setKademe] = useState<'' | AktKademe>(''); // Aşama 330
   const [odak, setOdak] = useState<Odak>(''); // Aşama 330 · 641: sayı kartı seçimi
   const [gorunum, setGorunum] = useState<Gorunum>(() => {
@@ -342,6 +345,16 @@ export const AkademikTakvim: React.FC = () => {
   const segSay = (f: (g: AktEtkinlik) => boolean) => say((g) => tabanda(g) && odakta(g) && ayda(g) && f(g));
   const sayiEk = (n: number) => <span className="tabular-nums font-medium text-subtle">({n})</span>;
   const kademeAdi = (k: AktKademe) => (telefon ? KADEMELER[k].ad.slice(0, 3) + '.' : KADEMELER[k].ad);
+  // Aşama 725: telefonda açık süzgeç sayısı düğmede görünür
+  const suzgecSayisi = [fSinif, fZumre, fKapsam, fYer].filter(Boolean).length;
+  // Aşama 725: ay şeridi telefonda seçili aya (yoksa bu aya) kendiliğinden kayar; sayfa dikeyde oynamaz
+  const seritAyi = gorunum === 'ay' ? izgaraAyi : ay || tarihCoz(bugunS).getMonth() + 1;
+  useEffect(() => {
+    const kap = aySeridi.current;
+    const btn = kap?.querySelector<HTMLElement>(`#akt-ay-${seritAyi}`);
+    if (!kap || !btn || kap.scrollWidth <= kap.clientWidth) return;
+    kap.scrollLeft = btn.offsetLeft - (kap.clientWidth - btn.offsetWidth) / 2;
+  }, [seritAyi, gorunum]);
 
   // ------------------------------------------------------------------ satır (liste ve ay görünümü altındaki günler aynı satırı kullanır)
   const satir = (g: AktEtkinlik, i: number, liste: AktEtkinlik[]) => {
@@ -374,10 +387,11 @@ export const AkademikTakvim: React.FC = () => {
               <b className={cx('block text-sm font-semibold truncate', iptalMi(g) ? 'text-muted line-through' : 'text-fg')}>{baslik(g.ad)}</b>
               <span className="block text-xs text-muted truncate mt-0.5">{meta}</span>
               {/* Aşama 641: telefonda çip yerine renk noktası (kapsam/yer + çakışma) */}
-              <span className="flex md:hidden items-center gap-1 mt-1" aria-hidden>
+              <span className="flex md:hidden flex-wrap items-center gap-1 mt-1">
                 <span className={cx('w-1.5 h-1.5 rounded-full', NOKTA[etkinlikTonu(g)])} />
-                {cakisir && <span className="w-1.5 h-1.5 rounded-full bg-warning" />}
-                {!!dr && <DurumCip durum={dr.durum} />}
+                {/* Aşama 725: telefonda da çakışma ve bekleyen durum yazıyla (yalnız renk noktası anlaşılmıyordu) */}
+                {cakisir && <span className="ui-chip ui-chip-warning">Çakışıyor</span>}
+                {dr ? <DurumCip durum={dr.durum} /> : durumBekliyor(g) && <span className="ui-chip ui-chip-danger">Durum bekliyor</span>}
               </span>
             </span>
             <span className="hidden md:flex flex-wrap justify-end gap-1.5 shrink-0 max-w-[55%]">
@@ -479,7 +493,8 @@ export const AkademikTakvim: React.FC = () => {
       )}
 
       {/* Aşama 641: dört sayı kartı (karta basınca süzgeç olur; tekrar basınca kalkar) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 items-stretch">
+      {/* Aşama 725: telefonda tek sıra, yana kaydırılır (iki sıra kart ilk etkinliği ekranın altına itiyordu) */}
+      <div className="grid grid-flow-col auto-cols-[46%] overflow-x-auto snap-x sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 items-stretch -mx-1 px-1 pb-1 sm:pb-0">
         {kartlar.map((c) => (
           <StatCard
             key={c.k}
@@ -491,7 +506,7 @@ export const AkademikTakvim: React.FC = () => {
             tone={c.tone}
             pressed={odak === c.k}
             onClick={() => odakSec(c.k)}
-            className="h-full"
+            className="h-full snap-start"
           />
         ))}
       </div>
@@ -520,7 +535,7 @@ export const AkademikTakvim: React.FC = () => {
             />
           </div>
           {/* Aylar: eşit genişlikte, altında etkinlik sayısı (Aşama 641: ay görünümünde "Tümü" yok, seçilen ay ızgarada) */}
-          <div className="grid grid-flow-col auto-cols-[64px] sm:auto-cols-fr gap-1 p-1 rounded-xl bg-surface-2 border border-line overflow-x-auto" role="tablist" aria-label="Ay">
+          <div ref={aySeridi} className="relative grid grid-flow-col auto-cols-[64px] sm:auto-cols-fr gap-1 p-1 rounded-xl bg-surface-2 border border-line overflow-x-auto" role="tablist" aria-label="Ay">
             {(gorunum === 'ay' ? [...OKUL_AYLARI] : [0, ...OKUL_AYLARI]).map((m) => {
               const n = hepsi.filter((g) => uyar(g) && (!m || ayOf(g) === m)).length;
               const aktif = gorunum === 'ay' ? m === izgaraAyi : !odak && ay === m;
@@ -549,7 +564,22 @@ export const AkademikTakvim: React.FC = () => {
               );
             })}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {telefon && (
+            <button
+              type="button"
+              id="akt-suzgec"
+              aria-expanded={suzgecAcik}
+              aria-controls="akt-suzgecler"
+              className={cx(BTN, 'w-full', 'ui-btn-secondary', suzgecSayisi > 0 && 'border-brand text-brand-fg')}
+              data-serbest="telefonda tam genişlik süzgeç düğmesi"
+              onClick={() => setSuzgecAcik((a) => !a)}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" /> {suzgecAcik ? 'Süzgeçleri gizle' : 'Süzgeç'}
+              {suzgecSayisi > 0 && ` (${suzgecSayisi})`}
+            </button>
+          )}
+          {(!telefon || suzgecAcik) && (
+          <div className="flex flex-wrap items-center gap-2" id="akt-suzgecler">
             {/* Aşama 641: telefonda iki kutu yan yana yarım genişlik (sabit genişlikte yazı kesiliyordu) */}
             <div className="w-[calc(50%-0.25rem)] sm:w-40">
               <SelectBox id="akt-sinif" aria-label="Sınıf" value={fSinif} onChange={(e) => setFSinif(e.target.value)}>
@@ -564,7 +594,7 @@ export const AkademikTakvim: React.FC = () => {
             {/* Aşama 327: zümre süzgeci (Aşama 330: seçili kademenin zümreleri) */}
             <div className="w-[calc(50%-0.25rem)] sm:w-52">
               <SelectBox id="akt-zumre-suzgec" aria-label="Zümre" value={fZumre} onChange={(e) => setFZumre(e.target.value)}>
-                <option value="">{kademe ? `${KADEMELER[kademe].ad} zümreleri` : 'Zümre seçiniz'}</option>
+                <option value="">{kademe ? `${KADEMELER[kademe].ad} zümreleri` : telefon ? 'Tüm zümreler' : 'Bütün zümreler'}</option>
                 {zumreSecenek.map(({ z, n }) => (
                   <option key={z} value={z}>
                     {baslik(z)}
@@ -594,6 +624,7 @@ export const AkademikTakvim: React.FC = () => {
               ]}
             />
           </div>
+          )}
         </div>
 
         {/* Aşama 337: ana sayfadan gelen tek etkinlik */}
