@@ -5,6 +5,7 @@
 // Boş satırlar atlanır. Yıl yanlış yazılmışsa (ör. Ocak sayfasında 2026) ay sayfasına göre düzeltilir ve gösterilir.
 // ============================================================================
 import { AY_ADLARI, buyuk, dosyaZumresi, tarihYaz, zumreAdi, type AktSatir } from '../services/akademikTakvimService';
+import { sayfaAyi, sinifCoz } from './akademikSinif'; // Aşama 722
 
 export const AY_SAYFALARI: Record<string, number> = {
   EYLÜL: 9, EKİM: 10, KASIM: 11, ARALIK: 12, OCAK: 1, ŞUBAT: 2, MART: 3, NİSAN: 4, MAYIS: 5, HAZİRAN: 6,
@@ -108,7 +109,8 @@ export async function takvimExcelOku(dosya: File, yil: number): Promise<OkumaSon
   // Aşama 327/329: dosya adındaki zümre varsa BÜTÜN satırlara yazılır ("MATEMATİK ZÜMRESİ 2026 ….xlsx", "… FEN BİLGİSİ.xlsx")
   const dosyaZ = dosyaZumresi(dosya.name || '');
   for (const ad of wb.SheetNames) {
-    const ay = AY_SAYFALARI[buyuk(ad)];
+    // Aşama 722: "NİSAN 2027", "Mayıs Ayı", "EYLUL" gibi sayfa adları da tanınır (eskiden sessizce atlanıyordu)
+    const ay = AY_SAYFALARI[buyuk(ad)] || sayfaAyi(ad);
     if (!ay) continue;
     sayfaSayisi++;
     const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[ad], { header: 1, raw: true, defval: null, blankrows: false });
@@ -187,7 +189,17 @@ export async function takvimExcelOku(dosya: File, yil: number): Promise<OkumaSon
         s.bitis = bit ? tarihYaz(bit) : '';
         s.ayIcinde = false;
       }
-      satirlar.push(s);
+      // Aşama 722: sınıf hücresi standart sınıflara açılır ("5-6-7. SINIF" → 5, 6, 7. sınıf ayrı satır; "TÜM OKUL" →
+      // bütün sınıflar). Tanınmayan yazı olduğu gibi kalır ve satırda not olarak gösterilir.
+      const cozulen = sinifCoz(v('sinif'));
+      if (cozulen === null) {
+        if (s.durum !== 'hatali') s.not = [s.not, `Sınıf "${String(v('sinif')).trim().slice(0, 20)}" tanınmadı, olduğu gibi yazılır`].filter(Boolean).join(' · ');
+        satirlar.push(s);
+      } else if (cozulen.length <= 1) {
+        satirlar.push({ ...s, sinif: cozulen[0] || '' });
+      } else {
+        for (const c of cozulen) satirlar.push({ ...s, sinif: c });
+      }
     });
   }
   return { sayfaSayisi, satirlar };

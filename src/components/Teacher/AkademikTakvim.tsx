@@ -55,6 +55,7 @@ import {
   kontrolIsaretle,
   pazartesi,
   sinifAdi,
+  sinifiKapsar,
   siniflarYazi,
   sonGun,
   takvimCanliDinle,
@@ -242,7 +243,8 @@ export const AkademikTakvim: React.FC = () => {
     bana: (g) => banaDusen.has(durumKey(g.tarih, g.ad, g.zumre)),
   };
   // Süzgeç sırası: kademe + sınıf + zümre (taban) → kart seçimi → ay → kapsam → yer
-  const sinifZumreUyar = (g: AktEtkinlik) => (!fSinif || g.siniflar.includes(fSinif)) && (!fZumre || buyuk(g.zumre) === fZumre);
+  // Aşama 722: sınıf süzgeci "Bütün sınıflar" etkinliklerini ve eski yazımları ("5-6-7. SINIF") da gösterir
+  const sinifZumreUyar = (g: AktEtkinlik) => (!fSinif || sinifiKapsar(g.siniflar, fSinif)) && (!fZumre || buyuk(g.zumre) === fZumre);
   const taban = (g: AktEtkinlik) => (!kademe || !!kademeleri.get(g.key)?.has(kademe)) && sinifZumreUyar(g);
   const odakta = (g: AktEtkinlik) => !odak || odakUyar[odak](g);
   const kapsamUyar = (g: AktEtkinlik) => !fKapsam || g.kapsam === fKapsam;

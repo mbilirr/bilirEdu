@@ -143,7 +143,7 @@ export const ExcelPenceresi: React.FC<{
   const gruplar: Grup[] = [];
   const gm = new Map<string, Grup>();
   for (const { s: r, d } of sirali) {
-    const k = r.tarih ? `${r.tarih}|${r.bitis || ''}|${r.ayIcinde ? 'ay' : ''}|${buyuk(r.ad)}|${r.kapsam}|${r.yer}` : `${r.sayfa}-${r.satirNo}`;
+    const k = r.tarih ? `${r.tarih}|${r.bitis || ''}|${r.ayIcinde ? 'ay' : ''}|${buyuk(r.ad)}|${r.kapsam}|${r.yer}|${buyuk(r.zumre || '')}` : `${r.sayfa}-${r.satirNo}`; // Aşama 722: zümre de (721 ile aynı)
     let g = gm.get(k);
     if (!g) {
       g = { key: k, s: r, d, siniflar: [], satir: 0 };

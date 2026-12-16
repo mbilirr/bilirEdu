@@ -7,7 +7,8 @@
 import { supabase } from '../lib/supabase';
 import { UZUN_AYRILIK_MS, donusteCalistir } from '../lib/donus';
 import { trBugun } from '../lib/trSaat';
-import { fetchAllRows } from './bulutIslemleri'; // Aşama 720: 1.000 satırdan büyük takvim sayfalı okunur
+import { fetchAllRows } from './bulutIslemleri';
+import { sinifKapsami } from '../lib/akademikSinif'; // Aşama 722 // Aşama 720: 1.000 satırdan büyük takvim sayfalı okunur
 
 export type AktKapsam = 'ogrenci' | 'veli';
 export type AktYer = 'ic' | 'dis';
@@ -73,8 +74,8 @@ const KADEME_KODLARI = Object.keys(KADEMELER) as AktKademe[];
 /** Aşama 330: etkinliğin kademeleri — sınıflarından; sınıfı yoksa birim ya da zümreden; hiçbiri yoksa bütün okul */
 export function etkinlikKademeleri(g: { siniflar: string[]; birim?: string; zumre?: string }): Set<AktKademe> {
   const k = new Set<AktKademe>();
-  for (const s of g.siniflar) {
-    const b = buyuk(s);
+  // Aşama 722: eski kayıtlardaki "5-6-7. SINIF", "İLKOKUL" gibi yazımlar da kademesine sayılır
+  for (const b of g.siniflar.flatMap(sinifKapsami)) {
     const kod = KADEME_KODLARI.find((x) => KADEMELER[x].siniflar.includes(b));
     if (kod) k.add(kod);
   }
@@ -176,6 +177,12 @@ export function adParca(s: string): [string, string] {
   const m = t.match(/^(.*?)\s*\((.+)\)\s*$/);
   return m ? [m[1], m[2]] : [t, ''];
 }
+/** Aşama 722: etkinlik bu sınıfı kapsıyor mu ("Bütün sınıflar" her sınıfı kapsar; eski yazımlar çözülür) */
+export const sinifiKapsar = (siniflar: string[], sinif: string): boolean =>
+  siniflar.some((s) => {
+    const k = sinifKapsami(s);
+    return k.length === 0 || k.includes(sinif);
+  });
 export const sinifAdi = (s: string): string =>
   !s ? 'Bütün sınıflar' : /YAŞ/.test(s) ? s.replace(/\s*YAŞ/, ' yaş') : s.replace(/\.?\s*SINIF/, '. sınıf');
 /** ["5.SINIF","6.SINIF","7.SINIF"] → "5, 6, 7. sınıf" */
