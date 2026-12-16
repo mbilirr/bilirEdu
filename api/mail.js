@@ -6318,7 +6318,9 @@ async function actionAkademikTakvimHatirlat(req, deadline) {
       const disarida = ev.yer === 'dis';
       const siniflar = (Array.isArray(ev.siniflar) ? ev.siniflar : []).map(clean).filter(Boolean).join(', ');
       const subject = `Yaklaşan etkinlik: ${ad} – ${neKisa}`.slice(0, 160);
-      const smsText = `${zumre} etkinliği yaklaşıyor: ${ad.slice(0, 70)} (${neKisa}). Ayrıntı: ${url}`.slice(0, 300);
+      // Aşama 724: zümresi olmayan (okul geneli) etkinlik idareye hatırlatılır (Mustafa, 16 Ara)
+      const genel = !zumre;
+      const smsText = `${genel ? 'Okul geneli etkinlik' : `${zumre} etkinliği`} yaklaşıyor: ${ad.slice(0, 70)} (${neKisa}). Ayrıntı: ${url}`.slice(0, 300);
       const alicilar = [];
       const goruldu = new Set();
       for (const a of Array.isArray(ev.alicilar) ? ev.alicilar : []) {
@@ -6340,16 +6342,18 @@ async function actionAkademikTakvimHatirlat(req, deadline) {
           subject,
           smsText,
           ...layout({
-            heading: 'Yaklaşan zümre etkinliği',
+            heading: genel ? 'Yaklaşan okul etkinliği' : 'Yaklaşan zümre etkinliği',
             greeting: a.ad ? `Merhaba ${a.ad},` : 'Merhaba,',
-            intro: `${a.baskan ? 'Başkanı olduğunuz' : 'Üyesi olduğunuz'} ${zumre} zümresinin ${disarida ? 'okul dışı' : 'okul içi'} etkinliği yaklaşıyor. Hazırlıkları planlamanız için hatırlatıyoruz.`,
+            intro: genel
+              ? `Okul geneli ${disarida ? 'okul dışı' : 'okul içi'} bir etkinlik yaklaşıyor. Zümresi yazılmadığı için idare olarak size hatırlatıyoruz.`
+              : `${a.baskan ? 'Başkanı olduğunuz' : 'Üyesi olduğunuz'} ${zumre} zümresinin ${disarida ? 'okul dışı' : 'okul içi'} etkinliği yaklaşıyor. Hazırlıkları planlamanız için hatırlatıyoruz.`,
             rows: [
               ['Etkinlik', ad],
               ['Tarih', ne],
               ['Yer', disarida ? 'Okul dışı' : 'Okul içi'],
               ['Sınıf', siniflar],
               ['Birim', clean(ev.birim)],
-              ['Zümre', zumre],
+              ['Zümre', zumre || 'Okul geneli'],
             ],
             buttonLabel: 'Akademik takvimi aç',
             url,
@@ -6452,13 +6456,15 @@ async function actionAkademikDurumSor(req, deadline) {
           ...layout({
             heading: kez === 1 ? 'Etkinlik yapıldı mı?' : 'Etkinliğin durumu bekleniyor',
             greeting: a.ad ? `Merhaba ${a.ad},` : 'Merhaba,',
-            intro: `${zumre} zümresinin etkinliğinin süresi doldu. Lütfen sitede ana sayfanızdaki akademik takvim satırından Yapıldı, Yapılmadı, Ertelendi ya da İptal edildi olarak işaretleyin. İşaretlediğinizde zümre başkanına ve idareye bildirilir.`,
+            intro: zumre
+              ? `${zumre} zümresinin etkinliğinin süresi doldu. Lütfen sitede ana sayfanızdaki akademik takvim satırından Yapıldı, Yapılmadı, Ertelendi ya da İptal edildi olarak işaretleyin. İşaretlediğinizde zümre başkanına ve idareye bildirilir.`
+              : `Okul geneli etkinliğin süresi doldu; zümresi olmadığı için idareye soruluyor. Lütfen akademik takvimde etkinliğe basıp Yapıldı, Yapılmadı, Ertelendi ya da İptal edildi olarak işaretleyin.`,
             rows: [
               ['Etkinlik', ad],
               ['Tarih', aktTarihYazi(ev, false)],
               ['Yer', ev.yer === 'dis' ? 'Okul dışı' : 'Okul içi'],
               ['Sınıf', siniflar],
-              ['Zümre', zumre],
+              ['Zümre', zumre || 'Okul geneli'],
             ],
             buttonLabel: 'Durumu işaretle',
             url: durumUrl,
@@ -6504,8 +6510,8 @@ async function actionAkademikDurumBildir(req, deadline) {
       const smsYok = durum !== 'ertelendi' && durum !== 'iptal';
       const smsText =
         durum === 'iptal'
-          ? `${zumre}: ${ad.slice(0, 60)} etkinliği iptal edildi. ${url}`.slice(0, 300)
-          : `${zumre}: ${ad.slice(0, 60)} etkinliği ${yeni ? `${yeni} tarihine` : 'ileri bir tarihe'} ertelendi. ${url}`.slice(0, 300);
+          ? `${zumre || 'Okul geneli'}: ${ad.slice(0, 60)} etkinliği iptal edildi. ${url}`.slice(0, 300)
+          : `${zumre || 'Okul geneli'}: ${ad.slice(0, 60)} etkinliği ${yeni ? `${yeni} tarihine` : 'ileri bir tarihe'} ertelendi. ${url}`.slice(0, 300);
       for (const a of alicilar) {
         items.push({
           event: 'akademik-durum',
@@ -6520,14 +6526,14 @@ async function actionAkademikDurumBildir(req, deadline) {
           ...layout({
             heading: `Etkinlik: ${ne}`,
             greeting: a.ad ? `Merhaba ${a.ad},` : 'Merhaba,',
-            intro: `${kim}, ${zumre} zümresinin etkinliğini "${ne}" olarak işaretledi.`,
+            intro: zumre ? `${kim}, ${zumre} zümresinin etkinliğini "${ne}" olarak işaretledi.` : `${kim}, okul geneli etkinliği "${ne}" olarak işaretledi.`, // Aşama 724
             rows: [
               ['Etkinlik', ad],
               ['Tarih', trDate(String(d.tarih || '').slice(0, 10))],
               ['Durum', ne],
               ['Yeni tarih', yeni],
               ['Not', clean(d.aciklama).slice(0, 300)],
-              ['Zümre', zumre],
+              ['Zümre', zumre || 'Okul geneli'],
               ['İşaretleyen', kim],
             ],
             buttonLabel: 'Akademik takvimi aç',

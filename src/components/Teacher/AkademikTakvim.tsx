@@ -238,7 +238,8 @@ export const AkademikTakvim: React.FC = () => {
   const kademeleri = useMemo(() => new Map(hepsi.map((g) => [g.key, etkinlikKademeleri(g)])), [hepsi]);
   const ayBas = bugunS.slice(0, 8) + '01';
   const aySon = tarihYaz(new Date(bugun().getFullYear(), bugun().getMonth() + 1, 0));
-  const durumBekliyor = (g: AktEtkinlik) => !!g.zumre && !durumBul(durumlar, g).durum && soruGunu(g) <= bugunS; // Aşama 375: sorusu gelmiş, işaretlenmemiş
+  // Aşama 375: sorusu gelmiş, işaretlenmemiş · 724: zümresiz etkinliğin sorusu idareye gelir
+  const durumBekliyor = (g: AktEtkinlik) => (!!g.zumre || (idare && !g.kontrol)) && !iptalMi(g) && !durumBul(durumlar, g).durum && soruGunu(g) <= bugunS;
   const odakUyar: Record<Exclude<Odak, ''>, (g: AktEtkinlik) => boolean> = {
     hafta: (g) => !iptalMi(g) && !g.ayIcinde && araliktaMi(g, hafta.bas, hafta.bit),
     ay: (g) => !iptalMi(g) && araliktaMi(g, ayBas, aySon),

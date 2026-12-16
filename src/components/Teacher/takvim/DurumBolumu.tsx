@@ -152,8 +152,8 @@ export const DurumBolumu: React.FC<{ etkinlik: AktEtkinlik }> = ({
         tone: "ok",
         text:
           secim === "ertelendi"
-            ? `Etkinlik ${gunAraligiYazi({ tarih: yeniTarih, bitis: sureli ? yeniBitis : "" })} tarihine taşındı. Zümre başkanına ve idareye bildirilecek.`
-            : `"${DURUM_AD[secim]}" olarak işaretlendi. Zümre başkanına ve idareye bildirilecek.`,
+            ? `Etkinlik ${gunAraligiYazi({ tarih: yeniTarih, bitis: sureli ? yeniBitis : "" })} tarihine taşındı. ${g.zumre ? "Zümre başkanına ve idareye" : "İdareye"} bildirilecek.`
+            : `"${DURUM_AD[secim]}" olarak işaretlendi. ${g.zumre ? "Zümre başkanına ve idareye" : "İdareye"} bildirilecek.`,
       });
       setSecim(null);
       setAciklama("");
@@ -165,7 +165,9 @@ export const DurumBolumu: React.FC<{ etkinlik: AktEtkinlik }> = ({
     }
   };
 
-  if (!g.zumre || !kurulu) return null;
+  // Aşama 724: zümresiz (okul geneli) etkinliğin durumunu idare işaretler (sunucu: akademik_durum_isaretleyebilir idareye açık);
+  // öğretmende işaretleme yetkisi yoksa ve kayıtlı durum da yoksa bölüm gösterilmez
+  if (!kurulu || (!g.zumre && !yetki && !mevcut && !ertelendiden)) return null;
 
   return (
     <section

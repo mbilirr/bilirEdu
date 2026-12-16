@@ -251,8 +251,8 @@ export const EtkinlikPenceresi: React.FC<{
             </label>
             <SelectBox id="akt-zumre" className="ui-field w-full cursor-pointer" value={zumre} onChange={(e) => setZumre(e.target.value)}>
               <option value="">Seçilmedi</option>
-              {zumre && !(ZUMRELER as readonly string[]).includes(zumre) && <option value={zumre}>{baslik(zumre)}</option>}
-              {ZUMRELER.map((z) => (
+              {/* Aşama 724: kurumun takvimde kullandığı listede olmayan zümreler de seçilebilir (eskiden yalnız sabit liste) */}
+              {[...new Set([...ZUMRELER, ...hepsi.map((g) => buyuk(g.zumre.trim())).filter(Boolean), ...(zumre ? [zumre] : [])])].map((z) => (
                 <option key={z} value={z}>
                   {baslik(z)}
                 </option>
