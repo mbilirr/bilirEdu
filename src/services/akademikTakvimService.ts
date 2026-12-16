@@ -104,11 +104,15 @@ export const gunEkle = (d: Date, n: number): Date => new Date(d.getFullYear(), d
 export const pazartesi = (d: Date): Date => gunEkle(d, -((d.getDay() + 6) % 7));
 export const bugun = (): Date => tarihCoz(trBugun());
 
-/** Eğitim öğretim yılı: Eylül–Haziran. Temmuz ve sonrası yeni yıla sayılır (yaz tatilinde yeni takvim yüklenir). */
+/** Eğitim öğretim yılı: 15 Ağustos – 14 Temmuz (Aşama 727). 15 Temmuz ve sonrası yeni yıla sayılır (yaz tatilinde yeni takvim yüklenir). */
+// Aşama 727: Eylül öncesi mesleki çalışma / uyum haftası ve Haziran sonu seminerleri de girilebilsin; yıllar çakışmaz
 export function egitimYili(d: Date = bugun()): number {
-  return d.getMonth() + 1 >= 7 ? d.getFullYear() : d.getFullYear() - 1;
+  const m = d.getMonth() + 1;
+  return m > 7 || (m === 7 && d.getDate() >= 15) ? d.getFullYear() : d.getFullYear() - 1;
 }
-export const yilAraligi = (y: number) => ({ bas: `${y}-09-01`, bit: `${y + 1}-06-30` });
+export const yilAraligi = (y: number) => ({ bas: `${y}-08-15`, bit: `${y + 1}-07-14` });
+/** Aşama 727: ayın hangi takvim yılına düştüğü (Ağustos–Aralık seçili yıl, Ocak–Temmuz sonraki yıl) */
+export const ayinYili = (yil: number, m: number) => (m >= 8 ? yil : yil + 1);
 export const yilAdi = (y: number) => `${y}–${y + 1}`;
 
 /** Türkçe büyük harf (karşılaştırma ve saklama) */

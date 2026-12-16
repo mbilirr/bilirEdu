@@ -53,8 +53,9 @@ export const sinifKapsami = (s: string): string[] => sinifCoz(s) ?? [trBuyuk(s)]
 
 const AYLAR: Array<[string, number]> = [
   ['EYLUL', 9], ['EKIM', 10], ['KASIM', 11], ['ARALIK', 12], ['OCAK', 1], ['SUBAT', 2], ['MART', 3], ['NISAN', 4], ['MAYIS', 5], ['HAZIRAN', 6],
+  ['TEMMUZ', 7], ['AGUSTOS', 8], // Aşama 727: yıl 15 Ağustos – 14 Temmuz
 ];
-/** Excel sayfa adı → okul ayı (9–12, 1–6). "NİSAN 2027", "Mayıs Ayı", "EYLUL", "10-EKİM" tanınır; iki ay geçiyorsa 0. */
+/** Excel sayfa adı → ay (1–12). "NİSAN 2027", "Mayıs Ayı", "EYLUL", "10-EKİM" tanınır; iki ay geçiyorsa 0. */
 export function sayfaAyi(ad: unknown): number {
   const kelime = latin(trBuyuk(ad)).split(/[^A-Z]+/).filter(Boolean);
   const bulunan = [...new Set(kelime.map((w) => AYLAR.find(([a]) => a === w)?.[1]).filter((x): x is number => !!x))];

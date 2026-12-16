@@ -66,6 +66,7 @@ import {
   tarihYaz,
   yilAdi,
   yilAraligi,
+  ayinYili,
   type AktEtkinlik,
   durumBul,
   soruGunu,
@@ -288,7 +289,10 @@ export const AkademikTakvim: React.FC = () => {
   const gorunen = tek ? hepsi.filter((g) => g.key === tek) : suzulmus.filter(ayda);
   // Aşama 641: ay görünümünün ayı — şeritte "Tümü" seçiliyse bugünün ayı (yıl içindeyse), değilse Eylül
   const izgaraAyi = ay || (yilAraligi(yil).bas <= bugunS && bugunS <= yilAraligi(yil).bit ? tarihCoz(bugunS).getMonth() + 1 : 9);
-  const izgaraYili = izgaraAyi >= 9 ? yil : yil + 1;
+  const izgaraYili = ayinYili(yil, izgaraAyi);
+  // Aşama 727: Ağustos (15'inden sonra) ve Temmuz (14'üne kadar) şeritte yalnız etkinlik varsa ya da bugün o aydaysa görünür
+  const yazAyiVar = (m: number) => izgaraAyi === m || ay === m || hepsi.some((g) => ayOf(g) === m);
+  const seritAylari = [...(yazAyiVar(8) ? [8] : []), ...OKUL_AYLARI, ...(yazAyiVar(7) ? [7] : [])];
   const izgaraAyBas = `${izgaraYili}-${String(izgaraAyi).padStart(2, '0')}-01`;
   const izgaraAySon = tarihYaz(new Date(izgaraYili, izgaraAyi, 0));
   const izgaraGunu = seciliGun >= izgaraAyBas && seciliGun <= izgaraAySon ? seciliGun : bugunS >= izgaraAyBas && bugunS <= izgaraAySon ? bugunS : izgaraAyBas;
@@ -557,7 +561,7 @@ export const AkademikTakvim: React.FC = () => {
           </div>
           {/* Aylar: eşit genişlikte, altında etkinlik sayısı (Aşama 641: ay görünümünde "Tümü" yok, seçilen ay ızgarada) */}
           <div ref={aySeridi} className="relative grid grid-flow-col auto-cols-[64px] sm:auto-cols-fr gap-1 p-1 rounded-xl bg-surface-2 border border-line overflow-x-auto" role="tablist" aria-label="Ay">
-            {(gorunum === 'ay' ? [...OKUL_AYLARI] : [0, ...OKUL_AYLARI]).map((m) => {
+            {(gorunum === 'ay' ? seritAylari : [0, ...seritAylari]).map((m) => {
               const n = hepsi.filter((g) => uyar(g) && (!m || ayOf(g) === m)).length;
               const aktif = gorunum === 'ay' ? m === izgaraAyi : !odak && ay === m;
               const simdi = m === tarihCoz(bugunS).getMonth() + 1;
@@ -746,7 +750,7 @@ export const AkademikTakvim: React.FC = () => {
         ) : !gorunen.length ? (
           <EmptyState icon={CalendarRange} title="Bu seçimde etkinlik yok" description={odak ? 'Bu kartta gösterilecek etkinlik yok.' : 'Ayı ya da süzgeci değiştirin.'} />
         ) : (
-          OKUL_AYLARI.map((m) => {
+          seritAylari.map((m) => {
             const liste = gorunen.filter((g) => ayOf(g) === m);
             if (!liste.length) return null;
             return (
@@ -754,7 +758,7 @@ export const AkademikTakvim: React.FC = () => {
                 <h3 id={`akt-ay-baslik-${m}`} className="flex items-baseline gap-2 py-1">
                   <span className="text-base font-bold text-fg">{AY_ADLARI[m - 1]}</span>
                   <span className="text-xs text-muted">
-                    {m >= 9 ? yil : yil + 1} · {liste.length} etkinlik
+                    {ayinYili(yil, m)} · {liste.length} etkinlik
                   </span>
                 </h3>
                 {/* Aşama 726: o ayın tatil günleri liste görünümünde de */}

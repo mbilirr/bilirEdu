@@ -70,7 +70,7 @@ function tarihOku(v: unknown, yil: number): { bas: Date; bit: Date | null } | nu
   const t = (typeof v === 'number' && v >= 1 && v < 32 && !Number.isInteger(v) ? v.toFixed(2) : buyuk(v)).replace(/\s*[–—]\s*/g, '-');
   if (!t) return null;
   const kur = (g: number, a: number, y: number | null): Date | null => {
-    const yy = y ?? (a >= 9 ? yil : yil + 1);
+    const yy = y ?? (a >= 8 ? yil : yil + 1); // Aşama 727: Ağustos seçili yıla
     const d = new Date(yy, a - 1, g);
     return d.getFullYear() === yy && d.getMonth() === a - 1 && d.getDate() === g ? d : null;
   };
@@ -173,9 +173,11 @@ export async function takvimExcelOku(dosya: File, yil: number): Promise<OkumaSon
         s.durum = 'hatali';
         s.not = gunFark < 0 ? 'Bitiş günü başlangıçtan önce' : 'Etkinlik 60 günden uzun';
       } else {
-        const beklenen = d.getMonth() + 1 >= 9 ? yil : yil + 1;
-        if (d.getMonth() + 1 !== ay) s.not = `${AY_ADLARI[ay - 1]} sayfasında, tarih ${AY_ADLARI[d.getMonth()]}`;
-        if (d.getMonth() + 1 >= 7 && d.getMonth() + 1 <= 8) {
+        // Aşama 727: yıl 15 Ağustos – 14 Temmuz; arada kalan 15 Temmuz – 14 Ağustos yaz tatili
+        const dm = d.getMonth() + 1;
+        const beklenen = dm >= 8 ? yil : yil + 1;
+        if (dm !== ay) s.not = `${AY_ADLARI[ay - 1]} sayfasında, tarih ${AY_ADLARI[d.getMonth()]}`;
+        if ((dm === 7 && d.getDate() > 14) || (dm === 8 && d.getDate() < 15)) {
           s.durum = 'hatali';
           s.not = 'Tarih yaz tatilinde';
         } else if (d.getFullYear() !== beklenen) {
@@ -187,6 +189,10 @@ export async function takvimExcelOku(dosya: File, yil: number): Promise<OkumaSon
         }
         s.tarih = tarihYaz(d);
         s.bitis = bit ? tarihYaz(bit) : '';
+        if (s.durum !== 'hatali' && s.bitis > `${yil + 1}-07-14`) {
+          s.durum = 'hatali';
+          s.not = 'Bitiş yaz tatilinde'; // Aşama 727
+        }
         s.ayIcinde = false;
       }
       // Aşama 722: sınıf hücresi standart sınıflara açılır ("5-6-7. SINIF" → 5, 6, 7. sınıf ayrı satır; "TÜM OKUL" →
