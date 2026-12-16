@@ -1084,7 +1084,6 @@ export default function App() {
                       submissions={submissions}
                       students={students}
                       classes={classes}
-                      onNavigateToEtut={() => setTeacherTab('etuts')}
                     />
                   )}
 

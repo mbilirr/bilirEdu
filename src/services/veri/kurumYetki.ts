@@ -1104,6 +1104,11 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
       throw new Error(msg);
     }
   }
+  /** Aşama 718 (B2-04): bu ödevi düzenleyip silebilir mi (assertHomeworkEditable ile aynı kural; düğmeler buna göre) */
+  public canEditHomework(hw: Homework): boolean {
+    if (this.getAuthSession()?.role !== 'teacher' || this.isHeadAdmin() || this.isKurumAdmin()) return true;
+    return !(this.roleSeesOthersWork() && !this.isMyHomework(hw));
+  }
   /** Ödevin sahibi öğretmen mi */
   protected isMyHomework(hw: Homework, teacher?: Teacher | null): boolean {
     const me = teacher || this.getCurrentTeacher();

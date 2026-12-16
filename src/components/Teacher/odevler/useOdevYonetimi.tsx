@@ -1,5 +1,5 @@
 // Ödevler: sayfanın bütün durumu ve işlemleri (Aşama 361). Görünüm parçaları bunu useOdevBaglam() ile okur.
-import { ODEV_YAZDIR_STILI } from '../../../lib/odevYazdirStili'; // Aşama 618: ortak yazdırma stili
+import { odevBelgesiIndir } from '../../../lib/odevBelgesi'; // Aşama 718
 import { createContext, useContext, useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';
 import { usePagedList } from '../../../lib/listPaging';
 import confetti from 'canvas-confetti';
@@ -15,7 +15,7 @@ import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { normalizeSubject } from '../../../lib/subjects';
 import { useBildirimKanali } from '../../../lib/bildirim';
 import { HOME_SCOPE_KEY, MINE, HomeworkManagementProps } from './ortak';
-import { gunFarki, istanbulTarih, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713
+import { gunFarki, istanbulTarih, sonTeslimMs, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713, 718
 import { kayitliSonuc, teslimHaritasi } from '../../../lib/odevDurum'; // Aşama 624
 
 // Aşama 610: hesap başına değil cihaz başına (aynı cihazda başka öğretmen girerse sınıf listesinde yoksa yok sayılır)
@@ -26,7 +26,6 @@ export function useOdevYonetimi({
   submissions: propSubmissions,
   students,
   classes,
-  onNavigateToEtut,
 }: HomeworkManagementProps) {
   // Teslimler her zaman güncel veriden okunur (öğrenci teslim edince öğretmen ekranı kendiliğinden yenilenir)
   const submissions: HomeworkSubmission[] = propSubmissions || dataService.getSubmissions() || [];
@@ -120,6 +119,8 @@ export function useOdevYonetimi({
   const [hwSearchQuery, setHwSearchQuery] = useState('');
   const [hwFilterSubject, setHwFilterSubject] = useState('all');
   const [hwFilterClassId, setHwFilterClassId] = useState('all');
+  // Aşama 718 (B2-12): Tüm ödevler sıralaması (yeni verilen önce / son teslimi yakın olan önce)
+  const [hwSort, setHwSort] = useState<'yeni' | 'teslim'>('yeni');
   // Aşama 98: öğretmene göre. Aşama 113: ana sayfadaki "Benim / Tümü" seçimiyle aynı kayıt ('__mine__' = benim ödevlerim);
   // ana sayfada görülen ödev sayısı burada da aynen görünür
   const seesOthers = dataService.seesOthersWork();
@@ -187,80 +188,10 @@ export function useOdevYonetimi({
 
   // Ödev Belgesini Temiz Word / Yazdırma Belgesi Olarak İndirme Fonksiyonu
   const handleDownloadHomeworkDoc = (hw: Homework) => {
-    const targetClassNames = (hw.targetClassIds || [])
-      .map((cid) => classes.find((c) => c.id === cid)?.name)
-      .filter(Boolean);
-
-    const assignedCount = students.filter((std) => dataService.isHomeworkForStudent(hw, std)).length;
-
-    // Aşama 713: İstanbul saatiyle (cihazın saat diliminden bağımsız)
-    const dueDateFormatted = sonTeslimYazisi(hw.dueDate, { day: 'numeric', month: 'long', year: 'numeric' });
-    const dueTimeFormatted = sonTeslimYazisi(hw.dueDate, { hour: '2-digit', minute: '2-digit' });
-
-    const docHtml = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-      <head>
-        <meta charset='utf-8'>
-        <title>${hw.title}</title>
-        <style>${ODEV_YAZDIR_STILI}</style>
-      </head>
-      <body>
-        <div class="header">
-          <h2>T.C. MİLLÎ EĞİTİM BAKANLIĞI</h2>
-          <h3>2026-2027 EĞİTİM-ÖĞRETİM YILI</h3>
-          <h4>KAZANIM ODAKLI ÖDEV VE ÇALIŞMA FORMU</h4>
-        </div>
-
-        <div class="meta-box">
-          <div class="meta-row"><strong>Ödev Başlığı:</strong> ${hw.title}</div>
-          <div class="meta-row"><strong>Ders / Kademe:</strong> ${hw.subject} (${hw.schoolLevel || 'Ortaokul / Lise'})</div>
-          <div class="meta-row"><strong>Hedef Sınıflar:</strong> ${targetClassNames.join(', ') || 'Tüm Şubeler'}</div>
-          <div class="meta-row"><strong>Son Teslim Tarihi:</strong> ${dueDateFormatted} - ${dueTimeFormatted}</div>
-          <div class="meta-row"><strong>Hedef Öğrenci Sayısı:</strong> ${assignedCount} Öğrenci</div>
-        </div>
-
-        <div class="section-title">ÖDEV YÖNERGESİ VE TALİMATLAR</div>
-        <div class="description-box">
-          ${(hw.description || 'Belirtilmedi').replace(/\n/g, '<br/>')}
-        </div>
-
-        ${
-          hw.outcomes && hw.outcomes.length > 0
-            ? `
-          <div class="section-title">HEDEFLENEN KAZANIMLAR VE ÖĞRENME ALANLARI</div>
-          <ul class="outcomes-list">
-            ${hw.outcomes.map((o) => `<li>${o}</li>`).join('')}
-          </ul>
-        `
-            : ''
-        }
-
-        <div class="signature-area">
-          <div class="sig-box">
-            <strong>Ders Öğretmeni</strong><br>
-            ${String(hw.teacherName || hw.createdByName || '').replace(/[<>&]/g, '') || '&nbsp;'}<br>
-            İmza
-          </div>
-          <div class="sig-box">
-            <strong>Zümre Başkanı / Okul İdaresi</strong><br>
-            Kontrol & Onay<br>
-            İmza
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([docHtml], { type: 'application/msword;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeTitle = hw.title.replace(/[^a-zA-Z0-9çÇğĞıİöÖşŞüÜ_-]/g, '_');
-    link.href = url;
-    link.download = `${safeTitle}_Odev_Belgesi_2026_2027.doc`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    // Aşama 718 (B1-01..03): ortak belge (lib/odevBelgesi): eğitim yılı ödevden, kurum adı, HTML kaçışı, doğru hedef yazısı
+    const sinifAdlari = (hw.targetClassIds || []).map((cid) => classes.find((c) => c.id === cid)?.name).filter(Boolean) as string[];
+    const ogrenciSayisi = students.filter((std) => dataService.isHomeworkForStudent(hw, std)).length;
+    odevBelgesiIndir(hw, { sinifAdlari, ogrenciSayisi, kurumAdi: dataService.getBrand().name });
 
     setSaveFeedback(`"${hw.title}" ödev belgesi başarıyla indirildi.`);
   };
@@ -287,7 +218,7 @@ export function useOdevYonetimi({
       setSaveFeedback('Ödev güncellendi.');
       return;
     }
-    confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
+    confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 }, disableForReducedMotion: true }); // Aşama 718 (B1-12)
     setActiveTab('all');
     setExpandedHwId(hw.id);
     focusHomeworkInTracker(hw, false);
@@ -444,12 +375,36 @@ export function useOdevYonetimi({
       }),
     [homeworks, hwFilterSubject, hwFilterClassId, deferredHwSearch, hwFilterTeacher, ownerOf, classOfStudent]
   );
-  const pagedAllHw = usePagedList(allTabHomeworks, `${deferredHwSearch}|${hwFilterSubject}|${hwFilterClassId}|${hwFilterTeacher}`);
+  // Aşama 718 (B2-12): "son teslime göre": süresi gelmemişler en yakın önce, sonra süresi geçenler en yeni önce
+  const siraliTumOdevler = useMemo(() => {
+    if (hwSort !== 'teslim') return allTabHomeworks;
+    const simdi = Date.now();
+    const ms = (h: Homework) => {
+      const t = sonTeslimMs(h.dueDate);
+      return Number.isFinite(t) ? t : Infinity;
+    };
+    return [...allTabHomeworks].sort((a, b) => {
+      const ta = ms(a);
+      const tb = ms(b);
+      const ga = ta < simdi;
+      const gb = tb < simdi;
+      if (ga !== gb) return ga ? 1 : -1;
+      return ga ? tb - ta : ta - tb;
+    });
+  }, [allTabHomeworks, hwSort]);
+  // Aşama 718 (B2-06): tek sıfırlama (öğretmen süzgeci dahil; boş durum düğmesi de bunu kullanır)
+  const filtreleriSifirla = () => {
+    setHwSearchQuery('');
+    setHwFilterSubject('all');
+    setHwFilterClassId('all');
+    setHwFilterTeacher('all');
+  };
+  const pagedAllHw = usePagedList(siraliTumOdevler, `${deferredHwSearch}|${hwFilterSubject}|${hwFilterClassId}|${hwFilterTeacher}|${hwSort}`);
   // Açık (genişletilmiş) ödev sayfanın dışında kaldıysa yine gösterilir
   const visibleAllHw =
     !expandedHwId || pagedAllHw.visible.some((h) => h.id === expandedHwId)
       ? pagedAllHw.visible
-      : [...pagedAllHw.visible, ...allTabHomeworks.filter((h) => h.id === expandedHwId)];
+      : [...pagedAllHw.visible, ...siraliTumOdevler.filter((h) => h.id === expandedHwId)];
 
 
   return {
@@ -457,7 +412,6 @@ export function useOdevYonetimi({
     propSubmissions,
     students,
     classes,
-    onNavigateToEtut,
     submissions,
     activeTab,
     setActiveTab,
@@ -537,6 +491,9 @@ export function useOdevYonetimi({
     ownerOptions,
     classOfStudent,
     allTabHomeworks,
+    hwSort,
+    setHwSort,
+    filtreleriSifirla,
     pagedAllHw,
     visibleAllHw,
   };

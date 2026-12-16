@@ -108,7 +108,7 @@ export const StripAction: React.FC<
     title={label}
     {...rest}
     className={cx(
-      'p-1.5 rounded-lg transition-colors cursor-pointer text-subtle',
+      'p-1.5 rounded-lg transition-colors cursor-pointer text-subtle dokunma-44-kare', // Aşama 718: dokunmatikte 44 px
       tone === 'danger'
         ? 'hover:text-danger-fg hover:bg-danger-soft'
         : tone === 'success'

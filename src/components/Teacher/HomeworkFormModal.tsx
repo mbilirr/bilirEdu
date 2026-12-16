@@ -178,6 +178,10 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
   };
   const [subject, setSubject] = useState<string>(defaultSubject);
   const effectiveSubject = subjectOptions.includes(subject) ? subject : subjectOptions[0] || '';
+  const ilkDers = useRef<string | null>(null);
+  if (ilkDers.current === null) ilkDers.current = effectiveSubject;
+  // Aşama 718 (B17-02): Haftam'dan gelen ders bu listede yoksa sessizce boş/başka ders açılmaz, öğretmene yazılır
+  const hazirDersYok = !!hazir?.subject && !subjectOptions.includes(normalizeSubject(hazir.subject));
 
   // ---- değişiklik takibi
   const dirty =
@@ -187,8 +191,10 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
     dueTime !== initial.dueTime ||
     outcomes.join('|') !== initial.outcomes.join('|') ||
     classIds.join('|') !== initial.classIds.join('|') ||
-    selectedIds.length !== initial.selected.length ||
-    resources.length !== initial.resources.length ||
+    // Aşama 718 (B5-04): öğrenci ve materyalde kimlikler karşılaştırılır (yalnız sayı değil); ders de sayılır
+    [...selectedIds].sort().join('|') !== [...initial.selected].sort().join('|') ||
+    resources.map((r) => r.id || r.url).join('|') !== initial.resources.map((r) => r.id || r.url).join('|') ||
+    effectiveSubject !== (ilkDers.current ?? effectiveSubject) ||
     !!pendingResource;
 
   // Aşama 344: yazılanlar taslak olarak tutulur (oturum boşta kapanınca ya da pencere kazayla kapanınca kaybolmasın)
@@ -423,6 +429,12 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
               ))}
             </select>
           )}
+          {hazirDersYok && (
+            <p className="text-xs text-warning-fg bg-warning-soft rounded-lg px-2.5 py-1.5 flex items-center gap-1.5" id="hw-hazir-ders-yok">
+              <Info className="w-3.5 h-3.5" />
+              Haftam'daki "{hazir!.subject}" dersi bu listede yok; ödevin dersini seçin.
+            </p>
+          )}
         </FormSection>
 
         <FormSection title="3. Ödev">
@@ -480,7 +492,8 @@ const HomeworkFormContent: React.FC<Props> = ({ mode, source, students, classes,
             </div>
           </div>
           {dueDate && (
-            <p className="text-xs text-muted flex items-center gap-1">
+            <p className="text-xs text-fg font-semibold flex items-center gap-1" id="hw-due-summary">
+              {/* Aşama 718 (B5-08): cihaz dili İngilizce olsa da Türkçe tarih ve 24 saat burada açık yazılır */}
               <Clock className="w-3.5 h-3.5" />
               Son teslim: {shortTrDate(dueDate)}, {dueTime}
             </p>

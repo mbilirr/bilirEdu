@@ -10,11 +10,13 @@ import { MINE } from './ortak';
 import { GecmisYillarSeridi } from '../../Common/GecmisYillarSeridi'; // Aşama 711
 import { useOdevBaglam } from './useOdevYonetimi';
 import { ODEV_DURUM, gecTeslimMi, kayitliSonuc, odevOzeti, teslimAnahtari } from '../../../lib/odevDurum';
-import { sonTeslimGecti, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713
+import { sonTeslimGecti, sonTeslimMs, sonTeslimYazisi } from '../../../lib/sonTeslim'; // Aşama 713, 718
 import { SilinenOdevlerDugmesi } from './SilinenOdevler'; // Aşama 716
+import { dataService } from '../../../services/dataService';
+import { kazanimlariBirlestir } from '../../../lib/odevDurum'; // Aşama 718 (B2-05)
 
 export function TumOdevler() {
-  const { homeworks, classes, activeTab, focusHomeworkInTracker, expandedHwId, setExpandedHwId, setHomeworkToDelete, setViewingSubmissionKey, hwSearchQuery, setHwSearchQuery, hwFilterSubject, setHwFilterSubject, hwFilterClassId, setHwFilterClassId, seesOthers, hwFilterTeacher, setHwFilterTeacher, setActiveViewingHomework, formatDueDateTurkish, handleDownloadHomeworkDoc, canGive, openHomeworkForm, handleOpenEditResources, submissionsByHw, studentsForHw, ownerOptions, allTabHomeworks, pagedAllHw, visibleAllHw } = useOdevBaglam();
+  const { homeworks, classes, activeTab, hwSort, setHwSort, filtreleriSifirla, focusHomeworkInTracker, expandedHwId, setExpandedHwId, setHomeworkToDelete, setViewingSubmissionKey, hwSearchQuery, setHwSearchQuery, hwFilterSubject, setHwFilterSubject, hwFilterClassId, setHwFilterClassId, seesOthers, hwFilterTeacher, setHwFilterTeacher, setActiveViewingHomework, formatDueDateTurkish, handleDownloadHomeworkDoc, canGive, openHomeworkForm, handleOpenEditResources, submissionsByHw, studentsForHw, ownerOptions, allTabHomeworks, pagedAllHw, visibleAllHw } = useOdevBaglam();
   return (
     <>
       {activeTab === 'all' && (() => {
@@ -52,14 +54,15 @@ export function TumOdevler() {
                     )}
                   </div>
 
-                  {/* Sınıf Filtresi */}
-                  <div className="flex items-center">
+                  {/* Sınıf Filtresi (Aşama 718, B2-14: telefonda tam genişlik, ad kesilmez) */}
+                  <div className="flex items-center max-sm:w-full">
                     <select
                       value={hwFilterClassId}
                       onChange={(e) => setHwFilterClassId(e.target.value)}
-                      className="ui-field w-auto text-fg-2 font-medium cursor-pointer"
+                      aria-label="Sınıfa göre"
+                      className="ui-field w-auto max-sm:w-full text-fg-2 font-medium cursor-pointer"
                     >
-                      <option value="all">Tüm Sınıflar</option>
+                      <option value="all">Tüm sınıflar</option>
                       {classes.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -70,15 +73,15 @@ export function TumOdevler() {
 
                   {/* Aşama 98: Öğretmen Filtresi (birden fazla öğretmenin ödevi görünüyorsa) */}
                   {(ownerOptions.length > 1 || hwFilterTeacher !== 'all') && (
-                    <div className="flex items-center">
+                    <div className="flex items-center max-sm:w-full">
                       <select
                         id="hw-filter-teacher"
                         aria-label="Öğretmene göre"
                         value={hwFilterTeacher}
                         onChange={(e) => setHwFilterTeacher(e.target.value)}
-                        className="ui-field w-auto text-fg-2 font-medium cursor-pointer max-w-[12rem]"
+                        className="ui-field w-auto max-sm:w-full max-sm:max-w-none text-fg-2 font-medium cursor-pointer max-w-[12rem]"
                       >
-                        <option value="all">Tüm Öğretmenler</option>
+                        <option value="all">Tüm öğretmenler</option>
                         {seesOthers && <option value={MINE}>Benim ödevlerim</option>}
                         {hwFilterTeacher !== 'all' && hwFilterTeacher !== MINE && !ownerOptions.some((o) => o.id === hwFilterTeacher) && (
                           <option value={hwFilterTeacher}>Seçilen öğretmen</option>
@@ -93,13 +96,14 @@ export function TumOdevler() {
                   )}
 
                   {/* Ders Filtresi */}
-                  <div className="flex items-center">
+                  <div className="flex items-center max-sm:w-full">
                     <select
                       value={hwFilterSubject}
                       onChange={(e) => setHwFilterSubject(e.target.value)}
-                      className="ui-field w-auto text-fg-2 font-medium cursor-pointer"
+                      aria-label="Derse göre"
+                      className="ui-field w-auto max-sm:w-full text-fg-2 font-medium cursor-pointer"
                     >
-                      <option value="all">Tüm Dersler</option>
+                      <option value="all">Tüm dersler</option>
                       {availableSubjects.map((sub) => (
                         <option key={sub} value={sub}>
                           {sub}
@@ -108,16 +112,25 @@ export function TumOdevler() {
                     </select>
                   </div>
 
+                  {/* Aşama 718 (B2-12): sıralama */}
+                  <div className="flex items-center max-sm:w-full">
+                    <select
+                      id="hw-sort"
+                      value={hwSort}
+                      onChange={(e) => setHwSort(e.target.value as 'yeni' | 'teslim')}
+                      aria-label="Sıralama"
+                      className="ui-field w-auto max-sm:w-full text-fg-2 font-medium cursor-pointer"
+                    >
+                      <option value="yeni">Yeni verilen önce</option>
+                      <option value="teslim">Son teslimi yakın önce</option>
+                    </select>
+                  </div>
+
                   {/* Filtreleri Temizle */}
                   {isFiltered && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setHwSearchQuery('');
-                        setHwFilterSubject('all');
-                        setHwFilterClassId('all');
-                        setHwFilterTeacher('all');
-                      }}
+                      onClick={filtreleriSifirla}
                       className="ui-btn ui-btn-sm bg-surface-2 hover:bg-surface-3 text-muted min-w-24"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -132,20 +145,7 @@ export function TumOdevler() {
                     Toplam <strong>{filteredHomeworks.length}</strong> / {homeworks.length} ödev
                   </span>
                   {canGive && <SilinenOdevlerDugmesi />}
-                  {canGive && (
-                    <button
-                      type="button"
-                      id="hw-create-btn"
-                      onClick={() => {
-                        openHomeworkForm('create');
-                      }}
-                      className="ui-btn ui-btn-sm bg-fg hover:opacity-90 text-canvas shadow-sm min-w-24 max-lg:!hidden"
-                    >
-                      {/* Aşama 292: dar ekranda sayfa başındaki "Ödev Oluştur" hemen üstte; aynı düğme iki kez görünmesin */}
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Yeni Ödev Oluştur</span>
-                    </button>
-                  )}
+                  {/* Aşama 718 (B1-08): "Yeni Ödev Oluştur" kaldırıldı; sayfa başındaki "Ödev Oluştur" her ekranda tek düğme */}
                 </div>
               </div>
             </div>
@@ -154,23 +154,22 @@ export function TumOdevler() {
             <GecmisYillarSeridi tablolar={['homeworks']} id="hw-gecmis-yillar" />
 
             {/* Sade, Minimalist ve Beyaz Arka Yüzeyli Ödev Kartları Grid */}
-            {filteredHomeworks.length === 0 ? (
+            {/* Aşama 718 (B2-06, B2-07): hiç ödev yoksa sade boş durum; süzgeç boşaltıyorsa tek sıfırlama (öğretmen dahil) */}
+            {filteredHomeworks.length === 0 && (homeworks.length === 0 || !isFiltered) ? (
+              <div className="bg-surface border border-line rounded-2xl p-10 text-center space-y-3 shadow-sm" id="hw-all-bos">
+                <p className="text-sm font-bold text-fg">Henüz ödev yok.</p>
+                {canGive && (
+                  <button type="button" onClick={() => openHomeworkForm('create')} className="ui-btn ui-btn-primary ui-btn-sm">
+                    <Plus className="w-3.5 h-3.5" /> Ödev Oluştur
+                  </button>
+                )}
+              </div>
+            ) : filteredHomeworks.length === 0 ? (
               <div className="bg-surface border border-line rounded-2xl p-12 text-center text-muted space-y-3 shadow-sm">
                 <Search className="w-10 h-10 mx-auto text-subtle" />
-                <p className="text-sm font-bold text-fg">Arama kriterlerinize uygun ödev bulunamadı.</p>
-                <p className="text-xs text-muted max-w-sm mx-auto">
-                  Farklı bir ders, sınıf veya anahtar kelime seçebilir ya da filtreleri sıfırlayabilirsiniz.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHwSearchQuery('');
-                    setHwFilterSubject('all');
-                    setHwFilterClassId('all');
-                  }}
-                  className="ui-btn ui-btn-sm bg-fg hover:opacity-90 text-canvas shadow-sm min-w-24"
-                >
-                  Filtreleri Sıfırla
+                <p className="text-sm font-bold text-fg">Seçilen süzgeçlere uyan ödev yok.</p>
+                <button type="button" onClick={filtreleriSifirla} className="ui-btn ui-btn-secondary ui-btn-sm min-w-24">
+                  Filtreleri temizle
                 </button>
               </div>
             ) : (
@@ -191,9 +190,27 @@ export function TumOdevler() {
                     .map((cid) => classes.find((c) => c.id === cid)?.name)
                     .filter(Boolean);
                   const resourceCount = (hw.resources?.length || 0) + (hw.attachmentUrl ? 1 : 0);
-                  const classText = targetClassNames.length > 0 ? targetClassNames.join(', ') : 'Tüm Sınıflar';
-                  const whoText = hw.assignedTo === 'all' ? 'Tüm Öğrenciler' : `${assignedCount} Öğrenci`;
-                  const allOutcomes = Array.from(new Set([...(hw.outcomes || []), ...(hw.learningOutcomes || [])].filter(Boolean)));
+                  // Aşama 718 (B2-03): sınıf listede yoksa "Tüm Sınıflar" yazılmaz (yanlıştı); öğrenci sayısı hedef listesinden
+                  const classText =
+                    targetClassNames.length > 0
+                      ? targetClassNames.join(', ')
+                      : (hw.targetClassIds || []).length > 0
+                        ? 'Sınıf listenizde olmayan sınıf'
+                        : Array.isArray(hw.assignedTo) && hw.assignedTo.length > 0
+                          ? 'Seçili öğrenciler'
+                          : 'Sınıf belirtilmemiş';
+                  const whoText = assignedCount > 0 ? `${assignedCount} öğrenci` : hw.assignedTo === 'all' ? 'Sınıfın tamamı' : 'Öğrenci yok';
+                  const allOutcomes = kazanimlariBirlestir(hw.outcomes, hw.learningOutcomes);
+                  const duzenleyebilir = dataService.canEditHomework(hw); // Aşama 718 (B2-04)
+                  // Aşama 718 (B2-10): süresi geçen ödev yalnız işaretsiz öğrenci varsa kırmızı; 2 günden uzaksa nötr
+                  const kalanMs = sonTeslimMs(hw.dueDate) - Date.now();
+                  const tarihRozeti = isOverdue
+                    ? ozet.sayilar.bos > 0
+                      ? 'bg-danger-soft text-danger-fg'
+                      : 'bg-surface-2 text-muted'
+                    : kalanMs <= 2 * 864e5
+                      ? 'bg-warning-soft text-warning-fg'
+                      : 'bg-surface-2 text-fg-2';
 
                   return (
                     <ExpandableStrip
@@ -202,19 +219,13 @@ export function TumOdevler() {
                       noun="Ödev"
                       open={isExpanded}
                       onToggle={() => setExpandedHwId(isExpanded ? null : hw.id)}
-                      accent={isOverdue ? 'border-l-slate-300 dark:border-l-slate-600' : 'border-l-brand'}
+                      accent={isOverdue ? 'border-l-line-strong' : 'border-l-brand'}
                       badges={
                         <>
                           <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-brand-soft text-brand-fg">
                             {hw.subject}
                           </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${
-                              isOverdue
-                                ? 'bg-danger-soft text-danger-fg'
-                                : 'bg-warning-soft text-warning-fg'
-                            }`}
-                          >
+                          <span className={`px-2 py-0.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${tarihRozeti}`}>
                             <Clock className="w-3 h-3" />
                             {sonTeslimYazisi(hw.dueDate, { day: '2-digit', month: '2-digit', year: 'numeric' })}
                           </span>
@@ -251,8 +262,8 @@ export function TumOdevler() {
                                 show: !!canGive,
                                 onClick: () => openHomeworkForm('copy', hw),
                               },
-                              { id: `btn-edit-hw-${hw.id}`, label: 'Düzenle', icon: Edit3, onClick: () => openHomeworkForm('edit', hw) },
-                              { id: `btn-delete-hw-${hw.id}`, label: 'Sil', icon: Trash2, danger: true, onClick: () => setHomeworkToDelete(hw) },
+                              { id: `btn-edit-hw-${hw.id}`, label: 'Düzenle', icon: Edit3, show: duzenleyebilir, onClick: () => openHomeworkForm('edit', hw) },
+                              { id: `btn-delete-hw-${hw.id}`, label: 'Sil', icon: Trash2, danger: true, show: duzenleyebilir, onClick: () => setHomeworkToDelete(hw) },
                             ]}
                           />
                         </>
@@ -304,14 +315,16 @@ export function TumOdevler() {
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" /> Kontrol Et
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditResources(hw)}
-                              className="ui-btn ui-btn-secondary ui-btn-sm"
-                              title="Materyalleri yönet"
-                            >
-                              <Paperclip className="w-3.5 h-3.5" /> Materyal
-                            </button>
+                            {duzenleyebilir && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditResources(hw)}
+                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                title="Materyalleri yönet"
+                              >
+                                <Paperclip className="w-3.5 h-3.5" /> Materyal
+                              </button>
+                            )}
                           </div>
                         </div>
 

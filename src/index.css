@@ -1593,3 +1593,11 @@ html[data-scrolling] .animate-beacon::after {
   .ui-tamam { animation: none; }
 }
 
+
+/* Aşama 718 (B1-11, B2-13, B3-05, B4-09, B5-06, B22-05): telefon ve tablette (dokunmatik) dokunma hedefi en az 44 px.
+   Fareli bilgisayarda görünüm değişmez. Ödev ekranlarındaki küçük düğmeler bu sınıfları taşır. */
+@media (pointer: coarse) {
+  .dokunma-44 { min-height: 44px; }
+  .dokunma-44-kare { min-height: 44px; min-width: 44px; display: inline-grid; place-items: center; }
+  input[type="checkbox"].dokunma-44-kutu { width: 22px; height: 22px; }
+}

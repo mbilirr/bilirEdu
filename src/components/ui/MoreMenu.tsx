@@ -188,7 +188,7 @@ export const MoreMenu: React.FC<{
         onClick={() => setOpen((v) => !v)}
         className={cx(
           quiet
-            ? 'p-1.5 rounded-lg transition-colors cursor-pointer text-subtle hover:text-fg-2 hover:bg-surface-2'
+            ? 'p-1.5 rounded-lg transition-colors cursor-pointer text-subtle hover:text-fg-2 hover:bg-surface-2 dokunma-44-kare' // Aşama 718
             : cx('ui-btn ui-btn-secondary ui-btn-sm', label ? 'w-28' : 'ui-btn-icon w-8 h-8'),
           open && (quiet ? 'bg-surface-2 text-fg-2' : 'bg-surface-2 border-line-strong'),
           className

@@ -7,6 +7,7 @@ import { newId } from '../../lib/ids';
 import { Segmented, cx } from '../ui/kit';
 import { heicJpegYap, heicMi } from '../../lib/heicCevir'; // Aşama 713
 import { InfoTip } from '../ui/Compact'; // Aşama 186
+import { dosyaImzasiUygun } from '../../lib/dosyaImzasi'; // Aşama 718 (B7-04)
 
 interface HomeworkResourceUploaderProps {
   resources: HomeworkResource[];
@@ -180,11 +181,14 @@ export const HomeworkResourceUploader: React.FC<HomeworkResourceUploaderProps> =
       defaultTitle = 'Vimeo Video Dersi';
     }
 
+    // Aşama 718 (B7-03): bağlantı sekmesindeki gibi başına https:// eklenir (protokolsüz adres öğrencide açılmıyordu)
+    let videoAdresi = videoUrl.trim();
+    if (!/^https?:\/\//i.test(videoAdresi)) videoAdresi = 'https://' + videoAdresi;
     const newResource: HomeworkResource = {
       id: newId('res'),
       type: 'video',
       title: videoTitle.trim() || defaultTitle,
-      url: videoUrl.trim(),
+      url: videoAdresi,
       description: videoDescription.trim() || undefined,
     };
 
@@ -260,6 +264,12 @@ export const HomeworkResourceUploader: React.FC<HomeworkResourceUploaderProps> =
 
     if (file.size > maxFileBytes) {
       setErrorMessage(fileLimitMessage);
+      if (pdfFileInputRef.current) pdfFileInputRef.current.value = '';
+      return;
+    }
+    // Aşama 718 (B7-04): içerik de denetlenir (uzantısı .pdf / .jpg olan bozuk ya da başka türden dosya kabul edilmez)
+    if (!(await dosyaImzasiUygun(file, isImage ? 'image' : 'pdf'))) {
+      setErrorMessage(isImage ? 'Bu dosya geçerli bir fotoğraf değil (bozuk ya da uzantısı yanlış).' : 'Bu dosya geçerli bir PDF değil (bozuk ya da uzantısı yanlış).');
       if (pdfFileInputRef.current) pdfFileInputRef.current.value = '';
       return;
     }

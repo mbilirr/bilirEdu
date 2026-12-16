@@ -52,10 +52,10 @@ test('çok sınıflı ödev: bütün sınıflar tek listede, sınıf sırasıyla
   assert.equal(say.bos, 1);
 });
 
-test('kişiye özel ödev yalnız seçilen öğrenciler; hedefsiz eski ödev her sınıf', () => {
+test('kişiye özel ödev yalnız seçilen öğrenciler; hedefsiz eski ödev hiçbir sınıfın değil (718)', () => {
   assert.deepEqual(odevOgrencileri(hw('h2', { assignedTo: ['b2', 'c1'] }), students, classes).map((s) => s.id), ['b2', 'c1']);
   assert.deepEqual(odevSinifIdleri(hw('h2', { assignedTo: ['b2', 'c1'] }), students).sort(), ['7B', '7C']);
-  assert.equal(odevOgrencileri(hw('h3'), students, classes).length, 5);
+  assert.equal(odevOgrencileri(hw('h3'), students, classes).length, 0); // Aşama 718 (B6-03): veritabanı kuralıyla aynı
 });
 
 test('veliye gönder adayları: seçilen sonuç + sınıf; birden çok ödev tek öğrencide toplanır', () => {

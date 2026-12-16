@@ -11,5 +11,5 @@ export interface HomeworkManagementProps {
   submissions?: HomeworkSubmission[];
   students: Student[];
   classes: ClassGroup[];
-  onNavigateToEtut?: (subject: string, outcome: string) => void;
+  // Aşama 718 (B1-07): kullanılmayan onNavigateToEtut kaldırıldı
 }

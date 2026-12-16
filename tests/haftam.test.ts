@@ -236,7 +236,10 @@ test('Haftam → Ödev / Oyunlar köprüsü: bir kez okunur, süresi dolunca yok
     Date.now = () => gercek() + 30000;
     assert.equal(oyunAraAl(), null);
     odevHazirla({ classId: 'c', subject: 's', title: 't', outcomes: [] });
+    // Aşama 718 (B17-04): ödev köprüsü 2 dakika
     Date.now = () => gercek() + 60000;
+    assert.notEqual(odevHazirOku(), null);
+    Date.now = () => gercek() + 160000;
     assert.equal(odevHazirOku(), null);
   } finally {
     Date.now = gercek;
