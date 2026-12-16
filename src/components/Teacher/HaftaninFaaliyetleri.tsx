@@ -27,6 +27,8 @@ import {
   type AktEtkinlik,
   type AktKayit,
 } from '../../services/akademikTakvimService';
+import { durumBul as aktDurumBul } from '../../services/akademikTakvimService';
+import { useAktDurumlar } from './takvim/useAktDurumlar'; // Aşama 723
 
 // ============================================================================
 // Aşama 242: ANA SAYFA › HAFTANIN FAALİYETLERİ (akademik takvimden)
@@ -61,7 +63,13 @@ export function useAkademikKayitlar(acik = true): AktKayit[] | null {
     else void yukle();
   }, [acik, yukle]);
   useEffect(() => (acik ? takvimCanliDinle(kurumId, () => void yukle()) : undefined), [acik, kurumId, yukle]);
-  return kurumId ? kayitlar : null;
+  // Aşama 723: iptal edilen etkinlik ana sayfalarda (hafta şeridi, sıradakiler, bu ay) görünmez
+  const durumlar = useAktDurumlar(acik && !!kurumId);
+  const gorunen = useMemo(
+    () => (kayitlar && durumlar ? kayitlar.filter((k) => aktDurumBul(durumlar, k).durum?.durum !== 'iptal') : kayitlar),
+    [kayitlar, durumlar]
+  );
+  return kurumId ? gorunen : null;
 }
 
 export const HaftaninFaaliyetleri: React.FC<{ onTakvim: () => void }> = ({ onTakvim }) => {

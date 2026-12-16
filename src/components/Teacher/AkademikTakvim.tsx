@@ -105,7 +105,7 @@ export const AkademikTakvim: React.FC = () => {
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
   const setBildirim = useBildirimKanali(); // Aşama 353: ortak bildirim
-  const durumlar = useAktDurumlar(!!kurumId); // Aşama 375
+  const durumlar = useAktDurumlar(!!kurumId, yilAraligi(yil).bas); // Aşama 375 · 723: seçili yılın durumları
   const [ayrinti, setAyrinti] = useState<AktEtkinlik | null>(null); // Aşama 641: sağ panel (eski durumAc)
   const [ay, setAy] = useState(0);
   const [fSinif, setFSinif] = useState('');
@@ -212,6 +212,9 @@ export const AkademikTakvim: React.FC = () => {
   }, [kurumId, idare, durumlar]);
 
   const hepsi = useMemo(() => etkinlikler(kayitlar), [kayitlar]);
+  // Aşama 723: iptal edilen etkinlik listede kalır (üstü çizili) ama çakışmaya, haftaya, aya ve kontrol bekleyene sayılmaz
+  const iptalKeys = useMemo(() => new Set(hepsi.filter((g) => durumBul(durumlar, g).durum?.durum === 'iptal').map((g) => g.key)), [hepsi, durumlar]);
+  const iptalMi = (g: AktEtkinlik) => iptalKeys.has(g.key);
   const bugunS = tarihYaz(bugun());
   const hafta = useMemo(() => {
     const p = pazartesi(bugun());
@@ -222,24 +225,25 @@ export const AkademikTakvim: React.FC = () => {
     const salon: Record<string, number> = {};
     const dis: Record<string, number> = {};
     hepsi.forEach((g) =>
+      !iptalKeys.has(g.key) &&
       gunleri(g).forEach((t) => {
         if (g.salon) salon[t] = (salon[t] || 0) + 1;
         if (g.yer === 'dis') dis[t] = (dis[t] || 0) + 1;
       })
     );
     return { salonGun: salon, disGun: dis };
-  }, [hepsi]);
-  const salonCakisir = (g: AktEtkinlik) => g.salon && gunleri(g).some((t) => salonGun[t] > 1);
-  const disCakisir = (g: AktEtkinlik) => g.yer === 'dis' && gunleri(g).some((t) => disGun[t] > 1);
+  }, [hepsi, iptalKeys]);
+  const salonCakisir = (g: AktEtkinlik) => !iptalMi(g) && g.salon && gunleri(g).some((t) => salonGun[t] > 1);
+  const disCakisir = (g: AktEtkinlik) => !iptalMi(g) && g.yer === 'dis' && gunleri(g).some((t) => disGun[t] > 1);
   const kademeleri = useMemo(() => new Map(hepsi.map((g) => [g.key, etkinlikKademeleri(g)])), [hepsi]);
   const ayBas = bugunS.slice(0, 8) + '01';
   const aySon = tarihYaz(new Date(bugun().getFullYear(), bugun().getMonth() + 1, 0));
   const durumBekliyor = (g: AktEtkinlik) => !!g.zumre && !durumBul(durumlar, g).durum && soruGunu(g) <= bugunS; // Aşama 375: sorusu gelmiş, işaretlenmemiş
   const odakUyar: Record<Exclude<Odak, ''>, (g: AktEtkinlik) => boolean> = {
-    hafta: (g) => !g.ayIcinde && araliktaMi(g, hafta.bas, hafta.bit),
-    ay: (g) => araliktaMi(g, ayBas, aySon),
+    hafta: (g) => !iptalMi(g) && !g.ayIcinde && araliktaMi(g, hafta.bas, hafta.bit),
+    ay: (g) => !iptalMi(g) && araliktaMi(g, ayBas, aySon),
     cakisma: (g) => disCakisir(g) || salonCakisir(g),
-    kontrol: (g) => sonGun(g) < bugunS && !g.kontrol,
+    kontrol: (g) => !iptalMi(g) && sonGun(g) < bugunS && !g.kontrol,
     bana: (g) => banaDusen.has(durumKey(g.tarih, g.ad, g.zumre)),
   };
   // Süzgeç sırası: kademe + sınıf + zümre (taban) → kart seçimi → ay → kapsam → yer
@@ -345,7 +349,7 @@ export const AkademikTakvim: React.FC = () => {
     const buHafta = !g.ayIcinde && araliktaMi(g, hafta.bas, hafta.bit);
     const buAy = g.ayIcinde && araliktaMi(g, bugunS, bugunS); // Aşama 327
     const gecti = sonGun(g) < bugunS && !buHafta;
-    const dr = g.zumre ? durumBul(durumlar, g).durum : null;
+    const dr = durumBul(durumlar, g).durum; // Aşama 723: zümresiz etkinliğin durumunu idare işaretleyebilir
     const cakisir = disCakisir(g) || salonCakisir(g);
     const meta = [siniflarYazi(g.siniflar), g.birim && baslik(g.birim), g.zumre && baslik(g.zumre)].filter(Boolean).join(' · ');
     return (
@@ -366,7 +370,7 @@ export const AkademikTakvim: React.FC = () => {
           >
             <DtKutu tarih={g.tarih} bitis={g.bitis} ayIcinde={g.ayIcinde} vurgu={(buHafta && !gecti) || buAy} />
             <span className="min-w-0 flex-1">
-              <b className="block text-sm font-semibold text-fg truncate">{baslik(g.ad)}</b>
+              <b className={cx('block text-sm font-semibold truncate', iptalMi(g) ? 'text-muted line-through' : 'text-fg')}>{baslik(g.ad)}</b>
               <span className="block text-xs text-muted truncate mt-0.5">{meta}</span>
               {/* Aşama 641: telefonda çip yerine renk noktası (kapsam/yer + çakışma) */}
               <span className="flex md:hidden items-center gap-1 mt-1" aria-hidden>
@@ -655,7 +659,7 @@ export const AkademikTakvim: React.FC = () => {
         ) : gorunum === 'ay' && !tek ? (
           <>
             {/* Aşama 641: ay görünümü */}
-            <AyIzgarasi yil={izgaraYili} ay={izgaraAyi} etkinlikler={suzulmus} tatiller={tatiller} bugunS={bugunS} seciliGun={izgaraGunu} onGun={setSeciliGun} />
+            <AyIzgarasi yil={izgaraYili} ay={izgaraAyi} etkinlikler={suzulmus} tatiller={tatiller} bugunS={bugunS} seciliGun={izgaraGunu} onGun={setSeciliGun} iptal={iptalKeys} />
             {ayIciListe.length > 0 && (
               <section className="px-4 sm:px-5 py-3 border-t border-line" aria-labelledby="akt-ay-ici">
                 <h3 id="akt-ay-ici" className="ui-eyebrow py-1">

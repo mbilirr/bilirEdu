@@ -30,7 +30,9 @@ export const AyIzgarasi: React.FC<{
   bugunS: string;
   seciliGun: string;
   onGun: (gun: string) => void;
-}> = ({ yil, ay, etkinlikler, tatiller, bugunS, seciliGun, onGun }) => {
+  /** Aşama 723: iptal edilmiş etkinliklerin anahtarları (üstü çizili, soluk) */
+  iptal?: Set<string>;
+}> = ({ yil, ay, etkinlikler, tatiller, bugunS, seciliGun, onGun, iptal }) => {
   const gunler = useMemo(() => {
     const ilk = new Date(yil, ay - 1, 1);
     const bas = gunEkle(ilk, -((ilk.getDay() + 6) % 7));
@@ -88,7 +90,11 @@ export const AyIzgarasi: React.FC<{
             )}
             <span className="hidden sm:flex flex-col gap-0.5 min-w-0">
               {liste.slice(0, 3).map((g) => (
-                <span key={g.key} title={baslik(g.ad)} className={cx('block truncate rounded-lg border-l-[3px] px-1.5 py-px text-2xs font-semibold', SERIT[etkinlikTonu(g)])}>
+                <span
+                  key={g.key}
+                  title={iptal?.has(g.key) ? `${baslik(g.ad)} (iptal edildi)` : baslik(g.ad)}
+                  className={cx('block truncate rounded-lg border-l-[3px] px-1.5 py-px text-2xs font-semibold', SERIT[etkinlikTonu(g)], iptal?.has(g.key) && 'line-through opacity-60')}
+                >
                   {baslik(g.ad)}
                 </span>
               ))}
