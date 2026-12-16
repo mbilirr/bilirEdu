@@ -13,7 +13,7 @@ import { anahtarSupheleri, kitapcikSupheliler } from '../../../lib/deneme/olcmeK
 import { hashTcs, validTc } from '../../../lib/tcApi';
 import { gradeOf } from '../../../lib/teacherGrades';
 import { type ExcelKeyResult } from '../../../lib/deneme/anahtarExcel';
-import { wizardSubjects, YANLIS_SECENEK, Step, todayStr, filled, TxtSrc, OTO, OTO_AD, DenemeWizardProps } from './ortak';
+import { wizardSubjects, YANLIS_SECENEK, Step, todayStr, filled, formataBagla, TxtSrc, OTO, OTO_AD, DenemeWizardProps } from './ortak';
 
 export function useSihirbaz({ students, classes, existing, draft, startStep = 1, onCancel, onSaved, onDraftChange, grade: gradeProp }: DenemeWizardProps) {
   const src = existing || draft || null;
@@ -235,7 +235,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
       const fit = editorFits ? null : tumFormatlar.find((x) => formatFitsTxt(text, x.fields));
       // Aşama 271: uyan FMT yoksa dosyanın kendisinden okunur (FMT'siz okuma); sonuç ekranda kontrol edilir
       const oto = editorFits || fit ? null : otomatikAlanlar(text, subjectsRef.current, grade);
-      add.push({ name: f.name, text, fmt: fit ? fit.id : oto ? OTO : '', oto: oto || undefined, fmtName: oto ? OTO_AD : undefined });
+      // Aşama 731: yukarıdaki kayıtlı formata uyan dosya o formata bağlanır (üstteki seçim sonradan değişse de bu dosya yerinde kalır)
+      add.push({ name: f.name, text, fmt: fit ? fit.id : oto ? OTO : editorFits && formatId ? formatId : '', oto: oto || undefined, fmtName: oto ? OTO_AD : undefined });
     }
     setTxtFiles((cur) => [...cur.filter((c) => !add.some((a) => a.name === c.name)), ...add]);
   };
@@ -343,6 +344,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
   };
 
   const pickFormat = (id: string) => {
+    // Aşama 731: dosya yanındaki seçim kalıcıdır; üstteki format değişince önceki formatı izleyen dosyalar o formata bağlanır
+    if (id !== formatId) setTxtFiles((cur) => formataBagla(cur, formatId));
     setFormatId(id);
     setFormatMsg(null);
     const f = tumFormatlar.find((x) => x.id === id);

@@ -50,6 +50,16 @@ export type TxtSrc = { name: string; text?: string; fmt: string; rows?: DraftFil
 
 export const OTO = '__oto';
 
+/**
+ * Aşama 731: "yukarıdaki formatı izleyen" (fmt '') taslak olmayan dosyaları, üstteki format DEĞİŞMEDEN önce o kayıtlı formata bağlar.
+ * Böyle yapılmazsa üstte başka format seçilince bu dosyalar da sessizce yeni formatla okunurdu (sözel dosya sayısal gibi görünürdü).
+ * prevFormatId boşsa (kaydedilmemiş düzenleme) bağlanacak format yoktur; dosyalar aynen kalır.
+ */
+export function formataBagla(files: TxtSrc[], prevFormatId: string): TxtSrc[] {
+  if (!prevFormatId) return files;
+  return files.map((f) => (!f.rows && f.fmt === '' ? { ...f, fmt: prevFormatId } : f));
+}
+
 export const OTO_AD = "FMT'siz okuma";
 
 export const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;

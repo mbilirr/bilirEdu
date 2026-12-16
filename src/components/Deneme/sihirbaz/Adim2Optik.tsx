@@ -156,9 +156,15 @@ export function Adim2Optik() {
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-semibold text-fg truncate min-w-0">{f.name}</p>
                           {f.rows ? (
-                            <span className="ui-chip ui-chip-neutral" title="Taslakta kayıtlı okunmuş satırlar (TXT'nin kendisi saklanmaz)">
-                              Kayıtlı{f.fmtName ? ` · ${f.fmtName}` : ''}
-                            </span>
+                            <>
+                              <span className="ui-chip ui-chip-neutral" title="Taslakta kayıtlı okunmuş satırlar (TXT'nin kendisi saklanmaz)">
+                                Kayıtlı{f.fmtName ? ` · ${f.fmtName}` : ''}
+                              </span>
+                              {/* Aşama 731: taslaktan gelen satırlar donmuştur; format değişikliği için TXT yeniden okutulur (aynı adlı dosya yenilenir) */}
+                              <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => txtRef.current?.click()} data-yeniden-yukle={f.name} title="Aynı adlı TXT'yi yeniden yükleyin; dosya seçilen formatla yeniden okunur">
+                                <Upload /> Yeniden oku
+                              </button>
+                            </>
                           ) : (
                             <select
                               className="ui-input py-1 text-xs w-auto min-w-0 max-w-full sm:max-w-md" /* Aşama 730: ad kısalmasın (SÖZEL / SAYISAL aynı görünüyordu) */
@@ -211,6 +217,7 @@ export function Adim2Optik() {
                           <>
                             <p className="text-xs text-muted">
                               {p.rows.length} öğrenci satırı{read.length ? ` · ${read.map((s) => s.short).join(' · ')}` : ''}
+                              {f.rows ? ' · Taslaktan geldi: format değişikliği bu satırlara uygulanmaz; değiştirmek için “Yeniden oku”.' : ''}
                             </p>
                             {sug.length > 0 && (
                               <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-fg">
