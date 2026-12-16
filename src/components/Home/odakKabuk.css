@@ -299,6 +299,7 @@ button.od-ev:focus-visible { outline: 2px solid var(--brand); outline-offset: 1p
   --smg-vurgu-fg: var(--brand-fg);
   --smg-vurgu-zemin: var(--brand-soft);
   --smg-kilavuz: var(--line);
+  --smg-yeni: var(--danger-fg); /* Aşama 732 */
 }
 .ak-odak .smg .secili .smg-ust .ikon { box-shadow: none; }
 .ak-odak .smg .smg-ust { color: var(--smg-muted); }

@@ -25,6 +25,9 @@ function read(storageKey: string): Set<string> {
   return new Set<string>(memory.get(storageKey) || []);
 }
 
+/** Aşama 732: görülenleri kanca dışında okur (menüdeki alt sayfa sayısı rozetle aynı kaydı sayar) */
+export const gorulenleriOku = (storageKey: string): Set<string> => (storageKey ? read(storageKey) : new Set<string>());
+
 function write(storageKey: string, ids: Set<string>, limit: number): string[] {
   const arr = Array.from(ids).slice(-limit);
   memory.set(storageKey, arr);

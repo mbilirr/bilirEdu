@@ -320,6 +320,7 @@
   --smg-vurgu-fg: #fff;
   --smg-vurgu-zemin: rgb(255 255 255 / .08);
   --smg-kilavuz: rgb(255 255 255 / .12);
+  --smg-yeni: var(--red); /* Aşama 732 */
 }
 .ak .smg .secili .smg-ust .ikon { box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
 

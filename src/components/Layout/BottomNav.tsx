@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal, Search, LogOut, X, ChevronDown } from 'lucide-react';
-import { ogretmenMenuOgeleri, type AkAltGrup, type AkMenuOge } from './SolMenu';
+import { AltSayfaAdi, altYeniVar, ogretmenMenuOgeleri, type AkAltGrup, type AkMenuOge } from './SolMenu';
 import type { TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
 import { BOTTOM_NAV_PRIMARY } from './navItems';
@@ -84,11 +84,16 @@ export const AltSayfaMenusu: React.FC<{ baslik: string; grup: AkAltGrup; anchor:
                   className={cx(
                     'w-full text-left flex items-center gap-2 rounded-lg text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-2',
                     genis ? 'h-8 px-2.5' : 'min-h-11 px-3',
-                    secili ? 'bg-brand-soft text-brand-fg font-semibold' : 'text-fg hover:bg-surface-2 active:bg-surface-2',
+                    // Aşama 732: bekleyeni olan alt sayfa kırmızı + "(N)"
+                    altYeniVar(a)
+                      ? cx('text-danger-fg font-semibold', secili ? 'bg-brand-soft' : 'hover:bg-surface-2 active:bg-surface-2')
+                      : secili
+                        ? 'bg-brand-soft text-brand-fg font-semibold'
+                        : 'text-fg hover:bg-surface-2 active:bg-surface-2',
                     a.tek && 'font-semibold'
                   )}
                 >
-                  {a.title}
+                  <AltSayfaAdi a={a} />
                 </button>
               </li>
             );
@@ -178,11 +183,16 @@ const DigerLevhasi: React.FC<{ id: string; more: AkMenuOge[]; altGrup: (id: stri
                         }}
                         className={cx(
                           'w-full text-left flex items-center min-h-10 px-3 rounded-lg text-sm cursor-pointer transition-colors',
-                          g.secili === a.id ? 'bg-surface text-brand-fg font-semibold' : 'text-fg hover:bg-surface',
+                          // Aşama 732: bekleyeni olan alt sayfa kırmızı + "(N)"
+                          altYeniVar(a)
+                            ? cx('text-danger-fg font-semibold', g.secili === a.id ? 'bg-surface' : 'hover:bg-surface')
+                            : g.secili === a.id
+                              ? 'bg-surface text-brand-fg font-semibold'
+                              : 'text-fg hover:bg-surface',
                           a.tek && 'font-semibold'
                         )}
                       >
-                        {a.title}
+                        <AltSayfaAdi a={a} />
                       </button>
                     </li>
                     )

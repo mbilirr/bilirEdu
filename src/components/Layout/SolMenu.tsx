@@ -131,7 +131,7 @@ function grupAltListesi(bs: TeacherNavItem[], aktif: TeacherTabType, onNavigate:
     if (g) {
       altlar.set(b.id, g);
       liste.push({ id: `#${b.id}`, title: b.title, baslik: true });
-      g.liste.forEach((x) => liste.push({ id: `${b.id}:${x.id}`, title: x.title }));
+      g.liste.forEach((x) => liste.push({ id: `${b.id}:${x.id}`, title: x.title, yeni: x.yeni })); // Aşama 732: sayı da taşınır
       if (g.secili) secili = `${b.id}:${g.secili}`;
     } else {
       liste.push({ id: `${b.id}:`, title: b.title, tek: true });
@@ -156,6 +156,20 @@ function grupAltListesi(bs: TeacherNavItem[], aktif: TeacherTabType, onNavigate:
 }
 
 const rozetYaz = (b?: number) => (b && b > 0 ? (b > 99 ? '99+' : String(b)) : '');
+
+/** Aşama 732: alt sayfa adı + bekleyen sayısı "Gelen Mesajlar (3)". Sol menü, tablet ve telefon menüleri ortak kullanır */
+export const AltSayfaAdi: React.FC<{ a: AltSayfa }> = ({ a }) => {
+  const n = rozetYaz(a.yeni?.());
+  return (
+    // tek satır içi kutu: düğmelerin flex boşluğu ad ile sayı arasına girmez, her menüde aynı aralık
+    <span>
+      {a.title}
+      {n && <span className="tnum">{` (${n})`}</span>}
+    </span>
+  );
+};
+/** Aşama 732: bekleyen varsa satır işareti (renk CSS'te) */
+export const altYeniVar = (a: AltSayfa) => (a.yeni?.() || 0) > 0;
 
 /** Simge düğmeleri (simge kutusu + rozet + altında kısa ad). Kabuk ve sol menü aynı çizimi kullanır */
 export const SolMenuDugmeleri: React.FC<{ ogeler: AkMenuOge[]; idOnEk?: string }> = ({ ogeler, idOnEk = 'sol-menu' }) => {
@@ -489,12 +503,13 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
                         <button
                           type="button"
                           aria-current={g.secili === a.id ? 'page' : undefined}
+                          data-yeni={altYeniVar(a) || undefined}
                           onClick={() => {
                             kapat(false);
                             if (g.secili !== a.id) g.sec(a.id);
                           }}
                         >
-                          {a.title}
+                          <AltSayfaAdi a={a} />
                         </button>
                       </li>
                       )

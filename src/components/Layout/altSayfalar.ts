@@ -11,6 +11,7 @@ import type { TeacherTabType } from '../../types';
 import { dataService } from '../../services/dataService';
 import { altSayfaIste, guncelDeger } from '../../lib/useHistoryState';
 import { baslikYaz } from '../../lib/baslik';
+import { gorulmemisEtutNotuSayisi } from '../Teacher/etutNotlari';
 import { VELI_SEKME_AD, VELI_SEKME_ANAHTARI, veliMenuSekmeleri, veliMenuYukle } from '../../lib/veliSekme';
 
 export interface AltSayfa {
@@ -18,6 +19,7 @@ export interface AltSayfa {
   title: string;
   baslik?: boolean; // Aşama 457: menü grubunda bölüm başlığı (tıklanmaz)
   tek?: boolean; // Aşama 457: menü grubunda alt sayfası olmayan bölüm (tek satır)
+  yeni?: () => number; // Aşama 732: bekleyen (okunmamış) sayısı; menü açılınca okunur, rozetle aynı kaynak
 }
 
 interface Tanim {
@@ -102,8 +104,9 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
     anahtar: 'messages.section',
     ilk: 'inbox',
     sayfalar: () => [
-      { id: 'inbox', title: 'Gelen mesajlar' },
-      dataService.canSeeEtutNotesTab() && { id: 'etutNotes', title: 'Etüt notları' },
+      // Aşama 732: menüde hangi alt sayfada kaç yeni olduğu görünür; toplamları İletişim rozetidir (App unreadMessagesCount)
+      { id: 'inbox', title: 'Gelen mesajlar', yeni: () => dataService.okunmamisMesajlar().length },
+      dataService.canSeeEtutNotesTab() && { id: 'etutNotes', title: 'Etüt notları', yeni: () => gorulmemisEtutNotuSayisi() },
       { id: 'announce', title: 'Öğrenci duyurusu' },
       dataService.canSendParentAnnouncements() && { id: 'parents', title: 'Veli duyurusu' },
     ],

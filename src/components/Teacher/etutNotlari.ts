@@ -1,8 +1,8 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import type { Etut, EtutStudentAttendance } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useDataVersion, useVeriSecici } from '../../lib/useDataVersion';
-import { useSeenIds } from '../../lib/useSeenIds';
+import { gorulenleriOku, useSeenIds } from '../../lib/useSeenIds';
 
 // ============================================================================
 // Aşama 597 (hız raporu H8): etüt notlarının veri ve sayaç kısmı. Ana kabuk (App) yalnız Mesajlar sayacı için
@@ -100,11 +100,15 @@ export function useEtutNotes() {
  */
 export function useGorulmemisEtutNotu(): number {
   const [seen] = useSeenIds(gorulduAnahtari());
-  const onbellek = useRef<{ v: number; items: EtutNoteItem[] } | null>(null);
-  return useVeriSecici(['etut'], () => {
-    if (!dataService.canSeeEtutNotesTab()) return 0; // Aşama 578: sekmeyi göremeyene sayılmaz (menü sayacı sayfayla aynı)
-    const v = dataService.veriSurumu;
-    if (!onbellek.current || onbellek.current.v !== v) onbellek.current = { v, items: etutNotlariniTopla() };
-    return gorulmemisSay(onbellek.current.items, seen);
-  });
+  return useVeriSecici(['etut'], () => gorulmemisEtutNotuSayisi(seen));
+}
+
+// Aşama 732: liste veri sürümü değişene kadar bir kez toplanır; menü rozeti ve menüdeki "Etüt Notları (N)" aynı listeyi sayar
+let onbellek: { v: number; items: EtutNoteItem[] } | null = null;
+/** Görülmemiş etüt notu sayısı (sekmeyi göremeyene 0). seen verilmezse kayıttan okunur (menü alt sayfa sayısı) */
+export function gorulmemisEtutNotuSayisi(seen: Set<string> = gorulenleriOku(gorulduAnahtari())): number {
+  if (!dataService.canSeeEtutNotesTab()) return 0; // Aşama 578: sekmeyi göremeyene sayılmaz (menü sayacı sayfayla aynı)
+  const v = dataService.veriSurumu;
+  if (!onbellek || onbellek.v !== v) onbellek = { v, items: etutNotlariniTopla() };
+  return gorulmemisSay(onbellek.items, seen);
 }
