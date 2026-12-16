@@ -250,7 +250,7 @@ export const EtkinlikPenceresi: React.FC<{
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <span className="ui-label">Kapsam</span>
-            <Segmented className="w-full [&>button]:flex-1 [&>button]:justify-center" value={kapsam} onChange={setKapsam} items={[{ value: 'ogrenci', label: 'Öğrenci' }, { value: 'veli', label: 'Veli' }]} />
+            <Segmented className="w-full [&>button]:flex-1 [&>button]:justify-center" value={kapsam} onChange={setKapsam} items={[{ value: 'ogrenci', label: 'Öğrenci' }, { value: 'veli', label: 'Veli' }, { value: 'ogretmen', label: 'Öğretmen' }]} /* Aşama 728 */ />
           </div>
           <div>
             <span className="ui-label">Yer</span>

@@ -158,7 +158,7 @@ export const HaftaninFaaliyetleri: React.FC<{ onTakvim: () => void }> = ({ onTak
                         title={baslik(g.ad)}
                         className={cx(
                           'text-left rounded-lg bg-surface px-2 py-1.5 border-l-[3px] hover:-translate-y-px transition-transform cursor-pointer',
-                          g.kapsam === 'veli' ? 'border-warning' : 'border-brand'
+                          g.kapsam === 'veli' ? 'border-warning' : g.kapsam === 'ogretmen' ? 'border-success' : 'border-brand' // Aşama 728
                         )}
                       >
                         <b className="block text-xs font-semibold text-fg leading-tight line-clamp-2">{ana}</b>
@@ -166,7 +166,7 @@ export const HaftaninFaaliyetleri: React.FC<{ onTakvim: () => void }> = ({ onTak
                         <span className="flex items-center gap-1 text-xs text-muted mt-0.5 truncate">
                           {g.yer === 'dis' && <MapPin className="w-3 h-3 shrink-0" />}
                           {siniflarYazi(g.siniflar)}
-                          {g.kapsam === 'veli' && ' · veli'}
+                          {g.kapsam === 'veli' ? ' · veli' : g.kapsam === 'ogretmen' && ' · öğretmen'}
                         </span>
                       </button>
                     );

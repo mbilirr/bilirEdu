@@ -10,7 +10,11 @@ import { trBugun } from '../lib/trSaat';
 import { fetchAllRows } from './bulutIslemleri';
 import { sinifKapsami } from '../lib/akademikSinif'; // Aşama 722 // Aşama 720: 1.000 satırdan büyük takvim sayfalı okunur
 
-export type AktKapsam = 'ogrenci' | 'veli';
+// Aşama 728 (B16-01, Mustafa 16 Ara): öğretmen etkinliği (kurul, seminer, mesleki çalışma) ayrı kapsam;
+// öğrenciye açılırsa (A) bu kapsam hiçbir zaman öğrenciye gösterilmez.
+export type AktKapsam = 'ogrenci' | 'veli' | 'ogretmen';
+export const KAPSAM_AD: Record<AktKapsam, string> = { ogrenci: 'Öğrenci', veli: 'Veli', ogretmen: 'Öğretmen' };
+export const kapsamCevir = (v: unknown): AktKapsam => (v === 'veli' || v === 'ogretmen' ? v : 'ogrenci');
 export type AktYer = 'ic' | 'dis';
 
 /** Veritabanındaki tek satır (her sınıf ayrı satırdır) */
@@ -256,6 +260,14 @@ function hata(e: { message?: string; code?: string } | null | undefined): Error 
   return new Error(m);
 }
 
+/** Aşama 728: bölüm bu arada kapatıldı mı? (sunucu kapalı bölümde boş liste döner; "etkinlik yok" sanılmasın).
+ *  false = kapalı, true = açık, null = okunamadı (bilinmiyor; ekran olağan boş durumu gösterir). */
+export async function takvimBolumuAcik(kurumId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('kurumlar').select('modules').eq('id', kurumId).maybeSingle();
+  if (error || !data) return null;
+  return (data as any).modules?.akademik_takvim === true;
+}
+
 async function rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw hata(error);
@@ -271,7 +283,7 @@ const kayitCevir = (r: any): AktKayit => ({
   sinif: String(r.sinif || ''),
   birim: String(r.birim || ''),
   zumre: String(r.zumre || ''),
-  kapsam: r.kapsam === 'veli' ? 'veli' : 'ogrenci',
+  kapsam: kapsamCevir(r.kapsam),
   yer: r.yer === 'dis' ? 'dis' : 'ic',
   salon: r.salon === true,
   kontrol: r.kontrol === true,
@@ -411,9 +423,30 @@ export function zumreBransUyar(zumre: string, brans: string | undefined): boolea
   return b.includes(kelime.split(' ')[0]);
 }
 
-/** Açık ekran için kurumun takvim tablosunu dinler; değişince (kısa beklemeyle) onChange. Dönen işlev dinlemeyi kapatır. */
+/** Açık ekran için kurumun takvim tablosunu dinler; değişince (kısa beklemeyle) onChange. Dönen işlev dinlemeyi kapatır.
+ *  Aşama 728: aynı kurum için sayfadaki bütün parçalar (liste, durumlar, durum bölümü, haftanın faaliyetleri) TEK kanalı
+ *  paylaşır; eskiden her parça ayrı kanal açıyordu (telefonda pil/veri, Excel yüklemede 2-3 kat bildirim). */
+const ortakKanal = new Map<string, { dinleyiciler: Set<() => void>; kapat: () => void }>();
 export function takvimCanliDinle(kurumId: string | null | undefined, onChange: () => void): () => void {
   if (!kurumId) return () => {};
+  let k = ortakKanal.get(kurumId);
+  if (!k) {
+    const dinleyiciler = new Set<() => void>();
+    k = { dinleyiciler, kapat: kanalAc(kurumId, () => dinleyiciler.forEach((f) => f())) };
+    ortakKanal.set(kurumId, k);
+  }
+  const kayit = k;
+  const f = () => onChange(); // aynı işlev iki kez verilse de ayrı dinleyici
+  kayit.dinleyiciler.add(f);
+  return () => {
+    kayit.dinleyiciler.delete(f);
+    if (!kayit.dinleyiciler.size && ortakKanal.get(kurumId) === kayit) {
+      ortakKanal.delete(kurumId);
+      kayit.kapat();
+    }
+  };
+}
+function kanalAc(kurumId: string, onChange: () => void): () => void {
   let zaman: ReturnType<typeof setTimeout> | null = null;
   const tetik = () => {
     if (zaman) clearTimeout(zaman);

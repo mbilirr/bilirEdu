@@ -67,11 +67,13 @@ import {
   yilAdi,
   yilAraligi,
   ayinYili,
+  takvimBolumuAcik,
   type AktEtkinlik,
   durumBul,
   soruGunu,
   type AktKademe,
   type AktKapsam,
+  KAPSAM_AD,
   type AktKayit,
   type AktYer,
 } from '../../services/akademikTakvimService';
@@ -167,6 +169,7 @@ export const AkademikTakvim: React.FC = () => {
   // Aşama 720: yıl hızlı değiştirilince geç dönen eski yanıt yeni yılın üstüne yazmasın (yalnız son istek işlenir);
   // okuma hatasında eldeki liste yalnız AYNI yılınsa korunur, başka yılın listesi yeni yılmış gibi gösterilmez.
   const istekNo = useRef(0);
+  const [bolumKapali, setBolumKapali] = useState(false);
   const listeYili = useRef<number | null>(null);
   const yukle = useCallback(async () => {
     if (!kurumId) return;
@@ -174,7 +177,10 @@ export const AkademikTakvim: React.FC = () => {
     const { bas, bit } = yilAraligi(yil);
     try {
       const liste = await takvimListesi(kurumId, bas, bit);
+      // Aşama 728: boş geldiyse bölüm kapatılmış olabilir (oturum başında açıktı)
+      const acik = liste.length ? true : await takvimBolumuAcik(kurumId);
       if (no !== istekNo.current) return;
+      setBolumKapali(acik === false);
       setKayitlar(liste);
       listeYili.current = yil;
       setHata(null);
@@ -419,7 +425,7 @@ export const AkademikTakvim: React.FC = () => {
               {salonCakisir(g) && <span className="ui-chip ui-chip-warning">Salon çakışıyor</span>}
               {dr ? <DurumCip durum={dr.durum} /> : durumBekliyor(g) && <span className="ui-chip ui-chip-danger">Durum bekliyor</span>}
               {idare && g.kontrol && <span className="ui-chip ui-chip-success">Kontrol edildi</span>}
-              <span className={cx('ui-chip', g.kapsam === 'veli' ? 'ui-chip-warning' : 'ui-chip-brand')}>{g.kapsam === 'veli' ? 'Veli' : 'Öğrenci'}</span>
+              <span className={cx('ui-chip', g.kapsam === 'veli' ? 'ui-chip-warning' : g.kapsam === 'ogretmen' ? 'ui-chip-success' : 'ui-chip-brand')}>{KAPSAM_AD[g.kapsam]}</span>
               {g.yer === 'dis' ? (
                 <span className="ui-chip ui-chip-info">
                   <MapPin className="w-3 h-3" /> Okul dışı
@@ -630,12 +636,17 @@ export const AkademikTakvim: React.FC = () => {
             </div>
             <Segmented
               size="sm"
+              className="max-w-full overflow-x-auto flex-nowrap [&>button]:shrink-0" /* Aşama 728: 4 seçenek telefonda tek satır, kayar */
               value={fKapsam}
               onChange={setFKapsam}
               items={[
                 { value: '', label: 'Tümü', badge: sayiEk(segSay(yerUyar)), id: 'akt-kapsam-tumu' },
                 { value: 'ogrenci', label: 'Öğrenci', badge: sayiEk(segSay((g) => yerUyar(g) && g.kapsam === 'ogrenci')), id: 'akt-kapsam-ogrenci' },
                 { value: 'veli', label: 'Veli', badge: sayiEk(segSay((g) => yerUyar(g) && g.kapsam === 'veli')), id: 'akt-kapsam-veli' },
+                // Aşama 728: öğretmen etkinliği yalnız takvimde varsa süzgeçte görünür
+                ...(hepsi.some((g) => g.kapsam === 'ogretmen') || fKapsam === 'ogretmen'
+                  ? [{ value: 'ogretmen' as const, label: 'Öğretmen', badge: sayiEk(segSay((g) => yerUyar(g) && g.kapsam === 'ogretmen')), id: 'akt-kapsam-ogretmen' }]
+                  : []),
               ]}
             />
             <Segmented
@@ -700,6 +711,8 @@ export const AkademikTakvim: React.FC = () => {
         )}
         {yukleniyor ? (
           <Yukleniyor metin="Takvim yükleniyor…" className="p-5" />
+        ) : !hepsi.length && bolumKapali ? (
+          <EmptyState icon={CalendarRange} title="Akademik takvim bu kurumda kapatıldı" description="Bölüm kurum ayarlarından kapatılmış. Sayfa yenilenince menüden de kalkar." />
         ) : !hepsi.length ? (
           <EmptyState
             icon={CalendarRange}
@@ -741,6 +754,9 @@ export const AkademikTakvim: React.FC = () => {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className={cx('w-2 h-2 rounded-full', NOKTA.dis)} /> Okul dışı
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className={cx('w-2 h-2 rounded-full', NOKTA.ogretmen)} /> Öğretmen
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-surface-2 border border-line-strong" /> Tatil

@@ -197,7 +197,7 @@ export const ExcelPenceresi: React.FC<{
         </>
       }
     >
-      <input ref={input} type="file" accept=".xlsx,.xls" className="sr-only" onChange={(e) => void oku(e.target.files?.[0])} />
+      <input ref={input} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" /* Aşama 728: Android dosya seçicisi türe bakar */ className="sr-only" onChange={(e) => void oku(e.target.files?.[0])} />
       {!satirlar ? (
         <div className="space-y-4">
           <button

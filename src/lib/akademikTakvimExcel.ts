@@ -140,7 +140,7 @@ export async function takvimExcelOku(dosya: File, yil: number): Promise<OkumaSon
         // Aşama 329: dosya adında zümre yazıyorsa dosyadaki BÜTÜN etkinlikler o zümreye yazılır (Mustafa'nın kuralı);
         // yazmıyorsa hücredeki zümre tam adına çevrilir ("MATEMATİK" → "MATEMATİK ZÜMRESİ")
         zumre: (dosyaZ && dosyaZ(v('birim'))) || zumreAdi(v('zumre'), v('birim')),
-        kapsam: /VELİ/.test(buyuk(v('kapsam'))) ? 'veli' : 'ogrenci',
+        kapsam: /VELİ/.test(buyuk(v('kapsam'))) ? 'veli' : /ÖĞRETMEN/.test(buyuk(v('kapsam'))) ? 'ogretmen' : 'ogrenci', // Aşama 728
         yer: /DIŞ/.test(buyuk(v('yer'))) ? 'dis' : 'ic',
         salon: buyuk(v('salon')) === 'EVET',
         kontrol: !!v('kontrol') && !/HAYIR/.test(buyuk(v('kontrol'))),

@@ -59,7 +59,7 @@ export function useOgretmenAnaSayfa({
       mesaj: dataService.canUseTab('messages'),
       deneme: dataService.canUseTab('deneme'),
       takvim: dataService.akademikTakvimAcik(), // Aşama 337: veri (öğretmen yalnız kendi zümresini okur, sql/337)
-      takvimSayfa: dataService.canUseTab('akademik_takvim'), // ayrı sayfa yalnız idare, Rehberlik, Ölçme
+      takvimSayfa: dataService.canUseTab('akademik_takvim'), // Aşama 641 · 728: sayfa herkese açık; öğretmen salt okunur görür, idare düzenler
       odevVer: dataService.canGiveHomework(),
       etutPlan: dataService.canPlanEtut(),
       ogrEkle: dataService.canUseTab('students') && dataService.canManageStudents(),

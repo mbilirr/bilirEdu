@@ -4,7 +4,7 @@ import { Modal } from '../ui/kit';
 import { dataService } from '../../services/dataService';
 import { setQuickFocus } from '../../lib/quickFocus';
 import { DurumBolumu } from '../Teacher/takvim/DurumBolumu'; // Aşama 375
-import { adParca, baslik, gunAraligiYazi, siniflarYazi, type AktEtkinlik } from '../../services/akademikTakvimService';
+import { KAPSAM_AD, adParca, baslik, gunAraligiYazi, siniflarYazi, type AktEtkinlik } from '../../services/akademikTakvimService';
 
 // ============================================================================
 // Aşama 337: ana sayfalarda akademik takvim etkinliğine basınca
@@ -46,7 +46,7 @@ export const AktEtkinlikPencere: React.FC<{ etkinlik: AktEtkinlik | null; onClos
         <Satir ad="Tarih">{gunAraligiYazi(etkinlik)}</Satir>
         <Satir ad="Sınıf">{siniflarYazi(etkinlik.siniflar) || 'Bütün okul'}</Satir>
         {etkinlik.zumre && <Satir ad="Zümre">{baslik(etkinlik.zumre)}</Satir>}
-        <Satir ad="Kapsam">{etkinlik.kapsam === 'veli' ? 'Veli etkinliği' : 'Öğrenci etkinliği'}</Satir>
+        <Satir ad="Kapsam">{`${KAPSAM_AD[etkinlik.kapsam]} etkinliği` /* Aşama 728 */}</Satir>
         <Satir ad="Yer">
           {etkinlik.yer === 'dis' ? 'Okul dışı' : 'Okul içi'}
           {etkinlik.salon ? ' · konferans salonu' : ''}

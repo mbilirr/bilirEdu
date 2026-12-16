@@ -19,7 +19,8 @@ export const KURUM_MODULES: Array<{ key: KurumModule; title: string; description
   { key: 'manage_teachers', title: 'Öğretmen yönetimi', description: 'Kurum yöneticisi kendi öğretmenlerini ekler, siler ve onlara sınıf yetkisi verir' },
   { key: 'deneme', title: 'Deneme Analizi', description: 'Kurum yöneticisi optik sonuçlarını yükler, karne ve kazanım analizi çıkarır (yalnızca kurum yöneticileri)' },
   // Aşama 242: yalnız açıldığı kurumda menüde ve ana sayfada görünür (Müdür / Müdür Yrd. yükler, herkes okur)
-  { key: 'akademik_takvim', title: 'Akademik takvim', description: 'Yıllık öğrenci ve veli etkinlikleri (Excel ile yüklenir); ana sayfada haftanın faaliyetleri' },
+  // Aşama 728: açıklama bugünkü işleri anlatır; kapatınca nelerin durduğu da yazar (ayrı onay penceresi yok)
+  { key: 'akademik_takvim', title: 'Akademik takvim', description: 'Yıllık okul etkinlikleri (elle veya Excel); zümreye hatırlatma ve yapıldı takibi. Kapatınca hatırlatmalar ve talepten takvime aktarım da durur' },
   // Aşama 367: kapatınca bütün açık veli bağlantıları hemen geçersiz olur (veritabanı tetiği)
   // Aşama 380: ders bağımsız; kazanıma bağlı soru bankası ve sınıf oyunları (varsayılan kapalı)
   { key: 'oyun', title: 'Oyunlar', description: 'Kazanıma bağlı soru bankası ve sınıf oyunları (öğretmen ve idare hazırlar)' },
