@@ -206,7 +206,9 @@ export function gunAraligiYazi(g: Pick<AktKayit, 'tarih' | 'bitis'> & { ayIcinde
 }
 
 export const satirAnahtari = (s: Pick<AktKayit, 'tarih' | 'ad' | 'sinif'>) => `${s.tarih}|${buyuk(s.ad)}|${buyuk(s.sinif)}`;
-const etkinlikAnahtari = (s: AktKayit) => `${s.tarih}|${s.bitis}|${s.ayIcinde ? 'ay' : ''}|${buyuk(s.ad)}|${s.kapsam}|${s.yer}`;
+// Aşama 721: zümre de anahtarda (sunucudaki durum/hatırlatma anahtarı tarih+ad+zümre); aynı gün aynı adlı iki ayrı
+// zümrenin etkinliği tek etkinlikte birleşmez, birini düzenlemek ötekini silmez.
+const etkinlikAnahtari = (s: AktKayit) => `${s.tarih}|${s.bitis}|${s.ayIcinde ? 'ay' : ''}|${buyuk(s.ad)}|${s.kapsam}|${s.yer}|${buyuk(s.zumre.trim())}`;
 
 /** Satırları ekrandaki etkinliklere toplar (tarihe göre sıralı) */
 export function etkinlikler(list: AktKayit[]): AktEtkinlik[] {

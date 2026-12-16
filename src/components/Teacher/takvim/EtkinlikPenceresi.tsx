@@ -55,9 +55,10 @@ export const EtkinlikPenceresi: React.FC<{
     setTarih(etkinlik?.tarih || '');
     setBitis(etkinlik?.ayIcinde ? '' : etkinlik?.bitis || '');
     setAyIcinde(!!etkinlik?.ayIcinde);
-    setBirim(etkinlik?.birim || 'ORTAOKUL');
+    setBirim(etkinlik ? etkinlik.birim : 'ORTAOKUL'); // Aşama 721: birimi boş (bütün okul) etkinlik boş kalır
     setZumre(etkinlik?.zumre || '');
-    setSiniflar(etkinlik ? etkinlik.siniflar.filter(Boolean) : []);
+    // Aşama 721: "Bütün sınıflar" etkinliğinin sınıfı boş ('') satırdır; eskiden süzülüyordu ve etkinlik kaydedilemiyordu
+    setSiniflar(etkinlik ? (etkinlik.siniflar.some((x) => !x) ? [''] : [...new Set(etkinlik.siniflar)]) : []);
     setKapsam(etkinlik?.kapsam || 'ogrenci');
     setYer(etkinlik?.yer || 'ic');
     setSalon(etkinlik?.salon ? '1' : '0');
@@ -78,11 +79,24 @@ export const EtkinlikPenceresi: React.FC<{
   const kaydet = async () => {
     setDenendi(true);
     if (!okAd || !okTarih || !okBitis || !okSinif || mesgul) return;
+    const ortak = { tarih: ayIcinde ? `${tarih.slice(0, 7)}-01` : tarih, bitis: kayitBitis, ayIcinde, ad: buyuk(ad), birim, zumre, kapsam, yer, salon: salon === '1', kontrol: etkinlik?.kontrol || false };
+    // Aşama 721 (Mustafa, 16 Ara): aynı gün aynı adla başka etkinlik varsa uyarılır; onaylanırsa o etkinliğin yerine yazılır
+    // (eskiden sunucu sessizce üzerine yazıyordu, aynı sınıfın satırı kayboluyordu)
+    const ayni = hepsi.filter((g) => g.key !== etkinlik?.key && g.tarih === ortak.tarih && buyuk(g.ad) === ortak.ad);
+    let ustuneYaz: string[] = [];
+    if (ayni.length) {
+      const ok = await appConfirm({
+        title: 'Aynı gün aynı adla etkinlik var',
+        message: `${tarihCoz(ortak.tarih).getDate()} ${AY_ADLARI[tarihCoz(ortak.tarih).getMonth()]} günü "${baslik(ortak.ad)}" (${ayni.map((g) => siniflarYazi(g.siniflar)).join('; ')}) zaten takvimde. Kaydederseniz o etkinliğin yerine bu yazılır.`,
+        confirmText: 'Üzerine yaz',
+      });
+      if (!ok) return;
+      ustuneYaz = ayni.flatMap((g) => g.ids);
+    }
     setMesgul(true);
     setHata(null);
-    const ortak = { tarih: ayIcinde ? `${tarih.slice(0, 7)}-01` : tarih, bitis: kayitBitis, ayIcinde, ad: buyuk(ad), birim, zumre, kapsam, yer, salon: salon === '1', kontrol: etkinlik?.kontrol || false };
     try {
-      await etkinlikKaydet(etkinlik?.ids || [], siniflar.map((s) => ({ ...ortak, sinif: s })));
+      await etkinlikKaydet([...(etkinlik?.ids || []), ...ustuneYaz], siniflar.map((s) => ({ ...ortak, sinif: s })));
       await onBitti(etkinlik ? 'Etkinlik güncellendi.' : 'Etkinlik takvime eklendi.');
     } catch (e: any) {
       setHata(e?.message || 'Kaydedilemedi.');
@@ -173,6 +187,7 @@ export const EtkinlikPenceresi: React.FC<{
           <div className="col-span-2 sm:col-span-1">
             <label htmlFor="akt-birim" className="ui-label">Birim</label>
             <SelectBox id="akt-birim" className="ui-field w-full cursor-pointer" value={birim} onChange={(e) => setBirim(e.target.value)}>
+              <option value="">Bütün okul</option>
               {BIRIMLER.map((b) => (
                 <option key={b} value={b}>
                   {baslik(b)}
@@ -199,17 +214,18 @@ export const EtkinlikPenceresi: React.FC<{
             Sınıf <span className="text-2xs font-normal text-subtle">birden çok seçilebilir</span>
           </span>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5" role="group" aria-label="Sınıf">
-            {SINIFLAR.map((s) => {
+            {/* Aşama 721: "Bütün sınıflar" tek başına seçilir (sınıfı boş satır); listede olmayan eski sınıf yazımları da görünür */}
+            {['', ...SINIFLAR, ...siniflar.filter((x) => x && !(SINIFLAR as readonly string[]).includes(x))].map((s) => {
               const on = siniflar.includes(s);
               return (
                 <button
-                  key={s}
+                  key={s || 'hepsi'}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => setSiniflar((p) => (on ? p.filter((x) => x !== s) : [...p, s]))}
+                  onClick={() => setSiniflar((p) => (on ? p.filter((x) => x !== s) : s === '' ? [''] : [...p.filter(Boolean), s]))}
                   className="ui-secim rounded-full"
                 >
-                  {sinifAdi(s)}
+                  {s ? sinifAdi(s) : 'Bütün sınıflar'}
                 </button>
               );
             })}
