@@ -388,6 +388,8 @@ export type HeatSort = 'kod' | 'zayif' | 'fark';
 
 export interface HeatOptions {
   subjectKey: string; // 'all' ya da ders anahtarı
+  /** Aşama 733: çok seçimli branş (verilirse subjectKey yerine geçer; boş = bütün dersler) */
+  subjectKeys?: string[];
   classIds: string[]; // boş = bütün sınıflar
   mode: HeatMode;
   sort: HeatSort;
@@ -396,12 +398,21 @@ export interface HeatOptions {
 
 export const DEFAULT_HEAT_OPTIONS: HeatOptions = { subjectKey: 'all', classIds: [], mode: 'basari', sort: 'kod', onlyWeak: false };
 
+/** Aşama 733: ısı haritasında seçili ders anahtarları (boş = bütün dersler) */
+export function heatDersleri(o: Pick<HeatOptions, 'subjectKey' | 'subjectKeys'>): string[] {
+  if (o.subjectKeys) return o.subjectKeys;
+  return o.subjectKey && o.subjectKey !== 'all' ? [o.subjectKey] : [];
+}
+
 /** Seçeneklere göre süzülmüş ve sıralanmış ısı haritası */
 export function filterHeat(h: KazHeat, o: HeatOptions): KazHeat {
   const classes = o.classIds.length ? h.classes.filter((c) => o.classIds.includes(c.id)) : h.classes;
   const ids = classes.map((c) => c.id);
   const subjects = h.subjects
-    .filter((s) => o.subjectKey === 'all' || s.subject.key === o.subjectKey)
+    .filter((s) => {
+      const keys = heatDersleri(o);
+      return !keys.length || keys.includes(s.subject.key);
+    })
     .map((s) => {
       // fark ve zayıf sınıf sayısı yalnızca seçili sınıflara göre yeniden hesaplanır
       let rows = s.rows.map((r) => {

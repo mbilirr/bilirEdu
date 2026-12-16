@@ -3,6 +3,7 @@ import { useHistoryState } from '../../lib/useHistoryState';
 import { Ban, ChevronDown, Download, FileArchive, Mail, MessageCircle, MessageSquare, Save, Send, Square } from 'lucide-react';
 import { CalismaPlaniView, KARNE_TURLERI, KazanimTakipView, type KarneTur } from './KarneIleri';
 import { PlanaAktarModal } from './PlanaAktarModal';
+import { BransSecici } from './BransSecici'; // Aşama 733
 import { StudentSearchSelect } from '../Common/StudentSearchSelect'; // Aşama 57: aranabilir öğrenci listesi
 import { PLAN_SUBJECT_NAME, type StudySuggestion } from '../../lib/deneme/kazanimKarne';
 import { DEFAULT_HEAT_OPTIONS, classCombined, filterHeat, kazanimClassHeat, type HeatOptions } from '../../lib/deneme/sinifKarne';
@@ -196,7 +197,9 @@ const TopluKarneGonder: React.FC<{
   downloadOnly?: boolean;
   /** Aşama 135: tek sayfa karnenin denemesi */
   tekExamId?: string;
-}> = ({ examIds, cls, allClassIds = [], classStudents, scope, tur, bank, teacherName, downloadOnly = false, tekExamId }) => {
+  /** Aşama 733: kazanım takibi / çalışma planında seçili branşlar (boş = bütün branşlar) */
+  subjectKeys?: string[];
+}> = ({ examIds, cls, allClassIds = [], classStudents, scope, tur, bank, teacherName, downloadOnly = false, tekExamId, subjectKeys }) => {
   const [loaded, setLoaded] = useState<{ exams: DenemeExam[]; results: DenemeResult[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -255,7 +258,7 @@ const TopluKarneGonder: React.FC<{
     return { list, skipped: classStudents.filter((s) => ids.has(s.id)).length - list.filter((s) => ids.has(s.id)).length };
   };
 
-  const ctxOf = (data: { exams: DenemeExam[] }): KarneContext => ({ tur, exams: data.exams, scopeLabel: scopeLabel(scope), bank: bank ?? null, teacherName, tekExamId });
+  const ctxOf = (data: { exams: DenemeExam[] }): KarneContext => ({ tur, exams: data.exams, scopeLabel: scopeLabel(scope), bank: bank ?? null, teacherName, tekExamId, subjectKeys });
   // Aşama 135: tek sayfa karnede SMS linki ve e-posta başlığı yalnız seçili denemeye göre
   const isTek = tur === 'tek' && !!tekExamId;
   const linkExamIds = isTek ? [tekExamId!] : examIds;
@@ -619,6 +622,9 @@ export const DenemeKarne: React.FC<{
   const [tur, setTur] = useHistoryState<KarneTur>('deneme.karne.tur', 'genel'); // Aşama 54
   const [bank, setBank] = useState<BankRow[] | null | undefined>(undefined); // undefined: okunmadı · null: okunamadı
   const [planPicks, setPlanPicks] = useState<StudySuggestion[] | null>(null);
+  // Aşama 733: kazanım takibi ve çalışma planı branş süzgeci (boş = bütün branşlar)
+  const [bransKeys, setBransKeys] = useState<string[]>([]);
+  const bransSecili = mode === 'ogrenci' && (tur === 'kazanim' || tur === 'plan') ? bransKeys : [];
   const [transfer, setTransfer] = useState<StudySuggestion[] | null>(null);
   const [veliNote, setVeliNote] = useState(''); // Aşama 56: veli karnesindeki öğretmen notu (kaydedilmez)
   useEffect(() => setVeliNote(''), [studentId]);
@@ -661,7 +667,10 @@ export const DenemeKarne: React.FC<{
   const canSend = dataService.canSendKarne();
   const teacherName = dataService.getCurrentTeacher()?.name || '';
   const [sinifTur, setSinifTur] = useHistoryState<SinifTur>('deneme.karne.sinifTur', 'genel'); // Aşama 55
-  const [heatOpts, setHeatOpts] = useState<HeatOptions>(() => ({ ...DEFAULT_HEAT_OPTIONS, subjectKey: branchSubjectKey() }));
+  const [heatOpts, setHeatOpts] = useState<HeatOptions>(() => {
+    const bk = branchSubjectKey();
+    return { ...DEFAULT_HEAT_OPTIONS, subjectKey: bk, subjectKeys: bk === 'all' ? [] : [bk] }; // Aşama 733: çok seçim
+  });
   // Aşama 130: branş gelişim karnesinin dersi (branş öğretmeninde kendi dersi)
   const [bransPick, setBransPick] = useState<string>(() => branchSubjectKey());
 
@@ -700,6 +709,8 @@ export const DenemeKarne: React.FC<{
   // Aşama 130: kapsamdaki denemelerde bulunan dersler (liste özetinden; ek okuma yok)
   const isBrans = mode === 'sinif' && sinifTur === 'brans';
   const bransSubjects = useMemo(() => (isBrans ? usedSubjects(scoped) : []), [isBrans, scoped]);
+  // Aşama 733: öğrenci karnesi branş seçicisinin dersleri (kapsamdaki denemelerin liste özetinden)
+  const ogrBransSecenek = useMemo(() => (mode === 'ogrenci' ? usedSubjects(scoped).map((s) => ({ key: s.key, name: s.name })) : []), [mode, scoped]);
   const bransSubject: BransSubject | null = useMemo(() => {
     const hit = bransSubjects.find((s) => s.key === bransPick) || bransSubjects[0];
     return hit ? { key: hit.key, name: hit.name, short: hit.short } : null;
@@ -793,7 +804,7 @@ export const DenemeKarne: React.FC<{
     // Aşama 101: öğrenci karneleri ortak üreticiden (toplu indirme / e-posta / SMS ile aynı karne)
     if (mode === 'ogrenci' && student) {
       const k = buildStudentKarne(
-        { tur, exams: fullExams, scopeLabel: label, bank, teacherName, tekExamId },
+        { tur, exams: fullExams, scopeLabel: label, bank, teacherName, tekExamId, subjectKeys: bransSecili },
         { id: student.id, name: student.name, className: student.className || '', no: student.studentNumber },
         results,
         { target, detailExamId, veliNote, planPicks: planPicks ?? undefined, etutler: veliEtutRef.current ?? veliEtutler }
@@ -1093,6 +1104,22 @@ export const DenemeKarne: React.FC<{
                 />
               </div>
             )}
+            {/* Aşama 733: kazanım takibi ve çalışma planı branş özelinde de alınabilir (çok seçim; seçim yoksa bütün branşlar) */}
+            {mode === 'ogrenci' && (tur === 'kazanim' || tur === 'plan') && (
+              <div className={PICKER_BOX}>
+                <label className="ui-label" htmlFor="karne-brans">Branş</label>
+                <BransSecici
+                  id="karne-brans"
+                  secenekler={ogrBransSecenek}
+                  value={bransKeys}
+                  onChange={(k) => {
+                    setBransKeys(k);
+                    setPlanPicks(null);
+                  }}
+                  className={PICKER_CTRL}
+                />
+              </div>
+            )}
           </div>
         )}
         {ready && hasData && (
@@ -1147,6 +1174,7 @@ export const DenemeKarne: React.FC<{
             teacherName={teacherName}
             downloadOnly={limited || !canSend}
             tekExamId={tekExamId}
+            subjectKeys={bransSecili}
           />
         )}
       </div>
@@ -1179,9 +1207,9 @@ export const DenemeKarne: React.FC<{
       ) : isTek ? (
         <TekSayfaView data={tekData} />
       ) : mode === 'ogrenci' && tur === 'kazanim' ? (
-        <KazanimTakipView exams={fullExams} results={ogrResults} bank={bank} bankLoading={bank === undefined} />
+        <KazanimTakipView exams={fullExams} results={ogrResults} bank={bank} bankLoading={bank === undefined} subjectKeys={bransSecili} />
       ) : mode === 'ogrenci' && tur === 'plan' ? (
-        <CalismaPlaniView exams={fullExams} results={ogrResults} editable onChange={setPlanPicks} onTransfer={limited ? undefined : (list) => setTransfer(list)} />
+        <CalismaPlaniView exams={fullExams} results={ogrResults} subjectKeys={bransSecili} editable onChange={setPlanPicks} onTransfer={limited ? undefined : (list) => setTransfer(list)} />
       ) : /* Aşama 105: veli ve öncelik karnesi genel öğrenci karnesinden önce */ mode === 'ogrenci' && tur === 'veli' ? (
         <VeliKarneView data={veliData} studentName={student?.name || ''} className={student?.className || ''} note={veliNote} onNote={setVeliNote} teacherName={teacherName} etutler={veliEtutler} />
       ) : mode === 'ogrenci' && tur === 'oncelik' && pk ? (

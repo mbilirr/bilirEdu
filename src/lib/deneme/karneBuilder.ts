@@ -34,7 +34,7 @@ export const TUR_NAME: Record<KarneTur, string> = {
 /** Aşama 502b: examId — tek sayfa karnede karnenin gerçekten ait olduğu deneme (e-posta/SMS adı ve linki bununla) */
 export type BuiltKarne = { blocks: PdfBlock[]; footer: string; file: string; title: string; orientation: PdfOrientation; examId?: string };
 /** Aşama 135: tekExamId — tek sayfa karnenin denemesi (boşsa kapsamdaki son deneme) */
-export type KarneContext = { tur: KarneTur; exams: DenemeExam[]; scopeLabel: string; bank?: BankRow[] | null; teacherName?: string; tekExamId?: string };
+export type KarneContext = { tur: KarneTur; exams: DenemeExam[]; scopeLabel: string; bank?: BankRow[] | null; teacherName?: string; tekExamId?: string; /** Aşama 733: kazanım takibi ve çalışma planında yalnız bu branşlar (boş = hepsi) */ subjectKeys?: string[] };
 export type KarneStudent = { id: string; name: string; className: string; no?: string };
 /** Aşama 424: etutler — veli karnesinin "Aldığı etütler" bölümü */
 export type KarneExtra = { target: number | null; detailExamId?: string; veliNote?: string; planPicks?: StudySuggestion[]; etutler?: KarneEtut[] };
@@ -111,7 +111,7 @@ export function buildStudentKarne(ctx: KarneContext, s: KarneStudent, studentRes
     return { ...out([{ kind: 'tekSayfa', data: t.data }], t.data.title, t.data.title.replace(/ı/g, 'i').replace(/İ/g, 'I'))!, footer: `${s.name} · ${t.exam.name}`, title: t.data.title, examId: t.exam.id };
   }
   if (tur === 'kazanim') {
-    return out(kazanimKarneBlocks({ ...base, exams, results, scopeLabel, bank: ctx.bank }), 'kazanım takip karnesi', 'Kazanim-Takip-Karnesi');
+    return out(kazanimKarneBlocks({ ...base, exams, results, scopeLabel, bank: ctx.bank, subjectKeys: ctx.subjectKeys }), 'kazanım takip karnesi', 'Kazanim-Takip-Karnesi');
   }
   if (tur === 'veli') {
     const d = veliKarneData(exams, results, extra.target, usedSubjects(exams));
@@ -123,7 +123,7 @@ export function buildStudentKarne(ctx: KarneContext, s: KarneStudent, studentRes
     return out(oncelikKarneBlocks(pk, { ...base, scopeLabel, exams: used }), 'öncelikli konu karnesi', 'Oncelikli-Konular');
   }
   if (tur === 'plan') {
-    return out(studyPlanKarneBlocks({ ...base, exams, results, scopeLabel, suggestions: extra.planPicks }), 'çalışma planı karnesi', 'Calisma-Plani-Karnesi');
+    return out(studyPlanKarneBlocks({ ...base, exams, results, scopeLabel, suggestions: extra.planPicks, subjectKeys: ctx.subjectKeys }), 'çalışma planı karnesi', 'Calisma-Plani-Karnesi');
   }
   return out(studentKarneBlocks({ ...base, exams, results, target: extra.target, scopeLabel, detailExamId: extra.detailExamId }), 'deneme karnesi', 'Deneme-Karnesi');
 }

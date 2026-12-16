@@ -8,6 +8,7 @@ import {
   SCORE_BANDS,
   diffTone,
   filterHeat,
+  heatDersleri,
   heatInsights,
   netVsKurumTone,
   scoreVsClassTone,
@@ -18,6 +19,7 @@ import {
   type KazHeat,
 } from '../../lib/deneme/sinifKarne';
 import { InfoTip } from '../ui/Compact'; // Aşama 215
+import { BransSecici } from './BransSecici'; // Aşama 733
 // Aşama 272: birleştirilmiş karnenin tasarım dili (ortak)
 import { DersAd, DersBaslik, Fark, Gidis, IsiDaire, KBolum, KCizgi, KGrafikKart, KT, KarneBant, SeviyeLejant, Yuzde, dersRgb, rgb, useTemaKoyu } from './KarneTasarim';
 import { dagilimRenkleri, dagilimYazi, palet } from '../../lib/deneme/karneRenk'; // Aşama 629
@@ -422,16 +424,15 @@ export const KazanimIsiHaritasi: React.FC<{ heat: KazHeat | null; options: HeatO
       {/* Süzgeçler */}
       <div className="ui-card ui-card-pad space-y-3">
         <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label className="ui-label" htmlFor="isi-ders">Ders</label>
-            <select id="isi-ders" className="ui-input w-auto" value={o.subjectKey} onChange={(e) => set({ subjectKey: e.target.value })}>
-              <option value="all">Bütün dersler</option>
-              {heat.subjects.map((s) => (
-                <option key={s.subject.key} value={s.subject.key}>
-                  {s.subject.name}
-                </option>
-              ))}
-            </select>
+          <div className="w-full sm:w-60">
+            <label className="ui-label" htmlFor="isi-ders">Branş</label>
+            {/* Aşama 733: çok seçimli branş (seçim yoksa bütün branşlar) */}
+            <BransSecici
+              id="isi-ders"
+              secenekler={heat.subjects.map((s) => ({ key: s.subject.key, name: s.subject.name }))}
+              value={heatDersleri(o)}
+              onChange={(k) => set({ subjectKey: k.length === 1 ? k[0] : 'all', subjectKeys: k })}
+            />
           </div>
           <div>
             <p className="ui-label">Görünüm</p>

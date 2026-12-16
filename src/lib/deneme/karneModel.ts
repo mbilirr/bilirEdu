@@ -35,6 +35,7 @@ import {
   HEAT_MIN_TOTAL,
   SCORE_BANDS,
   diffTone,
+  heatDersleri,
   heatInsights,
   netVsKurumTone,
   scoreVsClassTone,
@@ -61,6 +62,23 @@ export const examShort = (e: DenemeExam) => (e.name.length > 22 ? `${e.name.slic
 // Aşama 271: ad ve soru sayısı denemenin kaydından (5-7'de "Sosyal Bilgiler", 15 soru)
 export function usedSubjects(exams: DenemeExam[]): ExamSubject[] {
   return subjectsOfExams(exams);
+}
+
+/**
+ * Aşama 733: branş süzgeci. Hiç branş seçilmediyse (ya da seçilenlerin hiçbiri bu denemelerde yoksa) bütün branşlar;
+ * seçildiyse yalnız seçilen branşlar (sıra korunur). Kazanım takibi, çalışma planı ve ısı haritası ekranı / PDF / toplu gönderim aynı kuralı kullanır.
+ */
+export function bransSuz(subs: ExamSubject[], keys?: string[] | null): ExamSubject[] {
+  if (!keys || !keys.length) return subs;
+  const f = subs.filter((s) => keys.includes(s.key));
+  return f.length ? f : subs;
+}
+
+/** Karne başlığındaki "Branş" satırı: süzgeç yoksa null */
+export function bransYazisi(subs: ExamSubject[], keys?: string[] | null): string | null {
+  if (!keys || !keys.length) return null;
+  const f = subs.filter((s) => keys.includes(s.key));
+  return f.length && f.length < subs.length ? f.map((s) => s.name).join(', ') : null;
 }
 
 const levelTone = (rate: number): PdfTone => LEVEL_INFO[levelOf(rate)].tone;
@@ -498,11 +516,15 @@ export interface KazanimKarneInput {
   results: DenemeResult[];
   scopeLabel: string;
   bank?: BankRow[] | null;
+  /** Aşama 733: yalnız bu branşlar (boş = bütün branşlar) */
+  subjectKeys?: string[];
 }
 
 export function kazanimKarneBlocks(inp: KazanimKarneInput): PdfBlock[] {
   const exams = inp.exams.filter((e) => inp.results.some((r) => r.examId === e.id));
-  const subs = usedSubjects(exams);
+  const tumSubs = usedSubjects(exams);
+  const subs = bransSuz(tumSubs, inp.subjectKeys);
+  const bransSatiri = bransYazisi(tumSubs, inp.subjectKeys);
   const tracking: KazSubject[] = kazanimTracking(exams, inp.results, subs, inp.bank);
   const tot = trackingTotals(tracking);
   const blocks: PdfBlock[] = [
@@ -511,6 +533,7 @@ export function kazanimKarneBlocks(inp: KazanimKarneInput): PdfBlock[] {
       kind: 'kv',
       rows: [
         ['Kapsam', `${inp.scopeLabel} (${exams.length} deneme)`],
+        ...(bransSatiri ? ([['Branş', bransSatiri]] as Array<[string, string]>) : []),
         ['Tarih aralığı', dateRange(exams)],
         ['Sorulan kazanım', String(tot.asked)],
         ['Kazanılan', `${tot.counts.kazanildi} (%${tot.pctAsked})`],
@@ -596,11 +619,15 @@ export interface StudyPlanKarneInput {
   scopeLabel: string;
   /** Öğretmenin seçip düzenlediği öneriler (verilmezse otomatik ilk 5) */
   suggestions?: StudySuggestion[];
+  /** Aşama 733: yalnız bu branşlar (boş = bütün branşlar) */
+  subjectKeys?: string[];
 }
 
 export function studyPlanKarneBlocks(inp: StudyPlanKarneInput): PdfBlock[] {
   const exams = inp.exams.filter((e) => inp.results.some((r) => r.examId === e.id));
-  const subs = usedSubjects(exams);
+  const tumSubs = usedSubjects(exams);
+  const subs = bransSuz(tumSubs, inp.subjectKeys);
+  const bransSatiri = bransYazisi(tumSubs, inp.subjectKeys);
   const list = inp.suggestions || studySuggestions(kazanimTracking(exams, inp.results, subs));
   const rByExam = new Map(inp.results.map((r) => [r.examId, r]));
   const lastExam = exams[exams.length - 1];
@@ -613,6 +640,7 @@ export function studyPlanKarneBlocks(inp: StudyPlanKarneInput): PdfBlock[] {
       kind: 'kv',
       rows: [
         ['Kapsam', `${inp.scopeLabel} (${exams.length} deneme)`],
+        ...(bransSatiri ? ([['Branş', bransSatiri]] as Array<[string, string]>) : []),
         ['Tarih aralığı', dateRange(exams)],
         ['Son deneme', lastExam ? lastExam.name : '-'],
         ['Son puan', fmtScore(last?.score)],
@@ -1075,7 +1103,7 @@ export function kazanimHeatBlocks(h: KazHeat, o: HeatOptions, scopeLabel: string
     {
       kind: 'kv',
       rows: [
-        ['Ders', o.subjectKey === 'all' ? 'Bütün dersler' : h.subjects[0]?.subject.name || '-'],
+        ['Ders', heatDersleri(o).length ? h.subjects.map((s) => s.subject.name).join(', ') || '-' : 'Bütün dersler'],
         ['Görünüm', heatModeLabel(o.mode)],
         ['Sınıflar', h.classes.map((c) => c.name).join(', ')],
         ['Sıralama', `${heatSortLabel(o.sort)}${o.onlyWeak ? ' · yalnızca en az bir sınıfta %50 altı' : ''}`],

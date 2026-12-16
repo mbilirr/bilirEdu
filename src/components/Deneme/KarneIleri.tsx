@@ -5,7 +5,7 @@ import { cx } from '../ui/kit';
 import { DersAd, Fark, IsiDaire, KAltKart, KBolum, KKutu, KNot, KT, SeviyeLejant, Yuzde, dersRgb } from './KarneTasarim';
 import type { BankRow, DenemeExam, DenemeResult } from '../../services/denemeService';
 import { fmtNet, fmtScore } from '../../lib/deneme/lgs';
-import { dateTr, examShort, usedSubjects } from '../../lib/deneme/karneModel';
+import { bransSuz, dateTr, examShort, usedSubjects } from '../../lib/deneme/karneModel';
 import {
   FOLLOW_INFO,
   KAZ_RULE_LINE,
@@ -210,14 +210,15 @@ export const HeatTablePanel: React.FC<{ exams: DenemeExam[]; results: DenemeResu
 // ============================================================================ Kazanım Takip Karnesi
 type StatusFilter = 'all' | KazStatus;
 
-export const KazanimTakipView: React.FC<{ exams: DenemeExam[]; results: DenemeResult[]; bank?: BankRow[] | null; bankLoading?: boolean }> = ({
+export const KazanimTakipView: React.FC<{ exams: DenemeExam[]; results: DenemeResult[]; bank?: BankRow[] | null; bankLoading?: boolean; /** Aşama 733: yalnız bu branşlar (boş = hepsi) */ subjectKeys?: string[] }> = ({
   exams: allExams,
   results,
   bank,
   bankLoading,
+  subjectKeys,
 }) => {
   const exams = useMemo(() => allExams.filter((e) => results.some((r) => r.examId === e.id)), [allExams, results]);
-  const subs = useMemo(() => usedSubjects(exams), [exams]);
+  const subs = useMemo(() => bransSuz(usedSubjects(exams), subjectKeys), [exams, subjectKeys]);
   const tracking = useMemo(() => kazanimTracking(exams, results, subs, bank), [exams, results, subs, bank]);
   const tot = trackingTotals(tracking);
   const [filter, setFilter] = useState<StatusFilter>('all');
@@ -400,9 +401,11 @@ export const CalismaPlaniView: React.FC<{
   onTransfer?: (list: StudySuggestion[]) => void;
   /** Seçili / düzenlenmiş liste değişince (PDF için) */
   onChange?: (list: StudySuggestion[]) => void;
-}> = ({ exams: allExams, results, editable, onTransfer, onChange }) => {
+  /** Aşama 733: yalnız bu branşlar (boş = hepsi) */
+  subjectKeys?: string[];
+}> = ({ exams: allExams, results, editable, onTransfer, onChange, subjectKeys }) => {
   const exams = useMemo(() => allExams.filter((e) => results.some((r) => r.examId === e.id)), [allExams, results]);
-  const subs = useMemo(() => usedSubjects(exams), [exams]);
+  const subs = useMemo(() => bransSuz(usedSubjects(exams), subjectKeys), [exams, subjectKeys]);
   const candidates = useMemo(() => studySuggestions(kazanimTracking(exams, results, subs), 10), [exams, results, subs]);
   const followUp = useMemo(() => suggestionFollowUp(exams, results, subs), [exams, results, subs]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
