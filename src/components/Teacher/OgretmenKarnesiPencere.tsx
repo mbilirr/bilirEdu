@@ -18,6 +18,7 @@ import { etkinlikSay, type EtkinlikSatiri } from '../../lib/ogretmenEtkinlik';
 import { odevTeslimGruplari } from '../../lib/odevTeslim';
 import { tabloYazdir } from '../../lib/tabloYazdir';
 import { ogrenciTeslimEtti } from '../../lib/odevTeslimZamani'; // Aşama 709
+import { odevHedefIdleri } from '../../services/satirDonusumleri'; // Aşama 719
 
 const BTN = 'ui-btn ui-btn-sm ui-btn-secondary h-8 w-28 justify-center';
 const DONEMLER: Array<{ value: Donem360; label: string }> = [
@@ -91,7 +92,14 @@ export const OgretmenKarnesiPencere: React.FC<{ teacherId: string; ad: string; o
     const subs = dataService.getSubmissions();
     const g = odevTeslimGruplari(homeworks, subs, dataService.getStudents(), dataService.getClasses(), bas, bit, 'ogretmen').get(teacherId);
     const benimOdev = new Set(homeworks.filter((h) => dataService.homeworkOwner(h).id === teacherId).map((h) => h.id));
-    const bekleyen = subs.filter((s) => benimOdev.has(s.homeworkId) && ogrenciTeslimEtti(s) && !s.checkStatus && (s as any).score == null).length;
+    // Aşama 719 (B16-05): "Kontrol bekleyen" = öğrencinin teslim ettiği, öğretmenin henüz işaretlemediği; hedeften
+    // çıkan öğrencinin teslimi sayılmaz (dondurulmuş liste varsa)
+    const hedefOgr = new Map(homeworks.filter((h) => benimOdev.has(h.id)).map((h) => [h.id, odevHedefIdleri(h)] as const));
+    const bekleyen = subs.filter((s) => {
+      if (!benimOdev.has(s.homeworkId) || !ogrenciTeslimEtti(s) || s.checkStatus || (s as any).score != null) return false;
+      const l = hedefOgr.get(s.homeworkId);
+      return !l || l.includes(s.studentId);
+    }).length;
     return { ...row, teslimBeklenen: g?.exp || 0, teslim: g?.done || 0, bekleyen };
   }, [teacherId, bas, bit, bugun]);
 
@@ -107,7 +115,7 @@ export const OgretmenKarnesiPencere: React.FC<{ teacherId: string; ad: string; o
     if (d) rows.push(satir('Ders yoklaması: alınan / ders', `${n(d.alinan)} / ${n(d.planli)}`), satir('Zamanında', n(d.alinan) - n(d.gec)), satir('Geç alınan', n(d.gec)), satir('Alınmayan', n(d.alinmayan)));
     if (goster.etut) rows.push(satir('Etüt', yerel.etut), satir('Etüt yoklaması alınmayan', yerel.etutYok));
     if (veri?.konu) rows.push(satir('Rehberlik konu sorusu: yanıtlanan / gelen', `${n(veri.konu.yanit)} / ${n(veri.konu.gelen)}`));
-    if (goster.odev) rows.push(satir('Verilen ödev', yerel.odev), satir('Teslim / beklenen', `${yerel.teslim} / ${yerel.teslimBeklenen}`), satir('Değerlendirme bekleyen teslim', yerel.bekleyen));
+    if (goster.odev) rows.push(satir('Verilen ödev', yerel.odev), satir('Teslim / beklenen', `${yerel.teslim} / ${yerel.teslimBeklenen}`), satir('Kontrol bekleyen teslim', yerel.bekleyen));
     if (veri?.plan) rows.push(satir('Plan verilen öğrenci', n(veri.plan.ogrenci)), satir('Plan tamamlama', veri.plan.oran == null ? '—' : `%${veri.plan.oran}`));
     if (veri?.hedef !== undefined) rows.push(satir('Soru hedefi', n(veri.hedef)));
     if (m) rows.push(satir('Öğrenci sorusu: cevaplanan / gelen', `${n(m.cevaplanan)} / ${n(m.gelen)}`), satir('Ortalama yanıt (saat)', m.ort_saat ?? '—'));
@@ -204,7 +212,7 @@ export const OgretmenKarnesiPencere: React.FC<{ teacherId: string; ad: string; o
                   <div className="grid grid-cols-3 gap-1.5">
                     <Kutu v={yerel.odev} e="Verdi" />
                     <Kutu v={yerel.teslimBeklenen ? `%${Math.round((yerel.teslim / yerel.teslimBeklenen) * 100)}` : '—'} e="Teslim" />
-                    <Kutu v={yerel.bekleyen} e="Değerlendirme bekleyen" ton={yerel.bekleyen ? 'text-warning-fg' : undefined} />
+                    <Kutu v={yerel.bekleyen} e="Kontrol bekleyen" ton={yerel.bekleyen ? 'text-warning-fg' : undefined} />
                   </div>
                 )}
               </Kart>

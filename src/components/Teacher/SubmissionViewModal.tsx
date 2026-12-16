@@ -5,7 +5,7 @@ import { FileText, Clock, CheckCircle2, AlertTriangle, MessageSquareText, Paperc
 import { Homework, HomeworkSubmission, Student, HomeworkCheckStatus } from '../../types';
 import { HomeworkResourceViewer } from '../Common/HomeworkResourceViewer';
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
-import { OGRETMEN_KONTROL_NOTLARI, ilkTeslimZamani, kontroldenSonraTeslim, ogrenciTeslimEtti, teslimGuncellendi } from '../../lib/odevTeslimZamani'; // Aşama 708, 711
+import { OGRETMEN_KONTROL_NOTLARI, ilkTeslimZamani, ogrenciNotu, kontroldenSonraTeslim, ogrenciTeslimEtti, teslimGuncellendi } from '../../lib/odevTeslimZamani'; // Aşama 708, 711
 
 // Öğretmenin "Yaptı / Eksik ..." işaretlerken otomatik yazılan notlar (öğrencinin yazdığı not değildir).
 // Aşama 708: liste ortak dosyada ("Ödev getirilmedi" eksikti)
@@ -23,8 +23,8 @@ const CHECK_LABELS: Record<HomeworkCheckStatus, { label: string; cls: string }> 
 // Öğrencinin kendi yazdığı not (öğretmenin otomatik notu sayılmaz)
 export const getStudentNote = (sub?: HomeworkSubmission | null): string => {
   const note = (sub?.notes || '').trim();
-  if (!note || TEACHER_CHECK_NOTES.has(note)) return '';
-  return note;
+  if (!note) return '';
+  return ogrenciNotu(sub); // Aşama 719 (B8-04, B19-06): kural lib/odevTeslimZamani.ts
 };
 
 // Öğrencinin teslimle birlikte gönderdiği ek (dosya / bağlantı) sayısı
@@ -143,7 +143,7 @@ const GeriBildirimAlani: React.FC<{ homework: Homework; studentId: string; submi
           aria-invalid={puanHatali || undefined}
           className="w-24 h-10 rounded-xl border border-line bg-surface px-3 text-base sm:text-sm text-fg"
         />
-        <span className="text-2xs text-subtle">{metin.length}/500</span>
+        <span className="text-xs text-subtle">{metin.length}/500</span>
         <button
           type="button"
           id="geri-bildirim-kaydet"

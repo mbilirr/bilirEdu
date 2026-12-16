@@ -2,6 +2,7 @@ import type { ClassGroup, Homework, HomeworkSubmission, Student } from '../types
 import { dataService } from '../services/dataService';
 import { kayitliSonuc } from './odevDurum';
 import { odevHedefIdleri } from '../services/satirDonusumleri'; // Aşama 710
+import { sonTeslimMs } from './sonTeslim'; // Aşama 719
 
 // ============================================================================
 // Aşama 246: ÖDEV TESLİM HESABI — tek yer.
@@ -30,6 +31,8 @@ export function odevTeslimGruplari(
   bas: string,
   bit: string,
   by: 'sinif' | 'ogretmen' | 'gun',
+  /** Aşama 719 (B16-04): verilirse son teslim anı henüz gelmemiş ödev paydaya girmez (bu haftanın canlı oranı) */
+  simdi?: number,
 ): Map<string, OdevTeslimGrup> {
   const classOf = new Map<string, string>();
   const size = new Map<string, number>();
@@ -57,6 +60,7 @@ export function odevTeslimGruplari(
   for (const h of homeworks) {
     const d = (h.dueDate || '').slice(0, 10);
     if (!d || d < bas || d > bit) continue;
+    if (simdi !== undefined && !(sonTeslimMs(h.dueDate) <= simdi)) continue; // Aşama 719
     const expBy = new Map<string, number>();
     const hedef = odevHedefIdleri(h); // Aşama 710: dondurulmuş liste (sonradan gelen öğrenci sayılmaz)
     if (hedef) {

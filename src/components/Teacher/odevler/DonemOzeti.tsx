@@ -120,7 +120,7 @@ export const DonemOzeti: React.FC<{
           </table>
         </div>
       )}
-      <p className="mt-2 text-2xs text-subtle">{ONERI_KURALI} Not çizelgesine siz yazarsınız; bu tablo yalnız öneridir.</p>
+      <p className="mt-2 text-xs text-subtle">{ONERI_KURALI} Not çizelgesine siz yazarsınız; bu tablo yalnız öneridir.</p>
     </Modal>
   );
 };

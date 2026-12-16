@@ -166,14 +166,30 @@ const ODEV_SIRA = { bad: 0, n: 1, warn: 2, ok: 3 };
 // Aşama 709 (tek durum sözlüğü, B15-01/03): renkler ve adlar Ödev kontrolüyle aynı (src/lib/odevDurum.ts ODEV_DURUM);
 // Gelmedi nötr (derse gelmeme ödev sonucu değildir); geç yapılan ödev SMS'teki "GEÇ YAPILDI" ile aynı: "Geç yaptı"
 const ODEV_KONTROL = { yapmadi: ['bad', 'Yapmadı'], getirmedi: ['bad', 'Getirmedi'], eksik: ['warn', 'Eksik'], gelmedi: ['n', 'Gelmedi'], izinli: ['n', 'İzinli'] };
-function odevDurum(o, bugun) {
+// Aşama 719 (B15-05/06): sunucu ödevin tam son teslimini de gönderir (son_an, sql/719); saatli ödev o saat geçince
+// "Gecikti" olur (eskiden yalnız gün vardı, son gün akşama kadar "Bekliyor" kalıyordu). Kural src/lib/sonTeslim.ts ile
+// aynı: İstanbul saati, saniyesiz saat o dakikanın sonuna kadar, yalnız gün o günün sonuna kadar. son_an yoksa eskisi gibi.
+export function sonTeslimMsVeli(due) {
+  const s = String(due || '').trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return Date.parse(`${m[1]}-${m[2]}-${m[3]}T23:59:59.999+03:00`);
+  m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?$/.exec(s);
+  if (m) {
+    const t = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}${m[7] || ''}+03:00`);
+    return m[6] ? t : t + 59999;
+  }
+  return Date.parse(s);
+}
+function odevDurum(o, bugun, now = Date.now()) {
   const k = ODEV_KONTROL[o.kontrol];
   if (k) return { cls: k[0], yazi: k[1] };
   if (o.kontrol === 'yapti') return o.teslim === 'late' ? { cls: 'warn', yazi: 'Geç yaptı' } : { cls: 'ok', yazi: 'Yaptı' };
   if (o.teslim === 'on_time') return { cls: 'ok', yazi: 'Teslim' };
   if (o.teslim === 'late') return { cls: 'warn', yazi: 'Geç teslim' };
   if (o.teslim === 'not_submitted') return { cls: 'bad', yazi: 'Teslim etmedi' };
-  return o.son && o.son < bugun ? { cls: 'bad', yazi: 'Gecikti' } : { cls: 'n', yazi: 'Bekliyor' };
+  const sonAn = o.son_an ? sonTeslimMsVeli(o.son_an) : NaN; // Aşama 719
+  const gecti = Number.isFinite(sonAn) ? now > sonAn : !!o.son && o.son < bugun;
+  return gecti ? { cls: 'bad', yazi: 'Gecikti' } : { cls: 'n', yazi: 'Bekliyor' };
 }
 function etutDurum(e, simdiYmd, simdiSaat) {
   const m = { present: ['ok', 'Geldi'], absent: ['bad', 'Gelmedi'], late: ['warn', 'Geç geldi'], excused: ['n', 'İzinli'] }[e.durum];
@@ -218,7 +234,7 @@ export function ozetHesapla(v, now = Date.now()) {
           baslik: temiz(o.baslik) || 'Ödev',
           ders: temiz(o.ders),
           son: o.son || '',
-          ...odevDurum(o, bugun),
+          ...odevDurum(o, bugun, now),
           // Aşama 712 (B13-01): öğretmenin geri bildirimi ve puanı (sql/712 kurulu değilse alan yok)
           ...(temiz(o.geri) ? { geri: temiz(o.geri).slice(0, 500) } : {}),
           ...(o.puan !== null && o.puan !== undefined && Number.isFinite(Number(o.puan)) ? { puan: Number(o.puan) } : {}),

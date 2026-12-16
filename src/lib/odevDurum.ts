@@ -13,7 +13,8 @@ export const ODEV_DURUM: Record<HomeworkCheckStatus, { ad: string; secili: strin
   yapti: { ad: 'Yaptı', secili: 'bg-success-soft text-success-fg border-success/40', yazi: 'text-success-fg' },
   yapmadi: { ad: 'Yapmadı', secili: 'bg-danger-soft text-danger-fg border-danger/40', yazi: 'text-danger-fg' },
   eksik: { ad: 'Eksik', secili: 'bg-warning-soft text-warning-fg border-warning/40', yazi: 'text-warning-fg' },
-  getirmedi: { ad: 'Getirmedi', secili: 'bg-brand-soft text-brand-fg border-brand/40', yazi: 'text-brand-fg' },
+  // Aşama 718 (B3-10): marka rengi değil anlam rengi (uyarı)
+  getirmedi: { ad: 'Getirmedi', secili: 'bg-warning-soft text-warning-fg border-warning/40', yazi: 'text-warning-fg' },
   gelmedi: { ad: 'Gelmedi', secili: 'bg-surface-3 text-fg border-line-strong', yazi: 'text-fg-2' },
   izinli: { ad: 'İzinli', secili: 'bg-info-soft text-info-fg border-info/40', yazi: 'text-info-fg' },
 };
@@ -92,7 +93,10 @@ export function odevSinifIdleri(hw: Homework, students: Student[]): string[] {
   const t = (hw.targetClassIds || []).filter(Boolean);
   if (t.length) return Array.from(new Set(t));
   if (hw.classId && hw.classId !== 'class-default') return [hw.classId];
-  return Array.from(new Set(students.map((s) => s.classId).filter(Boolean))); // hedefi yazılmamış çok eski ödev: her sınıf
+  // Aşama 718 (B6-03): hedefi yazılmamış çok eski ödev hiçbir sınıfın değil (veritabanı izni ve öğrenci ekranıyla aynı);
+  // eskiden Ödev kontrolünde bütün sınıfların öğrencileriyle görünüyordu
+  void students;
+  return [];
 }
 
 // Aşama 692 (Sistem Hızı): localeCompare(x, 'tr') her karşılaştırmada yeni bir sıralayıcı kurar (Ödev Kontrol açılışında
@@ -195,7 +199,7 @@ export function odevSinifIdleriHizli(hw: Homework, d: OdevDizini): string[] {
   const t = (hw.targetClassIds || []).filter(Boolean);
   if (t.length) return Array.from(new Set(t));
   if (hw.classId && hw.classId !== 'class-default') return [hw.classId];
-  return d.hepsi;
+  return []; // Aşama 718 (B6-03): odevSinifIdleri ile aynı
 }
 
 /** Teslimler ödeve göre bir kez gruplanır (öğrenci başına "ödev|öğrenci" anahtarı kurmamak için) */
@@ -291,6 +295,20 @@ export function kisaTarih(due?: string): string {
   return m ? `${Number(m[3])} ${AYLAR_KISA[Number(m[2]) - 1] || ''}`.trim() : '';
 }
 
+// Aşama 719 (B4-04): SMS parça tahmini. GSM 7 bit alfabesi dışında bir harf (ş, ğ, ı, İ …) varsa metin UCS-2 gider:
+// tek SMS 70, çok parçalıda parça başı 67 karakter; yoksa 160 / 153. Sağlayıcı Türkçe kodlama kullanıyorsa daha az
+// parça olabilir; bu yüzden ekranda "en çok" diye yazılır. GSM genişletilmiş harfleri ({ } [ ] ~ \ | ^ €) 2 sayılır.
+const GSM7 = new Set(Array.from('@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà'));
+const GSM7_EK = new Set(Array.from('^{}\\[~]|€'));
+export function smsParcaTahmini(metin: string): { karakter: number; parca: number; turkce: boolean } {
+  const harfler = Array.from(metin);
+  const turkce = harfler.some((c) => !GSM7.has(c) && !GSM7_EK.has(c));
+  const karakter = turkce ? harfler.length : harfler.reduce((t, c) => t + (GSM7_EK.has(c) ? 2 : 1), 0);
+  const tek = turkce ? 70 : 160;
+  const cok = turkce ? 67 : 153;
+  return { karakter: harfler.length, parca: karakter === 0 ? 0 : karakter <= tek ? 1 : Math.ceil(karakter / cok), turkce };
+}
+
 /** SMS önizlemesi (sunucudaki odevSmsMetinleri ile aynı biçim; öğrenci adı yok) */
 export function smsOnizleme(sonuclar: Array<{ hw: Homework; durum: HomeworkCheckStatus; gec?: boolean }>, ogrenciye: boolean, birlestir: boolean): string[] {
   const bas = ogrenciye ? 'Sevgili öğrencimiz, ' : 'Sayın veli, öğrencinizin ';
@@ -309,5 +327,21 @@ export function smsOnizleme(sonuclar: Array<{ hw: Homework; durum: HomeworkCheck
     g.push(o);
   }
   if (g.length) out.push(metin(g).slice(0, 300));
+  return out;
+}
+
+/**
+ * Aşama 718 (B2-05): kazanımlar iki alanda tutulur (form: "F.8.1.1 Hücre bölünmesini açıklar.", sütun: "F.8.1.1").
+ * Aynı kazanım iki kez yazılmaz: kod, kodla başlayan metin varsa atlanır; kısa olan kod uzun metinle değiştirilir.
+ */
+export function kazanimlariBirlestir(metinler?: string[] | null, kodlar?: string[] | null): string[] {
+  const out: string[] = [];
+  for (const x of [...(metinler || []), ...(kodlar || [])]) {
+    const t = String(x || '').trim();
+    if (!t) continue;
+    const i = out.findIndex((o) => o === t || o.startsWith(`${t} `) || t.startsWith(`${o} `));
+    if (i < 0) out.push(t);
+    else if (t.length > out[i].length) out[i] = t;
+  }
   return out;
 }

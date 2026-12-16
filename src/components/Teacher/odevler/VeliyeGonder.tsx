@@ -7,9 +7,13 @@ import type { ClassGroup, Homework, HomeworkCheckStatus, HomeworkSubmission, Stu
 import { Modal } from '../../ui/kit';
 import { callMail } from '../../../lib/mailApi';
 import { bildir } from '../../../lib/bildirim';
-import { ODEV_DURUM, ODEV_DURUM_SIRASI, kayitliSonuc, odevOgrencileri, odevSinifIdleri, smsOnizleme, teslimAnahtari, veliAdaylari } from '../../../lib/odevDurum';
+import { ODEV_DURUM, ODEV_DURUM_SIRASI, kayitliSonuc, odevOgrencileri, odevSinifIdleri, smsOnizleme, smsParcaTahmini, teslimAnahtari, veliAdaylari } from '../../../lib/odevDurum';
 
 const VARSAYILAN: HomeworkCheckStatus[] = ['yapmadi', 'eksik', 'getirmedi'];
+// Aşama 719 (B4-05): sunucu bir istekte en çok 400 öğrenci alır (api/mail.js ANNOUNCE_MAX_STUDENTS); fazlası parça parça gider
+const PARCA = 400;
+type SmsSonuc = { available?: boolean; live?: boolean; sent?: number; dry?: number; skipped?: number; failed?: number; limited?: number; error?: string };
+const SAYILAR = ['sent', 'skipped', 'failed', 'noContact', 'oncedenGiden', 'sonucsuz'] as const;
 
 export function VeliyeGonder({
   hws,
@@ -97,21 +101,45 @@ export function VeliyeGonder({
     setOnayBekliyor(false);
     setGonderiyor(true);
     try {
-      const r = await callMail('odev-sonuc-veli', {
-        homeworkIds: hws.map((h) => h.id),
-        durumlar: Array.from(durumlar),
-        studentIds: secili.map((a) => a.ogrenci.id),
-        channels: { sms, email: eposta },
-        audience: { parents: veli, students: ogrenci },
-        birlestir,
-        baslangic: Date.now(), // Aşama 714: aynı gönderimin sonraki e-posta turları kendi kaydını 'önceden gitti' saymaz
-      });
-      if (!r.ok) {
-        bildir({ tur: 'hata', baslik: 'Gönderilemedi', ayrinti: r.error || 'Bilinmeyen hata' });
-        return;
+      // Aşama 719 (B4-05): 400'lük parçalar sırayla gider, sonuçlar toplanır; bir parça hata verirse kalanlar gönderilmez
+      const ids = secili.map((a) => a.ogrenci.id);
+      const baslangic = Date.now(); // Aşama 714: aynı gönderimin sonraki e-posta turları kendi kaydını 'önceden gitti' saymaz
+      const r: Record<string, any> = { ok: true };
+      let s = null as SmsSonuc | null;
+      let gidenParca = 0;
+      for (let i = 0; i < ids.length; i += PARCA) {
+        const p = await callMail('odev-sonuc-veli', {
+          homeworkIds: hws.map((h) => h.id),
+          durumlar: Array.from(durumlar),
+          studentIds: ids.slice(i, i + PARCA),
+          channels: { sms, email: eposta },
+          audience: { parents: veli, students: ogrenci },
+          birlestir,
+          baslangic,
+        });
+        if (!p.ok) {
+          const kalan = ids.length - i;
+          bildir({
+            tur: 'hata',
+            baslik: gidenParca ? 'Gönderim yarıda kaldı' : 'Gönderilemedi',
+            ayrinti: `${p.error || 'Bilinmeyen hata'}${gidenParca ? ` · ${i} öğrenciye gönderildi, ${kalan} öğrenci kaldı (yeniden gönderince gidenler tekrar gitmez)` : ''}`,
+          });
+          if (gidenParca) onGonderildi();
+          return;
+        }
+        gidenParca++;
+        const pa = p as Record<string, any>;
+        for (const k of SAYILAR) r[k] = (r[k] || 0) + (Number(pa[k]) || 0);
+        if (pa.notConfigured) r.notConfigured = true;
+        const ps = pa.sms as SmsSonuc | null;
+        if (ps) {
+          const t: SmsSonuc | null = s;
+          if (!t) s = { ...ps };
+          else if (ps.available === false) s = { ...t, available: false, error: ps.error };
+          else for (const k of ['sent', 'dry', 'skipped', 'failed', 'limited'] as const) t[k] = (t[k] || 0) + (ps[k] || 0);
+        }
       }
       const parca: string[] = [];
-      const s = r.sms as { available?: boolean; live?: boolean; sent?: number; dry?: number; skipped?: number; failed?: number; limited?: number; error?: string } | null;
       if (sms && s) {
         if (s.available === false) parca.push(`SMS gitmedi: ${s.error || 'SMS ayarı yok'}`);
         else {
@@ -130,8 +158,13 @@ export function VeliyeGonder({
       }
       if (r.noContact) parca.push(`${r.noContact} öğrencinin iletişim bilgisi yok`);
       if (r.oncedenGiden) parca.push(`${r.oncedenGiden} sonuç daha önce gönderilmişti, tekrar yazılmadı`); // Aşama 714 (B4-02)
+      // Aşama 719 (B4-06): ekranda seçilip sunucuda seçili sonucu bulunmayan öğrenci sessizce düşmez
+      if (r.sonucsuz) parca.push(`${r.sonucsuz} öğrencinin seçili sonucu kayıtta bulunamadı (işaret değişmiş olabilir; listeyi yenileyin)`);
       const sorun = !!(s && (s.failed || s.available === false)) || !!r.failed || !!r.notConfigured;
-      bildir({ tur: sorun ? 'hata' : 'basari', baslik: sorun ? 'Gönderimde sorun var' : 'Ödev sonucu gönderildi', ayrinti: parca.join(' · ') || 'Gönderilecek kimse bulunamadı.' });
+      // Aşama 719 (B4-08): yalnız deneme kipinde SMS varsa ve gerçek gönderim yoksa başlık bunu söyler
+      const yalnizDeneme = !sorun && !!s && !!s.dry && !s.sent && !r.sent;
+      const baslik = sorun ? 'Gönderimde sorun var' : yalnizDeneme ? 'Deneme kipinde, SMS gitmedi' : 'Ödev sonucu gönderildi';
+      bildir({ tur: sorun ? 'hata' : yalnizDeneme ? 'bilgi' : 'basari', baslik, ayrinti: parca.join(' · ') || 'Gönderilecek kimse bulunamadı.' });
       onGonderildi();
       if (!sorun) onClose();
     } finally {
@@ -179,7 +212,7 @@ export function VeliyeGonder({
           <p className="ui-eyebrow mb-2">Hangi sonuçlar</p>
           <div className="flex flex-wrap gap-1.5">
             {ODEV_DURUM_SIRASI.map((d) => (
-              <button key={d} type="button" aria-pressed={durumlar.has(d)} className="ui-secim" onClick={() => setDurumlar((x) => degistir(x, d))}>
+              <button key={d} type="button" aria-pressed={durumlar.has(d)} className="ui-secim dokunma-44" onClick={() => setDurumlar((x) => degistir(x, d))}>
                 {ODEV_DURUM[d].ad}
                 <span className="tabular-nums opacity-80">{durumSayisi[d]?.size || 0}</span>
               </button>
@@ -191,7 +224,7 @@ export function VeliyeGonder({
             <p className="ui-eyebrow mb-2">Sınıflar</p>
             <div className="flex flex-wrap gap-1.5">
               {tumSiniflar.map((c) => (
-                <button key={c.id} type="button" aria-pressed={siniflar.has(c.id)} className="ui-secim" onClick={() => setSiniflar((x) => degistir(x, c.id))}>
+                <button key={c.id} type="button" aria-pressed={siniflar.has(c.id)} className="ui-secim dokunma-44" onClick={() => setSiniflar((x) => degistir(x, c.id))}>
                   {c.name}
                 </button>
               ))}
@@ -202,15 +235,15 @@ export function VeliyeGonder({
           <section>
             <p className="ui-eyebrow mb-2">Gönderim yolu</p>
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" aria-pressed={sms} className="ui-secim" onClick={() => setSms((v) => !v)}>SMS</button>
-              <button type="button" aria-pressed={eposta} className="ui-secim" onClick={() => setEposta((v) => !v)}>E-posta</button>
+              <button type="button" aria-pressed={sms} className="ui-secim dokunma-44" onClick={() => setSms((v) => !v)}>SMS</button>
+              <button type="button" aria-pressed={eposta} className="ui-secim dokunma-44" onClick={() => setEposta((v) => !v)}>E-posta</button>
             </div>
           </section>
           <section>
             <p className="ui-eyebrow mb-2">Alıcı</p>
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" aria-pressed={veli} className="ui-secim" onClick={() => setVeli((v) => !v)}>Veli</button>
-              <button type="button" aria-pressed={ogrenci} className="ui-secim" onClick={() => setOgrenci((v) => !v)}>Öğrenci</button>
+              <button type="button" aria-pressed={veli} className="ui-secim dokunma-44" onClick={() => setVeli((v) => !v)}>Veli</button>
+              <button type="button" aria-pressed={ogrenci} className="ui-secim dokunma-44" onClick={() => setOgrenci((v) => !v)}>Öğrenci</button>
             </div>
           </section>
         </div>
@@ -218,8 +251,8 @@ export function VeliyeGonder({
           <section>
             <p className="ui-eyebrow mb-2">Birden çok ödev</p>
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Mesaj biçimi">
-              <button type="button" role="radio" aria-checked={birlestir} className="ui-secim" onClick={() => setBirlestir(true)}>Tek mesajda birleştir</button>
-              <button type="button" role="radio" aria-checked={!birlestir} className="ui-secim" onClick={() => setBirlestir(false)}>Her ödev ayrı</button>
+              <button type="button" role="radio" aria-checked={birlestir} className="ui-secim dokunma-44" onClick={() => setBirlestir(true)}>Tek mesajda birleştir</button>
+              <button type="button" role="radio" aria-checked={!birlestir} className="ui-secim dokunma-44" onClick={() => setBirlestir(false)}>Her ödev ayrı</button>
             </div>
           </section>
         )}
@@ -231,8 +264,8 @@ export function VeliyeGonder({
             </p>
             {cikan.size > 0 && (
               <div className="flex gap-1">
-                <button type="button" aria-pressed={goster === 'hepsi'} className="ui-secim" onClick={() => setGoster('hepsi')}>Hepsi</button>
-                <button type="button" aria-pressed={goster === 'secilmeyen'} className="ui-secim" onClick={() => setGoster('secilmeyen')}>Seçilmeyen</button>
+                <button type="button" aria-pressed={goster === 'hepsi'} className="ui-secim dokunma-44" onClick={() => setGoster('hepsi')}>Hepsi</button>
+                <button type="button" aria-pressed={goster === 'secilmeyen'} className="ui-secim dokunma-44" onClick={() => setGoster('secilmeyen')}>Seçilmeyen</button>
               </div>
             )}
           </div>
@@ -244,8 +277,8 @@ export function VeliyeGonder({
                 const isaretli = !cikan.has(a.ogrenci.id);
                 return (
                   <li key={a.ogrenci.id}>
-                    <label className="flex items-center gap-2.5 py-2 cursor-pointer">
-                      <input type="checkbox" className="w-4 h-4 accent-(--color-brand)" checked={isaretli} onChange={() => setCikan((x) => degistir(x, a.ogrenci.id))} />
+                    <label className="flex items-center gap-2.5 py-2 cursor-pointer dokunma-44">
+                      <input type="checkbox" className="w-4 h-4 accent-(--color-brand) dokunma-44-kutu" checked={isaretli} onChange={() => setCikan((x) => degistir(x, a.ogrenci.id))} />
                       <span className="min-w-0 flex-1 truncate font-medium text-fg">
                         {a.ogrenci.name} <span className="text-xs text-subtle">{sinifAdi.get(a.ogrenci.classId) || ''}</span>
                       </span>
@@ -277,11 +310,17 @@ export function VeliyeGonder({
         {sms && onizleme.length > 0 && (
           <section>
             <p className="ui-eyebrow mb-2">SMS önizleme (öğrenci adı yok)</p>
-            {onizleme.map((t, i) => (
-              <p key={i} className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-fg-2 mb-1.5">
-                {t}
-              </p>
-            ))}
+            {onizleme.map((t, i) => {
+              const pt = smsParcaTahmini(t); // Aşama 719 (B4-04)
+              return (
+                <div key={i} className="mb-1.5">
+                  <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-fg-2">{t}</p>
+                  <p className="mt-0.5 text-xs text-muted tabular-nums" data-sms-parca={pt.parca}>
+                    {pt.karakter} karakter · en çok {pt.parca} SMS{pt.turkce ? ' (Türkçe harf var)' : ''}
+                  </p>
+                </div>
+              );
+            })}
             <p className="text-xs text-muted">Her veliye kendi öğrencisinin sonucu yazılır. E-postada öğrenci adı ve ödev başlığı da yer alır. Aynı sonuç aynı veliye bir kez gider.</p>
           </section>
         )}

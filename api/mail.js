@@ -1907,12 +1907,12 @@ const ODEV_SONUC_MAX_ODEV = 20;
 // Aşama 709: durum listesi, SMS adları ve sonuç kuralı ortak dosyada (api/_odevKural.js; istemcide lib/odevDurum.ts)
 const ODEV_DURUM_AD = { yapti: 'Yaptı', yapmadi: 'Yapmadı', eksik: 'Eksik', getirmedi: 'Getirmedi', gelmedi: 'Gelmedi', izinli: 'İzinli' };
 const AYLAR_KISA = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-function odevKisaTarih(due) {
+export function odevKisaTarih(due) { // Aşama 719 (B4-07): sözleşme sınaması için dışa açık
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(due || ''));
   return m ? `${Number(m[3])} ${AYLAR_KISA[Number(m[2]) - 1] || ''}`.trim() : '';
 }
 // SMS metinleri en çok 300 karakter; birleşik gönderimde sığmayan ödevler ikinci SMS'e kalır
-function odevSmsMetinleri(liste, ogrenciye, birlestir) {
+export function odevSmsMetinleri(liste, ogrenciye, birlestir) { // Aşama 719 (B4-07): istemci önizlemesi (smsOnizleme) tests/odev719 ile aynı tutulur
   const bas = ogrenciye ? 'Sevgili öğrencimiz, ' : 'Sayın veli, öğrencinizin ';
   const son = ` Ayrıntı: ${MAIN_APP_URL}`;
   const parca = (x) => `${x.ders}${x.tarih ? ` ${x.tarih}` : ''}: ${odevSonucYazisi(x.durum, x.gec)}`;

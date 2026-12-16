@@ -9,6 +9,15 @@ import type { OgrBolum } from '../../lib/ogrenciBolum';
 import { dataService } from '../../services/dataService';
 import { useDenemeSurumu } from '../../lib/denemeCanli'; // Aşama 349c
 import { homeworkStateFor } from './StudentHomeUtils';
+import { ogrenciTeslimEtti } from '../../lib/odevTeslimZamani'; // Aşama 719
+import { ODEV_DURUM } from '../../lib/odevDurum'; // Aşama 719
+
+// Aşama 719 (B11-04): öğretmenin olumsuz işareti (öğrenci sonradan teslim ettiyse gösterilmez: öğretmen yeniden bakacak)
+const ogretmenIsareti = (s?: HomeworkSubmission): string => {
+  const d = s?.checkStatus;
+  if (!d || d === 'yapti' || d === 'izinli' || ogrenciTeslimEtti(s)) return '';
+  return `Öğretmen: ${ODEV_DURUM[d].ad}`;
+};
 import { bildirimAcik } from './StudentNotificationCenterModal';
 import { buildStudentQuestionSummary } from '../../utils/studentQuestionSummary';
 import { computeTargetDays, gunHedefi, isPendingPlanTarget } from '../../utils/targetDays';
@@ -344,7 +353,16 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     const ms = simdi.getTime();
     const l = odevler.filter((hw) => (hw.dueDate || '').slice(0, 10) >= bas && (hw.dueDate || '').slice(0, 10) <= bugun);
     const say = l.map((hw) => homeworkStateFor(hw, subOf(hw), ms)).filter((s) => s !== 'excused' && s !== 'open');
-    return say.length ? Math.round((say.filter((s) => s === 'done').length / say.length) * 100) : null;
+    if (!say.length) return null;
+    // Aşama 719 (B11-03): oranın neden düştüğü yazılır (öğretmenin Eksik / Yapmadı işareti, geç teslim)
+    let isaretli = 0;
+    let gec = 0;
+    for (const hw of l) {
+      const s = subOf(hw);
+      if (s?.checkStatus === 'eksik' || s?.checkStatus === 'yapmadi' || s?.checkStatus === 'getirmedi') isaretli++;
+      else if (s?.status === 'late' && ogrenciTeslimEtti(s)) gec++;
+    }
+    return { oran: Math.round((say.filter((s) => s === 'done').length / say.length) * 100), isaretli, gec };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [odevler, submissions, simdi, bugun]);
 
@@ -726,7 +744,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
             >
               <Icon />
               {s.ad}
-              <span className="n tnum">{y || s.n}</span>
+              <span className="n tnum">{s.n /* Aşama 719 (B11-05): her zaman toplam; yeni olduğunu sekmenin rengi söyler */}</span>
             </button>
           );
         })}
@@ -746,7 +764,12 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
                     <div>
                       <b>
                         <span>{hw.title || 'Ödev'}</span>
-                        {yeni.odev.includes(`h:${hw.id}`) && <span className="kl-chip hi">Yeni</span>}
+                        {/* Aşama 719 (B11-04): öğretmenin olumsuz işareti satırda görünür (sıradan bekleyen ödev gibi durmaz) */}
+                        {ogretmenIsareti(subOf(hw)) ? (
+                          <span className="kl-chip bad">{ogretmenIsareti(subOf(hw))}</span>
+                        ) : (
+                          yeni.odev.includes(`h:${hw.id}`) && <span className="kl-chip hi">Yeni</span>
+                        )}
                       </b>
                       <small>{[hw.subject, hw.teacherName ? kisaAd(hw.teacherName) : '', kaynak ? `${kaynak} kaynak` : ''].filter(Boolean).join(' · ')}</small>
                       {/* Aşama 713: B11-01 — telefonda saat etiketi gizleniyordu; başlığın altında gösterilir */}
@@ -777,7 +800,17 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
             )}
           </div>
           <div className="kl-foot">
-            <span>{teslimOrani !== null ? <>Bu ay teslim oranın <b>%{teslimOrani}</b></> : 'Bu ay teslim tarihi geçen ödevin yok'}</span>
+            <span id="ogr-teslim-orani">
+              {teslimOrani !== null ? (
+                <>
+                  Bu ay teslim oranın <b>%{teslimOrani.oran}</b>
+                  {teslimOrani.isaretli > 0 && ` · öğretmenin eksik / yapılmadı dediği ${teslimOrani.isaretli}`}
+                  {teslimOrani.gec > 0 && ` · geç teslim ${teslimOrani.gec}`}
+                </>
+              ) : (
+                'Bu ay teslim tarihi geçen ödevin yok'
+              )}
+            </span>
             <button type="button" className="od-link" onClick={() => go('homework')}>
               Ödevlerim <ArrowRight />
             </button>

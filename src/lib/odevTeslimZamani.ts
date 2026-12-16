@@ -58,3 +58,15 @@ export function kontroldenSonraTeslim(s?: HomeworkSubmission | null): boolean {
   const son = zaman(s.submittedAt);
   return Number.isFinite(k) && Number.isFinite(son) && son > k;
 }
+
+// Aşama 719 (B8-04, B19-06): öğretmenin işaretlerken yazılan otomatik notu (sunucu odev_kontrol_kaydet) yalnız
+// öğretmenin açtığı satırda (öğrenci teslimi yok) ya da şu anki işaretin kendi notuysa gizlenir; öğrencinin teslimde
+// yazdığı "Ödev tamamlandı" artık kaybolmaz.
+const KONTROL_NOTU: Record<string, string> = { yapti: 'Ödev tamamlandı', eksik: 'Eksik ödev', yapmadi: 'Ödev yapılmadı', izinli: 'İzinli', getirmedi: 'Ödev getirilmedi', gelmedi: 'Derse gelmedi' };
+/** Öğrencinin kendi yazdığı not (öğretmenin otomatik notu sayılmaz) */
+export function ogrenciNotu(s?: HomeworkSubmission | null): string {
+  const not = (s?.notes || '').trim();
+  if (!not) return '';
+  if (OGRETMEN_KONTROL_NOTLARI.has(not) && (!ogrenciTeslimEtti(s) || (!!s?.checkStatus && KONTROL_NOTU[s.checkStatus] === not))) return '';
+  return not;
+}

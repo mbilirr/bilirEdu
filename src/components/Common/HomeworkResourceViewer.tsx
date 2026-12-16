@@ -240,7 +240,15 @@ const FileViewerModal: React.FC<{ res: HomeworkResource; onClose: () => void }> 
               <img src={frameSrc} alt={res.title} className="max-w-full max-h-full object-contain rounded-xl" />
             </div>
           ) : pdfGomuluGorunur() ? (
-            <iframe src={frameSrc} title={res.title} className="w-full h-full rounded-xl border border-line bg-surface" />
+            // Aşama 718 (B7-05): dış adres yönlendiren adresi görmez (referrerPolicy); Drive önizlemesi kum havuzunda
+            // (uygulamanın sayfasını değiştiremez). Dış PDF'te kum havuzu yok: Chrome kum havuzundaki PDF'i hiç göstermez.
+            <iframe
+              src={frameSrc}
+              title={res.title}
+              className="w-full h-full rounded-xl border border-line bg-surface"
+              referrerPolicy={isExternal ? 'no-referrer' : undefined}
+              sandbox={drivePreview ? 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads' : undefined}
+            />
           ) : (
             // Aşama 713 (B7-02): Android tarayıcıları PDF'i sayfa içinde göstermez (boş kutu kalıyordu)
             <div id="pdf-gomulu-yok" className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
@@ -463,9 +471,9 @@ export const HomeworkResourceViewer: React.FC<HomeworkResourceViewerProps> = ({
                       {res.title}
                     </h5>
                     <div className="flex items-center space-x-2 mt-0.5">
-                      <span className="text-2xs text-muted font-medium">{badge.label}</span>
+                      <span className="text-xs text-muted font-medium">{badge.label}</span>
                       {res.fileSize && (
-                        <span className="text-2xs text-muted font-mono">
+                        <span className="text-xs text-muted font-mono">
                           • {res.fileSize}
                         </span>
                       )}
@@ -477,7 +485,8 @@ export const HomeworkResourceViewer: React.FC<HomeworkResourceViewerProps> = ({
                   <button
                     type="button"
                     onClick={(e) => handleCopy(res, e)}
-                    className="p-1 text-muted hover:text-fg-2 hover:bg-surface-2 rounded transition-colors"
+                    className="p-1 text-muted hover:text-fg-2 hover:bg-surface-2 rounded transition-colors dokunma-44-kare"
+                    aria-label="Bağlantıyı kopyala"
                     title="Bağlantıyı Kopyala"
                   >
                     {copiedId === res.id ? (

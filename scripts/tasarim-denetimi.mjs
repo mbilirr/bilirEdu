@@ -18,6 +18,7 @@
 //      (yalnız SMS deneme sonucu gibi uzun teknik çıktı istisna). Formdaki alan hataları yerinde kalır.
 //   8) Aşama 370: düz React.lazy yok. Parçalar lazyNamed (lib/lazyLoad) ile yüklenir: yeni sürüm yayınlanınca eski
 //      parça sunucuda yoksa sayfa bir kez kendiliğinden yenilenir (düz lazy'de bölüm boş / hata ekranı kalırdı).
+//   9) Aşama 719 (B22-04): ödev ekranlarında en küçük yazı text-xs (12 px); text-2xs / text-3xs telefonda okunmuyordu.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -102,6 +103,9 @@ const GECICI_YAZI_IZINLI = new Set([
   'src/components/Admin/bildirim/SmsKutusu.tsx', // Aşama 377 (eski NotificationPolicyPanel) SMS deneme sonucu: ham sağlayıcı yanıtı 90 sn ekranda kalır
 ]);
 
+// Aşama 719: en küçük yazı text-xs olan ödev ekranları
+const KUCUK_YAZI_YASAK = /^src\/components\/(Teacher\/odevler\/|Teacher\/HomeworkDetailModal|Teacher\/SubmissionViewModal|Teacher\/HomeworkFormModal|Common\/HomeworkResource)/;
+
 const hatalar = [];
 for (const p of dosyalar(join(KOK, 'src'))) {
   const rel = relative(KOK, p);
@@ -112,6 +116,9 @@ for (const p of dosyalar(join(KOK, 'src'))) {
     if (/^\s*(\/\/|\*|\/\*)/.test(satir)) return; // açıklama satırları
     for (const k of KURALLAR) {
       for (const m of satir.matchAll(k.re)) hatalar.push(`${rel}:${i + 1}  ${k.ad}: ${m[0]}  → ${k.oneri}`);
+    }
+    if (KUCUK_YAZI_YASAK.test(rel.split('\\').join('/'))) {
+      for (const m of satir.matchAll(/(?<![\w-])text-(2xs|3xs)\b/g)) hatalar.push(`${rel}:${i + 1}  ödev ekranında küçük yazı: ${m[0]}  → text-xs (en küçük 12 px)`);
     }
     if (p.endsWith('.css')) {
       for (const m of satir.matchAll(CSS_KATMAN)) {

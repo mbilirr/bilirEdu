@@ -1,5 +1,5 @@
 import React from 'react';
-import { ODEV_YAZDIR_STILI } from '../../lib/odevYazdirStili'; // Aşama 618: ortak yazdırma stili
+import { odevBelgesiIndir, odevEgitimYili, odevHedefYazisi } from '../../lib/odevBelgesi'; // Aşama 718: ortak belge
 import {
   Printer,
   Download,
@@ -63,70 +63,8 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
 
   // Generate & Download clean printable / Word Document
   const handleDownloadHomeworkDoc = () => {
-    const docHtml = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-      <head>
-        <meta charset='utf-8'>
-        <title>${homework.title}</title>
-        <style>${ODEV_YAZDIR_STILI}</style>
-      </head>
-      <body>
-        <div class="header">
-          <h2>T.C. MİLLÎ EĞİTİM BAKANLIĞI</h2>
-          <h3>2026-2027 EĞİTİM-ÖĞRETİM YILI</h3>
-          <h4>KAZANIM ODAKLI ÖDEV VE ÇALIŞMA FORMU</h4>
-        </div>
-
-        <div class="meta-box">
-          <div class="meta-row"><strong>Ödev Başlığı:</strong> ${homework.title}</div>
-          <div class="meta-row"><strong>Ders / Kademe:</strong> ${homework.subject} (${homework.schoolLevel || 'Ortaokul / Lise'})</div>
-          <div class="meta-row"><strong>Hedef Sınıflar:</strong> ${targetClassNames.join(', ') || 'Tüm Şubeler'}</div>
-          <div class="meta-row"><strong>Son Teslim Tarihi:</strong> ${dueDateFormatted} - ${dueTimeFormatted}</div>
-          <div class="meta-row"><strong>Hedef Öğrenci Sayısı:</strong> ${assignedCount} Öğrenci</div>
-        </div>
-
-        <div class="section-title">ÖDEV YÖNERGESİ VE TALİMATLAR</div>
-        <div class="description-box">
-          ${(homework.description || 'Belirtilmedi').replace(/\n/g, '<br/>')}
-        </div>
-
-        ${
-          homework.outcomes && homework.outcomes.length > 0
-            ? `
-          <div class="section-title">HEDEFLENEN KAZANIMLAR VE ÖĞRENME ALANLARI</div>
-          <ul class="outcomes-list">
-            ${homework.outcomes.map((o) => `<li>${o}</li>`).join('')}
-          </ul>
-        `
-            : ''
-        }
-
-        <div class="signature-area">
-          <div class="sig-box">
-            <strong>Ders Öğretmeni</strong><br>
-            ${String(homework.teacherName || homework.createdByName || '').replace(/[<>&]/g, '') || '&nbsp;'}<br>
-            İmza
-          </div>
-          <div class="sig-box">
-            <strong>Zümre Başkanı / Okul İdaresi</strong><br>
-            Kontrol & Onay<br>
-            İmza
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([docHtml], { type: 'application/msword;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeTitle = homework.title.replace(/[^a-zA-Z0-9çÇğĞıİöÖşŞüÜ_-]/g, '_');
-    link.href = url;
-    link.download = `${safeTitle}_Odev_Belgesi_2026_2027.doc`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    // Aşama 718 (B8-05): ortak belge (lib/odevBelgesi)
+    odevBelgesiIndir(homework, { sinifAdlari: targetClassNames as string[], ogrenciSayisi: assignedCount, kurumAdi: dataService.getBrand().name });
 
     basariBildir('Ödev belgesi (.doc) indirildi.'); // Aşama 353: ortak bildirim
   };
@@ -139,12 +77,12 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
   const ustBilgi = (
     <span className="flex items-center gap-1.5 flex-wrap">
       {homework.schoolLevel && (
-        <span className="px-2 py-0.5 rounded text-2xs font-bold bg-brand-soft text-brand-fg border border-brand/30">
+        <span className="px-2 py-0.5 rounded text-xs font-bold bg-brand-soft text-brand-fg border border-brand/30">
           {homework.schoolLevel === 'Ortaokul' ? '🏫 Ortaokul' : '🎓 Lise'}
         </span>
       )}
-      <span className="px-2 py-0.5 rounded text-2xs font-bold bg-info/10 text-info-fg border border-info/30">{homework.subject}</span>
-      <span className="text-xs text-muted">2026-2027 Akademik Yılı</span>
+      <span className="px-2 py-0.5 rounded text-xs font-bold bg-info/10 text-info-fg border border-info/30">{homework.subject}</span>
+      <span className="text-xs text-muted">{odevEgitimYili(homework)} eğitim yılı</span>
     </span>
   );
   // SAYFA ALTINDA İNDİR BUTONU (kullanıcı isteği)
@@ -201,14 +139,15 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
           <div className="bg-canvas/90 border border-line rounded-2xl p-6 sm:p-8 space-y-6 shadow-inner">
             {/* Ministry Header Simulation */}
             <div className="text-center border-b border-line pb-5 space-y-1">
-              <p className="text-xs font-bold tracking-widest text-brand-fg uppercase">
-                T.C. MİLLÎ EĞİTİM BAKANLIĞI
-              </p>
+              {/* Aşama 718 (B8-05): kurum adı (varsa); eğitim yılı ödevin verildiği tarihten */}
+              {dataService.getBrand().name && (
+                <p className="text-xs font-bold tracking-widest text-brand-fg uppercase">{dataService.getBrand().name}</p>
+              )}
               <h3 className="text-base sm:text-lg font-extrabold text-fg tracking-tight">
-                2026-2027 EĞİTİM-ÖĞRETİM YILI ÖDEV VE KAZANIM FORMU
+                {odevEgitimYili(homework)} EĞİTİM-ÖĞRETİM YILI ÖDEV VE KAZANIM FORMU
               </h3>
               <p className="text-xs text-muted">
-                {homework.subject} Dersi • {homework.schoolLevel || 'Ortaokul/Lise'} Kademesi
+                {homework.subject} Dersi{homework.schoolLevel ? ` • ${homework.schoolLevel} Kademesi` : ''}
               </p>
             </div>
 
@@ -220,7 +159,7 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                   <span>Son Teslim Tarihi</span>
                 </span>
                 <p className="text-xs font-bold text-fg">{dueDateFormatted}</p>
-                <p className="text-2xs text-muted">{dueTimeFormatted}</p>
+                <p className="text-xs text-muted">{dueTimeFormatted}</p>
               </div>
 
               <div className="bg-surface/80 border border-line p-3 rounded-xl">
@@ -229,9 +168,9 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                   <span>Hedef Sınıflar</span>
                 </span>
                 <p className="text-xs font-bold text-fg truncate">
-                  {targetClassNames.length > 0 ? targetClassNames.join(', ') : 'Tüm Şubeler'}
+                  {odevHedefYazisi(homework, targetClassNames as string[])}
                 </p>
-                <p className="text-2xs text-muted">{assignedCount} Öğrenci</p>
+                <p className="text-xs text-muted">{assignedCount} Öğrenci</p>
               </div>
 
               <div className="bg-surface/80 border border-line p-3 rounded-xl">
@@ -246,7 +185,7 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                 >
                   {isOverdue ? 'Süre Doldu' : 'Aktif Ödev'}
                 </p>
-                <p className="text-2xs text-muted">
+                <p className="text-xs text-muted">
                   {ozet.isaretli} / {assignedCount} öğrenci işaretli
                 </p>
               </div>
@@ -263,7 +202,7 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                     </span>
                   ))}
                 </div>
-                {ozet.oran !== null && <p className="text-2xs text-muted mt-0.5">Yapma oranı %{ozet.oran}{ozet.gec > 0 ? ` · ${ozet.gec} geç teslim` : ''}</p>}
+                {ozet.oran !== null && <p className="text-xs text-muted mt-0.5">Yapma oranı %{ozet.oran}{ozet.gec > 0 ? ` · ${ozet.gec} geç teslim` : ''}</p>}
               </div>
             </div>
 
@@ -294,7 +233,7 @@ export const HomeworkDetailModal: React.FC<HomeworkDetailModalProps> = ({
                       key={idx}
                       className="p-2.5 bg-surface/60 border border-line rounded-xl text-xs text-fg flex items-start space-x-2"
                     >
-                      <span className="w-5 h-5 rounded-full bg-brand/20 text-brand-fg flex items-center justify-center font-bold text-2xs shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-brand/20 text-brand-fg flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
                         {idx + 1}
                       </span>
                       <span className="leading-snug">{outcome}</span>

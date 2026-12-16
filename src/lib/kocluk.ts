@@ -6,6 +6,7 @@
 // ============================================================================
 import type { ClassGroup, Student, WeeklyQuestionTarget } from '../types';
 import { isPendingPlanTarget, targetEndDate } from '../utils/targetDays';
+import { sonTeslimMs } from './sonTeslim'; // Aşama 719
 
 export const GRUP_EN_COK_UYE = 150; // sql/490 ile aynı üst sınır
 export const GRUP_AD_EN_COK = 60;
@@ -862,7 +863,7 @@ export interface DosyaSoruGunu { t: string; s: number; d: number; y: number; b: 
 export interface DosyaSoruDersi { ders: string; s: number; d: number; y: number; b: number }
 export interface DosyaDenemeDersi { key: string; ad: string; net: number | null; d: number | null; y: number | null; b: number | null }
 export interface DosyaDeneme { id: string; ad: string; tarih: string | null; net: number | null; puan: number | null; sira: { overall?: number; overallCount?: number; cls?: number; clsCount?: number } | null; dersler: DosyaDenemeDersi[] }
-export interface DosyaOdev { id: string; baslik: string; ders: string; son: string; ogretmen: string | null; durum: string | null; kontrol: string | null; puan: number | null; teslim: string | null }
+export interface DosyaOdev { id: string; baslik: string; ders: string; son: string; son_an?: string | null /* Aşama 719: tam son teslim (sql/719) */; ogretmen: string | null; durum: string | null; kontrol: string | null; puan: number | null; teslim: string | null }
 export interface DosyaEtut { id: string; tarih: string; saat: string; ders: string; konu: string; ogretmen: string | null; durum: string | null }
 export interface DosyaDevamSayisi { ders: number; gelmedi: number; gec: number; izinli: number }
 export interface DosyaDevam { son30: DosyaDevamSayisi; yil: DosyaDevamSayisi; kayitlar: Array<{ tarih: string; sira: number; ders: string; durum: string }> }
@@ -927,7 +928,7 @@ export function soruSerisi(gunler: DosyaSoruGunu[], bugun: string, gun = 28): Do
 // Aşama 709 (B16-03): Gelmedi ve Getirmedi ayrı (Ödev kontrolü, veli sayfası ve öğrenci rozetiyle aynı sözlük)
 export type OdevDurumu = 'yapti' | 'eksik' | 'yapmadi' | 'getirmedi' | 'gelmedi' | 'bekliyor' | 'teslim' | 'izinli';
 /** Ödevin öğrenci için durumu: öğretmen kontrolü önce, sonra teslim; son tarih geçmeden teslim yoksa bekliyor */
-export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'>, bugun: string): OdevDurumu {
+export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'> & { son_an?: string | null }, bugun: string, simdi: number = Date.now()): OdevDurumu {
   if (o.kontrol === 'yapti') return 'yapti';
   if (o.kontrol === 'eksik') return 'eksik';
   if (o.kontrol === 'izinli') return 'izinli';
@@ -935,6 +936,11 @@ export function odevDurumu(o: Pick<DosyaOdev, 'durum' | 'kontrol' | 'son'>, bugu
   if (o.kontrol === 'getirmedi') return 'getirmedi';
   if (o.kontrol === 'gelmedi') return 'gelmedi';
   if (o.durum === 'on_time' || o.durum === 'late') return 'teslim';
+  // Aşama 719 (B16-06): saatli ödev o saat geçince biter (sql/719 kurulu değilse son_an yok, eskisi gibi gün sonu)
+  if (o.son_an) {
+    const t = sonTeslimMs(o.son_an);
+    if (Number.isFinite(t)) return simdi > t ? 'yapmadi' : 'bekliyor';
+  }
   return o.son >= bugun ? 'bekliyor' : 'yapmadi';
 }
 export const ODEV_DURUM_ADI: Record<OdevDurumu, string> = { yapti: 'Yaptı', eksik: 'Eksik', yapmadi: 'Yapmadı', getirmedi: 'Getirmedi', gelmedi: 'Gelmedi', bekliyor: 'Bekliyor', teslim: 'Teslim etti', izinli: 'İzinli' };

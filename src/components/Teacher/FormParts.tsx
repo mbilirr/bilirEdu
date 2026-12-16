@@ -53,8 +53,11 @@ export const SelectBox: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> 
   </div>
 );
 
+// Aşama 718 (B6-06): Türkçe sıralayıcı bir kez kurulur (her karşılaştırmada yeni sıralayıcı yavaştı)
+const TR_SIRA = new Intl.Collator('tr').compare;
+
 export const chipCls = (active: boolean) =>
-  cx('ui-secim gap-1.5 rounded-full', active && 'is-on'); // Aşama 352: ortak seçim etiketi
+  cx('ui-secim dokunma-44 gap-1.5 rounded-full', active && 'is-on'); // Aşama 352: ortak seçim etiketi · 718: dokunmatikte 44 px
 
 // Sınıfın kademesi (Ortaokul / Lise)
 export function classLevel(cls?: ClassGroup | null): 'Ortaokul' | 'Lise' {
@@ -211,7 +214,7 @@ const StudentPickerIc: React.FC<{
       arr.push(s);
       m.set(key, arr);
     }
-    for (const arr of m.values()) arr.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    for (const arr of m.values()) arr.sort((a, b) => TR_SIRA(a.name, b.name)); // Aşama 718 (B6-06): ortak sıralayıcı
     // Aşama 200: "Tüm sınıflar" görünümünde Sınıfsız grubu en sonda
     const none = m.get(SINIFSIZ);
     if (none) {
@@ -332,7 +335,7 @@ const StudentPickerIc: React.FC<{
               {allVisibleSelected ? 'Görünenleri kaldır' : 'Görünenlerin tümünü seç'}
             </button>
           </div>
-          <div className={cx(listCls || 'max-h-56', 'overflow-y-auto p-2 space-y-2')}>
+          <div className={cx(listCls || 'max-h-56 max-sm:max-h-[55vh]', 'overflow-y-auto p-2 space-y-2')}>
             {groups.length === 0 || visibleIds.length === 0 ? (
               <div className="py-6 text-center text-xs text-muted">
                 <Users className="w-5 h-5 mx-auto mb-1 text-subtle" />
@@ -354,7 +357,7 @@ const StudentPickerIc: React.FC<{
                           title={bd ? `Seçilen deneme konusunda başarı %${bd.rate} (${bd.total} soru${bd.exams ? `, ${bd.exams} deneme ortalaması` : ''})` : undefined}
                           data-ogr-kapali={off ? '1' : undefined}
                           className={cx(
-                            'flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors',
+                            'flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors dokunma-44', // Aşama 718 (B6-05)
                             off && !on && 'opacity-50 cursor-not-allowed',
                             on
                               ? 'bg-brand-soft border-brand/40 text-fg font-semibold'
@@ -367,7 +370,7 @@ const StudentPickerIc: React.FC<{
                                     : 'bg-surface-2/60 border-line text-fg-2 hover:bg-surface-2'
                           )}
                         >
-                          <input type="checkbox" checked={on} disabled={off && !on} onChange={() => toggleStudent(s.id)} className="w-3.5 h-3.5 accent-[var(--color-brand)]" />
+                          <input type="checkbox" checked={on} disabled={off && !on} onChange={() => toggleStudent(s.id)} className="w-3.5 h-3.5 accent-[var(--color-brand)] dokunma-44-kutu" />
                           <span className="truncate flex-1">{s.name}</span>
                           {off && <span className="shrink-0 text-2xs font-semibold text-muted">{OGR_KAPALI_ETIKET}</span>}
                           {bd && (
@@ -381,7 +384,7 @@ const StudentPickerIc: React.FC<{
                             </span>
                           )}
                           {s.studentNumber && !/atan/i.test(s.studentNumber) && (
-                            <span className="text-2xs text-subtle font-mono shrink-0">{s.studentNumber}</span>
+                            <span className="text-xs text-subtle font-mono shrink-0">{s.studentNumber}</span>
                           )}
                         </label>
                       );
@@ -467,7 +470,7 @@ export const TagInput: React.FC<{ value: string[]; onChange: (v: string[]) => vo
           }}
           onBlur={add}
           placeholder={value.length ? '' : placeholder}
-          className="flex-1 min-w-[140px] bg-transparent px-1 py-1 text-sm text-fg placeholder:text-subtle focus:outline-none"
+          className="flex-1 min-w-[140px] bg-transparent px-1 py-1 text-xs text-fg placeholder:text-subtle focus:outline-none" /* Aşama 718 (B5-07): öteki alanlarla aynı punto (telefonda 16 px kuralı geçerli) */
         />
       </div>
     </div>

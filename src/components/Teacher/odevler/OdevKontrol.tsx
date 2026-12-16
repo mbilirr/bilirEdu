@@ -21,7 +21,7 @@ import { sonTeslimMs } from '../../../lib/sonTeslim'; // Aşama 713
 import { kontroldenSonraTeslim } from '../../../lib/odevTeslimZamani'; // Aşama 708
 
 const durumDugmesi = (secili: boolean, d: HomeworkCheckStatus) =>
-  `ui-btn ui-btn-sm w-full border ${secili ? ODEV_DURUM[d].secili : 'bg-surface text-muted border-line hover:bg-surface-2 hover:text-fg'}`;
+  `ui-btn ui-btn-sm dokunma-44 w-full border ${secili ? ODEV_DURUM[d].secili : 'bg-surface text-muted border-line hover:bg-surface-2 hover:text-fg'}`;
 
 // Ödev sahibi ya da idare veliye gönderebilir (sunucu aynı kuralı denetler)
 const veliyeGonderebilir = (hw: Homework) => dataService.isMine(hw) || dataService.isHeadAdmin() || dataService.isKurumAdmin();
@@ -68,6 +68,18 @@ function OdevKontrolIcerik() {
     [sinifOdevleri]
   );
   const dersSuzgeci = trackerFilterSubject !== 'all' && dersler.includes(trackerFilterSubject) ? trackerFilterSubject : 'all';
+  // Aşama 718 (B3-12): başkalarının ödevini gören (idare, zümre, rehberlik) için öğretmen süzgeci
+  const [ogretmenSecimi, setOgretmenSecimi] = useState('');
+  const sahipler = useMemo(() => {
+    if (!dataService.seesOthersWork()) return new Map<string, { id: string; name: string }>();
+    return new Map(sinifOdevleri.map((h) => [h.id, dataService.homeworkOwner(h)] as const));
+  }, [sinifOdevleri]);
+  const ogretmenler = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const o of sahipler.values()) m.set(o.id, o.name);
+    return Array.from(m, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  }, [sahipler]);
+  const ogretmenSuzgeci = ogretmenSecimi && ogretmenler.some((o) => o.id === ogretmenSecimi) ? ogretmenSecimi : '';
 
   // 2) Arama + ders; sıralama: önce süresi bugün dolan/dolmuş (en yenisi üstte), sonra yaklaşanlar (en yakını üstte)
   const seritler = useMemo(() => {
@@ -80,6 +92,7 @@ function OdevKontrolIcerik() {
     };
     return sinifOdevleri
       .filter((hw) => dersSuzgeci === 'all' || normalizeSubject(hw.subject) === dersSuzgeci)
+      .filter((hw) => !ogretmenSuzgeci || sahipler.get(hw.id)?.id === ogretmenSuzgeci)
       .filter((hw) => !arama || matchTurkishSearch([hw.title, hw.subject, hw.description, ...(hw.outcomes || []), ...(hw.learningOutcomes || [])].filter(Boolean).join(' '), arama))
       .sort((a, b) => {
         const ta = ms(a);
@@ -89,8 +102,8 @@ function OdevKontrolIcerik() {
         if (pa !== pb) return pa ? -1 : 1;
         return pa ? tb - ta : ta - tb;
       });
-  }, [sinifOdevleri, dersSuzgeci, arama]);
-  const sayfa = usePagedList(seritler, `${sinifSuzgeci}|${dersSuzgeci}|${arama}`);
+  }, [sinifOdevleri, dersSuzgeci, arama, ogretmenSuzgeci, sahipler]);
+  const sayfa = usePagedList(seritler, `${sinifSuzgeci}|${dersSuzgeci}|${arama}|${ogretmenSuzgeci}`);
   const acik = seritler.find((h) => h.id === selectedHomeworkId) || null;
   const gorunenSeritler = acik && !sayfa.visible.includes(acik) ? [...sayfa.visible, acik] : sayfa.visible;
 
@@ -133,6 +146,8 @@ function OdevKontrolIcerik() {
   const durumOf = (hwId: string, sid: string) => {
     return kayitliSonuc(teslimler.get(teslimAnahtari(hwId, sid))); // Aşama 709: tek kural (sayaçlarla aynı)
   };
+  // Aşama 718 (B3-08): toplu işaretin gideceği öğrenci sayısı (arama doluysa yalnız görünenler)
+  const topluHedefSayisi = acik ? (ogrArama ? listedekiler.filter((s) => !durumOf(acik.id, s.id)).length : sayilar?.bos || 0) : 0;
 
   if (homeworks.length === 0) {
     return (
@@ -176,7 +191,8 @@ function OdevKontrolIcerik() {
   };
   // Aşama 624 (hata): toplu işaret yalnız işaretsiz öğrencilere; daha önce işaretlenmiş olanlar korunur
   const isaretsizlere = async (hw: Homework, status: HomeworkCheckStatus) => {
-    const hedef = sekmeOgrencileri.filter((s) => !durumOf(hw.id, s.id));
+    // Aşama 718 (B3-08): öğrenci araması doluysa yalnız aramada görünen işaretsizlere
+    const hedef = (ogrArama ? listedekiler : sekmeOgrencileri).filter((s) => !durumOf(hw.id, s.id));
     if (!hedef.length || isSavingChecks) return;
     setIsSavingChecks(true);
     try {
@@ -214,8 +230,9 @@ function OdevKontrolIcerik() {
       else n.add(id);
       return n;
     });
-  const suzgecVar = Boolean(selectedClassIdForCheck) || dersSuzgeci !== 'all' || trackerSearch.trim() !== '';
+  const suzgecVar = Boolean(selectedClassIdForCheck) || dersSuzgeci !== 'all' || trackerSearch.trim() !== '' || !!ogretmenSuzgeci;
   const suzgecTemizle = () => {
+    setOgretmenSecimi('');
     setTrackerSearch('');
     setTrackerFilterSubject('all');
     setSelectedClassIdForCheck('');
@@ -268,13 +285,29 @@ function OdevKontrolIcerik() {
               onChange={(e) => setTrackerFilterSubject(e.target.value)}
               className="ui-field w-auto text-fg-2 font-medium cursor-pointer"
             >
-              <option value="all">Tüm Dersler</option>
+              <option value="all">Tüm dersler</option>
               {dersler.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
               ))}
             </select>
+            {ogretmenler.length > 1 && (
+              <select
+                id="tracker-teacher-select"
+                aria-label="Öğretmene göre"
+                value={ogretmenSuzgeci}
+                onChange={(e) => setOgretmenSecimi(e.target.value)}
+                className="ui-field w-auto max-w-[12rem] max-sm:w-full max-sm:max-w-none text-fg-2 font-medium cursor-pointer"
+              >
+                <option value="">Tüm öğretmenler</option>
+                {ogretmenler.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {suzgecVar && (
               <button type="button" onClick={suzgecTemizle} className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32">
                 <X className="w-3.5 h-3.5" />
@@ -490,7 +523,7 @@ function OdevKontrolIcerik() {
                               className={`shrink-0 min-w-28 text-left rounded-xl border px-3 py-2 transition-colors ${sec ? 'border-brand bg-brand-soft' : 'border-line bg-surface hover:border-line-strong'}`}
                             >
                               <span className="block text-xs font-bold text-fg">{s.ad}</span>
-                              <span className="block text-2xs text-muted tabular-nums">
+                              <span className="block text-xs text-muted tabular-nums">
                                 {s.isaretli} / {s.toplam}
                                 {s.toplam > 0 && s.isaretli === s.toplam ? ' · bitti' : ''}
                               </span>
@@ -506,12 +539,12 @@ function OdevKontrolIcerik() {
                     <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
                       {ODEV_DURUM_SIRASI.map((d) => (
                         <div key={d} className="p-2 rounded-xl bg-surface-2 border border-line text-center">
-                          <span className={`text-2xs uppercase font-bold block ${ODEV_DURUM[d].yazi}`}>{ODEV_DURUM[d].ad}</span>
+                          <span className={`text-xs uppercase font-bold block ${ODEV_DURUM[d].yazi}`}>{ODEV_DURUM[d].ad}</span>
                           <span className="text-base font-bold text-fg tabular-nums">{sayilar[d]}</span>
                         </div>
                       ))}
                       <div className="p-2 rounded-xl bg-surface border border-dashed border-line-strong text-center">
-                        <span className="text-2xs uppercase font-bold block text-muted">İşaretsiz</span>
+                        <span className="text-xs uppercase font-bold block text-muted">İşaretsiz</span>
                         <span className="text-base font-bold text-fg tabular-nums">{sayilar.bos}</span>
                       </div>
                     </div>
@@ -519,11 +552,11 @@ function OdevKontrolIcerik() {
                     {yazabilir && (
                       <div className="p-3 rounded-xl bg-surface-2/80 border border-line flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-fg-2">
-                          İşaretsiz {sayilar.bos} öğrenciye{etkinSekme ? ` (${sinifAdi.get(etkinSekme) || ''})` : ''}:
+                          {ogrArama ? `Aramadaki işaretsiz ${topluHedefSayisi} öğrenciye:` : `İşaretsiz ${sayilar.bos} öğrenciye${etkinSekme ? ` (${sinifAdi.get(etkinSekme) || ''})` : ''}:`}
                         </span>
                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 w-full sm:w-auto">
                           {ODEV_DURUM_SIRASI.map((d) => (
-                            <button key={d} type="button" disabled={!sayilar.bos || isSavingChecks} onClick={() => isaretsizlere(hw, d)} className={`${durumDugmesi(false, d)} sm:w-24`}>
+                            <button key={d} type="button" disabled={!topluHedefSayisi || isSavingChecks} onClick={() => isaretsizlere(hw, d)} className={`${durumDugmesi(false, d)} sm:w-24`}>
                               {ODEV_DURUM[d].ad}
                             </button>
                           ))}
@@ -563,7 +596,7 @@ function OdevKontrolIcerik() {
                                     )}
                                     {/* Aşama 708: işaretten sonra gelen teslim (öğretmen yeniden bakmalı) */}
                                     {kontroldenSonraTeslim(sub) && (
-                                      <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-lg text-2xs font-bold border bg-info-soft text-info-fg border-info/30">
+                                      <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-lg text-xs font-bold border bg-info-soft text-info-fg border-info/30">
                                         Kontrolden sonra teslim
                                       </span>
                                     )}

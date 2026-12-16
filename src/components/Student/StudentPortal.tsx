@@ -32,7 +32,7 @@ import { StudentNotificationCenterModal, bildirimAcik } from './StudentNotificat
 import { StudentAvatarModal } from './StudentAvatarModal';
 import type { StudentTabType } from './StudentHeroBanner';
 import { StudentPraiseToast } from './StudentPraiseToast';
-import { isEtutForStudent, odevRozeti } from './StudentHomeUtils';
+import { homeworkStateFor, isEtutForStudent, odevRozeti } from './StudentHomeUtils';
 import { formatTurkishDate } from '../../utils/questionAnalytics'; // Aşama 604
 import { gezildiYaz, sayacArttir, enCokAcilan } from '../../lib/gezilen'; // Aşama 616 · 617
 import { StudentProfileEditModal, StudentPasswordModal } from './StudentProfileModals';
@@ -304,6 +304,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const [classes, setClasses] = useState<ClassGroup[]>(() => dataService.getClasses());
   const [etutViewMode] = useHistoryState<'calendar' | 'cards'>('ogr.etut.view', 'calendar'); // Aşama 448: sol menüden seçilir
   const [notificationTrigger, setNotificationTrigger] = useState(0);
+  // Aşama 719 (B10-06): Ödevlerim'de bekleyen / tamamlanan ayrımı (yıl boyu tek liste uzuyordu)
+  const [odevSekmesi, setOdevSekmesi] = useState<'bekleyen' | 'tamam' | 'hepsi'>('bekleyen');
 
   const unreadPraiseNotifs = React.useMemo(() => {
     return dataService
@@ -393,11 +395,32 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const myMessages = ownMessages.filter((m) => m.kind !== 'announcement' && m.kind !== 'note');
   const myAnnouncements = ownMessages.filter((m) => m.kind === 'announcement' || m.kind === 'note');
 
+  // Aşama 719 (B10-06): bekleyenler son teslimi yakın olan önce; tamamlananlar (teslim, Yaptı, İzinli) verilme sırasıyla
+  const odevGruplari = (() => {
+    const simdi = Date.now();
+    const bekleyen: typeof myHomeworks = [];
+    const tamam: typeof myHomeworks = [];
+    for (const hw of myHomeworks) {
+      const d = homeworkStateFor(hw, getStudentSubmission(hw), simdi);
+      (d === 'done' || d === 'excused' ? tamam : bekleyen).push(hw);
+    }
+    const ms = (h: (typeof myHomeworks)[number]) => (Number.isFinite(sonTeslimMs(h.dueDate)) ? sonTeslimMs(h.dueDate) : Infinity);
+    bekleyen.sort((a, b) => {
+      const ga = ms(a) < simdi;
+      const gb = ms(b) < simdi;
+      if (ga !== gb) return ga ? 1 : -1; // süresi gelmemişler önce (en yakın üstte), gecikenler sonra (en yeni üstte)
+      return ga ? ms(b) - ms(a) : ms(a) - ms(b);
+    });
+    return { bekleyen, tamam, hepsi: myHomeworks };
+  })();
+
   // Upcoming notifications: Homeworks due within 48h and not submitted
   const now = new Date();
   const upcomingAlerts = myHomeworks.filter((hw) => {
     const sub = getStudentSubmission(hw);
-    if (sub && (ogrenciTeslimEtti(sub) || sub.checkStatus)) return false; // Aşama 708: teslim etti ya da öğretmen işaretledi
+    // Aşama 719 (B10-07): uyarı öğrencinin kendi teslimine göre; öğretmen önceden "Yapmadı / Eksik" dediyse de sürer
+    // (yalnız "Yaptı" ve "İzinli" susturur)
+    if (sub && (ogrenciTeslimEtti(sub) || sub.checkStatus === 'yapti' || sub.checkStatus === 'izinli')) return false;
     const diffHours = (sonTeslimMs(hw.dueDate) - now.getTime()) / (1000 * 60 * 60); // Aşama 713: İstanbul saati
     return diffHours >= 0 && diffHours <= 48;
   });
@@ -704,8 +727,26 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         <div className="space-y-4">
           {/* Aşama 405: her öğrenci sayfası aynı başlık düzeniyle açılır */}
           <PageHeader icon={BookOpen} tone="warning" title="Ödevlerim" description={myHomeworks.length ? `${myHomeworks.length} ödev` : 'Henüz ödevin yok'} />
+          {myHomeworks.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Ödev durumu" id="ogr-odev-sekme">
+              {(
+                [
+                  ['bekleyen', `Bekleyen (${odevGruplari.bekleyen.length})`],
+                  ['tamam', `Tamamlanan (${odevGruplari.tamam.length})`],
+                  ['hepsi', `Tümü (${myHomeworks.length})`],
+                ] as const
+              ).map(([k, ad]) => (
+                <button key={k} type="button" role="tab" aria-selected={odevSekmesi === k} className={`ui-secim dokunma-44 ${odevSekmesi === k ? 'is-on' : ''}`} onClick={() => setOdevSekmesi(k)}>
+                  {ad}
+                </button>
+              ))}
+            </div>
+          )}
+          {myHomeworks.length > 0 && odevGruplari[odevSekmesi].length === 0 && (
+            <p className="text-sm text-muted py-6 text-center">{odevSekmesi === 'bekleyen' ? 'Bekleyen ödevin yok.' : 'Tamamlanan ödev yok.'}</p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {myHomeworks.map((hw) => {
+            {odevGruplari[odevSekmesi].map((hw) => {
               const mySubmission = getStudentSubmission(hw);
               const statusInfo = odevRozeti(hw, mySubmission, Date.now()); // Aşama 581: ana sayfayla aynı kural
               const outcomes = getOutcomes(hw);
@@ -739,7 +780,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     {/* Resources (Video, Link, PDF) from Teacher */}
                     {((hw.resources && hw.resources.length > 0) || hw.attachmentUrl) && (
                       <div className="mb-4 p-3 bg-canvas/60 rounded-xl border border-line">
-                        <span className="text-2xs font-bold text-brand-fg uppercase tracking-wider block mb-1.5">
+                        <span className="text-xs font-bold text-brand-fg uppercase tracking-wider block mb-1.5">
                           📎 Ödev Materyalleri & Kaynaklar
                         </span>
                         <HomeworkResourceViewer
@@ -752,7 +793,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     {/* Learning Outcomes (Kazanımlar) */}
                     {outcomes.length > 0 && (
                       <div className="mb-4 bg-canvas/40 p-3 rounded-xl border border-line">
-                        <span className="text-2xs font-bold text-brand-fg uppercase tracking-wider block mb-1.5">
+                        <span className="text-xs font-bold text-brand-fg uppercase tracking-wider block mb-1.5">
                           🎯 İlgili Kazanımlar
                         </span>
                         <ul className="space-y-1">
@@ -776,7 +817,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         <span>
                           Son Teslim:{' '}
                           <strong className="text-fg font-medium">
-                            {sonTeslimYazisi(hw.dueDate, KISA_TARIH)}
+                            {sonTeslimYazisi(hw.dueDate, { ...KISA_TARIH, hour: '2-digit', minute: '2-digit' }) /* Aşama 719 (B10-05): saat de */}
                           </strong>
                         </span>
                       </div>
@@ -801,7 +842,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     {/* Student's own submitted resources */}
                     {mySubmission?.resources && mySubmission.resources.length > 0 && (
                       <div className="p-3 bg-canvas/50 border border-line rounded-xl mb-4 text-xs">
-                        <span className="text-2xs font-bold text-brand-fg uppercase block mb-1">
+                        <span className="text-xs font-bold text-brand-fg uppercase block mb-1">
                           📤 Gönderdiğiniz Çözüm Materyalleri:
                         </span>
                         <HomeworkResourceViewer resources={mySubmission.resources} isCompact />

@@ -385,7 +385,8 @@ export const MudurAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
         bas: pztEkle((w - 1) * 7),
         bit: pztEkle((w - 1) * 7 + sonIso - 1),
       };
-      const gW = odevTeslimGruplari(homeworks, submissions, students, classes, rW.bas, rW.bit, 'gun');
+      // Aşama 719 (B16-04): bu haftada son teslim saati henüz gelmemiş ödev orana girmez (gün içinde yapay düşüş olmaz)
+      const gW = odevTeslimGruplari(homeworks, submissions, students, classes, rW.bas, rW.bit, 'gun', w === 0 ? Date.now() : undefined);
       const gP = odevTeslimGruplari(homeworks, submissions, students, classes, rP.bas, rP.bit, 'gun');
       const sum = (m: typeof gW) => Array.from(m.values()).reduce((a, g) => ({ exp: a.exp + g.exp, done: a.done + g.done }), { exp: 0, done: 0 });
       const sW = sum(gW);
