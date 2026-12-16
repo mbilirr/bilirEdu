@@ -7,6 +7,7 @@
 import { supabase } from '../lib/supabase';
 import { UZUN_AYRILIK_MS, donusteCalistir } from '../lib/donus';
 import { trBugun } from '../lib/trSaat';
+import { fetchAllRows } from './bulutIslemleri'; // Aşama 720: 1.000 satırdan büyük takvim sayfalı okunur
 
 export type AktKapsam = 'ogrenci' | 'veli';
 export type AktYer = 'ic' | 'dis';
@@ -265,15 +266,23 @@ const kayitCevir = (r: any): AktKayit => ({
 
 /** Kurumun takvimi (verilen tarih aralığında; RLS kendi kurumunu ve bölümün açık olmasını denetler) */
 // Aşama 327: aralığa DEĞEN etkinlikler (önceki ayda başlayıp bu aralıkta süren de gelir)
+// Aşama 720: sunucu bir istekte en çok 1.000 satır verir; eskiden .limit(3000) ile tek istek atılıyordu ve büyük
+// takvimde (her sınıf ayrı satır) Nisan–Haziran sessizce eksik kalıyordu. Artık sayfa sayfa (fetchAllRows) okunur;
+// sınır aşılırsa liste kesik kullanılmaz, hata döner (çağıran eldeki listeyi korur).
 export async function takvimListesi(kurumId: string, bas: string, bit: string): Promise<AktKayit[]> {
-  const oku = (bitisli: boolean) => {
-    const q = supabase
-      .from('akademik_takvim')
-      .select(bitisli ? 'id,tarih,bitis,ay_icinde,ad,sinif,birim,zumre,kapsam,yer,salon,kontrol' : 'id,tarih,ad,sinif,birim,zumre,kapsam,yer,salon,kontrol')
-      .eq('kurum_id', kurumId)
-      .lte('tarih', bit);
-    return (bitisli ? q.or(`tarih.gte.${bas},bitis.gte.${bas}`) : q.gte('tarih', bas)).order('tarih').limit(3000);
-  };
+  const oku = (bitisli: boolean) =>
+    fetchAllRows(
+      'akademik_takvim',
+      (q) => {
+        const f = q.eq('kurum_id', kurumId).lte('tarih', bit);
+        return bitisli ? f.or(`tarih.gte.${bas},bitis.gte.${bas}`) : f.gte('tarih', bas);
+      },
+      {
+        columns: bitisli ? 'id,tarih,bitis,ay_icinde,ad,sinif,birim,zumre,kapsam,yer,salon,kontrol' : 'id,tarih,ad,sinif,birim,zumre,kapsam,yer,salon,kontrol',
+        order: 'tarih',
+        max: TAKVIM_OKUMA_SINIRI,
+      }
+    );
   let { data, error } = await oku(!bitisYok);
   if (error && !bitisYok && bitisHatasi(error)) {
     bitisYok = true;
@@ -282,6 +291,8 @@ export async function takvimListesi(kurumId: string, bas: string, bit: string): 
   if (error) throw hata(error);
   return (data || []).map(kayitCevir);
 }
+/** Aşama 720: bir okumada en çok bu kadar satır (iki eğitim yılı, büyük okul: 150 etkinlik × 40 şube ≈ 12.000) */
+export const TAKVIM_OKUMA_SINIRI = 30000;
 /** Gönderilecek satırlarda bitiş tarihi varken sütun kurulu değilse açık uyarı (sessizce tek güne inmez) */
 function bitisDenetle(satirlar: AktSatir[]) {
   if (bitisYok && satirlar.some((s) => s.bitis || s.ayIcinde)) throw new Error(BITIS_EKSIK);
@@ -476,17 +487,25 @@ const DURUM_ALAN = 'tarih,ad,zumre,durum,yeni_tarih,yeni_bitis,aciklama,isaretle
 
 /** Kurumun bu tarihten sonraki etkinlik durumları (RLS: idare hepsini, öğretmen kendi zümresini görür). 375 kurulu değilse boş. */
 export async function durumListesi(kurumId: string, bas: string): Promise<AktDurum[]> {
-  const { data, error } = await supabase
-    .from('akademik_takvim_durum')
-    .select(DURUM_ALAN)
-    .eq('kurum_id', kurumId)
-    .or(`tarih.gte.${bas},yeni_tarih.gte.${bas}`)
-    .limit(3000);
-  if (error) {
-    if (tabloYok(error)) return [];
-    throw hata(error);
+  // Aşama 720: durum tablosunda kimlik sütunu yok (anahtar tekil); 1.000'lik sayfalar anahtar sırasıyla okunur
+  const SAYFA = 1000;
+  const out: any[] = [];
+  for (let from = 0; from < TAKVIM_OKUMA_SINIRI; from += SAYFA) {
+    const { data, error } = await supabase
+      .from('akademik_takvim_durum')
+      .select(DURUM_ALAN + ',anahtar')
+      .eq('kurum_id', kurumId)
+      .or(`tarih.gte.${bas},yeni_tarih.gte.${bas}`)
+      .order('anahtar')
+      .range(from, from + SAYFA - 1);
+    if (error) {
+      if (tabloYok(error)) return [];
+      throw hata(error);
+    }
+    out.push(...(data || []));
+    if (!data || data.length < SAYFA) return out.map(durumCevir);
   }
-  return (data || []).map(durumCevir);
+  throw new Error('Etkinlik durumları okuma sınırını aştı.');
 }
 
 /** Tek etkinliğin durumu (pencere açılınca) */

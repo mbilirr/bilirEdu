@@ -51,7 +51,9 @@ export function useAkademikKayitlar(acik = true): AktKayit[] | null {
     try {
       setKayitlar(await takvimListesi(kurumId, yilAraligi(y).bas, yilAraligi(y + 1).bit));
     } catch {
-      setKayitlar([]); // ana sayfa bozulmasın; hata takvim sayfasında gösterilir
+      // ana sayfa bozulmasın; hata takvim sayfasında gösterilir. Aşama 720: eldeki liste korunur (tam senkron:
+      // geçici bağlantı hatası kartı boşaltmaz); hiç okunmamışsa boş.
+      setKayitlar((eski) => eski ?? []);
     }
   }, [kurumId, acik]);
   useEffect(() => {

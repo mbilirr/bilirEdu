@@ -3,7 +3,7 @@
 // Aşama 641 (Mustafa onaylı taslak taslaklar/akademik-takvim/akademik-takvim-v2.html, öğrencisiz): dört kutu → dört sayı kartı,
 // Liste | Ay görünümü (takvim/AyIzgarasi), etkinlik ayrıntısı sağdan açılan panelde (AktEtkinlikPencere yan); satırda çip,
 // yönetici işlemleri (Düzenle / Kontrol / Sil) panelde. Öğretmen sayfayı salt okur görür (kurumYetki.akademikTakvimSayfasi).
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyNamed, useEverTrue } from '../../lib/lazyLoad';
 import {
   AlertTriangle,
@@ -155,16 +155,29 @@ export const AkademikTakvim: React.FC = () => {
     }
   };
 
+  // Aşama 720: yıl hızlı değiştirilince geç dönen eski yanıt yeni yılın üstüne yazmasın (yalnız son istek işlenir);
+  // okuma hatasında eldeki liste yalnız AYNI yılınsa korunur, başka yılın listesi yeni yılmış gibi gösterilmez.
+  const istekNo = useRef(0);
+  const listeYili = useRef<number | null>(null);
   const yukle = useCallback(async () => {
     if (!kurumId) return;
+    const no = ++istekNo.current;
     const { bas, bit } = yilAraligi(yil);
     try {
-      setKayitlar(await takvimListesi(kurumId, bas, bit));
+      const liste = await takvimListesi(kurumId, bas, bit);
+      if (no !== istekNo.current) return;
+      setKayitlar(liste);
+      listeYili.current = yil;
       setHata(null);
     } catch (e: any) {
+      if (no !== istekNo.current) return;
+      if (listeYili.current !== yil) {
+        setKayitlar([]);
+        listeYili.current = yil;
+      }
       setHata(e?.message || 'Takvim okunamadı.');
     } finally {
-      setYukleniyor(false);
+      if (no === istekNo.current) setYukleniyor(false);
     }
   }, [kurumId, yil]);
   useEffect(() => {
