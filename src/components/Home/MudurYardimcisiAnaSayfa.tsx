@@ -420,7 +420,7 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
     [haftaTop((d) => d.vekil), 'vekil ders'],
     [haftaTop((d) => d.izin), 'izinli öğrenci'],
     [haftaTop((d) => d.deneme.length), 'deneme'],
-    [haftaTop((d) => d.akt.length), 'etkinlik'],
+    [new Set(hafta.flatMap((d) => d.akt.map((a) => a.key))).size, 'etkinlik'], // Aşama 726: çok günlü etkinlik bir kez
   ]);
   const haftaTurleri: HaftaTur[] = [
     ...(can.etut ? [{ tur: 'etut' as const, ad: 'Etüt', onClick: () => git('etuts') }] : []),

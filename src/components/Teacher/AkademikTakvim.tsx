@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   CalendarCheck,
   CalendarDays,
+  CalendarOff,
   CalendarRange,
   Check,
   ClipboardCheck,
@@ -91,6 +92,7 @@ import { AktEtkinlikPencere } from '../Home/AktEtkinlikPencere';
 // Aşama 364: yönetici pencereleri (etkinlik, Excel, zümreler) ayrı parça; yalnız açılınca yüklenir
 const EtkinlikPenceresi = lazyNamed<React.ComponentProps<typeof import('./takvim/EtkinlikPenceresi').EtkinlikPenceresi>>(() => import('./takvim/EtkinlikPenceresi'), 'EtkinlikPenceresi');
 const ExcelPenceresi = lazyNamed<React.ComponentProps<typeof import('./takvim/ExcelPenceresi').ExcelPenceresi>>(() => import('./takvim/ExcelPenceresi'), 'ExcelPenceresi');
+const TatilPenceresi = lazyNamed<React.ComponentProps<typeof import('./takvim/TatilPenceresi').TatilPenceresi>>(() => import('./takvim/TatilPenceresi'), 'TatilPenceresi'); // Aşama 726
 const ZumrelerPenceresi = lazyNamed<React.ComponentProps<typeof import('./takvim/ZumrelerPenceresi').ZumrelerPenceresi>>(() => import('./takvim/ZumrelerPenceresi'), 'ZumrelerPenceresi');
 
 type Gorunum = 'liste' | 'ay';
@@ -134,6 +136,8 @@ export const AkademikTakvim: React.FC = () => {
   const etkinlikVar = useEverTrue(duzenle !== null);
   const excelVar = useEverTrue(excelAcik);
   const zumreVar = useEverTrue(zumreAcik);
+  const [tatilAcik, setTatilAcik] = useState(false); // Aşama 726
+  const tatilVar = useEverTrue(tatilAcik);
   const [secim, setSecim] = useState<Set<string>>(() => new Set()); // Aşama 329: toplu silme
   const [siliniyor, setSiliniyor] = useState(false);
   // Aşama 337: ana sayfadan bir etkinliğe basılınca yalnız o etkinlik gösterilir ("Bütün takvim" ile çıkılır)
@@ -190,19 +194,29 @@ export const AkademikTakvim: React.FC = () => {
   }, [yukle]);
   useEffect(() => takvimCanliDinle(kurumId, () => void yukle()), [kurumId, yukle]);
 
-  // Aşama 641: tatil günleri yalnız ay görünümü ilk açılınca, seçili eğitim yılı için bir kez okunur (hata: sessizce boş)
-  const ayGorunumuVar = useEverTrue(gorunum === 'ay');
+  // Aşama 641: tatil günleri seçili eğitim yılı için bir kez okunur.
+  // Aşama 726: sayfa açılınca okunur (liste görünümünde ay başlığında, etkinlik penceresinde "tatil günü" uyarısında da
+  // kullanılır); okunamazsa sessizce boş sayılmaz, küçük bir not gösterilir.
+  const [tatilHatasi, setTatilHatasi] = useState(false);
   useEffect(() => {
-    if (!kurumId || !ayGorunumuVar) return;
+    if (!kurumId) return;
     let canli = true;
     const { bas, bit } = yilAraligi(yil);
     tatilListesi(kurumId, bas)
-      .then((l) => canli && setTatiller(new Map(l.filter((t) => t.tarih <= bit).map((t) => [t.tarih, t.aciklama || 'Tatil']))))
-      .catch(() => canli && setTatiller(new Map()));
+      .then((l) => {
+        if (!canli) return;
+        setTatiller(new Map(l.filter((t) => t.tarih <= bit).map((t) => [t.tarih, t.aciklama || 'Tatil'])));
+        setTatilHatasi(false);
+      })
+      .catch(() => {
+        if (!canli) return;
+        setTatiller(new Map());
+        setTatilHatasi(true);
+      });
     return () => {
       canli = false;
     };
-  }, [kurumId, yil, ayGorunumuVar]);
+  }, [kurumId, yil]);
 
   // Aşama 641: öğretmenin işaretlemesi beklenen etkinlikler (ana sayfadaki AktDurumBekleyen ile aynı kaynak); durum değişince yenilenir
   useEffect(() => {
@@ -441,6 +455,8 @@ export const AkademikTakvim: React.FC = () => {
   const yonetimMenusu = [
     { label: 'Şablon indir', icon: Download, onClick: () => void takvimSablonIndir(yil), id: 'akt-sablon' },
     { label: 'Zümre üyeleri', icon: Users, onClick: () => setZumreAcik(true), id: 'akt-zumreler' },
+    // Aşama 726: tatil günleri buradan da (Ders programı kapalı kurumda tek yol); "Ders programı" görev alanı gerekir
+    { label: 'Tatil günleri', icon: CalendarOff, onClick: () => setTatilAcik(true), id: 'akt-tatiller', show: dataService.idareAlan('ders') },
     { label: 'Excel yükle', icon: Upload, onClick: () => setExcelAcik(true), id: 'akt-excel-menu', show: telefon },
   ];
 
@@ -471,7 +487,7 @@ export const AkademikTakvim: React.FC = () => {
             </div>
             {yonetir && (
               <>
-                <MoreMenu items={yonetimMenusu} label={telefon ? undefined : 'Diğer'} ariaLabel="Diğer: şablon, zümre üyeleri" id="akt-diger" sheetTitle="Akademik Takvim" />
+                <MoreMenu items={yonetimMenusu} label={telefon ? undefined : 'Diğer'} ariaLabel="Diğer: şablon, zümre üyeleri, tatil günleri" id="akt-diger" sheetTitle="Akademik Takvim" />
                 <button type="button" id="akt-ekle" className={cx(BTN, 'w-28', telefon ? 'ui-btn-primary' : 'ui-btn-secondary')} onClick={() => setDuzenle('yeni')}>
                   <Plus className="w-3.5 h-3.5" /> {telefon ? 'Ekle' : 'Etkinlik Ekle'}
                 </button>
@@ -486,6 +502,11 @@ export const AkademikTakvim: React.FC = () => {
         }
       />
 
+      {tatilHatasi && (
+        <p className="text-xs text-muted" id="akt-tatil-hata">
+          Tatil günleri okunamadı; takvimde tatiller görünmeyebilir.
+        </p>
+      )}
       {hata && (
         <div role="alert" className="rounded-xl px-4 py-2.5 text-xs font-semibold bg-danger-soft text-danger-fg flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" /> {hata}
@@ -736,6 +757,15 @@ export const AkademikTakvim: React.FC = () => {
                     {m >= 9 ? yil : yil + 1} · {liste.length} etkinlik
                   </span>
                 </h3>
+                {/* Aşama 726: o ayın tatil günleri liste görünümünde de */}
+                {(() => {
+                  const t = [...tatiller].filter(([g]) => Number(g.slice(5, 7)) === m).sort(([a], [b]) => a.localeCompare(b));
+                  return t.length ? (
+                    <p className="text-xs text-muted pb-1">
+                      Tatil: {t.map(([g, ad]) => `${Number(g.slice(8, 10))} ${AY_ADLARI[m - 1]} ${ad}`).join(' · ')}
+                    </p>
+                  ) : null;
+                })()}
                 {satirlar(liste)}
               </section>
             );
@@ -794,6 +824,11 @@ export const AkademikTakvim: React.FC = () => {
         }
       />
 
+      {yonetir && tatilVar && kurumId && (
+        <Suspense fallback={null}>
+          <TatilPenceresi acik={tatilAcik} kurumId={kurumId} onClose={() => setTatilAcik(false)} />
+        </Suspense>
+      )}
       {yonetir && etkinlikVar && (
         <Suspense fallback={null}>
           <EtkinlikPenceresi
@@ -801,6 +836,7 @@ export const AkademikTakvim: React.FC = () => {
             etkinlik={duzenle && duzenle !== 'yeni' ? duzenle : null}
             yil={yil}
             hepsi={hepsi}
+            tatiller={tatiller}
             onClose={() => setDuzenle(null)}
             onBitti={async (text) => {
               setDuzenle(null);

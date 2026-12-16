@@ -690,7 +690,8 @@ export function useOgretmenAnaSayfa({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pzt, dersHazir, tatilMap, can.takvim, can.deneme, takvim, denemeler, benimEtut, benimOdev]);
-  const haftaSay = (tur: HaftaOlay['tur']) => haftaGunleri.reduce((n, d) => n + d.olaylar.filter((o) => o.tur === tur).length, 0);
+  // Aşama 726: birkaç gün süren etkinlik her gününde görünür ama özette BİR kez sayılır (eskiden 3 etkinlik "7 etkinlik" yazıyordu)
+  const haftaSay = (tur: HaftaOlay['tur']) => new Set(haftaGunleri.flatMap((d) => d.olaylar.filter((o) => o.tur === tur).map((o) => o.k))).size;
   const haftaOzet = sayiOzeti([
     [can.etut ? haftaSay('etut') : 0, 'etüt'],
     [can.odev ? haftaSay('odev') : 0, 'ödev son günü'],

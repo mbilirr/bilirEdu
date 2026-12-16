@@ -17,6 +17,7 @@ import {
   sinifAdi,
   siniflarYazi,
   tarihCoz,
+  tarihYaz,
   yilAdi,
   yilAraligi,
   type AktEtkinlik,
@@ -31,9 +32,11 @@ export const EtkinlikPenceresi: React.FC<{
   etkinlik: AktEtkinlik | null;
   yil: number;
   hepsi: AktEtkinlik[];
+  /** Aşama 726: tatil günleri (tarih → ad); seçilen gün tatilse uyarı */
+  tatiller?: Map<string, string>;
   onClose: () => void;
   onBitti: (text: string) => void | Promise<void>;
-}> = ({ acik, etkinlik, yil, hepsi, onClose, onBitti }) => {
+}> = ({ acik, etkinlik, yil, hepsi, tatiller, onClose, onBitti }) => {
   const [ad, setAd] = useState('');
   const [tarih, setTarih] = useState('');
   const [bitis, setBitis] = useState(''); // Aşama 327: isteğe bağlı son gün
@@ -73,6 +76,18 @@ export const EtkinlikPenceresi: React.FC<{
   const okSinif = siniflar.length > 0;
   const kayitBitis = ayIcinde ? '' : bitis && bitis > tarih ? bitis : ''; // aynı gün seçildiyse tek günlük; ay içinde: sunucu kurar
   const aySecenek = OKUL_AYLARI.map((m) => `${m >= 9 ? yil : yil + 1}-${String(m).padStart(2, '0')}-01`);
+  // Aşama 726: seçilen gün(ler)de tatil var mı (hafta sonu ayrıca); uyarı engellemez
+  const tatilUyari = (() => {
+    if (!tarih || ayIcinde) return '';
+    const bitisG = kayitBitis || tarih;
+    const out: string[] = [];
+    for (let d = tarihCoz(tarih); tarihYaz(d) <= bitisG && out.length < 3; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      const t = tatiller?.get(tarihYaz(d));
+      if (t) out.push(`${d.getDate()} ${AY_ADLARI[d.getMonth()]} ${t}`);
+      if (!kayitBitis && (d.getDay() === 0 || d.getDay() === 6)) out.push(`${d.getDate()} ${AY_ADLARI[d.getMonth()]} hafta sonu`);
+    }
+    return out.join(', ');
+  })();
   const salonCakisma =
     salon === '1' && tarih && !ayIcinde ? hepsi.find((g) => g.salon && g.key !== etkinlik?.key && araliktaMi(g, tarih, kayitBitis || tarih)) : undefined;
 
@@ -260,6 +275,11 @@ export const EtkinlikPenceresi: React.FC<{
             </SelectBox>
           </div>
         </div>
+        {tatilUyari && (
+          <p className="rounded-xl bg-warning-soft text-warning-fg text-xs font-medium px-3 py-2.5" id="akt-tatil-uyari">
+            Seçilen günde okul yok: {tatilUyari}. Yine de kaydedebilirsiniz.
+          </p>
+        )}
         {salonCakisma && (
           <p className="rounded-xl bg-warning-soft text-warning-fg text-xs font-medium px-3 py-2.5">
             {kayitBitis ? 'Bu günlerde' : 'Bu tarihte'} konferans salonu "{baslik(salonCakisma.ad)}" için ayrılmış. Yine de kaydedebilirsiniz.
