@@ -5211,6 +5211,9 @@ async function actionEtutKonuTara(req, deadline) {
       '</table>';
     const extraText = kartlar.map((k) => `- ${k.zaman}\n  Konu: ${k.konu}\n  ${k.ozet}${k.ogr ? `: ${k.ogr}` : ''}${k.ogrt ? `\n  Etüt öğretmeni: ${k.ogrt}` : ''}`).join('\n\n');
     const fazla = etutler.length > 40 ? ` (+${etutler.length - 40} etüt daha)` : '';
+    // Aşama 729: aynı gün ve saatte birden çok etüt varsa öğrencilerin yeri sayfada değiştirilebilir
+    const saatler = etutler.map((e) => `${e.tarih}|${clean(e.saat)}`);
+    const tasimaCumle = new Set(saatler).size < saatler.length ? ' Aynı saatteki etütler arasında öğrencilerin yerini de değiştirebilirsiniz.' : '';
     const items = [
       {
         event: 'etut-konu-onay',
@@ -5227,7 +5230,7 @@ async function actionEtutKonuTara(req, deadline) {
           heading: 'Etüt konusunu değiştirmek ister misiniz?',
           onizleme: em ? 'Konuları gözden geçirin; değiştirmezseniz yazılan konu geçerli olur' : '',
           greeting: clean(o.ad) ? `Merhaba ${clean(o.ad)},` : 'Merhaba,',
-          intro: `${rehberAd}, dersine girdiğiniz sınıflara aşağıdaki ${ders} etütlerini yazdı.${fazla} Konuyu değiştirebilir ya da "Böyle kalsın" diyebilirsiniz; işlem yapmazsanız yazılan konu geçerli olur.`,
+          intro: `${rehberAd}, dersine girdiğiniz sınıflara aşağıdaki ${ders} etütlerini yazdı.${fazla} Konuyu değiştirebilir ya da "Böyle kalsın" diyebilirsiniz; işlem yapmazsanız yazılan konu geçerli olur.${tasimaCumle}`,
           compact: true,
           extraHtml,
           extraText,
@@ -5262,7 +5265,8 @@ async function loadEtutKonu(token) {
   const kurumId = String(kayitlar[0].kurum_id || '');
   const ids = kayitlar.map((k) => String(k.etut_id));
   // Aşama 458: user_notes = etüt formundaki "Öğrencilere not"; zümre/ders öğretmeni bu sayfada düzenleyebilir
-  const etutRows = await rest(`etuts?select=id,subject,topic,date,time,assigned_student_ids,user_notes&id=in.${inList(ids)}`, { token: 'service' });
+  // Aşama 729: yer (location) ve yoklama durumu öğrenci taşıması için okunur
+  const etutRows = await rest(`etuts?select=id,subject,topic,date,time,location,assigned_student_ids,user_notes,attendance_taken_by&id=in.${inList(ids)}`, { token: 'service' });
   const siniflar = await rest(
     `sinif_ders_ogretmen?select=class_id&teacher_id=eq.${encodeURIComponent(ogretmenId)}&kurum_id=eq.${encodeURIComponent(kurumId)}`,
     { token: 'service' },
@@ -5276,6 +5280,29 @@ async function loadEtutKonu(token) {
   const rehber = rehberId ? await resolveEtutTeacher(rehberId, null) : null;
   const today = istanbulToday();
   const byId = new Map((etutRows || []).map((e) => [String(e.id), e]));
+  // Aşama 729: taşıma kayıtları (SQL kurulu değilse taşıma kapalı) ve yoklaması alınmış etütler
+  let tasimaKayit = null;
+  try {
+    tasimaKayit = await rest(
+      `etut_tasima?select=id,student_id,kaynak_etut,hedef_etut,created_at&grup=eq.${grup}&ogretmen_id=eq.${encodeURIComponent(ogretmenId)}&geri_alindi_at=is.null&order=created_at.desc&limit=200`,
+      { token: 'service' },
+    );
+  } catch {
+    tasimaKayit = null;
+  }
+  const yoklamali = new Set();
+  if (tasimaKayit) {
+    const y = await rest(`etut_yoklama?select=etut_id&etut_id=in.${inList(ids)}`, { token: 'service' });
+    for (const r of y || []) yoklamali.add(String(r.etut_id));
+  }
+  const simdi = istanbulNow();
+  const tasinabilir = (e) => {
+    if (!tasimaKayit || e.attendance_taken_by || yoklamali.has(String(e.id))) return false;
+    const d = String(e.date || '').slice(0, 10);
+    if (d !== simdi.date) return d > simdi.date;
+    const m = /^\s*(\d{1,2})[:.](\d{2})/.exec(String(e.time || ''));
+    return !!m && +m[1] * 60 + +m[2] > simdi.minutes; // SQL etut729_baslangic ile aynı kural
+  };
   // Aşama 469: sayfada etüt öğretmeni (etüt kaydedilirken seçilen) ve "3. ders" (kurumun Ders saatleri ayarından); hata olursa sayfa yine açılır
   let ogrtAdlari = new Map();
   let dersSaatleri = [];
@@ -5304,12 +5331,32 @@ async function loadEtutKonu(token) {
         durum: k.durum,
         yanitAt: k.yanit_at || null,
         acik: String(e.date || '') >= today,
-        ogrenciler: ogr.map((s) => ({ ad: clean(s.name), sinif: clean(s.class_name) })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr')),
+        yer: clean(e.location), // Aşama 729
+        tasinabilir: tasinabilir(e), // Aşama 729: başlamadı + yoklama yok + SQL kurulu
+        ogrenciler: ogr.map((s) => ({ id: String(s.id), ad: clean(s.name), sinif: clean(s.class_name) })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr')),
       };
     })
     .filter(Boolean)
     .sort((a, b) => (a.tarih + a.saat).localeCompare(b.tarih + b.saat));
-  return { grup, ogretmenId, kurumId, kayitlar, etutler, ogretmen, rehber };
+  // Aşama 729: bu bağlantıyla yapılmış, geri alınmamış taşımalar (öğrenci adı yalnız öğretmenin görebildiği öğrencilerden)
+  const eById = new Map(etutler.map((e) => [e.id, e]));
+  const tasimalar = (tasimaKayit || [])
+    .map((t) => {
+      const o = ogrMap.get(String(t.student_id));
+      const kaynak = eById.get(String(t.kaynak_etut));
+      const hedef = eById.get(String(t.hedef_etut));
+      if (!o || !kaynak || !hedef) return null;
+      return {
+        id: String(t.id),
+        ogrenci: clean(o.name),
+        ogrenciId: String(o.id),
+        kaynak: kaynak.id,
+        hedef: hedef.id,
+        geriAlinabilir: kaynak.tasinabilir && hedef.tasinabilir && hedef.ogrenciler.some((x) => x.id === String(o.id)),
+      };
+    })
+    .filter(Boolean);
+  return { grup, ogretmenId, kurumId, kayitlar, etutler, ogretmen, rehber, tasimaVar: !!tasimaKayit, tasimalar };
 }
 async function actionEtutKonuGet(body) {
   const c = await loadEtutKonu(body.token);
@@ -5319,6 +5366,8 @@ async function actionEtutKonuGet(body) {
     rehber: (c.rehber && clean(c.rehber.name)) || 'Rehberlik öğretmeni',
     ders: clean(c.kayitlar[0].ders),
     etutler: c.etutler,
+    tasimaVar: c.tasimaVar, // Aşama 729
+    tasimalar: c.tasimalar,
   };
 }
 async function actionEtutKonuSave(body, req, deadline) {
@@ -5376,36 +5425,111 @@ async function actionEtutKonuSave(body, req, deadline) {
     degisen.push({ ...e, eski: e.konu, konu });
     kaydedilen++;
   }
-  if (!kaydedilen && !notKaydedilen) throw new HttpError(400, 'Kaydedilecek seçim yok.');
-  // Değişen konu rehberlik öğretmenine bildirilir (e-posta gitmese de kayıt yapılmıştır)
-  if (degisen.length && c.rehber && isEmail(c.rehber.email) && KURUM_ID_RE.test(c.kurumId)) {
-    try {
-      const ogrAd = (c.ogretmen && clean(c.ogretmen.name)) || 'Ders öğretmeni';
-      const items = [
-        {
-          event: 'etut-konu-degisti',
-          refId: `${c.grup}|${now}`,
-          refTitle: `Etüt konusu değişti – ${ogrAd}`,
-          to: c.rehber.email,
-          toName: clean(c.rehber.name),
-          role: 'ogretmen',
-          subject: `${ogrAd} ${degisen.length} etüdün konusunu değiştirdi`,
-          ...layout({
-            heading: 'Etüt konusu değişti',
-            greeting: clean(c.rehber.name) ? `Merhaba ${clean(c.rehber.name)},` : 'Merhaba,',
-            intro: `${ogrAd}, yazdığınız etütlerden aşağıdakilerin konusunu değiştirdi. Yeni konu etüde kaydedildi.`,
-            rows: degisen.slice(0, 40).map((d) => [trDate(d.tarih, d.saat || undefined), `${d.eski || '-'} → ${d.konu}`]),
-            buttonLabel: 'Etütlere git',
-            url: appUrl(req),
-          }),
-        },
-      ];
-      await aktGonder(c.kurumId, items, deadline, { sent: 0, failed: 0, skipped: 0 }, { etutYonetim: 'hep' }); // Aşama 634
-    } catch (err) {
-      console.error('[mail] etüt konusu değişti bildirimi hatası', err && err.message);
-    }
+  // Aşama 729: öğrenci taşımaları (aynı gün + saat + ders); hepsi birlikte olur ya da hiçbiri olmaz
+  const tasinan = await etutTasimalariUygula(c, body.tasimalar, kaydedilen + notKaydedilen > 0);
+  if (!kaydedilen && !notKaydedilen && !tasinan.length) throw new HttpError(400, 'Kaydedilecek seçim yok.');
+  for (const t of tasinan) await etutTasimaPush(t.ogrenciId, t.hedef, `etut-tasi:${t.id}`, deadline);
+  // Değişen konu ve taşınan öğrenciler rehberlik öğretmenine bildirilir (e-posta gitmese de kayıt yapılmıştır)
+  await etutKonuRehbereYaz(c, req, deadline, now, [
+    ...degisen.slice(0, 40).map((d) => [trDate(d.tarih, d.saat || undefined), `${d.eski || '-'} → ${d.konu}`]),
+    ...tasinan.slice(0, 40).map((t) => [trDate(t.kaynak.tarih, t.kaynak.saat || undefined), `${t.ogrenci}: ${etutAdi(t.kaynak)} → ${etutAdi(t.hedef)}`]),
+  ], { konu: degisen.length, tasima: tasinan.length });
+  return { ok: true, saved: kaydedilen, changed: degisen.length, notes: notKaydedilen, moved: tasinan.length };
+}
+// ----------------------------------------------------------------------------- Aşama 729: etüt konusu sayfasından öğrenci taşıma
+const etutAdi = (e) => `${e.ogretmenler.join(', ') || 'Etüt'}${e.yer ? ` (${e.yer})` : ''}`;
+async function etutTasimalariUygula(c, liste, baskaKayitVar) {
+  if (liste === undefined || liste === null) return [];
+  if (!Array.isArray(liste) || liste.length > 100) throw new HttpError(400, 'Taşıma listesi geçersiz.');
+  if (!liste.length) return [];
+  if (!c.tasimaVar) throw new HttpError(409, 'Öğrenci taşıma bu sistemde henüz açık değil.');
+  const byId = new Map(c.etutler.map((e) => [e.id, e]));
+  const istek = [];
+  const satirlar = [];
+  for (const t of liste) {
+    const kaynak = byId.get(String((t && t.kaynak) || ''));
+    const hedef = byId.get(String((t && t.hedef) || ''));
+    const ogr = kaynak && kaynak.ogrenciler.find((o) => o.id === String((t && t.ogrenci) || ''));
+    if (!kaynak || !hedef || !ogr || kaynak.id === hedef.id) throw new HttpError(400, 'Taşınacak öğrenci ya da etüt bulunamadı; sayfayı yenileyin.');
+    if (kaynak.tarih !== hedef.tarih || kaynak.saat !== hedef.saat) throw new HttpError(400, 'Öğrenci yalnız aynı saatteki etütler arasında taşınabilir.');
+    if (!kaynak.tasinabilir || !hedef.tasinabilir) throw new HttpError(409, 'Etüt başladı ya da yoklaması alındı; öğrencilerin yeri artık değiştirilemez.');
+    istek.push({ ogrenci: ogr.id, kaynak: kaynak.id, hedef: hedef.id });
+    satirlar.push({ ogrenci: ogr.ad, ogrenciId: ogr.id, kaynak, hedef });
   }
-  return { ok: true, saved: kaydedilen, changed: degisen.length, notes: notKaydedilen };
+  const r = await rest('rpc/etut_ogrenci_tasi', { token: 'service', method: 'POST', body: { p_grup: c.grup, p_ogretmen: c.ogretmenId, p_tasimalar: istek } });
+  if (!r || !r.ok) {
+    const hata = clean(r && r.hata) || 'Öğrenciler taşınamadı.';
+    throw new HttpError(409, baskaKayitVar ? `Konu ve notlar kaydedildi; taşıma yapılamadı: ${hata}` : hata);
+  }
+  const idler = Array.isArray(r.tasimalar) ? r.tasimalar : [];
+  return satirlar.map((s, i) => ({ ...s, id: String((idler[i] && idler[i].id) || '') }));
+}
+async function etutTasimaPush(ogrenciId, hedef, dedupe, deadline) {
+  try {
+    const { sendToUsers, studentAuthIds } = await import('./push.js');
+    const uids = await studentAuthIds([ogrenciId]);
+    if (!uids.length) return;
+    const zaman = trDate(hedef.tarih, hedef.saat || undefined).replace(/ \d{4} /, ' ').replace(', saat ', ' · ');
+    await sendToUsers(
+      uids,
+      { title: 'Etüdün değişti', body: `${zaman} ${hedef.ders} etüdün artık: ${etutAdi(hedef)}`.slice(0, 180), url: '/#/student/etuts', tag: `etut-${hedef.id}` },
+      { dedupe, deadline, policy: ['etut', 'ogrenci'] },
+    );
+  } catch (err) {
+    console.error('[mail] etüt taşıma bildirimi hatası', err && err.message);
+  }
+}
+async function etutKonuRehbereYaz(c, req, deadline, now, rows, { konu = 0, tasima = 0, geriAlindi = false }) {
+  if (!rows.length || !c.rehber || !isEmail(c.rehber.email) || !KURUM_ID_RE.test(c.kurumId)) return;
+  try {
+    const ogrAd = (c.ogretmen && clean(c.ogretmen.name)) || 'Ders öğretmeni';
+    const yalnizKonu = !tasima && !geriAlindi;
+    const items = [
+      {
+        event: 'etut-konu-degisti',
+        refId: `${c.grup}|${now}`,
+        refTitle: `${yalnizKonu ? 'Etüt konusu değişti' : 'Etütte değişiklik'} – ${ogrAd}`,
+        to: c.rehber.email,
+        toName: clean(c.rehber.name),
+        role: 'ogretmen',
+        subject: geriAlindi
+          ? `${ogrAd} bir öğrenci taşımasını geri aldı`
+          : yalnizKonu
+            ? `${ogrAd} ${konu} etüdün konusunu değiştirdi`
+            : `${ogrAd} etütlerde değişiklik yaptı${tasima ? ` (${tasima} öğrenci taşındı)` : ''}`,
+        ...layout({
+          heading: yalnizKonu ? 'Etüt konusu değişti' : 'Etütte değişiklik',
+          greeting: clean(c.rehber.name) ? `Merhaba ${clean(c.rehber.name)},` : 'Merhaba,',
+          intro: geriAlindi
+            ? `${ogrAd}, aşağıdaki öğrenciyi eski etüdüne geri aldı.`
+            : yalnizKonu
+              ? `${ogrAd}, yazdığınız etütlerden aşağıdakilerin konusunu değiştirdi. Yeni konu etüde kaydedildi.`
+              : `${ogrAd}, yazdığınız etütlerde aşağıdaki değişiklikleri yaptı. Değişiklikler etütlere kaydedildi.`,
+          rows,
+          buttonLabel: 'Etütlere git',
+          url: appUrl(req),
+        }),
+      },
+    ];
+    await aktGonder(c.kurumId, items, deadline, { sent: 0, failed: 0, skipped: 0 }, { etutYonetim: 'hep' }); // Aşama 634
+  } catch (err) {
+    console.error('[mail] etüt konusu değişti bildirimi hatası', err && err.message);
+  }
+}
+async function actionEtutKonuGeriAl(body, req, deadline) {
+  const c = await loadEtutKonu(body.token);
+  const t = c.tasimalar.find((x) => x.id === String(body.id || ''));
+  if (!t) throw new HttpError(404, 'Taşıma kaydı bulunamadı; sayfayı yenileyin.');
+  if (!t.geriAlinabilir) throw new HttpError(409, 'Etüt başladı ya da yoklaması alındı; bu taşıma artık geri alınamaz.');
+  const r = await rest('rpc/etut_tasima_geri_al', { token: 'service', method: 'POST', body: { p_grup: c.grup, p_ogretmen: c.ogretmenId, p_id: t.id } });
+  if (!r || !r.ok) throw new HttpError(409, clean(r && r.hata) || 'Taşıma geri alınamadı.');
+  const byId = new Map(c.etutler.map((e) => [e.id, e]));
+  const kaynak = byId.get(t.kaynak);
+  const hedef = byId.get(t.hedef);
+  await etutTasimaPush(t.ogrenciId, kaynak, `etut-tasi-geri:${t.id}`, deadline);
+  const now = new Date().toISOString();
+  await etutKonuRehbereYaz(c, req, deadline, now, [[trDate(kaynak.tarih, kaynak.saat || undefined), `${t.ogrenci}: ${etutAdi(hedef)} → ${etutAdi(kaynak)}`]], { geriAlindi: true });
+  return { ok: true };
 }
 
 // ----------------------------------------------------------------------------- Aşama 221: geciken DERS yoklaması
@@ -8992,9 +9116,15 @@ export default async function handler(req, res) {
       return res.status(200).json(r);
     }
     // Aşama 423: e-postadaki etüt konusu bağlantısı (giriş gerektirmez; imzalı bağlantı denetlenir)
-    if (body.action === 'etut-konu-get' || body.action === 'etut-konu-save') {
+    if (body.action === 'etut-konu-get' || body.action === 'etut-konu-save' || body.action === 'etut-konu-geri-al') {
       if (!env().service) throw new HttpError(503, 'Sunucu ayarları eksik.');
-      const r = body.action === 'etut-konu-get' ? await actionEtutKonuGet(body) : await actionEtutKonuSave(body, req, deadline);
+      // Aşama 729: etut-konu-geri-al = öğrenci taşımasını geri alma
+      const r =
+        body.action === 'etut-konu-get'
+          ? await actionEtutKonuGet(body)
+          : body.action === 'etut-konu-geri-al'
+            ? await actionEtutKonuGeriAl(body, req, deadline)
+            : await actionEtutKonuSave(body, req, deadline);
       return res.status(200).json(r);
     }
     // Aşama 410: veli toplantısı randevu sayfası (giriş gerektirmez; imzalı bağlantı denetlenir)

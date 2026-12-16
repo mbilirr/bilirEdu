@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, NotebookPen, Pencil, Users } from 'lucide-react';
+import { AlertCircle, ArrowRightLeft, CheckCircle2, Clock, NotebookPen, Pencil, RotateCcw, Users } from 'lucide-react';
 import { cx } from '../ui/kit';
 
 // ============================================================================
@@ -23,13 +23,27 @@ interface KonuEtut {
   durum: 'gonderildi' | 'kaldi' | 'degisti';
   yanitAt: string | null;
   acik: boolean;
-  ogrenciler: Array<{ ad: string; sinif: string }>;
+  // Aşama 729: etüdün yeri ve öğrenci taşımaya açık mı (başlamadı, yoklama yok)
+  yer?: string;
+  tasinabilir?: boolean;
+  ogrenciler: Array<{ id?: string; ad: string; sinif: string }>;
+}
+// Aşama 729: bu bağlantıyla yapılmış, geri alınmamış taşıma
+interface Tasima {
+  id: string;
+  ogrenci: string;
+  ogrenciId: string;
+  kaynak: string;
+  hedef: string;
+  geriAlinabilir: boolean;
 }
 interface KonuData {
   ogretmen: string;
   rehber: string;
   ders: string;
   etutler: KonuEtut[];
+  tasimaVar?: boolean;
+  tasimalar?: Tasima[];
 }
 type Karar = { durum: 'kaldi' | 'degisti'; konu: string };
 
@@ -38,7 +52,7 @@ const NOT_MAX = 300;
 // Sunucuyla aynı biçim: boşluklar tek, uçlar kırpılı
 const notTemiz = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-async function call(action: 'etut-konu-get' | 'etut-konu-save', payload: Record<string, unknown>) {
+async function call(action: 'etut-konu-get' | 'etut-konu-save' | 'etut-konu-geri-al', payload: Record<string, unknown>) {
   let res: Response;
   try {
     res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
@@ -60,6 +74,10 @@ const tarihYazi = (ymd: string) => {
 
 const OGRENCI_ILK = 8;
 
+// Aşama 729: aynı gün ve saatteki diğer etüt; seçim listesinde öğretmen adı ve yeriyle anılır
+const etutAdi = (e: KonuEtut) => `${e.ogretmenler.join(', ') || 'Etüt'}${e.yer ? ` (${e.yer})` : ''}`;
+const tasiAnahtar = (kaynak: string, ogrenci: string) => `${kaynak}|${ogrenci}`;
+
 export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
   const [data, setData] = useState<KonuData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +88,10 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [kaydedildi, setKaydedildi] = useState(false);
+  // Aşama 729: öğrenci taşıma (kaynak|öğrenci → hedef etüt), açık taşıma panelleri, geri alınan kayıt
+  const [tasi, setTasi] = useState<Record<string, string>>({});
+  const [tasiAcik, setTasiAcik] = useState<Record<string, boolean>>({});
+  const [geriAliniyor, setGeriAliniyor] = useState<string | null>(null);
 
   const yukle = () =>
     call('etut-konu-get', { token })
@@ -77,6 +99,8 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
         setData(d);
         setKararlar({});
         setNotlar({});
+        setTasi({});
+        setTasiAcik({});
       })
       .catch((e) => setError(e.message));
 
@@ -96,6 +120,49 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
     return out;
   }, [data, notlar]);
   const secili = useMemo(() => new Set([...Object.keys(kararlar), ...Object.keys(degisenNotlar)]).size, [kararlar, degisenNotlar]);
+  // Aşama 729: bekleyen taşımalar (hedefi kendi etüdünden farklı olanlar)
+  const tasimalar = useMemo(
+    () =>
+      Object.entries(tasi)
+        .map(([k, hedef]) => {
+          const [kaynak, ogrenci] = k.split('|');
+          return { ogrenci, kaynak, hedef };
+        })
+        .filter((t) => t.hedef && t.hedef !== t.kaynak),
+    [tasi],
+  );
+  const kardesler = (e: KonuEtut) =>
+    data && data.tasimaVar && e.tasinabilir ? data.etutler.filter((x) => x.id !== e.id && x.tasinabilir && x.tarih === e.tarih && x.saat === e.saat) : [];
+  const gelenler = (e: KonuEtut) =>
+    tasimalar
+      .filter((t) => t.hedef === e.id)
+      .map((t) => data?.etutler.find((x) => x.id === t.kaynak)?.ogrenciler.find((o) => o.id === t.ogrenci))
+      .filter(Boolean) as KonuEtut['ogrenciler'];
+  const tasiSec = (kaynak: string, ogrenci: string, hedef: string) => {
+    setKaydedildi(false);
+    setSaveError(null);
+    setTasi((t) => ({ ...t, [tasiAnahtar(kaynak, ogrenci)]: hedef }));
+  };
+  const tasiPaneli = (e: KonuEtut) => {
+    const acik = !tasiAcik[e.id];
+    setTasiAcik((a) => ({ ...a, [e.id]: acik }));
+    // panel kapanınca o etüdün bekleyen taşımaları da bırakılır
+    if (!acik) setTasi((t) => Object.fromEntries(Object.entries(t).filter(([k]) => !k.startsWith(`${e.id}|`))));
+  };
+  const geriAl = async (t: Tasima) => {
+    if (geriAliniyor) return;
+    setGeriAliniyor(t.id);
+    setSaveError(null);
+    setKaydedildi(false);
+    try {
+      await call('etut-konu-geri-al', { token, id: t.id });
+      await yukle();
+    } catch (err: any) {
+      setSaveError(err.message);
+    } finally {
+      setGeriAliniyor(null);
+    }
+  };
   const yanitli = data ? data.etutler.filter((e) => e.durum !== 'gonderildi').length : 0;
 
   const sec = (e: KonuEtut, durum: Karar['durum']) => {
@@ -116,10 +183,18 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
   };
 
   const kaydet = async () => {
-    if (!secili || saving) return;
+    if ((!secili && !tasimalar.length) || saving) return;
     const bos = Object.entries(kararlar).find(([, k]) => k.durum === 'degisti' && !k.konu.trim());
     if (bos) {
       setSaveError('Değiştirdiğiniz etüdün yeni konusunu yazın.');
+      return;
+    }
+    // Aşama 729: sunucu da denetler; burada erken uyarı
+    const bosKalan = data?.etutler.find(
+      (e) => e.ogrenciler.length > 0 && e.ogrenciler.length - tasimalar.filter((t) => t.kaynak === e.id).length + gelenler(e).length === 0,
+    );
+    if (bosKalan) {
+      setSaveError(`${etutAdi(bosKalan)} boş kalamaz; her etütte en az bir öğrenci olmalı.`);
       return;
     }
     setSaving(true);
@@ -129,7 +204,7 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
       const gonder: Record<string, { durum?: Karar['durum']; konu?: string; not?: string }> = {};
       for (const [id, k] of Object.entries(kararlar)) gonder[id] = { durum: k.durum, konu: k.konu };
       for (const [id, not] of Object.entries(degisenNotlar)) gonder[id] = { ...gonder[id], not };
-      await call('etut-konu-save', { token, kararlar: gonder });
+      await call('etut-konu-save', { token, kararlar: gonder, ...(tasimalar.length ? { tasimalar } : {}) });
       setKaydedildi(true);
       await yukle();
     } catch (e: any) {
@@ -176,6 +251,7 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                 {data.ogretmen ? `${data.ogretmen}, ` : ''}
                 {data.rehber} dersine girdiğiniz sınıflara bu etütleri yazdı. Konuyu değiştirebilir ya da “Böyle kalsın” diyebilirsiniz. İsterseniz
                 öğrencilere getirmeleri gereken kitap ya da materyali not olarak yazabilirsiniz. Bir şey yapmazsanız yazılan konu ve not geçerli olur.
+                {data.etutler.some((e) => kardesler(e).length > 0) && ' Aynı saatteki etütler arasında “Yer değiştir” ile öğrencilerin etüdünü değiştirebilirsiniz.'}
               </p>
               <p className="text-right shrink-0">
                 <span className="block text-2xl font-bold tabular-nums" id="etut-konu-sayi">
@@ -191,6 +267,43 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                 Bu bağlantıdaki etütler silinmiş. Yapmanız gereken bir şey yok.
               </div>
             )}
+            {/* Aşama 729: yapılan taşımalar; etüt başlamadan ve yoklama alınmadan geri alınabilir */}
+            {!!data.tasimalar?.length && (
+              <section className="ui-card overflow-hidden" id="etut-konu-tasimalar" aria-labelledby="etut-konu-tasimalar-baslik">
+                <h2 id="etut-konu-tasimalar-baslik" className="px-4 py-2.5 border-b border-line bg-surface-2/60 text-sm font-bold text-fg">
+                  Taşınan Öğrenciler
+                </h2>
+                <ul className="divide-y divide-line">
+                  {data.tasimalar.map((t) => {
+                    const kaynak = data.etutler.find((x) => x.id === t.kaynak);
+                    const hedef = data.etutler.find((x) => x.id === t.hedef);
+                    return (
+                      <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5" data-tasima={t.id}>
+                        <p className="min-w-0 text-xs text-fg-2">
+                          <span className="block text-sm font-semibold text-fg truncate">{t.ogrenci}</span>
+                          <span className="block truncate" title={`${kaynak ? etutAdi(kaynak) : ''} → ${hedef ? etutAdi(hedef) : ''}`}>
+                            {kaynak ? etutAdi(kaynak) : '-'} → {hedef ? etutAdi(hedef) : '-'}
+                          </span>
+                        </p>
+                        {t.geriAlinabilir ? (
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn-secondary ui-btn-sm w-24 shrink-0"
+                            onClick={() => void geriAl(t)}
+                            disabled={!!geriAliniyor || saving}
+                            data-geri-al={t.id}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> {geriAliniyor === t.id ? 'Alınıyor…' : 'Geri al'}
+                          </button>
+                        ) : (
+                          <span className="text-2xs text-muted shrink-0">Etüt başladı</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
             {data.etutler.some((e) => e.acik) && (
               <div className="flex justify-end">
                 <button type="button" id="etut-konu-hepsi" onClick={hepsiKalsin} className="ui-btn ui-btn-secondary ui-btn-sm">
@@ -203,6 +316,9 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
               const k = kararlar[e.id];
               const durum = k?.durum ?? (e.durum === 'gonderildi' ? null : e.durum);
               const liste = acikListe[e.id] ? e.ogrenciler : e.ogrenciler.slice(0, OGRENCI_ILK);
+              const diger = kardesler(e); // Aşama 729
+              const tasiyor = diger.length > 0 && !!tasiAcik[e.id];
+              const gelen = gelenler(e);
               return (
                 <section key={e.id} className={cx('ui-card overflow-hidden', !e.acik && 'opacity-70')} data-etut-konu={e.id}>
                   <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line bg-surface-2/60">
@@ -225,14 +341,59 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                     {e.ogretmenler.length > 0 && (
                       <div>
                         <p className="text-xs text-muted">Etüt öğretmeni</p>
-                        <p className="text-sm font-semibold text-fg break-words">{e.ogretmenler.join(', ')}</p>
+                        <p className="text-sm font-semibold text-fg break-words">
+                          {e.ogretmenler.join(', ')}
+                          {e.yer && <span className="font-medium text-muted"> · {e.yer}</span>}
+                        </p>
                       </div>
                     )}
                     {e.ogrenciler.length > 0 && (
                       <div className="space-y-1">
-                        <p className="text-xs text-muted flex items-center gap-1">
-                          <Users className="w-3.5 h-3.5" /> {e.ogrenciler.length} öğrenci
-                        </p>
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-xs text-muted flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5" /> {e.ogrenciler.length} öğrenci
+                          </p>
+                          {diger.length > 0 && (
+                            <button
+                              type="button"
+                              className="ui-btn ui-btn-secondary ui-btn-sm shrink-0"
+                              aria-expanded={tasiyor}
+                              onClick={() => tasiPaneli(e)}
+                              data-tasi-ac={e.id}
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5" /> {tasiyor ? 'Vazgeç' : 'Yer değiştir'}
+                            </button>
+                          )}
+                        </div>
+                        {tasiyor ? (
+                          <ul className="rounded-xl border border-line divide-y divide-line" aria-label="Öğrencilerin etüdü">
+                            {e.ogrenciler.map((o) => {
+                              const hedef = (o.id && tasi[tasiAnahtar(e.id, o.id)]) || e.id;
+                              return (
+                                <li key={o.id || o.ad} className={cx('flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5', hedef !== e.id && 'bg-surface-2')}>
+                                  <span className="min-w-0 text-xs text-fg truncate">
+                                    {o.ad}
+                                    {o.sinif && <span className="text-muted"> ({o.sinif})</span>}
+                                  </span>
+                                  <select
+                                    className="ui-field w-full sm:w-44 shrink-0 text-xs"
+                                    value={hedef}
+                                    aria-label={`${o.ad} hangi etüde gitsin`}
+                                    disabled={!o.id}
+                                    onChange={(ev) => o.id && tasiSec(e.id, o.id, ev.target.value)}
+                                  >
+                                    <option value={e.id}>Burada kalsın</option>
+                                    {diger.map((x) => (
+                                      <option key={x.id} value={x.id}>
+                                        {etutAdi(x)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
                         <p className="text-xs text-fg-2 leading-relaxed">
                           {liste.map((o) => `${o.ad}${o.sinif ? ` (${o.sinif})` : ''}`).join(', ')}
                           {e.ogrenciler.length > OGRENCI_ILK && (
@@ -246,6 +407,12 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
                             </button>
                           )}
                         </p>
+                        )}
+                        {gelen.length > 0 && (
+                          <p className="text-xs font-semibold text-brand-fg" data-gelen={e.id}>
+                            Bu etüde gelecek: {gelen.map((o) => o.ad).join(', ')}
+                          </p>
+                        )}
                       </div>
                     )}
                     {e.acik ? (
@@ -316,13 +483,23 @@ export const EtutKonuPage: React.FC<{ token: string }> = ({ token }) => {
             <p className="text-xs min-w-0" role="status">
               {saveError ? (
                 <span className="font-bold text-danger-fg">{saveError}</span>
-              ) : kaydedildi && !secili ? (
+              ) : kaydedildi && !secili && !tasimalar.length ? (
                 <span className="font-bold text-success-fg">Kaydedildi. Rehberlik öğretmeni değişikliği görür.</span>
               ) : (
-                <span className="text-muted">{secili ? `${secili} etüt için seçim yaptınız.` : 'Her etüt için bir seçim yapın.'}</span>
+                <span className="text-muted">
+                  {secili || tasimalar.length
+                    ? [secili ? `${secili} etüt için seçim yaptınız` : '', tasimalar.length ? `${tasimalar.length} öğrenci taşınacak` : ''].filter(Boolean).join(' · ') + '.'
+                    : 'Her etüt için bir seçim yapın.'}
+                </span>
               )}
             </p>
-            <button type="button" id="etut-konu-kaydet" onClick={kaydet} disabled={!secili || saving} className="ui-btn ui-btn-primary shrink-0">
+            <button
+              type="button"
+              id="etut-konu-kaydet"
+              onClick={kaydet}
+              disabled={(!secili && !tasimalar.length) || saving}
+              className="ui-btn ui-btn-primary shrink-0"
+            >
               {saving ? 'Kaydediliyor…' : 'Kaydet'}
             </button>
           </div>
