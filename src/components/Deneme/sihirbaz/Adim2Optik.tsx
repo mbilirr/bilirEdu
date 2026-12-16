@@ -161,7 +161,8 @@ export function Adim2Optik() {
                             </span>
                           ) : (
                             <select
-                              className="ui-input py-1 text-xs w-auto max-w-56"
+                              className="ui-input py-1 text-xs w-auto min-w-0 max-w-full sm:max-w-md" /* Aşama 730: ad kısalmasın (SÖZEL / SAYISAL aynı görünüyordu) */
+                              title={((f.fmt === OTO ? OTO_AD : usesEditor(f) ? '' : [...formats, ...HAZIR_FORMATLAR].find((x) => x.id === f.fmt)?.name) || formatName || '') as string}
                               value={f.fmt === OTO ? OTO : usesEditor(f) ? '' : f.fmt}
                               onChange={(e) => setFileFmt(f.name, e.target.value)}
                               aria-label={`${f.name} optik formatı`}
