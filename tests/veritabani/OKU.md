@@ -40,3 +40,22 @@ puanlanıyordu. 743'te sunucu anahtarı denemeden sonra yeniden okur (eski kod 1
 ## Yeni oyun SQL'i eklenince
 Paketin SQL'ini `--ek` klasörüne koyup kurulumu yeniden çalıştırın; paketin davranışı için bu dosyaya bir sınama ekleyin.
 `tests/oyunVtKur743.test.ts` (normal `npm test`) şemadan oyun nesnelerinin doğru seçildiğini denetler.
+
+---
+
+# Talep veritabanı sınaması (Aşama 750, denetim bulgusu B23-01)
+
+`talepVt.test.ts` talep işlevlerini ve kurallarını **gerçek** Postgres'te sınar: kim hangi talebi görür, kurumlar arası
+ayrım, karar yetkisi, girdi denetimi, kapalı bölüm, sunucu işlevlerinin yetkisi, 747 (Ayarlar varsayılan alıcıyı silmez)
+ve 749 (sonuçlanan talepler 300'er, tekrar / eksik yok). PostgREST **gerekmez**; her çağrı psql'de giriş yapmış kullanıcı
+olarak çalışır. Kişiler uydurmadır (`talepTohum.sql`); canlıya bağlanılmaz.
+
+1. `node tests/veritabani/kurTalep.mjs --pg postgres://postgres:SIFRE@127.0.0.1:5432/postgres --ek <paket sql klasörü>`
+   - Talep tabloları, işlevleri, tetikleri ve kuralları `supabase/schema.sql`'den alınır; temel `talepTemel.sql`.
+   - `--ek`: şemaya henüz girmemiş talep paket SQL'leri (747, 749 …). Kurulu değilse o paketin sınaması "atlandı" der.
+2. `npm run test:veritabani` (ya da yalnız bu dosya: `node --import tsx --test tests/veritabani/talepVt.test.ts`)
+   - Adres başka ise: `TALEP_VT=postgres://postgres:SIFRE@127.0.0.1:5432/talep_sinama`
+   - Veritabanı yoksa bütün sınamalar "atlandı" der (hata vermez).
+
+Yeni talep SQL'i eklenince: paketin SQL'ini `--ek` klasörüne koyun, davranışı için `talepVt.test.ts`'e bir sınama ekleyin.
+`tests/talepVtKur750.test.ts` (normal `npm test`) şemadan talep nesnelerinin eksiksiz seçildiğini denetler.

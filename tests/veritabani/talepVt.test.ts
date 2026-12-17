@@ -1,0 +1,155 @@
+// ============================================================================================================
+// Aşama 750 (B23-01): TALEP VERİTABANI KURALLARI — gerçek talep işlevleri ve kuralları (supabase/schema.sql'den),
+// gerçek Postgres (YEREL; tests/veritabani/OKU.md). PostgREST gerekmez: her çağrı psql'de giriş yapmış kullanıcı
+// (request.jwt.claims) olarak çalışır. `npm test` bu dosyayı çalıştırmaz; `npm run test:veritabani` çalıştırır.
+// Veritabanına ulaşılamazsa bütün sınamalar "atlandı" der. Henüz şemaya girmemiş paket SQL'i (747, 749 …)
+// kurulu değilse o sınama atlanır ve nedeni yazılır. Canlı adres reddedilir: yalnız 127.0.0.1 / localhost.
+// ============================================================================================================
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+
+const VT = process.env.TALEP_VT || 'postgres://postgres:x@127.0.0.1:5432/talep_sinama';
+if (!['127.0.0.1', 'localhost'].includes(new URL(VT).hostname)) throw new Error('Yalnız yerel Postgres kullanılır (canlı veritabanına bağlanılmaz).');
+
+const A = 'aaaaaaaa-0000-0000-0000-000000000001';
+const U = (son: string) => `00000000-0000-0000-0000-0000000000${son}`;
+const OGR1 = U('a1'), OGR2 = U('a2'), MY1 = U('a3'), MY2 = U('a4'), MUD = U('a5'), YON = U('a6'), OGRB = U('b1'), MYB = U('b2'), OGRC = U('c1');
+
+type Sonuc = { ok: boolean; deger: any; hata: string };
+/** sql'i verilen kullanıcı olarak (kim: uid | 'anon' | 'service_role' | 'postgres') çalıştırır; son satır JSON ise çözülür */
+function calis(kim: string, sql: string): Sonuc {
+  const giris =
+    kim === 'postgres'
+      ? ''
+      : kim === 'anon' || kim === 'service_role'
+        ? `set role ${kim};\n`
+        : `set role authenticated;\nselect set_config('request.jwt.claims', '${JSON.stringify({ sub: kim, role: 'authenticated' })}', false) \\g /dev/null\n`;
+  try {
+    const out = execFileSync('psql', [VT, '-v', 'ON_ERROR_STOP=1', '-q', '-At'], { input: giris + sql, stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
+    const son = out.split('\n').pop() || '';
+    let deger: any = son;
+    try {
+      deger = JSON.parse(son);
+    } catch {
+      /* düz metin */
+    }
+    return { ok: true, deger, hata: '' };
+  } catch (e: any) {
+    return { ok: false, deger: null, hata: String(e.stderr || e.message).replace(/^.*?ERROR:\s*/s, '').split('\n')[0] };
+  }
+}
+const olustur = (kim: string, p: object) => calis(kim, `select public.talep_olustur('${JSON.stringify(p).replace(/'/g, "''")}'::jsonb);`);
+const islevVar = (imza: string) => calis('postgres', `select to_regprocedure('public.${imza}') is not null;`).deger === 't';
+
+let ulasilir = false;
+let neden = '';
+before(() => {
+  const r = calis('postgres', 'select count(*) from public.teachers;');
+  ulasilir = r.ok && Number(r.deger) > 0;
+  if (!ulasilir) neden = 'yerel talep_sinama veritabanı yok (node tests/veritabani/kurTalep.mjs)';
+  else calis('postgres', 'alter table public.talep disable trigger user; delete from public.talep; delete from public.talep_ayar; alter table public.talep enable trigger user;');
+});
+const atla = (t: { skip: (m: string) => void }, gerek?: string, paket?: string) => {
+  if (!ulasilir) return t.skip(neden), true;
+  if (gerek && !islevVar(gerek)) return t.skip(`${paket} SQL kurulu değil`), true;
+  return false;
+};
+
+test('öğretmen talep açar; yalnız seçtiği alıcı ve yönetici görür, başka kurum ve ilgisiz öğretmen görmez', (t) => {
+  if (atla(t)) return;
+  const r = olustur(OGR1, { tur: 'satin_alma', baslik: 'Deney malzemesi', urunler: [{ ad: 'Beher', adet: 5, not: '' }], alici: MY1 });
+  assert.ok(r.ok, r.hata);
+  assert.equal(r.deger.durum, 'bekliyor');
+  const id = r.deger.id;
+  const gor = (kim: string) => (calis(kim, 'select public.talep_gelen();').deger || []).some((x: any) => x.id === id);
+  assert.equal(gor(MY1), true, 'alıcı görmeli');
+  assert.equal(gor(YON), true, 'kurum yöneticisi görmeli');
+  assert.equal(gor(MY2), false, 'başka yardımcı görmemeli');
+  assert.equal(gor(MYB), false, 'başka kurum görmemeli');
+  assert.equal(calis(OGR2, `select count(*) from public.talep where id = '${id}';`).deger, 0, 'ilgisiz öğretmen tablodan okuyamamalı');
+  assert.equal(calis(OGRB, `select count(*) from public.talep where id = '${id}';`).deger, 0, 'başka kurum tablodan okuyamamalı');
+  assert.match(calis(OGR2, 'select public.talep_gelen();').hata, /yalnız idareye/);
+});
+
+test('karar: ilgisiz yardımcı ve talep eden karar veremez; alıcı onaylar, ikinci karar reddedilir', (t) => {
+  if (atla(t)) return;
+  const id = olustur(OGR1, { tur: 'ariza', baslik: 'Projeksiyon bozuk', yer: '5-A', alici: MY1 }).deger.id;
+  assert.match(calis(MY2, `select public.talep_karar('${id}', 'onay', '');`).hata, /yetkiniz yok/);
+  assert.match(calis(OGR1, `select public.talep_karar('${id}', 'onay', '');`).hata, /Kendi talebinize|yetkiniz yok|idare/);
+  assert.match(calis(MY1, `select public.talep_karar('${id}', 'red', '');`).hata, /gerekçe/);
+  const r = calis(MY1, `select public.talep_karar('${id}', 'onay', '');`);
+  assert.ok(r.ok, r.hata);
+  assert.equal(r.deger.durum, 'onaylandi');
+  assert.match(calis(MY1, `select public.talep_karar('${id}', 'red', 'Gerek yok');`).hata, /daha önce karar/);
+});
+
+test('girdi denetimi: alıcı kendisi olamaz, başka kurumdan alıcı seçilemez, satın almada ürün zorunlu', (t) => {
+  if (atla(t)) return;
+  assert.match(olustur(MY1, { tur: 'ariza', baslik: 'Kendime', alici: MY1 }).hata, /yöneticiyi seçin/);
+  assert.match(olustur(OGR1, { tur: 'ariza', baslik: 'Başka kurum', alici: MYB }).hata, /bulunamadı/);
+  assert.match(olustur(OGR1, { tur: 'satin_alma', baslik: 'Ürünsüz', alici: MY1 }).hata, /en az bir ürün/);
+  assert.match(olustur(OGR1, { tur: 'gezi', baslik: 'Tarihsiz gezi', alici: MY1 }).hata, /tarihi seçin/);
+});
+
+test('Talepler bölümü kapalı kurumda talep açılamaz', (t) => {
+  if (atla(t)) return;
+  assert.match(olustur(OGRC, { tur: 'ariza', baslik: 'Kapalı', alici: U('c2') }).hata, /açık değil/);
+});
+
+test('yetki: sunucu işlevleri girişli kullanıcıya ve girişsize kapalı; talep işlevleri girişsize kapalı', (t) => {
+  if (atla(t)) return;
+  assert.match(calis(MY1, `select public.talep_bildirim_bilgi('${A}');`).hata, /permission denied/);
+  assert.match(calis(MY1, 'select public.talep_bildirim_bekleyen();').hata, /permission denied/);
+  assert.match(calis(MY1, 'select public.talep_hatirlat_tara();').hata, /permission denied/);
+  assert.match(calis('anon', 'select public.talep_gelen();').hata, /permission denied/);
+  assert.match(calis('anon', 'select count(*) from public.talep;').hata, /permission denied/);
+  assert.ok(calis('service_role', 'select public.talep_bildirim_bekleyen();').ok);
+});
+
+test('747: Ayarlar kaydı kendisine verilen varsayılan alıcıyı silmez; öğretmen formu kişiyi kendisine önermez', (t) => {
+  if (atla(t, 'talep_varsayilan_ayar_oku()', '747')) return;
+  assert.ok(calis(MY1, `select public.talep_varsayilan_yaz('{"ariza":"${MY1}","satin_alma":"${MY2}"}'::jsonb);`).ok);
+  const ayar = calis(MY1, 'select public.talep_varsayilan_ayar_oku();').deger;
+  assert.deepEqual(ayar, { ariza: MY1, satin_alma: MY2 });
+  assert.ok(calis(MY1, 'select public.talep_varsayilan_yaz(public.talep_varsayilan_ayar_oku());').ok);
+  assert.deepEqual(calis('postgres', `select varsayilan_alici from public.talep_ayar where kurum_id = '${A}';`).deger, { ariza: MY1, satin_alma: MY2 });
+  assert.deepEqual(calis(MY1, 'select public.talep_varsayilan_oku();').deger, { satin_alma: MY2 }, 'form okuması kendisini eler');
+  assert.match(calis(OGR1, 'select public.talep_varsayilan_ayar_oku();').hata, /yalnız idareye/);
+  assert.deepEqual(calis(MYB, 'select public.talep_varsayilan_ayar_oku();').deger, {});
+});
+
+test('749: sonuçlanan talepler 300\'er sayfalanır; tekrar ve eksik yok, yardımcı yalnız kendisininkini alır', (t) => {
+  if (atla(t, 'talep_gelen_eski(timestamptz,uuid)', '749')) return;
+  calis(
+    'postgres',
+    `alter table public.talep disable trigger user;
+     insert into public.talep (kurum_id, eden_uid, eden_ad, tur, baslik, alici_uid, alici_ad, durum, created_at)
+     select '${A}', '${OGR1}', 'Öğretmen Bir', 'etkinlik', 'Sınama ' || g, case when g % 2 = 0 then '${MY1}'::uuid else '${MY2}'::uuid end, 'Y',
+            case when g % 3 = 0 then 'reddedildi' else 'onaylandi' end, timestamptz '2026-01-01' - (g || ' minutes')::interval
+       from generate_series(1, 800) g;
+     update public.talep set created_at = (select created_at from public.talep where baslik = 'Sınama 400') where baslik in ('Sınama 401', 'Sınama 402');
+     alter table public.talep enable trigger user;`
+  );
+  const bitti = (x: any) => !(x.durum === 'bekliyor' || (x.durum === 'onaylandi' && ['satin_alma', 'ariza'].includes(x.tur)));
+  const topla = (kim: string) => {
+    const ilk: any[] = calis(kim, 'select public.talep_gelen();').deger;
+    const gorulen = new Set(ilk.map((x) => x.id));
+    let son = ilk.filter(bitti).pop();
+    let tekrar = 0;
+    for (let i = 0; i < 10 && son; i++) {
+      const r: any[] = calis(kim, `select public.talep_gelen_eski('${son.created_at}', '${son.id}');`).deger;
+      r.forEach((x) => (gorulen.has(x.id) ? tekrar++ : gorulen.add(x.id)));
+      if (r.length < 300) break;
+      son = r[r.length - 1];
+    }
+    return { gorulen, tekrar };
+  };
+  const yon = topla(YON);
+  assert.equal(yon.tekrar, 0);
+  assert.equal(yon.gorulen.size, Number(calis('postgres', `select count(*) from public.talep where kurum_id = '${A}';`).deger));
+  const my1 = topla(MY1);
+  assert.equal(my1.tekrar, 0);
+  assert.equal(my1.gorulen.size, Number(calis('postgres', `select count(*) from public.talep where alici_uid = '${MY1}';`).deger));
+  assert.match(calis(OGR1, `select public.talep_gelen_eski(now(), '${A}');`).hata, /yalnız idareye/);
+});
