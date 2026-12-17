@@ -245,7 +245,13 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
 
   public async adminUpdateUserProfile(
     userId: string,
-    updates: Omit<Partial<UnifiedUser>, 'gender'> & { newPassword?: string; gender?: 'K' | 'E' | null }
+    updates: Omit<Partial<UnifiedUser>, 'gender'> & {
+      newPassword?: string;
+      gender?: 'K' | 'E' | null;
+      /** Aşama 756: yalnız öğrencide (Yönetim › Öğrenciler düzenlemesi, Öğrenciler sayfasıyla aynı alanlar) */
+      birthDate?: string;
+      parents?: Student['parents'];
+    }
   ): Promise<void> {
     const newPassword = updates.newPassword?.trim() || '';
 
@@ -323,6 +329,8 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
       }
       if (updates.schoolLevel !== undefined) studentUpdates.schoolLevel = updates.schoolLevel;
       if (updates.gradeLevel !== undefined) studentUpdates.gradeLevel = updates.gradeLevel;
+      if (updates.birthDate !== undefined) studentUpdates.birthDate = updates.birthDate; // Aşama 756
+      if (updates.parents !== undefined) studentUpdates.parents = updates.parents; // Aşama 756
 
       await this.updateStudent(userId, studentUpdates, {
         newPassword: newPassword || undefined,

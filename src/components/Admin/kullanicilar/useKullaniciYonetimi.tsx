@@ -10,6 +10,9 @@ import { fetchTeacherContacts, saveTeacherContact, type TeacherContact } from '.
 import { normalizeTurkishPhone, PHONE_ERROR } from '../../../lib/importNormalize';
 import { saveTeacherTc, teacherTcHash, teacherTcKayitli } from '../../../lib/teacherTc'; // Aşama 755
 import { validTc } from '../../../lib/tcDogrula';
+import { getStudentTcHash, setStudentTcHashes } from '../../../services/denemeService'; // Aşama 756
+import { cleanParents, hasParentInfo, parentIssue } from '../../../lib/parents';
+import type { StudentParent } from '../../../types';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { bildir, hataBildir } from '../../../lib/bildirim';
 import { WIDE_ROLES, TeacherMailKind, isTeacherAccount, notifyTeacherByMail, toastType, AdminUserManagementProps } from './ortak';
@@ -94,6 +97,18 @@ export function useKullaniciYonetimi({
   const [editTcAcik, setEditTcAcik] = useState(false);
   const [editTcHata, setEditTcHata] = useState<string | null>(null);
   const [editKaydediliyor, setEditKaydediliyor] = useState(false);
+  // Aşama 756: Yönetim › Öğrenciler düzenlemesi Öğrenciler sayfasıyla aynı alanlar (doğum tarihi, TC, veliler).
+  // Öğrenci TC yetkisi Öğrenciler sayfasıyla aynı (canUseDeneme; /api/tc ve students.tc_hash kuralı).
+  const canEditStudentTc = dataService.canUseDeneme();
+  const [editParents, setEditParents] = useState<StudentParent[]>([{}]);
+  const [editParentErrors, setEditParentErrors] = useState<Array<string | null>>([]);
+  const setEditParentField = (i: number, field: keyof StudentParent, value: string) => {
+    setEditParents((list) => list.map((p, k) => (k === i ? { ...p, [field]: value } : p)));
+    setEditParentErrors((e) => e.map((x, k) => (k === i ? null : x)));
+  };
+  const [editHata, setEditHata] = useState<string | null>(null);
+  // Açılıştaki veli ve doğum tarihi: yalnız değiştiyse yazılır (veli bilgisini göremeyen kişi kayıtlı velileri silmesin)
+  const editOgrenciIlk = React.useRef<{ parents: string; birthDate: string }>({ parents: '[]', birthDate: '' });
 
   const [showPassword, setShowPassword] = useState(false);
   const [editPwOpen, setEditPwOpen] = useState(false); // Aşama 182: şifre satırı kapalı başlar
@@ -314,8 +329,17 @@ export function useKullaniciYonetimi({
     setEditTcAcik(false);
     setEditTcHata(null);
     setEditTcKayitli(null);
+    setEditHata(null);
+    setEditParentErrors([]);
+    const ogrenci = user.role === 'student' ? studentById.get(user.id) || dataService.getAllStudents().find((x) => x.id === user.id) : undefined;
+    setEditParents(ogrenci?.parents && ogrenci.parents.length ? cleanParents(ogrenci.parents) : [{}]);
+    editOgrenciIlk.current = { parents: JSON.stringify(cleanParents(ogrenci?.parents || [])), birthDate: ogrenci?.birthDate || '' };
     if (isTeacherAccount(user) && canEditTeacherTc) {
       void teacherTcKayitli(user.id).then((v) => setEditTcKayitli((cur) => (cur === null ? v : cur)));
+    } else if (user.role === 'student' && canEditStudentTc) {
+      void getStudentTcHash(user.id)
+        .then((h) => setEditTcKayitli((cur) => (cur === null ? !!h : cur)))
+        .catch(() => undefined);
     }
     setEditModalUser(user);
     setNotifyTeacher(true);
@@ -324,7 +348,7 @@ export function useKullaniciYonetimi({
       username: user.username || '',
       email: user.email || '',
       phone: phoneOf(user),
-      birthDate: birthOf(user),
+      birthDate: user.role === 'student' ? ogrenci?.birthDate || '' : birthOf(user), // Aşama 756: öğrencide de
       gender: user.gender || '',
       branch: user.branch || '',
       classId: user.classId || (classes[0]?.id || ''),
@@ -354,7 +378,19 @@ export function useKullaniciYonetimi({
     }
     // Aşama 755: TC önce denetlenip parmak izine çevrilir; geçersizse hiçbir şey yazılmadan pencere açık kalır
     let tcHash: string | null = null;
-    const tcIslem = isTeacherEdit && canEditTeacherTc ? (editTc ? 'yaz' : editTcSil ? 'sil' : null) : null;
+    const isStudentEdit = before.role === 'student';
+    const tcYetki = isTeacherEdit ? canEditTeacherTc : isStudentEdit && canEditStudentTc;
+    const tcIslem = tcYetki ? (editTc ? 'yaz' : editTcSil ? 'sil' : null) : null;
+    setEditHata(null);
+    // Aşama 756: öğrenci velileri Öğrenciler sayfasıyla aynı kuralla denetlenir
+    if (isStudentEdit) {
+      const errs = editParents.map((p) => (hasParentInfo(p) ? parentIssue(p) : null));
+      setEditParentErrors(errs);
+      if (errs.some(Boolean)) {
+        setEditHata('Lütfen işaretli veli alanlarını düzeltiniz.');
+        return;
+      }
+    }
     if (tcIslem === 'yaz') {
       if (!validTc(editTc)) {
         setEditTcHata('TC kimlik numarası geçersiz (11 hane, kontrol haneleri tutmalı).');
@@ -386,6 +422,9 @@ export function useKullaniciYonetimi({
         newPassword: editFormData.newPassword ? editFormData.newPassword : undefined,
         // Aşama 334: yalnız değiştiyse yazılır ('' = kendi resmi kaldırılır, otomatik çizim)
         avatar: editFormData.avatar !== (before.avatar || '') ? editFormData.avatar : undefined,
+        // Aşama 756: öğrencide doğum tarihi ve veliler de (Öğrenciler sayfasıyla aynı alanlar)
+        ...(isStudentEdit && JSON.stringify(cleanParents(editParents)) !== editOgrenciIlk.current.parents ? { parents: cleanParents(editParents) } : {}),
+        ...(isStudentEdit && editFormData.birthDate !== editOgrenciIlk.current.birthDate ? { birthDate: editFormData.birthDate } : {}),
       });
 
       // Aşama 755: eksik kalan parçalar tek bildirimde yazılır (eskiden hata bildiriminin hemen ardından
@@ -401,7 +440,12 @@ export function useKullaniciYonetimi({
       }
       if (tcIslem) {
         try {
-          await saveTeacherTc(before.id, tcIslem === 'yaz' ? tcHash : null);
+          if (isStudentEdit) {
+            const r = await setStudentTcHashes([{ id: before.id, hash: tcIslem === 'yaz' ? tcHash : null }]);
+            if (!r.ok) throw new Error('yetki');
+          } else {
+            await saveTeacherTc(before.id, tcIslem === 'yaz' ? tcHash : null);
+          }
           setEditTcKayitli(tcIslem === 'yaz');
           setEditTc('');
           setEditTcSil(false);
@@ -658,6 +702,13 @@ export function useKullaniciYonetimi({
     resimAcik,
     setResimAcik,
     canEditTeacherTc,
+    canEditStudentTc,
+    editParents,
+    setEditParents,
+    editParentErrors,
+    setEditParentErrors,
+    setEditParentField,
+    editHata,
     editTc,
     setEditTc,
     editTcKayitli,

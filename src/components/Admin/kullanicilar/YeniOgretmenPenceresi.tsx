@@ -1,6 +1,6 @@
 // Kullanıcı yönetimi › yeni öğretmen hesabı penceresi (Aşama 354d: ayrı parça, yalnız açılınca yüklenir)
 import React, { useState, useMemo } from 'react';
-import { RefreshCw, Copy, Check, AlertTriangle, UserPlus } from 'lucide-react';
+import { RefreshCw, Copy, Check } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
 import { InfoTip } from '../../ui/Compact';
 import { FieldLabel, MailOptIn, SelectBox } from '../../Teacher/FormParts';
@@ -12,9 +12,12 @@ import { normalizeTurkishPhone, PHONE_ERROR, trFold } from '../../../lib/importN
 import { saveTeacherTc, teacherTcExists, teacherTcHash } from '../../../lib/teacherTc';
 import { sifreSorunu } from '../../../lib/sifreKurali';
 import { appCopyFallback } from '../../../lib/appDialog';
-import { Modal } from '../../ui/kit';
+import { KisiPenceresi, KisiBolum, KisiIzgara, KisiAlan, kisiKutu } from '../../kisi/KisiFormu'; // Aşama 756
+import { TcSatiri } from '../../kisi/TcSatiri';
+import { profilResmi, ogretmenProfilRol } from '../../../lib/profilResmi';
+import { bugunTarih } from '../../../lib/dogumTarihi';
 import { useBildirimKanali } from '../../../lib/bildirim';
-import { WIDE_ROLES, wideRoleText, notifyTeacherByMail } from './ortak';
+import { WIDE_ROLES, wideRoleText, notifyTeacherByMail, ProfilResmiSecModal } from './ortak';
 
 // =============================================================================
 // Yeni öğretmen hesabı (yalnızca yönetici). Kayıt + giriş hesabı birlikte açılır.
@@ -55,6 +58,9 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
   // Aşama 254: TC yalnız bu pencerede yazılır; kaydedilen yalnız geri çevrilemez parmak izidir
   const [tc, setTc] = useState('');
   const [tcNote, setTcNote] = useState<string | null>(null);
+  // Aşama 756: profil resmi yeni kayıtta da seçilir (öğrenci formuyla aynı); hesap açılınca yazılır
+  const [avatar, setAvatar] = useState('');
+  const [resimAcik, setResimAcik] = useState(false);
   const [password, setPassword] = useState(() => dataService.generatePassword());
   // Aşama 755: şifre kuralı yazarken denetlenir (sunucudaki createTeacherAccount ile aynı kural, sifreKurali.ts)
   const sifreUyari = password ? sifreSorunu(password, { identifier: username, name, personel: true }) : null;
@@ -140,6 +146,13 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
           setContactNote(`Telefon / doğum tarihi kaydedilemedi (${er?.message || 'hata'}). Düzenle penceresinden yeniden girin.`);
         }
       }
+      if (avatar) {
+        try {
+          await dataService.adminUpdateUserProfile(res.teacher.id, { avatar });
+        } catch (er: any) {
+          setContactNote((n) => `${n ? `${n} ` : ''}Profil resmi kaydedilemedi (${er?.message || 'hata'}). Düzenle penceresinden yeniden seçin.`);
+        }
+      }
       if (tcHash) {
         try {
           await saveTeacherTc(res.teacher.id, tcHash);
@@ -168,8 +181,7 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
     ? `Merhaba ${created.name},\nbiliredu öğretmen giriş bilgileriniz:\nAdres: ${window.location.origin}\nGiriş ekranında "Öğretmen" sekmesini seçiniz.\nKullanıcı adı: ${created.username}\nŞifre: ${created.password}\nGiriş yaptıktan sonra profil menüsünden şifrenizi değiştiriniz.`
     : '';
 
-  // Aşama 236: pencere ortak Modal kabuğunda; kutular ui-field (32 px, 12 px yazı), etiketler FieldLabel,
-  // seçim düğmeleri GradeTicks ile aynı ölçü (secimCls). Alanlar ve işlev aynı; yalnız görünüm sadeleşti.
+  // Aşama 236: kutular ui-field (32 px, 12 px yazı), seçim düğmeleri GradeTicks ile aynı ölçü (secimCls).
   const noteCls = (tone: 'ok' | 'warn' | 'info' | 'danger') =>
     `px-3 py-2 rounded-lg text-xs font-medium ${
       tone === 'ok'
@@ -181,284 +193,260 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
             : 'bg-info-soft text-info-fg'
     }`;
 
+  // Aşama 756: ortak kişi formu (öğretmen/öğrenci, yeni/düzenle aynı pencere ve sıra: Kimlik, İletişim, Görev ve erişim, Giriş).
+  // Alanlar ve kayıt işi aynı; yalnız yerleşim ortak parçaya taşındı. Profil resmi seçilirse hesap açılınca yazılır.
+  const profilRol = ogretmenProfilRol({ branch }, roles);
+  const resim = profilResmi({ id: 'yeni', name: name || '?', avatar: avatar || undefined, gender: gender || undefined }, profilRol);
+  const sonuc = created ? (
+    <>
+      <div className={noteCls('ok')}>Hesap açıldı. Şifre güvenlik nedeniyle saklanmaz; bu pencereyi kapatmadan önce öğretmene iletiniz.</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="px-3 py-2 rounded-lg bg-surface-2 border border-line">
+          <span className="block text-xs text-muted">Kullanıcı adı</span>
+          <span className="font-mono text-sm font-semibold text-fg select-all">{created.username}</span>
+        </div>
+        <div className="px-3 py-2 rounded-lg bg-surface-2 border border-line">
+          <span className="block text-xs text-muted">Şifre</span>
+          <span className="font-mono text-sm font-semibold text-fg select-all">{created.password}</span>
+        </div>
+      </div>
+      {contactNote && <div className={noteCls('warn')}>{contactNote}</div>}
+      {tcNote && <div className={noteCls('warn')}>{tcNote}</div>}
+      {roleNote && (
+        <div id="teacher-create-role-note" className={noteCls(roleNote.ok ? 'info' : 'warn')}>
+          {roleNote.text}
+        </div>
+      )}
+      {gradeNote && (
+        <div id="teacher-create-grade-note" className={noteCls(gradeNote.ok ? 'info' : 'warn')}>
+          {gradeNote.text}
+        </div>
+      )}
+    </>
+  ) : null;
+
   return (
-    <Modal
-      open
-      onClose={onClose}
+    <>
+    <KisiPenceresi
       id="teacher-create-modal"
-      icon={UserPlus}
-      title="Yeni Öğretmen Hesabı"
-      description="Öğretmen, kullanıcı adı ve bu şifreyle giriş yapar."
-      size="md"
-      layerClass="z-(--z-pencere)"
-      closeOnBackdrop={false}
-      footer={
-        created ? (
-          <>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(credentialText);
-                  setCopied(true);
-                } catch {
-                  void appCopyFallback('Giriş bilgileri', credentialText);
-                }
-              }}
-              className="ui-btn ui-btn-secondary"
-            >
-              {copied ? <Check className="text-success-fg" /> : <Copy />}
-              <span>{copied ? 'Kopyalandı' : 'Bilgileri Kopyala'}</span>
-            </button>
-            <button type="button" onClick={onClose} className="ui-btn ui-btn-primary">
-              Kapat
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary">
-              Vazgeç
-            </button>
-            <button type="submit" form="teacher-create-form" disabled={isSaving} className="ui-btn ui-btn-primary">
-              {isSaving ? 'Hesap açılıyor...' : 'Hesabı Aç'}
-            </button>
-          </>
-        )
+      formId="teacher-create-form"
+      rol="ogretmen"
+      yeni
+      baslik={created ? created.name : name.trim() || 'Yeni öğretmen'}
+      resim={resim}
+      onResim={created ? undefined : () => setResimAcik(true)}
+      rozetler={created ? <span className="ui-chip ui-chip-success">Hesap açıldı</span> : <span className="ui-chip ui-chip-neutral">Hesap birlikte açılır</span>}
+      hata={error}
+      kaydediliyor={isSaving}
+      anaYazi={isSaving ? 'Hesap açılıyor...' : 'Hesabı aç'}
+      altNot="* zorunlu alanlar"
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      sonuc={sonuc}
+      sonucDugmeleri={
+        <>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(credentialText);
+                setCopied(true);
+              } catch {
+                void appCopyFallback('Giriş bilgileri', credentialText);
+              }
+            }}
+            className="ui-btn ui-btn-secondary"
+          >
+            {copied ? <Check className="text-success-fg" /> : <Copy />}
+            <span>{copied ? 'Kopyalandı' : 'Bilgileri Kopyala'}</span>
+          </button>
+          <button type="button" onClick={onClose} className="ui-btn ui-btn-primary">
+            Kapat
+          </button>
+        </>
       }
     >
-      {created ? (
-        <div className="space-y-3">
-          <div className={noteCls('ok')}>
-            Hesap açıldı. Şifre güvenlik nedeniyle saklanmaz; bu pencereyi kapatmadan önce öğretmene iletiniz.
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="px-3 py-2 rounded-lg bg-surface-2 border border-line">
-              <span className="block text-xs text-muted">Kullanıcı adı</span>
-              <span className="font-mono text-sm font-semibold text-fg select-all">{created.username}</span>
-            </div>
-            <div className="px-3 py-2 rounded-lg bg-surface-2 border border-line">
-              <span className="block text-xs text-muted">Şifre</span>
-              <span className="font-mono text-sm font-semibold text-fg select-all">{created.password}</span>
-            </div>
-          </div>
-          {contactNote && <div className={noteCls('warn')}>{contactNote}</div>}
-          {tcNote && <div className={noteCls('warn')}>{tcNote}</div>}
-          {roleNote && (
-            <div id="teacher-create-role-note" className={noteCls(roleNote.ok ? 'info' : 'warn')}>
-              {roleNote.text}
-            </div>
-          )}
-          {gradeNote && (
-            <div id="teacher-create-grade-note" className={noteCls(gradeNote.ok ? 'info' : 'warn')}>
-              {gradeNote.text}
-            </div>
-          )}
-        </div>
-      ) : (
-        <form id="teacher-create-form" onSubmit={handleSubmit} className="space-y-5">
-          {error && (
-            <div className={`${noteCls('danger')} flex items-start gap-2`} role="alert">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Hesap */}
-          <section className="space-y-3">
-            <h3 className="ui-eyebrow">Hesap</h3>
-            <div>
-              <FieldLabel htmlFor="teacher-create-name">Ad Soyad *</FieldLabel>
-              <input
-                id="teacher-create-name"
-                autoComplete="off"
-                autoFocus
-                required
-                value={name}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setName(v);
-                  if (!usernameTouched) setUsername(toUsernameSuggestion(v));
-                  if (!genderTouched.current) {
-                    void import('../../../lib/cinsiyetTahmin').then(({ cinsiyetTahmin }) => {
-                      if (!genderTouched.current) setGender(cinsiyetTahmin(v) || '');
-                    });
-                  }
-                }}
-                placeholder="Örn: Ayşe Demir"
-                className="ui-field"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <FieldLabel htmlFor="teacher-create-username">Kullanıcı adı *</FieldLabel>
-                <input
-                  id="teacher-create-username"
-                  autoComplete="off"
-                  required
-                  value={username}
-                  onChange={(e) => {
-                    setUsernameTouched(true);
-                    setUsername(trFold(e.target.value)); // Aşama 154: ş→s, ı→i (giriş adı yalnız ASCII)
-                  }}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="Örn: aysedemir"
-                  className="ui-field font-mono"
-                />
-                <p className="text-xs text-muted mt-1">Küçük harf, rakam, - ve _ ; Türkçe karakter ve boşluk olmadan.</p>
-              </div>
-              <div>
-                <FieldLabel htmlFor="teacher-create-password">Giriş şifresi *</FieldLabel>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="teacher-create-password"
-                    required
-                    minLength={8}
-                    aria-invalid={!!sifreUyari}
-                    aria-describedby="teacher-create-password-help"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
-                    className="ui-field font-mono font-semibold"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setPassword(dataService.generatePassword())}
-                    className="ui-btn ui-btn-secondary shrink-0"
-                    title="Yeni şifre üret"
-                  >
-                    <RefreshCw />
-                    <span>Üret</span>
-                  </button>
-                </div>
-                {/* Aşama 755: personel şifre kuralı (339) yazarken gösterilir; eskiden kutu 6 karakter kabul edip hata ancak gönderince çıkıyordu */}
-                <p id="teacher-create-password-help" className={`text-xs mt-1 ${sifreUyari ? 'text-danger-fg font-semibold' : 'text-muted'}`}>
-                  {sifreUyari || 'En az 8 karakter, harf ve rakam.'}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Kişisel bilgiler */}
-          <section className="space-y-3 pt-4 border-t border-line">
-            <h3 className="ui-eyebrow">Kişisel Bilgiler</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <FieldLabel htmlFor="teacher-create-branch">Branş</FieldLabel>
-                <input id="teacher-create-branch" autoComplete="off" value={branch} onChange={(e) => changeBranch(e.target.value)} placeholder="Örn: Matematik" className="ui-field" />
-              </div>
-              <div>
-                <FieldLabel htmlFor="teacher-create-email">E-posta</FieldLabel>
-                <input id="teacher-create-email" autoComplete="off" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="isteğe bağlı" className="ui-field" />
-              </div>
-            </div>
-            {/* Aşama 254: TC yalnız ilk kayıtta yazılır; parmak izi saklanır, sonra hiçbir yerde görünmez */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <FieldLabel htmlFor="teacher-create-tc">TC kimlik no</FieldLabel>
-                <input
-                  id="teacher-create-tc"
-                  inputMode="numeric"
-                  maxLength={11}
-                  value={tc}
-                  onChange={(e) => setTc(e.target.value.replace(/\D/g, '').slice(0, 11))}
-                  autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
-                  placeholder="11 hane, isteğe bağlı"
-                  aria-describedby="teacher-create-tc-help"
-                  className="ui-field font-mono tracking-wider"
-                />
-              </div>
-              <div>
-                <FieldLabel htmlFor="teacher-create-phone">Telefon</FieldLabel>
-                <input autoComplete="off" type="tel" id="teacher-create-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="05XX XXX XX XX" className="ui-field" />
-              </div>
-              <p id="teacher-create-tc-help" className="col-span-2 -mt-1.5 text-xs text-muted">
-                TC saklanmaz; yalnız geri çevrilemez parmak izi tutulur, kayıttan sonra görünmez.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <FieldLabel htmlFor="teacher-create-birth">Doğum tarihi</FieldLabel>
-                <input autoComplete="off" type="date" id="teacher-create-birth" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="ui-field" />
-              </div>
-              <div>
-                <FieldLabel htmlFor="teacher-create-gender">Cinsiyet</FieldLabel>
-                <SelectBox
-                  id="teacher-create-gender"
-                  value={gender}
-                  onChange={(e) => {
-                    genderTouched.current = true;
-                    setGender(e.target.value as '' | 'K' | 'E');
-                  }}
-                >
-                  <option value="">Seçiniz</option>
-                  <option value="K">Kadın</option>
-                  <option value="E">Erkek</option>
-                </SelectBox>
-              </div>
-            </div>
-          </section>
-
-          {/* Yetki ve erişim */}
-          <section className="space-y-4 pt-4 border-t border-line">
-            <h3 className="ui-eyebrow">Yetki ve Erişim</h3>
-            {/* Aşama 99b: unvan / rol (kurumda) */}
-            {roleUi && (
-              <div id="teacher-create-roles">
-                <FieldLabel>Unvan / Rol</FieldLabel>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Unvan / Rol">
-                  {ROLE_DEFS.filter((r) => r.code !== 'mudur' || canMudur).map((r) => {
-                    const on = roles.includes(r.code);
-                    const locked = r.code === 'zumre_baskani' && !branch.trim();
-                    return (
-                      <button
-                        key={r.code}
-                        type="button"
-                        id={`teacher-create-role-${r.code}`}
-                        aria-pressed={on}
-                        disabled={locked || (r.code === 'ogretmen' && on && roles.includes('zumre_baskani'))}
-                        title={locked ? 'Zümre başkanı için önce branşı yazın' : r.description}
-                        onClick={() => toggleRole(r.code)}
-                        className={secimCls(on)}
-                      >
-                        {on && <Check className="w-3.5 h-3.5" />}
-                        {r.short}
-                      </button>
-                    );
-                  })}
-                </div>
-                {rolesOff && (
-                  <p className="text-xs font-medium text-warning-fg mt-1.5" id="teacher-create-roles-off">
-                    Kurumda rol yetkileri kapalı: roller kaydedilir, rol yetkileri açılınca uygulanır.
-                  </p>
-                )}
-                <p className="text-xs text-muted mt-1.5">Sonradan "Unvanlar ve Roller" bölümünden değiştirilir.</p>
-              </div>
-            )}
-            <GradeTicks
-              id="teacher-create-grades"
-              options={gradeOptions}
-              value={grades}
-              onChange={setGrades}
-              roleNote={createSeesAll ? `${wideRoleText(createWide)} rolü gereği kurumdaki bütün sınıf ve öğrencileri görür; kademe seçmek gerekmez.` : undefined}
+      <KisiBolum formId="teacher-create-form" kod="kimlik" rol="ogretmen">
+        <KisiIzgara>
+          <KisiAlan id="teacher-create-name" etiket="Ad Soyad" zorunlu>
+            <input
+              id="teacher-create-name"
+              autoComplete="off"
+              autoFocus
+              required
+              value={name}
+              onChange={(e) => {
+                const v = e.target.value;
+                setName(v);
+                if (!usernameTouched) setUsername(toUsernameSuggestion(v));
+                if (!genderTouched.current) {
+                  void import('../../../lib/cinsiyetTahmin').then(({ cinsiyetTahmin }) => {
+                    if (!genderTouched.current) setGender(cinsiyetTahmin(v) || '');
+                  });
+                }
+              }}
+              placeholder="Örn: Ayşe Demir"
+              className={kisiKutu()}
             />
-            <p className="text-xs text-muted flex items-center gap-1">
-              Tek tek sınıf / öğrenci erişimi
-              <InfoTip text="Kademe dışında tek tek sınıf ya da öğrenci vermek için listedeki kalkan (erişim) düğmesini kullanınız." />
-            </p>
-          </section>
+          </KisiAlan>
+          <KisiAlan id="teacher-create-branch" etiket="Branş / Görev">
+            <input id="teacher-create-branch" autoComplete="off" value={branch} onChange={(e) => changeBranch(e.target.value)} placeholder="Örn: Matematik" className={kisiKutu()} />
+          </KisiAlan>
+        </KisiIzgara>
+        {/* Aşama 254/755: TC yalnız parmak izi olarak saklanır; sonra Düzenle penceresinden de girilir */}
+        <TcSatiri
+          id="teacher-create-tc"
+          yeni
+          kayitli={null}
+          deger={tc}
+          setDeger={setTc}
+          sil={false}
+          setSil={() => {}}
+          acik
+          setAcik={() => {}}
+          hata={null}
+          setHata={() => {}}
+          bilgi="İsteğe bağlı; kurumda aynı TC ile ikinci öğretmen açılmasını önler."
+        />
+        <KisiIzgara>
+          <KisiAlan id="teacher-create-gender" etiket="Cinsiyet">
+            <SelectBox
+              id="teacher-create-gender"
+              value={gender}
+              onChange={(e) => {
+                genderTouched.current = true;
+                setGender(e.target.value as '' | 'K' | 'E');
+              }}
+            >
+              <option value="">Seçiniz</option>
+              <option value="K">Kadın</option>
+              <option value="E">Erkek</option>
+            </SelectBox>
+          </KisiAlan>
+          <KisiAlan id="teacher-create-birth" etiket="Doğum tarihi">
+            <input autoComplete="off" type="date" id="teacher-create-birth" min="1900-01-01" max={bugunTarih()} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className={kisiKutu(null, 'tabular-nums')} />
+          </KisiAlan>
+        </KisiIzgara>
+      </KisiBolum>
 
-          <MailOptIn
-            id="teacher-create-notify"
-            checked={sendMail}
-            onChange={setSendMail}
-            label="Giriş bilgilerini öğretmene e-postayla gönder"
-            hint={email.trim() ? 'Kullanıcı adı, şifre ve giriş adresi öğretmenin e-posta adresine gider.' : 'Göndermek için yukarıya öğretmenin e-posta adresini yazın.'}
+      <KisiBolum formId="teacher-create-form" kod="iletisim" rol="ogretmen">
+        <KisiIzgara>
+          <KisiAlan id="teacher-create-phone" etiket="Telefon">
+            <input autoComplete="off" type="tel" inputMode="tel" id="teacher-create-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="05XX XXX XX XX" className={kisiKutu()} />
+          </KisiAlan>
+          <KisiAlan id="teacher-create-email" etiket="E-posta" ipucu="Giriş bilgileri bu adrese gönderilebilir.">
+            <input id="teacher-create-email" autoComplete="off" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="isteğe bağlı" className={kisiKutu()} />
+          </KisiAlan>
+        </KisiIzgara>
+      </KisiBolum>
+
+      <KisiBolum formId="teacher-create-form" kod="gorev" rol="ogretmen">
+        {/* Aşama 99b: unvan / rol (kurumda) */}
+        {roleUi && (
+          <div id="teacher-create-roles">
+            <FieldLabel>Unvan / Rol</FieldLabel>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Unvan / Rol">
+              {ROLE_DEFS.filter((r) => r.code !== 'mudur' || canMudur).map((r) => {
+                const on = roles.includes(r.code);
+                const locked = r.code === 'zumre_baskani' && !branch.trim();
+                return (
+                  <button
+                    key={r.code}
+                    type="button"
+                    id={`teacher-create-role-${r.code}`}
+                    aria-pressed={on}
+                    disabled={locked || (r.code === 'ogretmen' && on && roles.includes('zumre_baskani'))}
+                    title={locked ? 'Zümre başkanı için önce branşı yazın' : r.description}
+                    onClick={() => toggleRole(r.code)}
+                    className={secimCls(on)}
+                  >
+                    {on && <Check className="w-3.5 h-3.5" />}
+                    {r.short}
+                  </button>
+                );
+              })}
+            </div>
+            {rolesOff && (
+              <p className="text-xs font-medium text-warning-fg mt-1.5" id="teacher-create-roles-off">
+                Kurumda rol yetkileri kapalı: roller kaydedilir, rol yetkileri açılınca uygulanır.
+              </p>
+            )}
+            <p className="text-xs text-muted mt-1.5">Sonradan Düzenle › Yetkiler bölümünden değiştirilir.</p>
+          </div>
+        )}
+        <GradeTicks
+          id="teacher-create-grades"
+          options={gradeOptions}
+          value={grades}
+          onChange={setGrades}
+          roleNote={createSeesAll ? `${wideRoleText(createWide)} rolü gereği kurumdaki bütün sınıf ve öğrencileri görür; kademe seçmek gerekmez.` : undefined}
+        />
+        <p className="text-xs text-muted flex items-center gap-1">
+          Sınıflar ve dersler, tek tek sınıf / öğrenci erişimi
+          <InfoTip text="Hesap açıldıktan sonra Düzenle penceresindeki Sınıflar ve dersler / Yetkiler düğmeleriyle ya da listedeki kalkan (erişim) düğmesiyle verilir." />
+        </p>
+      </KisiBolum>
+
+      <KisiBolum formId="teacher-create-form" kod="giris" rol="ogretmen">
+        <KisiIzgara>
+          <KisiAlan id="teacher-create-username" etiket="Kullanıcı adı" zorunlu ipucu="Küçük harf, rakam, - ve _ ; Türkçe karakter ve boşluk olmadan.">
+            <input
+              id="teacher-create-username"
+              autoComplete="off"
+              required
+              value={username}
+              onChange={(e) => {
+                setUsernameTouched(true);
+                setUsername(trFold(e.target.value)); // Aşama 154: ş→s, ı→i (giriş adı yalnız ASCII)
+              }}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Örn: aysedemir"
+              className={kisiKutu(null, 'font-mono')}
+            />
+          </KisiAlan>
+          <KisiAlan id="teacher-create-password" etiket="Giriş şifresi" zorunlu hata={sifreUyari} ipucu="En az 8 karakter, harf ve rakam.">
+            <div className="flex items-center gap-2">
+              <input
+                id="teacher-create-password"
+                required
+                minLength={8}
+                aria-invalid={!!sifreUyari}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
+                className={kisiKutu(sifreUyari, 'font-mono font-semibold')}
+              />
+              <button type="button" onClick={() => setPassword(dataService.generatePassword())} className="ui-btn ui-btn-secondary shrink-0" title="Yeni şifre üret">
+                <RefreshCw />
+                <span>Üret</span>
+              </button>
+            </div>
+          </KisiAlan>
+        </KisiIzgara>
+        <MailOptIn
+          id="teacher-create-notify"
+          checked={sendMail}
+          onChange={setSendMail}
+          label="Giriş bilgilerini öğretmene e-postayla gönder"
+          hint={email.trim() ? 'Kullanıcı adı, şifre ve giriş adresi öğretmenin e-posta adresine gider.' : 'Göndermek için İletişim bölümüne öğretmenin e-posta adresini yazın.'}
+        />
+      </KisiBolum>
+    </KisiPenceresi>
+      {resimAcik && (
+        <React.Suspense fallback={null}>
+          <ProfilResmiSecModal
+            open
+            onClose={() => setResimAcik(false)}
+            kind="teacher"
+            rol={profilRol}
+            person={{ id: 'yeni', name: name || 'Öğretmen', avatar: avatar || undefined, gender: gender || undefined }}
+            onSave={async (a: string | undefined) => setAvatar(a || '')}
           />
-        </form>
+        </React.Suspense>
       )}
-    </Modal>
+    </>
   );
 };
 
