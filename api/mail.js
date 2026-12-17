@@ -4829,7 +4829,8 @@ function talepUrlHtml(urunler) {
  */
 async function talepBirimeYolla({ b, id, sender, caller, deadline, baslik, eden, zumre, urunler, zorla }) {
   const bAyar = b.birim && typeof b.birim === 'object' ? b.birim : null;
-  if (b.birim_at) return 'gitti';
+  // Aşama 748 (B12-02): WhatsApp düğmesi yalnız mesajı açar; elle "Birime gönder" e-postayı yine de gönderir
+  if (b.birim_at && !(zorla && b.birim_kanal === 'whatsapp')) return 'gitti';
   const adresler = bAyar ? String(bAyar.eposta || '').split(/[\s,;]+/).map((x) => x.trim()).filter((x) => isEmail(x)).slice(0, 3) : []; // Aşama 497: en çok 3 adres
   if (!bAyar || !adresler.length) return 'ayar_yok';
   if (bAyar.otomatik === false && !zorla) return 'elle';
@@ -5003,6 +5004,32 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
     const hedefAd = soru ? eden : clean(b.alici_ad);
     const baslikMetin = soru ? 'Talebiniz hakkında bilgi istendi' : 'Talebiniz için yanıt geldi';
     await talepPush(hedefUid, baslikMetin, `${baslik}: ${metin}`.slice(0, 160), `talep-${id}`, `talep-not:${notRef}`, deadline, soru ? 'taleplerim' : 'gelen');
+    // Aşama 748 (B11-01): soruyu müdür / kurum yöneticisi sorduysa yanıt ona da gider (alıcı da almaya devam eder)
+    const soran = !soru && isUuid(String(b.soran_uid || '')) && b.soran_uid !== b.alici_uid && b.soran_uid !== b.eden_uid ? String(b.soran_uid) : '';
+    if (soran) {
+      await talepPush(soran, baslikMetin, `${baslik}: ${metin}`.slice(0, 160), `talep-${id}`, `talep-not:${notRef}|s`, deadline, 'gelen');
+      if (isEmail(clean(b.soran_email)))
+        items.push({
+          event: 'talep-not',
+          refId: `${notRef}|s`,
+          refTitle: baslik,
+          to: clean(b.soran_email),
+          toName: '',
+          role: 'ogretmen',
+          subject: `Sorunuza yanıt geldi: ${baslik}`.slice(0, 160),
+          smsText: `${yazan} sorunuza yanıt yazdı (${baslik.slice(0, 40)}): ${metin.slice(0, 120)}`.replace(/\s+/g, ' ').slice(0, 300),
+          ...layout({
+            heading: 'Sorunuza yanıt geldi',
+            greeting: 'Merhaba,',
+            intro: `"${baslik}" talebi için sorduğunuz soruya ${yazan} yanıt yazdı.`,
+            rows: [['Not', metin]],
+            compact: true,
+            buttonLabel: 'Talebi aç',
+            url,
+            footer: 'Bu e-posta biliredu Talepler bölümünden otomatik gönderilmiştir.',
+          }),
+        });
+    }
     items.push({
       event: 'talep-not',
       refId: notRef,
@@ -5058,7 +5085,8 @@ async function actionTalep(caller, body, req, deadline, zamanlayici = false) {
   }
   const summary = items.length ? await deliver(sender, caller, items, deadline) : { sent: 0, failed: 0, skipped: 0 };
   // Aşama 485: eksiksiz işlendiyse "gitti" işareti yazılır; hata / yarım kalma varsa işaretsiz kalır, zamanlayıcı yeniden dener
-  if (items.length && TALEP_ISARET[op] && !(summary.notConfigured || (summary.remaining || 0) > 0 || (summary.failed || 0) > 0)) await talepBildirimIsaretle(id, op);
+  // Aşama 748 (B15-03): onayda birim e-postası gidemediyse işaret yazılmaz; zamanlayıcı birimi yeniden dener (öğretmene giden tek seferlik, tekrarlanmaz)
+  if (items.length && TALEP_ISARET[op] && !(op === 'karar' && birim === 'hata') && !(summary.notConfigured || (summary.remaining || 0) > 0 || (summary.failed || 0) > 0)) await talepBildirimIsaretle(id, op);
   return { ok: true, ...summary, birim };
 }
 
