@@ -190,6 +190,20 @@ function sahteSunucu(oyun: Record<string, any>, modules: Record<string, boolean>
       if (!cevaplar.some((c) => c.deneme_id === opt.body.deneme_id && c.soru_id === opt.body.soru_id)) cevaplar.push(opt.body);
       return null;
     }
+    // Aşama 735: hamle tek işlemde (sql/735 oyun_hamle_yaz ile aynı kural: sürüm tutmazsa hiçbir şey yazılmaz;
+    // dogru ve sorulan cevap satırlarından sayılır)
+    if (tablo === 'rpc/oyun_hamle_yaz') {
+      const b = opt.body;
+      const d = denemeler.find((x) => x.id === b.p_deneme && x.v === b.p_v);
+      if (!d) return null;
+      for (const c of b.p_cevaplar) {
+        if (!cevaplar.some((x) => x.deneme_id === d.id && x.soru_id === c.soruId))
+          cevaplar.push({ deneme_id: d.id, oyun_id: d.oyun_id, kurum_id: d.kurum_id, student_id: d.student_id, soru_id: c.soruId, kazanim_kodu: c.kazanim, dogru: c.dogru, puan: c.puan, sure_ms: c.sureMs });
+      }
+      const kendi = cevaplar.filter((x) => x.deneme_id === d.id);
+      Object.assign(d, { durum_json: b.p_durum, puan: b.p_puan, dogru: kendi.filter((x) => x.dogru).length, sorulan: kendi.length, v: d.v + 1, durum: b.p_bitti ? 'bitti' : 'suruyor', bitis_at: b.p_bitti ? new Date().toISOString() : null });
+      return { ...d };
+    }
     throw new Error('sahte sunucu: ' + path);
   };
   const api = o.oyunApi({

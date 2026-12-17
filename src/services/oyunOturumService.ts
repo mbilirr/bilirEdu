@@ -66,6 +66,8 @@ export interface DenemeKaydi {
   puan: number;
   dogru: number;
   toplam: number;
+  /** Aşama 735: sorulan soru (735 SQL'i yoksa null) */
+  sorulan: number | null;
   baslangic: string;
   bitisAt: string | null;
 }
@@ -132,13 +134,29 @@ export async function listOyunlar(olusturan?: string): Promise<OyunKaydi[]> {
   return (data || []).map(oyunCevir);
 }
 
+// Aşama 735: deneme okumalarına 'sorulan' sütunu (sql/735) eklenir. Sütun yoksa (SQL kurulmadı) bir kez anlaşılır,
+// eski sütunlarla okunur; ekran payda olarak toplamı kullanır (sorulanSayi).
+let sorulanYok = false;
+const sorulanHatasi = (e: { code?: string; message?: string } | null) => !!e && (e.code === '42703' || /sorulan/.test(String(e.message || '')));
+async function sorulanli<T>(oku: (ek: string) => PromiseLike<{ data: T | null; error: any }>): Promise<{ data: T | null; error: any }> {
+  if (!sorulanYok) {
+    const r = await oku(',sorulan');
+    if (!sorulanHatasi(r.error)) return r;
+    sorulanYok = true;
+  }
+  return oku('');
+}
+const sorulanOku = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v) || 0);
+
 export async function listDenemeler(oyunId: string): Promise<DenemeKaydi[]> {
-  const { data, error } = await supabase
-    .from('oyun_denemeleri')
-    .select('student_id,ogrenci_ad,durum,puan,dogru,toplam,baslangic,bitis_at')
-    .eq('oyun_id', oyunId)
-    .order('puan', { ascending: false })
-    .limit(1000);
+  const { data, error } = await sorulanli<any[]>((ek) =>
+    supabase
+      .from('oyun_denemeleri')
+      .select(`student_id,ogrenci_ad,durum,puan,dogru,toplam,baslangic,bitis_at${ek}`)
+      .eq('oyun_id', oyunId)
+      .order('puan', { ascending: false })
+      .limit(1000)
+  );
   if (error) throw hata(error);
   return (data || []).map((r: any) => ({
     studentId: String(r.student_id),
@@ -147,6 +165,7 @@ export async function listDenemeler(oyunId: string): Promise<DenemeKaydi[]> {
     puan: Number(r.puan) || 0,
     dogru: Number(r.dogru) || 0,
     toplam: Number(r.toplam) || 0,
+    sorulan: sorulanOku(r.sorulan),
     baslangic: String(r.baslangic || ''),
     bitisAt: r.bitis_at ? String(r.bitis_at) : null,
   }));
@@ -180,9 +199,9 @@ export async function listKatilimSatirlari(oyunIds: string[]): Promise<KatilimSa
   for (let i = 0; i < ids.length; i += 100) {
     const parca = ids.slice(i, i + 100);
     for (let from = 0; from < 50000; from += 1000) {
-      const { data, error } = await supabase.from('oyun_denemeleri').select('id,oyun_id,student_id,durum,dogru,toplam,baslangic').in('oyun_id', parca).order('id').range(from, from + 999);
+      const { data, error } = await sorulanli<any[]>((ek) => supabase.from('oyun_denemeleri').select(`id,oyun_id,student_id,durum,dogru,toplam,baslangic${ek}`).in('oyun_id', parca).order('id').range(from, from + 999));
       if (error) throw hata(error);
-      for (const r of (data || []) as any[]) out.push({ oyunId: String(r.oyun_id), studentId: String(r.student_id), bitti: r.durum === 'bitti', dogru: Number(r.dogru) || 0, toplam: Number(r.toplam) || 0, baslangic: String(r.baslangic || '') });
+      for (const r of (data || []) as any[]) out.push({ oyunId: String(r.oyun_id), studentId: String(r.student_id), bitti: r.durum === 'bitti', dogru: Number(r.dogru) || 0, toplam: Number(r.toplam) || 0, sorulan: sorulanOku(r.sorulan), baslangic: String(r.baslangic || '') });
       if (!data || data.length < 1000) break;
     }
   }

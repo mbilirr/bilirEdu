@@ -11,6 +11,7 @@ import { AlertCircle, Award, Check, Flame, RotateCcw, Sparkles, Target, Trophy }
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/kit';
 import { oyunCagri, type OyunEkrani } from '../../Public/oyun/istek';
+import { sonucYazisi, sorulanSayi } from '../../../lib/oyunOzet'; // Aşama 735
 import {
   ROZETLER,
   SERBEST_MODLAR,
@@ -248,7 +249,8 @@ export const KendinOyna: React.FC<{ studentId: string; onKapat: () => void; ilkS
     const a = v.oyun.ayar || {};
     const tekrarOyunu = !!a.tekrar;
     const rekor = !tekrarOyunu && v.rekor && v.rekor.yeni ? v.rekor : null;
-    const yuzde = v.sonuc.toplam ? Math.round((v.sonuc.dogru / v.sonuc.toplam) * 100) : 0;
+    const payda = sorulanSayi(v.sonuc); // Aşama 735: doğru oranı = doğru / sorulan
+    const yuzde = payda ? Math.round((v.sonuc.dogru / payda) * 100) : 0;
     return kap(
       <>
         <div className="ui-card space-y-4 p-5" id="kendin-sonuc">
@@ -258,7 +260,7 @@ export const KendinOyna: React.FC<{ studentId: string; onKapat: () => void; ilkS
                 {mod === 'calisma' ? `${v.sonuc.dogru} / ${v.sonuc.toplam}` : sayiYaz(v.sonuc.puan)}
               </p>
               <p className="mt-1.5 text-xs text-muted">
-                {[mod === 'calisma' ? '' : `${v.sonuc.toplam} ${birim(mod) === 'soru' ? 'sorudan' : 'kelimeden'} ${v.sonuc.dogru} doğru`, a.ders, tekrarOyunu ? 'Yanlışlarım' : a.konu || 'Karışık', MOD_ADI[mod]].filter(Boolean).join(' · ')}
+                {[mod === 'calisma' ? '' : sonucYazisi(v.sonuc, birim(mod) === 'soru' ? 'sorudan' : 'kelimeden'), a.ders, tekrarOyunu ? 'Yanlışlarım' : a.konu || 'Karışık', MOD_ADI[mod]].filter(Boolean).join(' · ')}
               </p>
             </div>
             {rekor ? (

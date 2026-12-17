@@ -37,6 +37,8 @@ export interface KatilimSatiri {
   bitti: boolean;
   dogru: number;
   toplam: number;
+  /** Aşama 735: sorulan soru (yoksa toplam) */
+  sorulan?: number | null;
   baslangic: string;
 }
 export interface OyunKatilim {
@@ -57,6 +59,29 @@ export interface OzetOyun {
 }
 
 export const yuzde = (d: number, t: number): number | null => (t > 0 ? Math.round((d / t) * 100) : null);
+
+// Aşama 735 (B21-01, B9-02): TEK KURAL — doğru oranı = doğru / SORULAN soru. Savunmada canlar bitince kalan sorular
+// sorulmaz; "6 sorudan 0" değil "6 sorudan 3'ü soruldu, 0 doğru". sorulan bilinmiyorsa (735 öncesi kayıt) toplam.
+export interface SonucSayilari {
+  toplam: number;
+  dogru: number;
+  sorulan?: number | null;
+}
+export const sorulanSayi = (d: Pick<SonucSayilari, 'toplam' | 'sorulan'>): number =>
+  d.sorulan != null && d.sorulan > 0 && d.sorulan < d.toplam ? d.sorulan : d.toplam;
+/** "3'ü", "6'sı", "10'u": sayıdan sonra iyelik eki (okunuşa göre) */
+export function sayiEki(n: number): string {
+  const birler = ['', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'];
+  const onlar = ['', 'u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı'];
+  const m = Math.abs(Math.trunc(n));
+  const ek = m % 10 ? birler[m % 10] : (m % 100) / 10 ? onlar[(m % 100) / 10] : m % 1000 ? 'ü' : 'i';
+  return `${m}'${ek}`;
+}
+/** Sonuç yazısı: "6 sorudan 4 doğru" ya da (erken biten) "6 sorudan 3'ü soruldu, 0 doğru". dan: "sorudan" | "kelimeden" */
+export function sonucYazisi(d: SonucSayilari, dan: string): string {
+  const s = sorulanSayi(d);
+  return s < d.toplam ? `${d.toplam} ${dan} ${sayiEki(s)} soruldu, ${d.dogru} doğru` : `${d.toplam} ${dan} ${d.dogru} doğru`;
+}
 const oran = (x: OranSatiri) => (x.toplam ? x.dogru / x.toplam : 1);
 
 export function cevapOzeti(satirlar: CevapSatiri[]): CevapOzeti {
@@ -96,7 +121,7 @@ export function katilimHaritasi(satirlar: KatilimSatiri[]): Map<string, OyunKati
     if (r.bitti) {
       k.bitti += 1;
       k.dogru += r.dogru;
-      k.toplam += r.toplam;
+      k.toplam += sorulanSayi(r); // Aşama 735: payda sorulan soru
     } else k.suruyor += 1;
     m.set(r.oyunId, k);
   }
@@ -196,7 +221,7 @@ export function okulOzeti(oyunlar: OzetOyun[], satirlar: KatilimSatiri[], mevcut
   let cevaplanan = 0;
   for (const r of satirlar) {
     ogrenci.add(r.studentId);
-    cevaplanan += r.toplam;
+    cevaplanan += sorulanSayi(r); // Aşama 735
   }
   const grupla = (anahtar: (o: OzetOyun) => string, ad: (o: OzetOyun) => string): OkulSatiri[] => {
     const g = new Map<string, { ad: string; oyun: number; bitti: number; mevcut: number; dogru: number; toplam: number }>();

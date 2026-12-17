@@ -130,6 +130,20 @@ function sahte(modules: Record<string, boolean> = { oyun: true }) {
       }
       return cevaplar.filter((c) => c.oyun_id === q('oyun_id') && (!u.searchParams.get('dogru') || String(c.dogru) === q('dogru')));
     }
+    // Aşama 735: hamle tek işlemde (sql/735 oyun_hamle_yaz ile aynı kural: sürüm tutmazsa hiçbir şey yazılmaz;
+    // dogru ve sorulan cevap satırlarından sayılır)
+    if (tablo === 'rpc/oyun_hamle_yaz') {
+      const b = opt.body;
+      const d = denemeler.find((x) => x.id === b.p_deneme && x.v === b.p_v);
+      if (!d) return null;
+      for (const c of b.p_cevaplar) {
+        if (!cevaplar.some((x) => x.deneme_id === d.id && x.soru_id === c.soruId))
+          cevaplar.push({ deneme_id: d.id, oyun_id: d.oyun_id, kurum_id: d.kurum_id, student_id: d.student_id, soru_id: c.soruId, kazanim_kodu: c.kazanim, dogru: c.dogru, puan: c.puan, sure_ms: c.sureMs });
+      }
+      const kendi = cevaplar.filter((x) => x.deneme_id === d.id);
+      Object.assign(d, { durum_json: b.p_durum, puan: b.p_puan, dogru: kendi.filter((x) => x.dogru).length, sorulan: kendi.length, v: d.v + 1, durum: b.p_bitti ? 'bitti' : 'suruyor', bitis_at: b.p_bitti ? new Date().toISOString() : null });
+      return { ...d };
+    }
     throw new Error('sahte sunucu: ' + path);
   };
   const api = o.oyunApi({
@@ -187,7 +201,7 @@ test('serbest: bilgi, oyun kurma, yalnız sahibi oynar, çalışma akışı ve s
   assert.equal(s.cevaplar.length, 3);
 
   const son = await s.api.ogrenci(ali, { op: 'serbest-sonuc', oyunId: row.id });
-  assert.deepEqual(son.sonuc, { puan: 0, dogru: 2, toplam: 3 });
+  assert.deepEqual(son.sonuc, { puan: 0, dogru: 2, toplam: 3, sorulan: 3 }); // Aşama 735: sorulan soru da gelir
   assert.equal(son.yanlislar.length, 1);
   const q = QS.find((x) => x.metin === son.yanlislar[0].metin)!;
   assert.equal(son.yanlislar[0].dogru, q.siklar[q.dogru]);

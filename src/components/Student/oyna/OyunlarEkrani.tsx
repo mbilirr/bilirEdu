@@ -16,6 +16,7 @@ import { MOD_AD, birimAd, birimDan } from '../../../services/oyunOturumService';
 import type { OgrenciOyun, OgrenciOyunlari } from '../../../services/oyunOgrenciService';
 import { MOD_SIMGE } from '../../Teacher/oyunlar/ortak';
 import { kalanYazi } from '../../Public/oyun/istek';
+import { sonucYazisi } from '../../../lib/oyunOzet'; // Aşama 735
 
 const Baslik: React.FC<{ children: React.ReactNode }> = ({ children }) => <h2 className="ui-eyebrow mb-2.5">{children}</h2>;
 const Simge: React.FC<{ mod: OgrenciOyun['mod'] }> = ({ mod }) => (
@@ -126,7 +127,7 @@ export const OyunlarEkrani: React.FC<{
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-fg">{o.ad}</span>
                     <span className="block truncate text-2xs text-muted">
-                      {[MOD_AD[o.mod], d?.durum === 'bitti' ? `${d.toplam} ${birimDan(o.mod)} ${d.dogru} doğru` : 'Bitirilmedi', !o.acik ? 'süresi doldu' : ''].filter(Boolean).join(' · ')}
+                      {[MOD_AD[o.mod], d?.durum === 'bitti' ? sonucYazisi(d, birimDan(o.mod)) : 'Bitirilmedi', !o.acik ? 'süresi doldu' : ''].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   <span className="shrink-0 text-sm font-bold tabular-nums text-fg">{d ? d.puan : '—'}</span>

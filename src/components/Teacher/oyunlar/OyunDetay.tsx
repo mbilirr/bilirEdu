@@ -41,7 +41,7 @@ import {
   type OyunKaydi,
   type SoruMetni,
 } from '../../../services/oyunOturumService';
-import { yuzde } from '../../../lib/oyunOzet';
+import { sonucYazisi, sorulanSayi, yuzde } from '../../../lib/oyunOzet';
 import { QrKod } from './QrKod';
 import type { OyunBaslangic } from './OyunHazirla';
 import { panoyaKopyala } from './kopya';
@@ -167,7 +167,7 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   const bitenler = (denemeler || []).filter((d) => d.durum === 'bitti');
   const basari = yuzde(
     bitenler.reduce((t, d) => t + d.dogru, 0),
-    bitenler.reduce((t, d) => t + d.toplam, 0)
+    bitenler.reduce((t, d) => t + sorulanSayi(d), 0) // Aşama 735: payda sorulan soru
   );
   const kisiler = useMemo(() => baglanti?.kisisel || [], [baglanti]);
   // Aşama 642: oynamayanlar sınıf bağlantısında da görünür (sınıfın etkin öğrencileri; kişisel bağlantıda o liste)
@@ -272,13 +272,13 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
             ) : (
               <ul className="divide-y divide-line rounded-xl border border-line">
                 {denemeler!.map((d) => {
-                  const y = d.durum === 'bitti' ? yuzde(d.dogru, d.toplam) : null;
+                  const y = d.durum === 'bitti' ? yuzde(d.dogru, sorulanSayi(d)) : null;
                   return (
                     <li key={d.studentId} className="flex items-center gap-3 px-3 py-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-fg">{d.ad}</span>
                         <span className="block text-2xs text-muted">
-                          {d.durum === 'bitti' ? `${d.toplam} ${birimDan(oyun.mod)} ${d.dogru} doğru` : 'Oyun sürüyor'}
+                          {d.durum === 'bitti' ? sonucYazisi(d, birimDan(oyun.mod)) : 'Oyun sürüyor'}
                           {d.bitisAt ? ` · ${saatYaz(d.bitisAt)}` : ''}
                         </span>
                       </span>

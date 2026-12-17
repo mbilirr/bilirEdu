@@ -18,7 +18,7 @@ export interface OgrenciOyun {
   olusturma: string;
   /** süresi dolmadı */
   acik: boolean;
-  deneme: { durum: 'suruyor' | 'bitti'; puan: number; dogru: number; toplam: number } | null;
+  deneme: { durum: 'suruyor' | 'bitti'; puan: number; dogru: number; toplam: number; sorulan?: number | null } | null;
   /** yalnız oynanabilir oyunda (açık ve bitirilmemiş) */
   token?: string;
 }
@@ -117,7 +117,7 @@ export interface SerbestOyun {
 }
 export interface SerbestSonuc {
   oyun: { id: string; ad: string; mod: SerbestMod; ayar: (Partial<SerbestAyar> & { tekrar?: boolean }) | null };
-  sonuc: { puan: number; dogru: number; toplam: number };
+  sonuc: { puan: number; dogru: number; toplam: number; sorulan?: number | null };
   rekor: { enIyi: number; yeni: boolean; onceki: number | null } | null;
   seri: number;
   yanlislar: Array<{ metin: string; dogru: string; gorselli: boolean }>;

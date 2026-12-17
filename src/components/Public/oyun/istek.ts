@@ -81,6 +81,8 @@ export interface OyunOzet {
   puan: number;
   dogru: number;
   toplam: number;
+  /** Aşama 735: sorulan soru (savunmada canlar bitince azdır) */
+  sorulan?: number | null;
   bitti: boolean;
 }
 export type OyunEkrani =

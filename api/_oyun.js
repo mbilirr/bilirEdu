@@ -676,6 +676,20 @@ export function oyunApi(deps) {
     return r[0];
   }
 
+  // Aşama 735: deneme okumalarında 'sorulan' sütunu (sql/735). Sütun yoksa (SQL kurulmadı) bir kez anlaşılır, eski okumaya düşülür.
+  let sorulanYok = false;
+  async function denemeOku(yol) {
+    if (!sorulanYok) {
+      try {
+        return await rest(yol(',sorulan'), sv);
+      } catch (err) {
+        if (!(err && (err.code === '42703' || /sorulan/.test(String(err.message))))) throw err;
+        sorulanYok = true;
+      }
+    }
+    return rest(yol(''), sv);
+  }
+
   async function denemeYaz(dn, durum, puan, dogru, bitti) {
     const rows = await rest(`oyun_denemeleri?id=eq.${dn.id}&v=eq.${dn.v}`, {
       ...sv,
@@ -712,8 +726,43 @@ export function oyunApi(deps) {
     });
   }
 
+  // Aşama 735: hamle tek işlemde (B3-01). Deneme sürümü (v) denetimi + cevap satırları + puan aynı veritabanı
+  // işleminde yazılır (sql/735 oyun_hamle_yaz); deneme satırındaki dogru/sorulan cevap satırlarından sayılır.
+  // Aynı soruya iki istek gelince yalnız biri yazılır, öteki 409 alır; puan ile kazanım raporu çelişmez.
+  // 735 SQL'i kurulu değilse eski yola düşülür ama sıra değişir: ÖNCE kilit (deneme), SONRA cevap.
+  let hamleIslevYok = false;
+  const islevYok = (err) => !!err && (err.code === 'PGRST202' || err.code === '42883' || err.status === 404);
+  async function hamleYaz(o, dn, durum, puan, kayitlar, bitti) {
+    if (!hamleIslevYok) {
+      try {
+        const row = await rest('rpc/oyun_hamle_yaz', {
+          ...sv,
+          method: 'POST',
+          body: {
+            p_deneme: dn.id,
+            p_v: dn.v,
+            p_durum: durum,
+            p_puan: puan,
+            p_bitti: !!bitti,
+            p_cevaplar: kayitlar.map((k) => ({ soruId: k.soruId || null, kazanim: k.kazanim || null, dogru: !!k.dogru, puan: Number(k.puan) || 0, sureMs: Number(k.sureMs) || 0 })),
+          },
+        });
+        if (!row || typeof row !== 'object' || !row.id) throw new HttpError(409, 'Bir önceki işlem sürüyor. Birkaç saniye sonra tekrar deneyin.');
+        return row;
+      } catch (err) {
+        if (!islevYok(err)) throw err;
+        hamleIslevYok = true;
+      }
+    }
+    const dogru = dn.dogru + kayitlar.filter((k) => k.dogru).length;
+    const yeni = await denemeYaz(dn, durum, puan, dogru, bitti);
+    for (const k of kayitlar) await cevapYaz(o, yeni, k);
+    return yeni;
+  }
+
   const ozet = (o) => ({ ad: o.ad, mod: o.mod, kapsam: o.kapsam, sinif: o.class_ad || '', sureSn: o.soru_sn, soruSayisi: o.sorular.length, bitis: o.bitis });
-  const sonucOzeti = (dn) => ({ puan: dn.puan, dogru: dn.dogru, toplam: dn.toplam, bitti: dn.durum === 'bitti' });
+  // Aşama 735: sorulan = öğrenciye sorulan soru (savunmada canlar bitince kalan sorular sorulmaz). 735 SQL'i yoksa alan gelmez.
+  const sonucOzeti = (dn) => ({ puan: dn.puan, dogru: dn.dogru, toplam: dn.toplam, sorulan: Number.isInteger(dn.sorulan) ? dn.sorulan : null, bitti: dn.durum === 'bitti' });
 
   /** Oyunun şu anki ekranı (soru ya da çark tahtası) */
   function gorunum(o, dn, now) {
@@ -798,37 +847,27 @@ export function oyunApi(deps) {
       const r = quizCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), o.soru_sn, now);
       if (r.hata) throw new HttpError(409, r.hata);
       const bitti = quizBitti(r.durum);
-      await cevapYaz(o, dn, r.kayit);
-      dn = await denemeYaz(dn, r.durum, dn.puan + r.sonuc.kazanilan, dn.dogru + (r.sonuc.dogru ? 1 : 0), bitti);
+      dn = await hamleYaz(o, dn, r.durum, dn.puan + r.sonuc.kazanilan, [r.kayit], bitti);
       return { ok: true, sonuc: r.sonuc, puan: dn.puan, bitti, ...(bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     if (o.mod === 'savunma' && op === 'cevap') {
       const r = savunmaCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), o.soru_sn, now);
       if (r.hata) throw new HttpError(409, r.hata);
-      await cevapYaz(o, dn, r.kayit);
-      dn = await denemeYaz(dn, r.durum, dn.puan + r.sonuc.kazanilan + r.bonus, dn.dogru + (r.sonuc.dogru ? 1 : 0), r.bitti);
+      dn = await hamleYaz(o, dn, r.durum, dn.puan + r.sonuc.kazanilan + r.bonus, [r.kayit], r.bitti);
       return { ok: true, sonuc: r.sonuc, puan: dn.puan, can: r.durum.can, bitti: r.bitti, ...(r.bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     if (o.mod === 'calisma' && op === 'cevap') {
       const r = calismaCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim));
       if (r.hata) throw new HttpError(409, r.hata);
       const bitti = quizBitti(r.durum);
-      if (r.kayit) await cevapYaz(o, dn, r.kayit);
-      dn = await denemeYaz(dn, r.durum, dn.puan, dn.dogru + (r.kayit && r.kayit.dogru ? 1 : 0), bitti);
+      dn = await hamleYaz(o, dn, r.durum, dn.puan, r.kayit ? [r.kayit] : [], bitti);
       return { ok: true, sonuc: r.sonuc, puan: dn.puan, dogru: dn.dogru, bitti, ...(bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     if (o.mod === 'cark' && (op === 'cevir' || op === 'harf' || op === 'coz')) {
       const r = op === 'cevir' ? carkCevir(d) : op === 'harf' ? carkHarf(d, o.sorular, body.harf) : carkCoz(d, o.sorular, body.tahmin);
       if (r.hata) throw new HttpError(409, r.hata);
-      let puan = dn.puan;
-      let dogru = dn.dogru;
-      if (r.kayit) {
-        await cevapYaz(o, dn, r.kayit);
-        puan += r.kayit.puan;
-        dogru += r.kayit.dogru ? 1 : 0;
-      }
       const bitti = carkBitti(r.durum);
-      dn = await denemeYaz(dn, r.durum, puan, dogru, bitti);
+      dn = await hamleYaz(o, dn, r.durum, dn.puan + (r.kayit ? r.kayit.puan : 0), r.kayit ? [r.kayit] : [], bitti);
       return { ok: true, olay: r.olay, puan: dn.puan, tahta: bitti ? null : carkGorunum(r.durum, o.sorular), bitti, ...(bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     if (o.mod === 'bulmaca' && (op === 'kelime' || op === 'ipucu' || op === 'bitir')) {
@@ -842,15 +881,8 @@ export function oyunApi(deps) {
         if (r.hata) throw new HttpError(409, r.hata);
         r.kayitlar = r.kayit ? [r.kayit] : [];
       }
-      let puan = dn.puan;
-      let dogru = dn.dogru;
-      for (const k of r.kayitlar) {
-        await cevapYaz(o, dn, k);
-        puan += k.puan;
-        dogru += k.dogru ? 1 : 0;
-      }
       const bitti = bulmacaBitti(r.durum, o.sorular);
-      dn = await denemeYaz(dn, r.durum, puan, dogru, bitti);
+      dn = await hamleYaz(o, dn, r.durum, dn.puan + r.kayitlar.reduce((t, k) => t + k.puan, 0), r.kayitlar, bitti);
       return { ok: true, olay: r.olay, puan: dn.puan, bulmaca: bulmacaGorunum(r.durum, o.sorular, duzen), bitti, ...(bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     if (o.mod === 'hafiza' && (op === 'ac' || op === 'bitir')) {
@@ -863,15 +895,8 @@ export function oyunApi(deps) {
         if (r.hata) throw new HttpError(409, r.hata);
         r.kayitlar = r.kayit ? [r.kayit] : [];
       }
-      let puan = dn.puan;
-      let dogru = dn.dogru;
-      for (const k of r.kayitlar) {
-        await cevapYaz(o, dn, k);
-        puan += k.puan;
-        dogru += k.dogru ? 1 : 0;
-      }
       const bitti = hafizaBitti(r.durum, o.sorular);
-      dn = await denemeYaz(dn, r.durum, puan, dogru, bitti);
+      dn = await hamleYaz(o, dn, r.durum, dn.puan + r.kayitlar.reduce((t, k) => t + k.puan, 0), r.kayitlar, bitti);
       return { ok: true, olay: r.olay, puan: dn.puan, hafiza: hafizaGorunum(r.durum, o.sorular), bitti, ...(bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     throw new HttpError(400, 'Bilinmeyen oyun işlemi.');
@@ -973,7 +998,7 @@ export function oyunApi(deps) {
     const [ekKurum, dn, turnuva] = await Promise.all([
       kurumlariOku(eksik),
       oyunlar.length
-        ? rest(`oyun_denemeleri?select=oyun_id,durum,puan,dogru,toplam&student_id=eq.${encodeURIComponent(String(st.id))}&oyun_id=in.${inList(oyunlar.map((o) => o.id))}`, sv).then((r) => r || [])
+        ? denemeOku((ek) => `oyun_denemeleri?select=oyun_id,durum,puan,dogru,toplam${ek}&student_id=eq.${encodeURIComponent(String(st.id))}&oyun_id=in.${inList(oyunlar.map((o) => o.id))}`).then((r) => r || [])
         : Promise.resolve([]),
       st.kurum_id ? ogrenciTurnuvasi(st) : Promise.resolve(null),
     ]);
@@ -997,7 +1022,7 @@ export function oyunApi(deps) {
           ogretmen: o.olusturan_ad || '',
           olusturma: o.created_at,
           acik,
-          deneme: d ? { durum: d.durum, puan: d.puan, dogru: d.dogru, toplam: d.toplam } : null,
+          deneme: d ? { durum: d.durum, puan: d.puan, dogru: d.dogru, toplam: d.toplam, sorulan: Number.isInteger(d.sorulan) ? d.sorulan : null } : null,
           ...(oyna ? { token: makeToken(k, o.id, String(st.id)) } : {}),
         };
       })
@@ -1161,7 +1186,7 @@ export function oyunApi(deps) {
     const sid = String(st.id);
     const o = await serbestOyunum(sid, body.oyunId);
     const [dr, cr, zr] = await Promise.all([
-      rest(`oyun_denemeleri?select=id,puan,dogru,toplam,durum&oyun_id=eq.${o.id}&student_id=eq.${encodeURIComponent(sid)}`, sv),
+      denemeOku((ek) => `oyun_denemeleri?select=id,puan,dogru,toplam,durum${ek}&oyun_id=eq.${o.id}&student_id=eq.${encodeURIComponent(sid)}`),
       rest(`oyun_cevaplari?select=soru_id,dogru&oyun_id=eq.${o.id}&student_id=eq.${encodeURIComponent(sid)}`, sv),
       rest(`oyun_ogrenci_ozet?select=seri,en_uzun_seri,rekor&student_id=eq.${encodeURIComponent(sid)}`, sv),
     ]);
@@ -1181,7 +1206,7 @@ export function oyunApi(deps) {
     return {
       ok: true,
       oyun: { id: String(o.id), ad: o.ad, mod: o.mod, ayar: o.ayar || null },
-      sonuc: { puan: dn.puan, dogru: dn.dogru, toplam: dn.toplam },
+      sonuc: { puan: dn.puan, dogru: dn.dogru, toplam: dn.toplam, sorulan: Number.isInteger(dn.sorulan) ? dn.sorulan : null },
       rekor: rk ? { enIyi: Number(rk.p) || 0, yeni: String(rk.d) === String(dn.id), onceki: rk.o === null || rk.o === undefined ? null : Number(rk.o) } : null,
       seri: Number(z.seri) || 0,
       yanlislar,

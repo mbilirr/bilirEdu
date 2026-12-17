@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Gamepad2, Trophy, UserRound } from 'lucide-r
 import { Button } from '../ui/Button';
 import { cx } from '../ui/kit';
 import { OyunHatasi, kalanYazi, oyunCagri, type OyunBilgi, type OyunEkrani, type OyunOzet, type SinifOgrenci } from './oyun/istek';
+import { sonucYazisi } from '../../lib/oyunOzet'; // Aşama 735
 
 // ============================================================================
 // GİRİŞSİZ OYUN SAYFASI (Aşama 381)
@@ -154,7 +155,8 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
           <h2 className="text-lg font-bold text-fg">Oyun tamamlandı{ad ? `, ${ad}` : ''}!</h2>
           <p className="text-4xl font-bold tabular-nums text-fg">{s.puan}</p>
           <p className="text-sm text-muted">
-            puan · {s.toplam} {bilgi.mod === 'quiz' || bilgi.mod === 'savunma' ? 'sorudan' : 'kelimeden'} {s.dogru} tanesini bildin
+            {/* Aşama 735: savunmada canlar bitince kalan sorular sorulmaz; sayı sorulana göre */}
+            puan · {sonucYazisi(s, bilgi.mod === 'quiz' || bilgi.mod === 'savunma' ? 'sorudan' : 'kelimeden')}
           </p>
           <p className="text-xs text-success-fg">
             <CheckCircle2 className="mr-1 inline w-3.5 h-3.5 align-[-0.15em]" aria-hidden />
