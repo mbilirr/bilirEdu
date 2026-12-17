@@ -35,6 +35,13 @@ const GORUNUMLER: Array<{ value: Gorunum; label: string }> = [
   { value: 'ogrenci', label: 'Öğrenciler' },
   { value: 'sinif', label: 'Sınıflar' },
 ];
+// Aşama 737 (B11-04, K4): tahtada varsayılan "Özet" (ilk 3 öğrenci + sınıflar); bütün sınıfa uzun ad listesi yansıtılmaz
+type TahtaGorunum = 'ozet' | 'ogrenci' | 'sinif';
+const TAHTA_GORUNUMLER: Array<{ value: TahtaGorunum; label: string }> = [
+  { value: 'ozet', label: 'Özet' },
+  { value: 'ogrenci', label: 'Öğrenciler' },
+  { value: 'sinif', label: 'Sınıflar' },
+];
 /** ilk üç: altın (uyarı tonu), gümüş (nötr), bronz (marka tonu); kırmızı kullanılmaz (hata gibi okunur) */
 const MADALYA = ['bg-warning-soft text-warning-fg', 'bg-surface-2 text-fg', 'bg-brand-soft text-brand-fg'];
 
@@ -298,7 +305,7 @@ const TurnuvaDetay: React.FC<{
     }
   };
 
-  if (tahta) return <TurnuvaTahta turnuva={turnuva} satirlar={satirlar} gorunum={gorunum} onGorunum={setGorunum} onClose={() => setTahta(false)} />;
+  if (tahta) return <TurnuvaTahta turnuva={turnuva} satirlar={satirlar} onClose={() => setTahta(false)} />;
 
   return (
     <Modal open onClose={onClose} icon={Trophy} title={turnuva.ad} description={`${oyunlar.length} oyun · ${turnuva.olusturanAd || 'Yönetici'} · ${tarihYaz(turnuva.createdAt)}`} size="lg">
@@ -336,7 +343,7 @@ const TurnuvaDetay: React.FC<{
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-fg">{s.ad}</span>
                       <span className="block truncate text-2xs text-muted">
-                        {s.classAd} · {s.oyunSayisi}/{oyunlar.length} oyun · {s.toplam} sorudan {s.dogru} doğru
+                        {s.classAd} · {s.oyunSayisi}/{oyunlar.length} oyun · {s.toplam} sorudan {s.dogru} doğru{s.toplam > 0 ? ` · %${Math.round((s.dogru / s.toplam) * 100)}` : ''}
                       </span>
                     </span>
                     <span className="w-14 text-right text-sm font-bold tabular-nums text-fg">{s.puan}</span>
@@ -350,17 +357,17 @@ const TurnuvaDetay: React.FC<{
                     <SiraRozet sira={c.sira} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-fg">{c.classAd || 'Sınıf'}</span>
-                      <span className="block text-2xs text-muted">{c.oynayan} öğrenci · toplam {c.toplamPuan} puan</span>
+                      <span className="block text-2xs text-muted">{c.mevcut ? `katılım ${c.oynayan}/${c.mevcut}` : `${c.oynayan} öğrenci`} · ortalama {c.ortalama}</span>
                     </span>
                     <span className="text-right">
-                      <span className="block text-sm font-bold tabular-nums text-fg">{c.ortalama}</span>
-                      <span className="block text-2xs text-muted">ortalama</span>
+                      <span className="block text-sm font-bold tabular-nums text-fg">{c.puan}</span>
+                      <span className="block text-2xs text-muted">{c.mevcut ? 'puan' : 'ortalama'}</span>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="text-2xs text-subtle">Öğrenci sırası: toplam puan, eşitlikte bitirilen oyun ve doğru sayısı. Sınıf sırası: oynayan öğrencilerin ortalama puanı. Sıralama kendiliğinden güncellenir.</p>
+            <p className="text-2xs text-subtle">Her oyun en çok 100 puan getirir (doğru oranı); oyun türü ve şans sırayı değiştirmez. Öğrenci sırası: toplam puan, eşitlikte bitirilen oyun ve doğru sayısı. Sınıf sırası: ortalama puan × katılım oranı. Sıralama kendiliğinden güncellenir.</p>
           </section>
         )}
 
@@ -412,13 +419,14 @@ const SiraRozet: React.FC<{ sira: number; buyuk?: boolean }> = ({ sira, buyuk })
 // ----------------------------------------------------------------------------- tahtada göster (tam ekran)
 const TAHTA_ILK = 10;
 
+const TAHTA_OZET_ILK = 3;
+
 const TurnuvaTahta: React.FC<{
   turnuva: Turnuva;
   satirlar: TurnuvaSatiri[] | null;
-  gorunum: Gorunum;
-  onGorunum: (g: Gorunum) => void;
   onClose: () => void;
-}> = ({ turnuva, satirlar, gorunum, onGorunum, onClose }) => {
+}> = ({ turnuva, satirlar, onClose }) => {
+  const [gorunum, setGorunum] = useState<TahtaGorunum>('ozet');
   const [tamEkran, setTamEkran] = useState(false);
   useEffect(() => {
     const dinle = () => setTamEkran(!!document.fullscreenElement);
@@ -433,11 +441,29 @@ const TurnuvaTahta: React.FC<{
     else void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
 
-  const satir = useMemo(() => {
+  type TahtaSatir = { k: string; sira: number; ad: string; alt: string; puan: number };
+  const { ogrenciSatir, sinifSatir } = useMemo(() => {
     const l = satirlar || [];
-    if (gorunum === 'sinif') return sinifSirasi(l).slice(0, TAHTA_ILK).map((c) => ({ k: c.classId || c.classAd, sira: c.sira, ad: c.classAd || 'Sınıf', alt: `${c.oynayan} öğrenci`, puan: c.ortalama }));
-    return l.slice(0, TAHTA_ILK).map((s) => ({ k: s.studentId, sira: s.sira, ad: kisaAd(s.ad), alt: s.classAd, puan: s.puan }));
+    const sinif: TahtaSatir[] = sinifSirasi(l)
+      .slice(0, TAHTA_ILK)
+      .map((c) => ({ k: c.classId || c.classAd, sira: c.sira, ad: c.classAd || 'Sınıf', alt: c.mevcut ? `katılım ${c.oynayan}/${c.mevcut}` : `${c.oynayan} öğrenci`, puan: c.puan }));
+    const ogr: TahtaSatir[] = l
+      .filter((s) => gorunum !== 'ozet' || s.sira <= TAHTA_OZET_ILK)
+      .slice(0, gorunum === 'ozet' ? TAHTA_OZET_ILK + 2 : TAHTA_ILK) // eşit puanlı ilk 3 de görünsün
+      .map((s) => ({ k: s.studentId, sira: s.sira, ad: kisaAd(s.ad), alt: s.classAd, puan: s.puan }));
+    return { ogrenciSatir: ogr, sinifSatir: sinif };
   }, [satirlar, gorunum]);
+  const satir = gorunum === 'sinif' ? sinifSatir : ogrenciSatir;
+  const satirCiz = (s: TahtaSatir) => (
+    <div key={s.k} className={cx('flex items-center gap-4 rounded-2xl border px-4 py-3 sm:px-5', s.sira === 1 ? 'border-warning/40 bg-warning-soft/40' : 'border-line bg-surface')}>
+      <SiraRozet sira={s.sira} buyuk />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xl font-bold text-fg sm:text-2xl">{s.ad}</p>
+        {s.alt && <p className="truncate text-sm text-muted">{s.alt}</p>}
+      </div>
+      <p className="shrink-0 text-2xl font-bold tabular-nums text-fg sm:text-3xl">{s.puan}</p>
+    </div>
+  );
 
   return (
     <Modal
@@ -449,7 +475,7 @@ const TurnuvaTahta: React.FC<{
       title={turnuva.ad}
       baslikSag={
         <div className="flex items-center gap-2">
-          <Segmented<Gorunum> items={GORUNUMLER} value={gorunum} onChange={onGorunum} />
+          <Segmented<TahtaGorunum> items={TAHTA_GORUNUMLER} value={gorunum} onChange={setGorunum} />
           <Button variant="ghost" size="sm" ikon aria-label={tamEkran ? 'Tam ekrandan çık' : 'Tam ekran'} title={tamEkran ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={tamEkranDegistir}>
             {tamEkran ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </Button>
@@ -459,18 +485,15 @@ const TurnuvaTahta: React.FC<{
     >
       <div className="mx-auto w-full max-w-3xl space-y-2.5">
         {satir.length === 0 && <p className="py-10 text-center text-sm text-muted">Henüz sıralama yok.</p>}
-        {satir.map((s) => (
-          <div key={s.k} className={cx('flex items-center gap-4 rounded-2xl border px-4 py-3 sm:px-5', s.sira === 1 ? 'border-warning/40 bg-warning-soft/40' : 'border-line bg-surface')}>
-            <SiraRozet sira={s.sira} buyuk />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xl font-bold text-fg sm:text-2xl">{s.ad}</p>
-              {s.alt && <p className="truncate text-sm text-muted">{s.alt}</p>}
-            </div>
-            <p className="shrink-0 text-2xl font-bold tabular-nums text-fg sm:text-3xl">{s.puan}</p>
-          </div>
-        ))}
+        {satir.map(satirCiz)}
+        {gorunum === 'ozet' && sinifSatir.length > 0 && (
+          <>
+            <p className="ui-eyebrow pt-4 text-center">Sınıflar</p>
+            {sinifSatir.map(satirCiz)}
+          </>
+        )}
         {gorunum === 'ogrenci' && (satirlar?.length || 0) > TAHTA_ILK && <p className="pt-1 text-center text-sm text-muted">ve {(satirlar?.length || 0) - TAHTA_ILK} öğrenci daha</p>}
-        {gorunum === 'sinif' && <p className="pt-1 text-center text-xs text-subtle">Sınıf puanı: oynayan öğrencilerin ortalaması</p>}
+        {gorunum !== 'ogrenci' && sinifSatir.length > 0 && <p className="pt-1 text-center text-xs text-subtle">Sınıf puanı: ortalama puan × katılım oranı</p>}
       </div>
     </Modal>
   );

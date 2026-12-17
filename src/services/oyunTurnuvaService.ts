@@ -1,5 +1,7 @@
 // ============================================================================
 // Aşama 389: OYUN TURNUVASI — birkaç oyunun toplam puanıyla öğrenci ve sınıf sıralaması
+// Aşama 737: her oyun 0-100 (doğru oranı × 100) katkı verir; sınıf sırası katılımla ağırlıklı; turnuvaya öğretmen
+// yalnız kendi oyunlarını ekler (idare hepsini).
 // Turnuva = öğretmenin seçtiği 2–12 oyun (yalnız görebildiği oyunlar; veritabanı tetiği denetler).
 // Sıralama veritabanındaki tek işlevden gelir (oyun_turnuva_sira): öğretmen ekranı ve öğrencinin ana sayfası aynı sırayı görür.
 // Yalnız bitirilmiş oyunlar sayılır. Silinen oyun turnuvadan kendiliğinden düşer.
@@ -85,5 +87,6 @@ export async function turnuvaSirasi(id: string): Promise<TurnuvaSatiri[]> {
     toplam: Number(r.toplam) || 0,
     oyunSayisi: Number(r.oyun_sayisi) || 0,
     sira: Number(r.sira) || 0,
+    sinifMevcut: Number(r.sinif_mevcut) || 0, // Aşama 737 (737 SQL'i yoksa 0: sınıf sırası ortalamayla)
   }));
 }

@@ -19,3 +19,20 @@ test('turnuva: tahtada kısa ad', () => {
   assert.equal(kisaAd('  Ece  '), 'Ece');
   assert.equal(kisaAd('ismail ışık'), 'ismail I.');
 });
+
+// Aşama 737 (B11-02): sınıf sırası katılımla ağırlıklı — 2 kişinin oynadığı sınıf 30 kişinin oynadığını geçemez
+test('turnuva 737: sınıf puanı = ortalama × katılım oranı; mevcut bilinmiyorsa ortalama', () => {
+  const m = (studentId: string, classAd: string, puan: number, sinifMevcut: number): TurnuvaSatiri => ({ ...s(studentId, classAd, puan), sinifMevcut });
+  const az = [m('a', '8/A', 190, 30), m('b', '8/A', 190, 30)]; // 2/30 oynadı, ortalama 190
+  const cok = Array.from({ length: 27 }, (_, i) => m('c' + i, '8/B', 150, 30)); // 27/30 oynadı, ortalama 150
+  const l = sinifSirasi([...az, ...cok]);
+  assert.deepEqual(
+    l.map((x) => [x.classAd, x.ortalama, x.katilim, x.puan, x.sira]),
+    [['8/B', 150, 90, 135, 1], ['8/A', 190, 7, 13, 2]]
+  );
+  // 737 SQL'i yok (mevcut 0): eski kural, ortalama
+  const eski = sinifSirasi([s('a', '8/A', 190), s('b', '8/B', 150)]);
+  assert.deepEqual(eski.map((x) => [x.classAd, x.puan, x.katilim]), [['8/A', 190, null], ['8/B', 150, null]]);
+  // sınıf değiştiren öğrenci yüzünden oynayan mevcuttan çok görünürse katılım %100'ü geçmez
+  assert.equal(sinifSirasi([m('a', '8/C', 80, 1), m('b', '8/C', 80, 1)])[0].katilim, 100);
+});
