@@ -140,6 +140,7 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
       { id: 'belgeler', title: 'Belgeler' }, // Aşama 754
       { id: 'gun', title: 'Sınav günü' }, // Aşama 754
       { id: 'sonuclar', title: 'Sonuçlar' }, // Aşama 758
+      { id: 'kayit', title: 'Kayıt takibi' }, // Aşama 761
       { id: 'iokbs', title: 'İOKBS' }, // Aşama 759
       { id: 'raporlar', title: 'Raporlar' }, // Aşama 759
     ],

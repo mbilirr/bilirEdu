@@ -253,4 +253,50 @@ export interface BursRapor {
   duzeyler: BursRaporDuzey[];
   okullar: Array<{ okul: string; aday: number; geldi: number; burslu: number }>;
   anonim: number;
+  /** Aşama 761: kayda dönüşüm (dış, puanlı adaylar; 761 kurulmadıysa yok) */
+  donusum?: BursDonusum;
+}
+
+/** Aşama 761: kayda dönüşüm takibi. Boş durum = aranmadı. Yalnız sınava girip puan alan DIŞ adaylar. */
+export type KayitDurum = 'gorusuldu' | 'kayit_oldu' | 'vazgecti';
+export interface BursKayitSatiri {
+  id: string;
+  aday_no: string;
+  ad_soyad: string;
+  okul: string;
+  duzey: number;
+  puan: number | null;
+  sira_no: number | null;
+  karar_oran: number | null;
+  sonuc_at: string | null;
+  veli_ad: string;
+  veli_tel: string;
+  kayit_durum: KayitDurum | null;
+  kayit_not: string;
+  kayit_at: string | null;
+  kayit_student_id: string | null;
+  ogrenci_ad: string | null;
+  ogrenci_sinif: string | null;
+  anonim: boolean;
+}
+export interface BursKayitOgrenci {
+  id: string;
+  ad: string;
+  sinif: string;
+  bagli: boolean;
+}
+export interface BursDonusumDuzey {
+  duzey: number;
+  aday: number;
+  burslu: number;
+  burslu_kayit: number;
+  bursuz_kayit: number;
+  kayit: number;
+  gorusuldu: number;
+  vazgecti: number;
+  aranmadi: number;
+}
+export interface BursDonusum {
+  duzeyler: BursDonusumDuzey[];
+  oranlar: Array<{ oran: number; aday: number; kayit: number }>;
 }

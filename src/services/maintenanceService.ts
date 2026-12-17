@@ -65,6 +65,7 @@ interface BackupTableDef {
   columns?: string;
   apply?: (q: any) => any;
   orderBy?: string; // Aşama 312: "id" sütunu olmayan tablolarda sayfalama sırası
+  eskiColumns?: string; // Aşama 761: yeni sütunlar henüz kurulmadıysa (42703) bu sütunlarla yeniden okunur
 }
 
 // Aşama 312: tablo kurulu değilse (eski kurulum, o SQL hiç çalıştırılmamış) hata sayılmaz; yedek atlar ve Bilgi sayfasına yazar
@@ -87,6 +88,9 @@ const BACKUP_TABLES: BackupTableDef[] = [
     table: 'burs_aday',
     sheet: 'Bursluluk Adayları',
     columns:
+      'id,sinav_id,kurum_id,aday_no,student_id,ad_soyad,okul,duzey,veli_ad,veli_tel,veli_eposta,kvkk_at,kvkk_surum,salon_id,sira,geldi_at,optik,acik,ham,puan,sira_no,oneri_oran,karar_oran,karar_at,karar_veren,sonuc_at,anonim_at,created_by,created_at,updated_at,kayit_durum,kayit_not,kayit_student_id,kayit_at,kayit_veren',
+    // Aşama 761: kayıt takibi sütunları; sql/761 kurulmadıysa 759'daki sütunlarla okunur
+    eskiColumns:
       'id,sinav_id,kurum_id,aday_no,student_id,ad_soyad,okul,duzey,veli_ad,veli_tel,veli_eposta,kvkk_at,kvkk_surum,salon_id,sira,geldi_at,optik,acik,ham,puan,sira_no,oneri_oran,karar_oran,karar_at,karar_veren,sonuc_at,anonim_at,created_by,created_at,updated_at',
   },
   { table: 'burs_iokbs', sheet: 'İOKBS Takibi' },
@@ -257,7 +261,13 @@ export async function createFullBackup(
     const def = BACKUP_TABLES[i];
     onProgress?.(i, BACKUP_TABLES.length, def.sheet);
     try {
-      let rows = def.table === 'students' ? await fetchStudentsForBackup() : await fetchAllRows(def.table, def.columns || '*', def.apply, def.orderBy);
+      let rows =
+        def.table === 'students'
+          ? await fetchStudentsForBackup()
+          : await fetchAllRows(def.table, def.columns || '*', def.apply, def.orderBy).catch((e: any) => {
+              if (def.eskiColumns && e?.code === '42703') return fetchAllRows(def.table, def.eskiColumns, def.apply, def.orderBy); // Aşama 761
+              throw e;
+            });
       if (def.table === 'homeworks') rows = rows.filter((r) => !String(r.id || '').startsWith('__'));
       json[def.table] = rows;
       counts[def.table] = rows.length;

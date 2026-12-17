@@ -4,7 +4,7 @@
 //  Öğrenci verisi hiçbir dış hizmete gönderilmez.
 // ============================================================================
 import { supabase } from '../lib/supabase';
-import type { BursAday, BursDurum, BursIokbsSatiri, BursKurumOgrencisi, BursRapor, BursSalon, BursSinav, BursSonucSatiri, IokbsAdim } from '../lib/bursluluk/tipler';
+import type { BursAday, BursDurum, BursIokbsSatiri, BursKayitOgrenci, BursKayitSatiri, BursKurumOgrencisi, BursRapor, BursSalon, BursSinav, BursSonucSatiri, IokbsAdim, KayitDurum } from '../lib/bursluluk/tipler';
 
 const KURULU_DEGIL = "Bursluluk için veritabanı kurulu değil. Supabase SQL Editor'de sql/753_bursluluk_temel.sql (ve sonraki bursluluk SQL'lerini) çalıştırın.";
 type PgHata = { code?: string; message?: string } | null;
@@ -104,3 +104,11 @@ export const bursIokbsKaydet = (p: { id: string; adim: IokbsAdim; puan: number |
   cagir<void>('burs_iokbs_kaydet', { p }, 'Kaydedilemedi.');
 export const bursIokbsSil = (ids: string[]) => cagir<number>('burs_iokbs_sil', { p_ids: ids }, 'Silinemedi.');
 export const bursRapor = (sinav: string) => cagir<BursRapor | null>('burs_rapor', { p_sinav: sinav }, 'Rapor okunamadı.');
+
+// --- Aşama 761: kayda dönüşüm takibi (sınav kapandıktan sonra da yazılır)
+export const bursKayitListe = async (sinav: string) => ((await cagir<BursKayitSatiri[] | null>('burs_kayit_liste', { p_sinav: sinav }, 'Kayıt takibi okunamadı.')) || []);
+export const bursKayitKaydet = (ids: string[], durum: KayitDurum | null, not: string | null = null) =>
+  cagir<number>('burs_kayit_kaydet', { p_ids: ids, p_durum: durum || '', p_not: not }, 'Kayıt durumu kaydedilemedi.');
+export const bursKayitOgrenciAra = async (aday: string, q: string) =>
+  ((await cagir<BursKayitOgrenci[] | null>('burs_kayit_ogrenci_ara', { p_id: aday, p_q: q }, 'Öğrenciler aranamadı.')) || []);
+export const bursKayitEslestir = (aday: string, ogrenci: string | null) => cagir<void>('burs_kayit_eslestir', { p_id: aday, p_student: ogrenci || '' }, 'Eşleştirilemedi.');
