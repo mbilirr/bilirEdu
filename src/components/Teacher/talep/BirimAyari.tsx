@@ -8,7 +8,7 @@ import { Yukleniyor } from '../../ui/Durum';
 import { basariBildir } from '../../../lib/bildirim';
 import { SelectBox } from '../FormParts';
 import { TALEP_TURLERI, YER_LISTE, yerListesiCoz, type TalepAlici, type TalepAyar, type TalepTur } from '../../../lib/talep';
-import { talepAliciAdaylari, talepAyarOku, talepAyarYaz, talepVarsayilanOku, talepVarsayilanYaz, talepYerYaz, talepYerler } from '../../../services/talepService';
+import { talepAliciAdaylari, talepAyarOku, talepAyarYaz, talepVarsayilanAyarOku, talepVarsayilanYaz, talepYerYaz, talepYerler } from '../../../services/talepService';
 
 export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => void }> = ({ onClose, onKaydedildi }) => {
   const [a, setA] = useState<TalepAyar | null>(null);
@@ -16,6 +16,7 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
   const [mesgul, setMesgul] = useState(false);
   const [adaylar, setAdaylar] = useState<TalepAlici[]>([]); // Aşama 489: tür → varsayılan alıcı
   const [varsayilan, setVarsayilan] = useState<Partial<Record<TalepTur, string>>>({});
+  const [varsayilanOk, setVarsayilanOk] = useState(false); // Aşama 747: okunamadıysa kayıtta yazılmaz
   const [yerMetni, setYerMetni] = useState(''); // Aşama 498: her satıra bir yer
   const [yerIlk, setYerIlk] = useState('');
   useEffect(() => {
@@ -26,7 +27,13 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
     talepAliciAdaylari()
       .then((l) => !iptal && setAdaylar(l))
       .catch(() => undefined); // 489 kurulu değilse bölüm gizli kalır
-    void talepVarsayilanOku().then((m) => !iptal && setVarsayilan(m));
+    talepVarsayilanAyarOku()
+      .then((m) => {
+        if (iptal) return;
+        setVarsayilan(m);
+        setVarsayilanOk(true);
+      })
+      .catch(() => undefined); // Aşama 747: okunamazsa varsayılanlara dokunulmaz
     void talepYerler().then((l) => {
       if (iptal) return;
       setYerMetni(l.join('\n'));
@@ -42,7 +49,7 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
     setHata(null);
     try {
       await talepAyarYaz(a);
-      if (adaylar.length) await talepVarsayilanYaz(varsayilan);
+      if (adaylar.length && varsayilanOk) await talepVarsayilanYaz(varsayilan); // Aşama 747
       if (yerMetni !== yerIlk) await talepYerYaz(yerListesiCoz(yerMetni)); // Aşama 498: yalnız değiştiyse
       basariBildir('Satın alma birimi kaydedildi');
       onKaydedildi();
@@ -93,7 +100,7 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
                 <strong className="text-fg">Onaylayınca e-postayı kendiliğinden gönder.</strong> Kapalıysa her talepte "Birime gönder" düğmesine basılır.
               </span>
             </label>
-            {adaylar.length > 0 && (
+            {adaylar.length > 0 && varsayilanOk && (
               <fieldset className="border-t border-line pt-3">
                 <legend className="ui-eyebrow mb-1.5">Varsayılan alıcı (türe göre)</legend>
                 <p className="text-2xs text-muted mb-2">Öğretmen yeni talep açarken kutu bu kişiyle dolar; yine değiştirebilir.</p>

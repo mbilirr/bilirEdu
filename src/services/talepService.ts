@@ -190,6 +190,13 @@ export async function talepVarsayilanOku(): Promise<Partial<Record<TalepTur, str
   return (data || {}) as Partial<Record<TalepTur, string>>;
 }
 
+/** Aşama 747: Ayarlar penceresi için (kişinin kendisi elenmez; okunamazsa hata verir, kayıt varsayılanları silmesin) */
+export async function talepVarsayilanAyarOku(): Promise<Partial<Record<TalepTur, string>>> {
+  const { data, error } = await supabase.rpc('talep_varsayilan_ayar_oku');
+  if (error) throw hata(error, 'Varsayılan alıcılar okunamadı.');
+  return (data || {}) as Partial<Record<TalepTur, string>>;
+}
+
 export async function talepVarsayilanYaz(m: Partial<Record<TalepTur, string>>): Promise<Partial<Record<TalepTur, string>>> {
   const { data, error } = await supabase.rpc('talep_varsayilan_yaz', { p: m });
   if (error) throw hata(error, 'Varsayılan alıcılar kaydedilemedi.');
