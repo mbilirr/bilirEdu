@@ -54,6 +54,7 @@ import {
 import { anahtarSuphesi, sonucYazisi, sorulanSayi, yuzde } from '../../../lib/oyunOzet';
 import { AnahtarDuzelt } from './AnahtarDuzelt'; // Aşama 738
 import { OyunSilOnayi } from './OyunSilOnayi'; // Aşama 740
+import { CARK_PUAN_NOTU_OGRETMEN, puanSansaBagli } from '../../../lib/oyunTurleri'; // Aşama 744 (B9-01)
 import { EkSureSecici, ekSureOzeti } from './EkSureSecici'; // Aşama 739
 import { QrKod } from './QrKod';
 import type { OyunBaslangic } from './OyunHazirla';
@@ -364,6 +365,12 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
           )}
           <section>
             <Eyebrow>Sonuçlar · {denemeler!.length}</Eyebrow>
+            {/* Aşama 744 (B9-01): çarkta puan şansa da bağlı; karşılaştırma doğru sayısıyla */}
+            {puanSansaBagli(oyun.mod) && denemeler!.length > 0 && (
+              <p className="mb-2 text-xs text-muted" id="oyun-detay-cark-notu">
+                {CARK_PUAN_NOTU_OGRETMEN}
+              </p>
+            )}
             {denemeler!.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted">Henüz kimse oynamadı.</p>
             ) : (

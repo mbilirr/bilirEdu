@@ -8,7 +8,7 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { Modal } from '../../ui/kit';
 import { Button } from '../../ui/Button';
-import { kapatOnerilir, silmeYazisi, type SilmeEtkisi } from '../../../lib/oyunSilme';
+import { SILME_UYARI, kapatOnerilir, silmeYazisi, type SilmeEtkisi } from '../../../lib/oyunSilme';
 
 export const OyunSilOnayi: React.FC<{
   ad: string;
@@ -27,7 +27,7 @@ export const OyunSilOnayi: React.FC<{
       onClose={onClose}
       icon={Trash2}
       tone="danger"
-      title="Oyun silinsin mi?"
+      title="Emin misiniz? Oyun silinecek"
       layerClass="z-(--z-pencere-ust)"
       id="oyun-sil-onayi"
       footer={
@@ -46,6 +46,10 @@ export const OyunSilOnayi: React.FC<{
         </>
       }
     >
+      {/* Aşama 744: geri alınamaz uyarısı ayrı ve belirgin (30 gün geri alma sonraya bırakıldı) */}
+      <p className="mb-3 rounded-xl bg-danger-soft px-3 py-2 text-xs font-semibold text-danger-fg" id="oyun-sil-uyari" role="alert">
+        {SILME_UYARI}
+      </p>
       <p className="text-xs leading-relaxed text-fg-2" id="oyun-sil-yazi">
         {silmeYazisi(ad, etki)}
       </p>

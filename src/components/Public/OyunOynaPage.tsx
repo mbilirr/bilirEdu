@@ -4,7 +4,7 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/kit';
 import { OyunHatasi, kalanYazi, oyunCagri, type OyunBilgi, type OyunEkrani, type OyunOzet, type SinifOgrenci } from './oyun/istek';
 import { sonucYazisi } from '../../lib/oyunOzet'; // Aşama 735
-import { MOD_AD, SAVUNMA_CAN } from '../../lib/oyunTurleri'; // Aşama 740 (B2-01): tür adları tek yerden
+import { CARK_PUAN_NOTU_OGRENCI, MOD_AD, SAVUNMA_CAN, puanSansaBagli } from '../../lib/oyunTurleri'; // Aşama 740 (B2-01): tür adları tek yerden; 744 çark notu
 
 // ============================================================================
 // GİRİŞSİZ OYUN SAYFASI (Aşama 381)
@@ -161,6 +161,12 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
             {/* Aşama 735: savunmada canlar bitince kalan sorular sorulmaz; sayı sorulana göre */}
             puan · {sonucYazisi(s, bilgi.mod === 'quiz' || bilgi.mod === 'savunma' ? 'sorudan' : 'kelimeden')}
           </p>
+          {/* Aşama 744 (B9-01): çarkta puan şansa da bağlı; öğrenci puanı bilgi ölçüsü sanmasın */}
+          {puanSansaBagli(bilgi.mod) && (
+            <p className="text-xs text-muted" id="oyun-bitti-cark-notu">
+              {CARK_PUAN_NOTU_OGRENCI}
+            </p>
+          )}
           <p className="text-xs text-success-fg">
             <CheckCircle2 className="mr-1 inline w-3.5 h-3.5 align-[-0.15em]" aria-hidden />
             Sonucun öğretmenine iletildi. Her öğrenci oyunu bir kez oynar.

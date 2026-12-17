@@ -17,3 +17,9 @@ export const SAVUNMA_CAN = 3;
 export const PEKISTIRME_MODLARI: readonly OyunMod[] = ['hafiza', 'cark'];
 export const pekistirmeMi = (mod: string): boolean => (PEKISTIRME_MODLARI as readonly string[]).includes(mod);
 export const PEKISTIRME_NOTU = 'Hafıza ve Kelime çarkı sonuçları pekiştirmedir; ortalama başarıya ve kazanım başarısına katılmaz.';
+
+/** Aşama 744 (B9-01): çarkta puan şansa da bağlı (dilim değeri, İFLAS, harf sayısı; bir kelime 5.000 puanı geçebilir,
+ *  soru yarışında soru en çok 150). Puan oyun içi eğlencedir; öğrenciyi karşılaştırmak için doğru sayısına bakılır. */
+export const puanSansaBagli = (mod: string): boolean => mod === 'cark';
+export const CARK_PUAN_NOTU_OGRETMEN = 'Kelime çarkında puan şansa da bağlıdır (dilim, İFLAS). Öğrencileri karşılaştırırken puana değil bildiği kelime sayısına bakın.';
+export const CARK_PUAN_NOTU_OGRENCI = 'Çarkta puan biraz da şansa bağlı. Asıl önemli olan bildiğin kelimeler.';
