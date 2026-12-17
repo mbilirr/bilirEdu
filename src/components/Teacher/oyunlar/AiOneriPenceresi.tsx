@@ -198,7 +198,7 @@ export const AiOneriPenceresi: React.FC<{
         cevap: o.cevap,
         aciklama: o.aciklama,
       }));
-      const n = await topluEkleOyunSorulari(girdiler);
+      const n = await topluEkleOyunSorulari(girdiler, 'yapay_zeka') // Aşama 738: "kontrol bekliyor" girer;
       basariBildir(`${n} soru eklendi`);
       onSaved();
     } catch (e) {

@@ -145,12 +145,14 @@ export function quizCevapla(d, sorular, no, secim, sureSn, now) {
   const sureMs = sureSn * 1000;
   // soru hiç sunulmadan (süre sayacı başlamadan) gelen cevap geçersizdir: süre sınırı atlatılamaz
   const gecerli = !!d.servis && Number.isInteger(secim) && secim >= 0 && secim <= 3 && gecen <= sureMs + QUIZ_TOLERANS_MS;
-  const dogru = gecerli && perm[secim] === s.dogru;
+  // Aşama 738: öğretmen "herkese doğru say" dediyse (anahtar düzeltme) soru herkese doğru sayılır
+  const dogru = s.herkese === true || (gecerli && perm[secim] === s.dogru);
   const kazanilan = dogru ? QUIZ_TABAN + Math.floor(QUIZ_BONUS * Math.max(0, 1 - Math.min(gecen, sureMs) / sureMs)) : 0;
   return {
     durum: { ...d, i: d.i + 1, servis: null },
     sonuc: { dogru, dogruSik: perm.indexOf(s.dogru), aciklama: s.aciklama || '', kazanilan },
-    kayit: { soruId: s.id, kazanim: s.kazanim_kodu || null, dogru, puan: kazanilan, sureMs: Math.min(Math.max(0, Math.round(gecen)), 3600000) },
+    // Aşama 738: secilen = sorunun ASIL sırasıyla seçilen şık (-1 boş / süre doldu); anahtar düzeltmede yeniden puanlanır
+    kayit: { soruId: s.id, kazanim: s.kazanim_kodu || null, dogru, puan: kazanilan, sureMs: Math.min(Math.max(0, Math.round(gecen)), 3600000), secilen: gecerli ? perm[secim] : -1 },
   };
 }
 
@@ -192,7 +194,7 @@ export function calismaCevapla(d, sorular, no, secim) {
   return {
     durum: { ...d, i: d.i + 1, servis: null, sira: tekrarla ? [...d.sira, s.id] : d.sira, tekrar: tekrarla ? [...d.tekrar, s.id] : d.tekrar },
     sonuc: { dogru, dogruSik: perm.indexOf(s.dogru), aciklama: s.aciklama || '', kazanilan: 0, tekrarlanacak: tekrarla },
-    kayit: ilk ? { soruId: s.id, kazanim: s.kazanim_kodu || null, dogru, puan: 0, sureMs: 0 } : null,
+    kayit: ilk ? { soruId: s.id, kazanim: s.kazanim_kodu || null, dogru, puan: 0, sureMs: 0, secilen: secim === null ? -1 : perm[secim] } : null, // Aşama 738: secilen
   };
 }
 
@@ -766,7 +768,8 @@ export function oyunApi(deps) {
             p_durum: durum,
             p_puan: puan,
             p_bitti: !!bitti,
-            p_cevaplar: kayitlar.map((k) => ({ soruId: k.soruId || null, kazanim: k.kazanim || null, dogru: !!k.dogru, puan: Number(k.puan) || 0, sureMs: Number(k.sureMs) || 0 })),
+            // Aşama 738: secilen yalnız çoktan seçmelide gider (738 SQL'i yoksa işlev bu alanı yok sayar)
+            p_cevaplar: kayitlar.map((k) => ({ soruId: k.soruId || null, kazanim: k.kazanim || null, dogru: !!k.dogru, puan: Number(k.puan) || 0, sureMs: Number(k.sureMs) || 0, ...(Number.isInteger(k.secilen) ? { secilen: k.secilen } : {}) })),
           },
         });
         if (!row || typeof row !== 'object' || !row.id) throw new HttpError(409, 'Bir önceki işlem sürüyor. Birkaç saniye sonra tekrar deneyin.');
@@ -1399,6 +1402,7 @@ export function oyunApi(deps) {
       await rest(`student_notifications?source_id=eq.${encodeURIComponent(`oyun:${o.id}`)}`, { ...sv, method: 'DELETE', prefer: 'return=minimal' }).catch(() => undefined);
       return { ok: true };
     }
+    if (op === 'anahtar') return anahtarDuzelt(caller, o, body);
     if (op === 'sifirla') {
       const sid = clean(body.studentId || '').slice(0, 120);
       if (!sid) throw new HttpError(400, 'Öğrenci seçilmedi.');
@@ -1406,6 +1410,50 @@ export function oyunApi(deps) {
       return { ok: true };
     }
     throw new HttpError(400, 'Bilinmeyen işlem.');
+  }
+
+  // Aşama 738 (B5-02): anahtarı düzelt ve yeniden puanla. Oyunun sahibi / idare (oyunum: çağıranın kendi oturumuyla
+  // görebildiği oyun). Önizleme (uygula: false) hiçbir şey yazmaz. Soru kopyası + cevaplar + denemeler + öğrencinin
+  // toplam doğrusu tek veritabanı işleminde değişir (sql/738 oyun_anahtar_duzelt). İstenirse soru bankasındaki aslı da
+  // çağıranın KENDİ yetkisiyle düzeltilir (başkasının sorusunu yalnız idare düzeltir).
+  async function anahtarDuzelt(caller, o, body) {
+    if (o.mod !== 'quiz' && o.mod !== 'savunma') throw new HttpError(400, 'Anahtar düzeltme yalnız Soru yarışı ve Savunma oyunlarında yapılır.');
+    const soruId = String(body.soruId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(soruId)) throw new HttpError(400, 'Soru bulunamadı.');
+    const sik = (v) => (Number.isInteger(v) && v >= 0 && v <= 3 ? v : null);
+    const eski = sik(body.eski);
+    const yeni = sik(body.yeni);
+    if (eski === null || yeni === null) throw new HttpError(400, 'Doğru şıkkı seçin.');
+    const uygula = body.uygula === true;
+    const herkese = body.herkese === true;
+    let r;
+    try {
+      r = await rest('rpc/oyun_anahtar_duzelt', { ...sv, method: 'POST', body: { p_oyun: o.id, p_soru: soruId, p_eski: eski, p_yeni: yeni, p_herkese: herkese, p_uygula: uygula } });
+    } catch (err) {
+      if (islevYok(err)) throw new HttpError(400, 'Anahtar düzeltme için 738 numaralı SQL dosyası çalıştırılmalı.', { fatal: true });
+      const m = /\): (.+)$/.exec(String((err && err.message) || ''));
+      if (err && err.code === 'PT409') throw new HttpError(409, 'Bu sorunun anahtarı bu arada değişti. Sayfayı yenileyip yeniden bakın.');
+      if (err && (err.code === '22023' || err.code === 'P0002') && m) throw new HttpError(400, m[1]);
+      throw err;
+    }
+    if (!r || typeof r !== 'object') throw new HttpError(500, 'Anahtar düzeltilemedi.');
+    let banka = null;
+    if (uygula && body.banka === true && yeni !== eski) banka = await bankaDuzelt(caller, o, soruId, eski, yeni);
+    return { ok: true, sonuc: r, banka };
+  }
+  /** Soru bankasındaki asıl soru: yalnız oyundaki kopyayla aynıysa (şıklar ve eski anahtar) düzeltilir */
+  async function bankaDuzelt(caller, o, soruId, eski, yeni) {
+    try {
+      const b = ((await rest(`oyun_sorulari?select=id,tur,sinif,ders,konu,kazanim_kodu,zorluk,metin,siklar,dogru,cevap,aciklama,gorsel_id&id=eq.${soruId}`, { token: caller.token })) || [])[0];
+      if (!b) return 'yok';
+      const tam = await oyunYukle(o.id);
+      const kopya = ((tam && tam.sorular) || []).find((x) => x && x.id === soruId);
+      if (b.tur !== 'coktan' || b.dogru !== eski || !kopya || JSON.stringify(b.siklar) !== JSON.stringify(kopya.siklar)) return 'farkli';
+      await rest('rpc/oyun_soru_kaydet', { token: caller.token, method: 'POST', body: { p: { ...b, dogru: yeni } } });
+      return 'duzeltildi';
+    } catch {
+      return 'yetki';
+    }
   }
 
   return { play, ogretmen, ogrenci };

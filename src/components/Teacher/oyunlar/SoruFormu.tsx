@@ -17,6 +17,7 @@ import {
   SIK_HARF,
   ZORLUKLAR,
   kaydetOyunSoru,
+  kontrolEtOyunSorulari,
   okuOyunGorsel,
   soruHatasi,
   yukleOyunGorsel,
@@ -194,6 +195,8 @@ export const SoruFormu: React.FC<Props> = ({ soru, baslangic, gorselBaslangic, o
         setYeniGorsel(null);
       }
       await kaydetOyunSoru(g);
+      // Aşama 738 (B4-01): yapay zekâ sorusunu açıp kaydeden öğretmen cevap anahtarını görmüştür → "kontrol bekliyor" kalkar
+      if (soru?.kontrolBekliyor) await kontrolEtOyunSorulari([soru.id]).catch(() => 0);
       basariBildir(soru ? 'Soru güncellendi' : 'Soru eklendi');
       if (devam && onEklendi) {
         // ders, sınıf, zorluk, kazanım ve konu kalır; yalnız soru alanları temizlenir

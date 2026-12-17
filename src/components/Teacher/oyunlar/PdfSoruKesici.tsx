@@ -378,7 +378,7 @@ export const PdfSoruKesici: React.FC<{
           });
         }
         setDurum('Sorular kaydediliyor…');
-        toplam += await topluEkleOyunSorulari(girdiler);
+        toplam += await topluEkleOyunSorulari(girdiler, 'elle') // Aşama 738: kitaptan kesilen soru (anahtar kitaptan);
         const bitenler = new Set(parca.map((t) => t.id));
         setTaslaklar((l) => l.filter((t) => !bitenler.has(t.id)));
         setEklenmis((m) => {

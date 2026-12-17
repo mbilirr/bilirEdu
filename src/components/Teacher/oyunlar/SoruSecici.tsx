@@ -84,6 +84,8 @@ export const SoruSecici: React.FC<{
                         {s.sinif ? ` · ${s.sinif}. sınıf` : ''}
                         {s.kazanimKodu ? ` · ${s.kazanimKodu}` : ''}
                         {s.gorselId ? ' · Görselli' : ''}
+                        {/* Aşama 738 (B4-01) */}
+                        {s.kontrolBekliyor && <span className="ml-1.5 rounded bg-warning-soft px-1 text-warning-fg">Kontrol bekliyor</span>}
                       </span>
                       <span className="block break-words text-fg">{s.metin}</span>
                       {s.tur === 'kelime' && <span className="block text-xs text-muted">Cevap: {s.cevap}</span>}

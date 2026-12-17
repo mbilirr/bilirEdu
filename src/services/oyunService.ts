@@ -26,6 +26,8 @@ export interface OyunSoru {
   cevap: string;
   aciklama: string;
   kaynak: 'elle' | 'yapay_zeka';
+  /** Aşama 738 (B4-01): yapay zekâ sorusunun cevap anahtarını öğretmen henüz kontrol etmedi */
+  kontrolBekliyor: boolean;
   /** Aşama 393: PDF'den kesilen soru resmi (oyun_gorselleri); yoksa null */
   gorselId: string | null;
   createdAt: string;
@@ -87,11 +89,14 @@ const soruCevir = (r: any): OyunSoru => ({
   cevap: String(r.cevap || ''),
   aciklama: String(r.aciklama || ''),
   kaynak: r.kaynak === 'yapay_zeka' ? 'yapay_zeka' : 'elle',
+  kontrolBekliyor: r.kontrol_bekliyor === true,
   gorselId: r.gorsel_id ? String(r.gorsel_id) : null,
   createdAt: String(r.created_at || ''),
   updatedAt: String(r.updated_at || ''),
 });
 
+/** Aşama 738: soruyu nereden geldiği (toplu eklemede sunucu bunu yazar; önceden hepsi "yapay zekâ" yazılıyordu) */
+export type OyunSoruKaynak = 'elle' | 'yapay_zeka';
 const satirYap = (g: OyunSoruGirdi) => ({
   id: g.id || null,
   tur: g.tur,
@@ -109,15 +114,25 @@ const satirYap = (g: OyunSoruGirdi) => ({
 });
 
 /** Kurumun bütün soruları (RLS kendi kurumunu ve bölümün açık olmasını denetler); en yeni üstte */
+const SORU_ALANLARI = 'id,olusturan,olusturan_ad,tur,sinif,ders,konu,kazanim_kodu,zorluk,metin,siklar,dogru,cevap,aciklama,kaynak,gorsel_id,created_at,updated_at';
+// Aşama 738: kontrol_bekliyor sütunu sql/738 ile gelir; kurulmamışsa (42703) sütunsuz okunur, bir kez denenir
+let kontrolSutunuYok = false;
+const sutunYok = (e: { code?: string; message?: string } | null) => !!e && (e.code === '42703' || /kontrol_bekliyor/.test(e.message || ''));
 export async function listOyunSorulari(): Promise<OyunSoru[]> {
   const out: OyunSoru[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data, error } = await supabase
-      .from('oyun_sorulari')
-      .select('id,olusturan,olusturan_ad,tur,sinif,ders,konu,kazanim_kodu,zorluk,metin,siklar,dogru,cevap,aciklama,kaynak,gorsel_id,created_at,updated_at')
-      .order('created_at', { ascending: false })
-      .order('id')
-      .range(from, from + 999);
+    const oku = () =>
+      supabase
+        .from('oyun_sorulari')
+        .select(kontrolSutunuYok ? SORU_ALANLARI : `${SORU_ALANLARI},kontrol_bekliyor`)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, from + 999);
+    let { data, error } = await oku();
+    if (error && !kontrolSutunuYok && sutunYok(error)) {
+      kontrolSutunuYok = true;
+      ({ data, error } = await oku());
+    }
     if (error) throw hata(error);
     for (const r of data || []) out.push(soruCevir(r));
     if (!data || data.length < 1000) break;
@@ -132,10 +147,11 @@ export async function kaydetOyunSoru(g: OyunSoruGirdi): Promise<string> {
   return String(data);
 }
 
-/** Yapay zekâ önerilerinden seçilenleri tek işlemde ekler (biri hatalıysa hiçbiri yazılmaz) */
-export async function topluEkleOyunSorulari(liste: OyunSoruGirdi[]): Promise<number> {
+/** Birden çok soruyu tek işlemde ekler (biri hatalıysa hiçbiri yazılmaz). Aşama 738: kaynak açıkça verilir —
+ *  yalnız yapay zekâ önerileri 'yapay_zeka' (ve "kontrol bekliyor") olur; Excel, PDF ve toplu yapıştır 'elle'. */
+export async function topluEkleOyunSorulari(liste: OyunSoruGirdi[], kaynak: OyunSoruKaynak): Promise<number> {
   if (!liste.length) return 0;
-  const { data, error } = await supabase.rpc('oyun_soru_toplu_ekle', { p_satirlar: liste.slice(0, TOPLU_EN_COK).map(satirYap) });
+  const { data, error } = await supabase.rpc('oyun_soru_toplu_ekle', { p_satirlar: liste.slice(0, TOPLU_EN_COK).map((g) => ({ ...satirYap(g), kaynak })) });
   if (error) throw hata(error);
   return Number(data) || 0;
 }
@@ -167,3 +183,15 @@ export function okuOyunGorsel(id: string): Promise<string | null> {
 }
 
 export { kelimeHatasi, soruHatasi } from '../lib/oyunSoruKurali';
+
+/** Aşama 738 (B4-01): öğretmen yapay zekâ sorularının cevap anahtarını kontrol etti ("kontrol bekliyor" kalkar).
+ *  Yalnız kendi sorusu (idare hepsi). 738 SQL'i kurulu değilse sessizce 0 döner (işaret zaten yoktur). */
+export async function kontrolEtOyunSorulari(ids: string[]): Promise<number> {
+  if (!ids.length) return 0;
+  const { data, error } = await supabase.rpc('oyun_soru_kontrol_et', { p_ids: ids });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return 0;
+    throw hata(error);
+  }
+  return Number(data) || 0;
+}

@@ -189,7 +189,14 @@ export async function oyunSoruMetinleri(oyunId: string): Promise<SoruMetni[]> {
   const { data, error } = await supabase.from('oyun_oyunlari').select('sorular').eq('id', oyunId).maybeSingle();
   if (error) throw hata(error);
   const l = Array.isArray((data as any)?.sorular) ? ((data as any).sorular as any[]) : [];
-  return l.map((x, i) => ({ id: String(x?.id || ''), no: i + 1, metin: String(x?.metin || (x?.cevap ? `${String(x.cevap).length} harfli kelime` : '')), kazanim: x?.kazanim_kodu ? String(x.kazanim_kodu) : null }));
+  return l.map((x, i) => ({
+    id: String(x?.id || ''),
+    no: i + 1,
+    metin: String(x?.metin || (x?.cevap ? `${String(x.cevap).length} harfli kelime` : '')),
+    kazanim: x?.kazanim_kodu ? String(x.kazanim_kodu) : null,
+    // Aşama 738: anahtar düzeltme penceresi (yalnız çoktan seçmeli)
+    ...(Array.isArray(x?.siklar) && x.siklar.length === 4 ? { siklar: (x.siklar as unknown[]).map((y) => String(y ?? '')), dogru: Number.isInteger(x?.dogru) ? Number(x.dogru) : null, herkese: x?.herkese === true } : {}),
+  }));
 }
 
 /** Aşama 642: verilen oyunların katılım satırları (öğrenci adı okunmaz; yalnız sayım için). 100'erli parçalarla, sayfalı. */
@@ -248,6 +255,48 @@ export const acOyun = (oyunId: string) => sunucu('ac', { oyunId }).then(() => un
 export const uzatOyun = (oyunId: string, gun: number) => sunucu('uzat', { oyunId, gun }).then((r) => String(r.bitis));
 export const silOyun = (oyunId: string) => sunucu('sil', { oyunId }).then(() => undefined);
 export const sifirlaDeneme = (oyunId: string, studentId: string) => sunucu('sifirla', { oyunId, studentId }).then(() => undefined);
+
+// Aşama 738 (B5-02): anahtarı düzelt ve yeniden puanla. uygula: false → yalnız önizleme (hiçbir şey yazılmaz).
+export interface AnahtarIstek {
+  oyunId: string;
+  soruId: string;
+  /** şu anki anahtar (0-3); bu arada değiştiyse sunucu reddeder */
+  eski: number;
+  yeni: number;
+  herkese: boolean;
+  uygula: boolean;
+  /** soru bankasındaki aslını da düzelt */
+  banka?: boolean;
+}
+export interface AnahtarSonucu {
+  cevap: number;
+  yanlistanDogruya: number;
+  dogrudanYanlisa: number;
+  /** 738 öncesi cevaplarda seçilen şık bilinmez; yanlış kalır */
+  bilinmeyen: number;
+  /** sonucu değişen öğrenci */
+  ogrenci: number;
+  dagilim: { A: number; B: number; C: number; D: number; bos: number; eski: number };
+  uygulandi: boolean;
+  /** banka: duzeltildi | farkli (bankadaki soru değişmiş) | yok | yetki (düzeltme yetkisi yok) */
+  banka: 'duzeltildi' | 'farkli' | 'yok' | 'yetki' | null;
+}
+const sayi = (v: unknown) => Number(v) || 0;
+export async function anahtarDuzelt(g: AnahtarIstek): Promise<AnahtarSonucu> {
+  const r = await sunucu('anahtar', { ...g });
+  const s = r.sonuc || {};
+  const d = s.dagilim || {};
+  return {
+    cevap: sayi(s.cevap),
+    yanlistanDogruya: sayi(s.yanlistanDogruya),
+    dogrudanYanlisa: sayi(s.dogrudanYanlisa),
+    bilinmeyen: sayi(s.bilinmeyen),
+    ogrenci: sayi(s.ogrenci),
+    dagilim: { A: sayi(d.A), B: sayi(d.B), C: sayi(d.C), D: sayi(d.D), bos: sayi(d.bos), eski: sayi(d.eski) },
+    uygulandi: s.uygulandi === true,
+    banka: r.banka === 'duzeltildi' || r.banka === 'farkli' || r.banka === 'yok' || r.banka === 'yetki' ? r.banka : null,
+  };
+}
 
 // Aşama 397: öğretmenin sınıfı — son 7 günde kim ne kadar oynadı (bütün oyunlar) ve sınıfın zorlandığı konular
 export interface SinifGelisimi {

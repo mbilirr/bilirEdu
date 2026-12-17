@@ -75,7 +75,8 @@ export const TopluYapistir: React.FC<{
     setKaydediyor(true);
     try {
       const n = await topluEkleOyunSorulari(
-        satirlar.map((s) => ({ tur: 'coktan' as const, sinif, ders, konu: '', kazanimKodu: null, zorluk, metin: s.metin, siklar: s.siklar, dogru: s.dogru, cevap: '', aciklama: s.aciklama }))
+        satirlar.map((s) => ({ tur: 'coktan' as const, sinif, ders, konu: '', kazanimKodu: null, zorluk, metin: s.metin, siklar: s.siklar, dogru: s.dogru, cevap: '', aciklama: s.aciklama })),
+        'elle' // Aşama 738: öğretmenin yapıştırdığı metin; anahtarı öğretmen gördü ve seçti
       );
       basariBildir(`${n} soru eklendi`);
       onSaved();

@@ -9,9 +9,10 @@
 // Aşama 389: üçüncü sekme Turnuvalar (birkaç oyunun toplam puanıyla sıralama).
 // Aşama 394: tek "Soru ekle" girişi (elle, PDF'den kes, metin yapıştır, yapay zekâ, ders notu); 395: Excel ile yükle.
 // Aşama 393: "PDF'den soru" (sayfada soruyu kesip görselli soru ekleme); görselli sorularda "Görselli" etiketi.
+// Aşama 738 (B4-01): yapay zekâ sorusu "Kontrol bekliyor" etiketiyle girer; "Kontrol ettim" ile kalkar (süzgeç de var).
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { Edit3, Gamepad2, Image as ImageIcon, Plus, Presentation, Search, Sparkles, Trash2, Trophy } from 'lucide-react';
+import { CheckCheck, Edit3, Gamepad2, Image as ImageIcon, Plus, Presentation, Search, Sparkles, Trash2, Trophy } from 'lucide-react';
 import { lazyNamed, useEverTrue } from '../../../lib/lazyLoad';
 import { useHistoryState } from '../../../lib/useHistoryState';
 import { oyunAraAl } from '../../../lib/haftamGecis'; // Aşama 483
@@ -22,7 +23,7 @@ import { SelectBox } from '../FormParts';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
-import { SIK_HARF, TUR_AD, ZORLUK_AD, listOyunSorulari, silOyunSorulari, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
+import { SIK_HARF, TUR_AD, ZORLUK_AD, kontrolEtOyunSorulari, listOyunSorulari, silOyunSorulari, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
 import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { OYUN_SINIFLARI, tarihYaz } from './ortak';
 
@@ -51,6 +52,7 @@ export const OyunlarSayfasi: React.FC = () => {
   const [fSinif, setFSinif] = useState('');
   const [fTur, setFTur] = useState<TurSuzgec>('');
   const [fBenim, setFBenim] = useState(false);
+  const [fKontrol, setFKontrol] = useState(false); // Aşama 738: yalnız kontrol bekleyenler
   const [ara, setAra] = useState('');
   const [adet, setAdet] = useState(SAYFA);
   const [sekme, setSekme] = useHistoryState<'oyunlarim' | 'ogrenciler' | 'turnuva' | 'banka'>('oyun.sekme', 'oyunlarim'); // Aşama 448: sol menüden seçilir
@@ -104,15 +106,28 @@ export const OyunlarSayfasi: React.FC = () => {
       if (fSinif && String(s.sinif ?? '') !== fSinif) return false;
       if (fTur && s.tur !== fTur) return false;
       if (fBenim && s.olusturan !== benimId) return false;
+      if (fKontrol && !s.kontrolBekliyor) return false;
       if (q && !norm(`${s.metin} ${s.cevap} ${s.konu} ${s.kazanimKodu || ''} ${s.siklar.join(' ')}`).includes(q)) return false;
       return true;
     });
-  }, [liste, fDers, fSinif, fTur, fBenim, ara, benimId]);
+  }, [liste, fDers, fSinif, fTur, fBenim, fKontrol, ara, benimId]);
 
   // süzgeç değişince liste başa döner
-  useEffect(() => setAdet(SAYFA), [fDers, fSinif, fTur, fBenim, ara]);
+  useEffect(() => setAdet(SAYFA), [fDers, fSinif, fTur, fBenim, fKontrol, ara]);
 
   const duzenleyebilir = (s: OyunSoru) => hepsiniYonet || (!!benimId && s.olusturan === benimId);
+
+  // Aşama 738 (B4-01): öğretmen yapay zekâ sorusunun cevap anahtarını kontrol etti
+  const kontrolBekleyen = (liste || []).filter((s) => s.kontrolBekliyor).length;
+  const kontrolEt = async (s: OyunSoru) => {
+    try {
+      await kontrolEtOyunSorulari([s.id]);
+      setListe((l) => (l ? l.map((x) => (x.id === s.id ? { ...x, kontrolBekliyor: false } : x)) : l));
+      basariBildir('Soru kontrol edildi');
+    } catch (e) {
+      hataBildir('İşaretlenemedi', e instanceof Error ? e.message : undefined);
+    }
+  };
 
   const sil = async (s: OyunSoru) => {
     const onay = await appConfirm({ title: 'Soru silinsin mi?', message: `"${s.metin.length > 90 ? `${s.metin.slice(0, 90)}…` : s.metin}" soru bankasından kalıcı olarak silinir.` });
@@ -197,10 +212,18 @@ export const OyunlarSayfasi: React.FC = () => {
           title="Soru bankası"
           description={`${liste.length} soru · ${coktan} çoktan seçmeli · ${kelime} kelime`}
           actions={
-            <label className={cx('ui-secim', fBenim && 'is-on')}>
-              <input type="checkbox" className="sr-only" checked={fBenim} onChange={(e) => setFBenim(e.target.checked)} />
-              Yalnız benimkiler
-            </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(kontrolBekleyen > 0 || fKontrol) && (
+                <label className={cx('ui-secim', fKontrol && 'is-on')} title="Cevap anahtarı henüz kontrol edilmemiş yapay zekâ soruları">
+                  <input type="checkbox" className="sr-only" checked={fKontrol} onChange={(e) => setFKontrol(e.target.checked)} />
+                  Kontrol bekleyen · {kontrolBekleyen}
+                </label>
+              )}
+              <label className={cx('ui-secim', fBenim && 'is-on')}>
+                <input type="checkbox" className="sr-only" checked={fBenim} onChange={(e) => setFBenim(e.target.checked)} />
+                Yalnız benimkiler
+              </label>
+            </div>
           }
         >
           {liste.length === 0 ? (
@@ -281,6 +304,11 @@ export const OyunlarSayfasi: React.FC = () => {
                                 Yapay zekâ
                               </span>
                             )}
+                            {s.kontrolBekliyor && (
+                              <span className="rounded-lg bg-warning-soft px-1.5 py-0.5 text-warning-fg" title="Cevap anahtarını kontrol edip “Kontrol ettim” deyin">
+                                Kontrol bekliyor
+                              </span>
+                            )}
                           </p>
                           <p className="text-sm text-fg leading-snug">{s.metin}</p>
                           {s.tur === 'coktan' ? (
@@ -303,6 +331,11 @@ export const OyunlarSayfasi: React.FC = () => {
                         </div>
                         {duzenleyebilir(s) && (
                           <div className="flex shrink-0 items-center gap-1.5">
+                            {s.kontrolBekliyor && (
+                              <Button variant="secondary" size="sm" ikon aria-label="Cevap anahtarını kontrol ettim" title="Kontrol ettim (cevap anahtarı doğru)" onClick={() => void kontrolEt(s)}>
+                                <CheckCheck className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
                             <Button variant="secondary" size="sm" ikon aria-label="Soruyu düzenle" title="Düzenle" onClick={() => setForm(s)}>
                               <Edit3 className="w-3.5 h-3.5" />
                             </Button>

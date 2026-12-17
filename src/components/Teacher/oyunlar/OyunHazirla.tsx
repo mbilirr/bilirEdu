@@ -10,7 +10,8 @@ import { Modal, Segmented, cx } from '../../ui/kit';
 import { Button } from '../../ui/Button';
 import { FieldLabel, SelectBox } from '../FormParts';
 import { dataService } from '../../../services/dataService';
-import { listOyunSorulari, type OyunSoru } from '../../../services/oyunService';
+import { kontrolEtOyunSorulari, listOyunSorulari, type OyunSoru } from '../../../services/oyunService';
+import { appConfirm } from '../../../lib/appDialog';
 import { SoruSecici } from './SoruSecici';
 import { GUN_SECENEKLERI, MOD_AD, MOD_LIM, MOD_TUR, SORU_SN, olusturOyun, type OyunKapsam, type OyunMod } from '../../../services/oyunOturumService';
 
@@ -94,8 +95,23 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
       setHata(ad.trim().length < 2 ? 'Oyuna bir ad verin.' : !classId ? 'Sınıf seçin.' : tekrarVar ? `${MOD_AD[mod]} oyununda aynı cevap iki kez kullanılamaz.` : `Bu oyun için ${lim.en_az} ile ${lim.en_cok} arasında soru seçin.`);
       return;
     }
+    // Aşama 738 (B4-01): cevap anahtarı kontrol edilmemiş yapay zekâ sorusu varsa tek tıkla onay
+    const bekleyen = secili.filter((id) => bank?.find((s) => s.id === id)?.kontrolBekliyor);
+    if (bekleyen.length) {
+      const onay = await appConfirm({
+        title: 'Cevap anahtarlarını kontrol ettiniz mi?',
+        message: `Seçtiğiniz ${bekleyen.length} yapay zekâ sorusunun cevap anahtarı henüz kontrol edilmedi. Yanlış anahtar öğrenciyi yanlış puanlar. Soru listesinde doğru şıkları gözden geçirdiyseniz devam edin.`,
+        confirmText: 'Kontrol ettim, hazırla',
+        danger: false,
+      });
+      if (!onay) return;
+    }
     setKaydediyor(true);
     try {
+      if (bekleyen.length) {
+        await kontrolEtOyunSorulari(bekleyen).catch(() => 0);
+        setBank((l) => (l ? l.map((s) => (bekleyen.includes(s.id) ? { ...s, kontrolBekliyor: false } : s)) : l));
+      }
       const r = await olusturOyun({ mod, kapsam, ad: ad.trim(), classId, soruIds: secili, sureSn, gun, bildir });
       onCreated(r.id);
     } catch (e) {

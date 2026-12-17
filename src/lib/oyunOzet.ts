@@ -30,7 +30,17 @@ export interface SoruMetni {
   no: number;
   metin: string;
   kazanim: string | null;
+  /** Aşama 738: anahtar düzeltme penceresi için (yalnız çoktan seçmeli; öğretmen / idare okur) */
+  siklar?: string[];
+  dogru?: number | null;
+  /** Aşama 738: öğretmen "herkese doğru say" dedi */
+  herkese?: boolean;
 }
+
+/** Aşama 738 (Ö4-2): bu kadar cevaptan sonra doğru oranı ANAHTAR_SUPHE_ORAN'ın altındaki soruda "anahtarı kontrol edin" */
+export const ANAHTAR_SUPHE_EN_AZ = 5;
+export const ANAHTAR_SUPHE_ORAN = 20;
+export const anahtarSuphesi = (s: OranSatiri): boolean => s.toplam >= ANAHTAR_SUPHE_EN_AZ && (yuzde(s.dogru, s.toplam) ?? 100) < ANAHTAR_SUPHE_ORAN;
 export interface KatilimSatiri {
   oyunId: string;
   studentId: string;

@@ -8,9 +8,11 @@
 //   • Kazanımlar: önceki "Kazanım başarısı" + "Zayıf kazanımlardan oyun hazırla" aynen.
 //   • Yönet (Kapat / Yeniden aç, Süreyi uzat, Sil) panelin altında sabit.
 //   Cevaplar tablosu tek okumayla (listCevapOzeti) gelir; sonuç değişince Öğrenciler, Sorular ve Kazanımlar tazelenir.
+// Aşama 738: Sorular bölümünde "Anahtarı düzelt" (Soru yarışı, Savunma; AnahtarDuzelt.tsx) ve çok az doğru yapılan
+//   soruda (en az 5 cevap, %20'nin altı) "anahtarı kontrol edin" uyarısı.
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, Link2, Lock, LockOpen, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, KeyRound, Link2, Lock, LockOpen, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { Modal, Segmented, cx } from '../../ui/kit';
 import { Button } from '../../ui/Button';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
@@ -41,7 +43,8 @@ import {
   type OyunKaydi,
   type SoruMetni,
 } from '../../../services/oyunOturumService';
-import { sonucYazisi, sorulanSayi, yuzde } from '../../../lib/oyunOzet';
+import { anahtarSuphesi, sonucYazisi, sorulanSayi, yuzde } from '../../../lib/oyunOzet';
+import { AnahtarDuzelt } from './AnahtarDuzelt'; // Aşama 738
 import { QrKod } from './QrKod';
 import type { OyunBaslangic } from './OyunHazirla';
 import { panoyaKopyala } from './kopya';
@@ -76,6 +79,7 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   const [mesgul, setMesgul] = useState(false);
   const [gun, setGun] = useState(7);
   const [arama, setArama] = useState('');
+  const [duzelt, setDuzelt] = useState<SoruMetni | null>(null); // Aşama 738: anahtarı düzeltilecek soru
 
   const durum = oyunDurumu(oyun);
 
@@ -185,6 +189,14 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   const gorunenKisiler = kisiler.filter((k) => !arama.trim() || k.ad.toLocaleLowerCase('tr-TR').includes(arama.trim().toLocaleLowerCase('tr-TR')));
   const metinOf = useMemo(() => new Map(metinler.map((m) => [m.id, m])), [metinler]);
   const yuklendi = !!baglanti && !!denemeler && !!cevap;
+  // Aşama 738: anahtar düzeltme yalnız çoktan seçmeli öğretmen oyunlarında (Soru yarışı, Savunma)
+  const anahtarDuzeltilir = oyun.mod === 'quiz' || oyun.mod === 'savunma';
+  const anahtarDuzeltildi = async () => {
+    onChanged();
+    const m = await oyunSoruMetinleri(oyun.id).catch(() => null);
+    if (m) setMetinler(m);
+    await yukle();
+  };
 
   const ust = (
     <div className="space-y-3 border-b border-line px-5 pb-3 pt-3">
@@ -307,6 +319,9 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
                 {cevap!.sorular.map((s) => {
                   const m = metinOf.get(s.soruId);
                   const o = yuzde(s.dogru, s.toplam) ?? 0;
+                  const duzeltilir = anahtarDuzeltilir && !!m?.siklar;
+                  // Aşama 738 (Ö4-2): çok az doğru yapılan soruda anahtar yanlış girilmiş olabilir
+                  const suphe = duzeltilir && !m?.herkese && anahtarSuphesi(s);
                   return (
                     <li key={s.soruId} className="space-y-1.5 py-2.5">
                       <div className="flex items-start justify-between gap-3 text-xs">
@@ -318,7 +333,20 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
                       <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
                         <div className={cx('h-full rounded-full', cubukRenk(o))} style={{ width: `${o}%` }} />
                       </div>
-                      <p className="text-2xs text-muted">{[`${s.toplam} cevap`, m?.kazanim || ''].filter(Boolean).join(' · ')}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <p className="text-2xs text-muted">{[`${s.toplam} cevap`, m?.kazanim || '', m?.herkese ? 'herkese doğru sayıldı' : ''].filter(Boolean).join(' · ')}</p>
+                        {duzeltilir && (
+                          <Button variant={suphe ? 'warning' : 'ghost'} size="sm" leftIcon={<KeyRound className="w-3.5 h-3.5" />} onClick={() => setDuzelt(m!)} disabled={mesgul}>
+                            Anahtarı düzelt
+                          </Button>
+                        )}
+                      </div>
+                      {suphe && (
+                        <p className="flex items-start gap-1.5 rounded-lg bg-warning-soft px-2.5 py-1.5 text-2xs text-warning-fg">
+                          <AlertTriangle className="mt-px w-3.5 h-3.5 shrink-0" aria-hidden />
+                          Çok az doğru yapılmış. Cevap anahtarı yanlış girilmiş olabilir; kontrol edin.
+                        </p>
+                      )}
                     </li>
                   );
                 })}
@@ -407,6 +435,7 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
           )}
         </div>
       )}
+      {duzelt && <AnahtarDuzelt oyunId={oyun.id} savunma={oyun.mod === 'savunma'} soru={duzelt} onClose={() => setDuzelt(null)} onDuzeltildi={() => void anahtarDuzeltildi()} />}
     </Modal>
   );
 };

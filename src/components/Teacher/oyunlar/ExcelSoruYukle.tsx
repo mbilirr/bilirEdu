@@ -61,7 +61,7 @@ export const ExcelSoruYukle: React.FC<{
     try {
       for (let i = 0; i < sonuc.gecerli.length; i += TOPLU_EN_COK) {
         setDurum(`Ekleniyor… ${eklenen} / ${sonuc.gecerli.length}`);
-        eklenen += await topluEkleOyunSorulari(sonuc.gecerli.slice(i, i + TOPLU_EN_COK));
+        eklenen += await topluEkleOyunSorulari(sonuc.gecerli.slice(i, i + TOPLU_EN_COK), 'elle') // Aşama 738: Excel öğretmenin kendi sorusu;
       }
       basariBildir(`${eklenen} soru eklendi`);
       onSaved();
