@@ -363,10 +363,13 @@ export async function anahtarDuzelt(g: AnahtarIstek): Promise<AnahtarSonucu> {
 // Aşama 397: öğretmenin sınıfı — son 7 günde kim ne kadar oynadı (bütün oyunlar) ve sınıfın zorlandığı konular
 export interface SinifGelisimi {
   sinif: { id: string; ad: string };
-  ogrenciler: Array<{ id: string; ad: string; soru: number; dogru: number; seri: number; rozet: number }>;
+  /** Aşama 742 (K3): olcum / olcumDogru = pekiştirme (hafıza, çark) hariç; sql/742 kurulu değilse yok */
+  ogrenciler: Array<{ id: string; ad: string; soru: number; dogru: number; olcum?: number; olcumDogru?: number; seri: number; rozet: number }>;
   zayif: Array<{ ders: string; konu: string; dogru: number; toplam: number }>;
+  /** Aşama 742: oranlar ve zorlanılan konular pekiştirme hariç hesaplandı (sql/742 kurulu) */
+  pekistirmeAyri: boolean;
 }
 export async function sinifGelisimi(classId: string): Promise<SinifGelisimi> {
   const r = await sunucu('sinif-gelisim', { classId });
-  return { sinif: r.sinif, ogrenciler: Array.isArray(r.ogrenciler) ? r.ogrenciler : [], zayif: Array.isArray(r.zayif) ? r.zayif : [] };
+  return { sinif: r.sinif, ogrenciler: Array.isArray(r.ogrenciler) ? r.ogrenciler : [], zayif: Array.isArray(r.zayif) ? r.zayif : [], pekistirmeAyri: r.pekistirmeAyri === true };
 }

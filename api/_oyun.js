@@ -1461,9 +1461,18 @@ export function oyunApi(deps) {
       }
       const ad = new Map(ogr.map((x) => [String(x.id), clean(x.name || '')]));
       const ogrenciler = ((r && r.ogrenciler) || [])
-        .map((x) => ({ id: String(x.id), ad: ad.get(String(x.id)) || '', soru: Number(x.soru) || 0, dogru: Number(x.dogru) || 0, seri: Number(x.seri) || 0, rozet: Number(x.rozet) || 0 }))
+        .map((x) => ({
+          id: String(x.id),
+          ad: ad.get(String(x.id)) || '',
+          soru: Number(x.soru) || 0,
+          dogru: Number(x.dogru) || 0,
+          // Aşama 742 (K3): pekiştirme (hafıza, çark) hariç cevap / doğru; sql/742 kurulu değilse alan gelmez
+          ...(x.olcum !== undefined ? { olcum: Number(x.olcum) || 0, olcumDogru: Number(x.olcumDogru) || 0 } : {}),
+          seri: Number(x.seri) || 0,
+          rozet: Number(x.rozet) || 0,
+        }))
         .sort((a, b) => b.soru - a.soru || a.ad.localeCompare(b.ad, 'tr'));
-      return { ok: true, sinif: { id: String(sinif.id), ad: sinif.name || '' }, ogrenciler, zayif: (r && r.zayif) || [] };
+      return { ok: true, sinif: { id: String(sinif.id), ad: sinif.name || '' }, ogrenciler, zayif: (r && r.zayif) || [], pekistirmeAyri: !!(r && r.pekistirmeAyri) };
     }
     const o = await oyunum(caller, body.oyunId);
     if (op === 'baglantilar') {

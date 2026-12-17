@@ -298,3 +298,10 @@ export function kalanGun(bitis: string, simdi = new Date()): string {
   const gun = Math.floor(ms / 86400000);
   return gun < 1 ? 'bugün kapanıyor' : `${gun} gün kaldı`;
 }
+
+/** Aşama 742 (K3): öğrencinin doğru oranı — sql/742 kuruluysa pekiştirme hariç; ölçen oyun oynamadıysa null */
+export const ogrenciOrani = (o: { soru: number; dogru: number; olcum?: number; olcumDogru?: number }): number | null => {
+  const payda = o.olcum ?? o.soru;
+  const pay = o.olcum !== undefined ? (o.olcumDogru ?? 0) : o.dogru;
+  return payda > 0 ? Math.round((pay / payda) * 100) : null;
+};

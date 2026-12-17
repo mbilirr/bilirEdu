@@ -12,6 +12,7 @@ import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { SelectBox } from '../FormParts';
 import { dataService } from '../../../services/dataService';
 import { sinifGelisimi, type SinifGelisimi } from '../../../services/oyunOturumService';
+import { ogrenciOrani } from '../../../lib/oyunOzet'; // Aşama 742
 import type { OyunBaslangic } from './OyunHazirla';
 
 const OyunHazirla = lazyNamed<React.ComponentProps<typeof import('./OyunHazirla').OyunHazirla>>(() => import('./OyunHazirla'), 'OyunHazirla');
@@ -94,15 +95,18 @@ export const OgrencilerPaneli: React.FC<{ onOyunHazir: () => void }> = ({ onOyun
                   </thead>
                   <tbody className="divide-y divide-line">
                     {veri.ogrenciler.map((o) => {
-                      const y = yuzde(o.dogru, o.soru);
+                      const y = ogrenciOrani(o); // Aşama 742: pekiştirme hariç (yalnız pekiştirme oynadıysa —)
                       return (
                         <tr key={o.id} className={cx(!o.soru && 'text-subtle')}>
                           <td className="max-w-0 truncate py-2 pr-2 font-medium text-fg" title={o.ad}>
                             {kisaAd(o.ad)}
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums">{o.soru || '—'}</td>
-                          <td className={cx('px-2 py-2 text-right font-semibold tabular-nums', !o.soru ? '' : y < 50 ? 'text-warning-fg' : y >= 80 ? 'text-success-fg' : 'text-fg')}>
-                            {o.soru ? `%${y}` : '—'}
+                          <td
+                            className={cx('px-2 py-2 text-right font-semibold tabular-nums', y === null ? '' : y < 50 ? 'text-warning-fg' : y >= 80 ? 'text-success-fg' : 'text-fg')}
+                            title={y === null && o.soru ? 'Yalnız pekiştirme (hafıza, çark) oynadı' : undefined}
+                          >
+                            {y === null ? '—' : `%${y}`}
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums">{o.seri || '—'}</td>
                           <td className="py-2 pl-2 text-right tabular-nums">{o.rozet || '—'}</td>
@@ -148,7 +152,7 @@ export const OgrencilerPaneli: React.FC<{ onOyunHazir: () => void }> = ({ onOyun
                 )}
                 <p className="flex items-start gap-1.5 pt-1 text-2xs text-subtle">
                   <Gamepad2 className="mt-0.5 w-3 h-3 shrink-0" aria-hidden />
-                  Öğrencinin kendi oynadıkları ve verdiğiniz oyunlar birlikte sayılır. Sınıf sıralaması yapılmaz.
+                  Öğrencinin kendi oynadıkları ve verdiğiniz oyunlar birlikte sayılır.{veri.pekistirmeAyri ? ' Doğru oranı ve zorlanılan konularda hafıza ve çark (pekiştirme) sayılmaz.' : ''} Sınıf sıralaması yapılmaz.
                 </p>
               </aside>
             </div>

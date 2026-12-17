@@ -195,6 +195,8 @@ export interface Gelisim {
   takvim: Array<{ gun: string; n: number }>;
   konular: Array<{ ders: string; konu: string; dogru: number; toplam: number }>;
   rozetler: Array<{ rozet: RozetKod; kazanildi: string; detay: { ders?: string; konu?: string } | null }>;
+  /** Aşama 742 (K3): konular hafıza ve çark hariç hesaplandı (sql/742 kurulu) */
+  pekistirmeAyri: boolean;
 }
 export async function gelisimim(): Promise<Gelisim> {
   const r = await serbestCagri('gelisim');
@@ -206,6 +208,7 @@ export async function gelisimim(): Promise<Gelisim> {
     takvim: Array.isArray(r.takvim) ? r.takvim : [],
     konular: Array.isArray(r.konular) ? r.konular : [],
     rozetler: Array.isArray(r.rozetler) ? r.rozetler : [],
+    pekistirmeAyri: r.pekistirmeAyri === true,
   };
 }
 

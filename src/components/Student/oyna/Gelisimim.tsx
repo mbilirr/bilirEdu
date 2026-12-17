@@ -1,7 +1,7 @@
 // ============================================================================
 // Aşama 397: GELİŞİMİM — öğrenci kendi gelişimini görür (sınıfla kıyas yok).
 //   • Son 4 hafta: her gün çözülen soru sayısına göre koyulaşan takvim, seri ve en uzun seri.
-//   • Konularım (son 30 gün): bütün oyunlardan doğru oranı; Usta = en az 10 soruda %80; düşük konu Çalışma'da açılır.
+//   • Konularım (son 30 gün): doğru oranı (Aşama 742: sql/742 kuruluysa hafıza ve çark hariç); Usta = en az 10 soruda %80; düşük konu Çalışma'da açılır.
 //   • Rozetlerim: kazanılanlar ve kazanılmayanların ilerlemesi. Rozetler veritabanında verilir; burası yalnız gösterir.
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -173,6 +173,8 @@ export const Gelisimim: React.FC<{ onKonu: (ders: string, konu: string) => void 
         )}
         <p className="text-xs text-subtle">
           Usta = en az {USTA_EN_AZ} soruda %{Math.round(USTA_ORAN * 100)}. Turuncu konuya dokununca Çalışma modunda açılır.
+          {/* Aşama 742 (K3) */}
+          {g.pekistirmeAyri ? ' Hafıza ve Kelime çarkı tekrar içindir, buraya sayılmaz.' : ''}
         </p>
       </section>
 
