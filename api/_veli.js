@@ -568,3 +568,29 @@ export function randevuIcs({ uid, kurum, toplanti, tarih, saat, sinif, url }) {
   return satirlar.map(katla).join('\r\n') + '\r\n';
 }
 
+
+// ----------------------------------------------------------------------------- Aşama 758: bursluluk sonuç sayfası
+// Giriş gerektirmez (SMS / e-postadaki /api/mail?burs=<kod>). Ad baş harfle kısaltılır; okul, iletişim, başka aday yok.
+// Veriyi burs_sonuc_oku (yalnız service_role) verir; burada yalnız biçim vardır (tests/bursluluk758 sınar).
+const sayiYaz = (n) => (n == null || n === '' ? '—' : String(Number(n)).replace('.', ','));
+export function bursSonucSayfasi(v) {
+  const kurum = temiz(v && v.kurum) || 'Okul';
+  const ad = kisaAd(v && v.ad_soyad);
+  const oran = v && v.karar_oran != null ? Number(v.karar_oran) : null;
+  const sonuc = oran && oran > 0 ? `%${oran} burs` : 'Burs kazanılamadı';
+  const ayrinti = oran && oran > 0 ? [temiz(v.kapsam), temiz(v.sure)].filter(Boolean).join(' · ') : '';
+  const tarih = v && v.tarih ? uzunTarih(String(v.tarih).slice(0, 10)) : '';
+  const govde = `<div class="sayfa"><header class="ust"><div class="logo" aria-hidden="true">${esc(basHarf(kurum))}</div><div><b>${esc(kurum)}</b><small>Bursluluk sınavı sonucu</small></div></header>
+<div class="kim"><h1>${esc(ad)}</h1><p>${esc(temiz(v && v.sinav))}${tarih ? ` · ${esc(tarih)}` : ''} · ${esc(String((v && v.duzey) || ''))}. sınıf · Aday no ${esc(temiz(v && v.aday_no))}</p></div>
+<section class="kart"><div class="bas"><h2>Sonuç</h2></div><div class="sayilar"><div class="sayi"><b>${esc(sayiYaz(v && v.puan))}</b><small>puan</small></div><div class="sayi"><b>${esc(sayiYaz(v && v.sira_no))}</b><small>sıra${v && v.toplam ? ` / ${esc(String(v.toplam))}` : ''}</small></div><div class="sayi"><b>${oran && oran > 0 ? `%${esc(String(oran))}` : '—'}</b><small>burs</small></div></div>
+<p class="not"><b>${esc(sonuc)}</b>${ayrinti ? ` · ${esc(ayrinti)}` : ''}</p><p class="not">Sıra, aynı sınıf düzeyindeki adaylar arasındadır. Kayıt ve burs koşulları için kurumla görüşün; burs için ücretli bir işlem şartı yoktur.</p></section>
+<p class="son">Bu bağlantı <b>${esc(bitisYazi(v && v.bitis))}</b> tarihine kadar geçerlidir; lütfen başkasıyla paylaşmayın.</p></div>`;
+  return kabuk(`${ad} · ${kurum}`, govde);
+}
+/** Aşama 758: SMS'te ad, puan ya da burs yazmaz; yalnız kurum adı ve bağlantı */
+export function bursSmsMetni(kurum, url) {
+  return `${temiz(kurum).slice(0, 40) || 'Okulunuz'}: bursluluk sınavı sonucu hazır. Sonuç: ${url}`;
+}
+export function bursKod() {
+  return b64u(crypto.randomBytes(16)).slice(0, 22);
+}

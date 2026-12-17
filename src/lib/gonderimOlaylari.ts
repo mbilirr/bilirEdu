@@ -43,6 +43,7 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'ders-yoklama-ozet': ['Ders yoklaması özeti (günde iki)', 'ders'], // Aşama 501
   'deneme-karne': ['Deneme karnesi', 'deneme'],
   'deneme-karne-link': ['Deneme karnesi bağlantısı', 'deneme'],
+  'burs-sonuc': ['Bursluluk sonucu (veli)', 'deneme'], // Aşama 758
   'deneme-karne-veli': ['Deneme karnesi (veli)', 'deneme'],
   'parent-announce': ['Veli duyurusu', 'diger'],
   'veli-gorunum': ['Veli görünümü bağlantısı', 'diger'],

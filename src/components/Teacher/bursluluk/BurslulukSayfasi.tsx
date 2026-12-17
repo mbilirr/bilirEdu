@@ -1,7 +1,7 @@
 // ============================================================================
 // Aşama 753: BURSLULUK — sayfa kabuğu (kurum bölümü "bursluluk", varsayılan kapalı; yalnız çoklu kurum).
 //  Kullananlar: kurum yöneticisi, Müdür, Müdür Yrd., Ölçme Değerlendirme (kişiye özel kapatma/açma geçerli).
-//  Alt sayfalar sol menüden seçilir: Sınavlar · Adaylar · Salonlar · Belgeler (754) · Sınav günü (754).
+//  Alt sayfalar sol menüden seçilir: Sınavlar · Adaylar · Salonlar · Belgeler (754) · Sınav günü (754) · Sonuçlar (758).
 //  Her alt sayfa yalnız açılınca iner.
 //  Sınav listesi burada bir kez okunur; Adaylar ve Salonlar seçili sınavla çalışır (seçim geçmişte saklanır).
 // ============================================================================
@@ -21,15 +21,17 @@ const Adaylar = lazyNamed(() => import('./Adaylar'), 'Adaylar');
 const Salonlar = lazyNamed(() => import('./Salonlar'), 'Salonlar');
 const Belgeler = lazyNamed(() => import('./Belgeler'), 'Belgeler'); // Aşama 754
 const SinavGunu = lazyNamed(() => import('./SinavGunu'), 'SinavGunu'); // Aşama 754
+const Sonuclar = lazyNamed(() => import('./Sonuclar'), 'Sonuclar'); // Aşama 758
 
-type Sekme = 'sinavlar' | 'adaylar' | 'salonlar' | 'belgeler' | 'gun';
-const SEKMELER: Sekme[] = ['sinavlar', 'adaylar', 'salonlar', 'belgeler', 'gun'];
+type Sekme = 'sinavlar' | 'adaylar' | 'salonlar' | 'belgeler' | 'gun' | 'sonuclar';
+const SEKMELER: Sekme[] = ['sinavlar', 'adaylar', 'salonlar', 'belgeler', 'gun', 'sonuclar'];
 const ACIKLAMA: Record<Sekme, string> = {
   sinavlar: 'Kurumun bursluluk sınavı ve MEB İOKBS takibi',
   adaylar: 'Kurum öğrencileri ve dışarıdan başvuran adaylar',
   salonlar: 'Salonlar, kapasite ve otomatik yerleşim',
   belgeler: 'Giriş belgeleri, kapı ve imza listeleri',
   gun: 'Sınav günü yoklaması',
+  sonuclar: 'Puan, sıralama, burs kararı ve veliye sonuç',
 };
 
 export const BurslulukSayfasi: React.FC = () => {
@@ -82,6 +84,7 @@ export const BurslulukSayfasi: React.FC = () => {
           {sekme === 'salonlar' && <Salonlar sinav={sinav} yenile={oku} onSinavlar={() => setSekme('sinavlar')} />}
           {sekme === 'belgeler' && <Belgeler sinav={sinav} onSinavlar={() => setSekme('sinavlar')} />}
           {sekme === 'gun' && <SinavGunu sinav={sinav} yenile={oku} onSinavlar={() => setSekme('sinavlar')} />}
+          {sekme === 'sonuclar' && <Sonuclar sinav={sinav} yenile={oku} onSinavlar={() => setSekme('sinavlar')} />}
         </Suspense>
       )}
     </div>

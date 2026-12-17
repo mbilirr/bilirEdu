@@ -185,3 +185,27 @@ export const dosyaAdi = (ad: string) =>
     .replace(/[^A-Za-z0-9-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 60) || 'belge';
+
+/** Aşama 758: Sonuçlar sayfasının satırı (burs_sonuclar) */
+export interface BursSonucSatiri {
+  id: string;
+  aday_no: string;
+  ad_soyad: string;
+  okul: string;
+  duzey: number;
+  student_id: string | null;
+  geldi: boolean;
+  d: number | null;
+  y: number | null;
+  b: number | null;
+  acik: number | null;
+  puan: number | null;
+  sira_no: number | null;
+  esit: boolean;
+  oneri_oran: number | null;
+  karar_oran: number | null;
+  karar_at: string | null;
+  iletisim: boolean;
+  sonuc_at: string | null;
+  anonim: boolean;
+}

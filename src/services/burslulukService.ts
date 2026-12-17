@@ -4,7 +4,7 @@
 //  Öğrenci verisi hiçbir dış hizmete gönderilmez.
 // ============================================================================
 import { supabase } from '../lib/supabase';
-import type { BursAday, BursDurum, BursKurumOgrencisi, BursSalon, BursSinav } from '../lib/bursluluk/tipler';
+import type { BursAday, BursDurum, BursKurumOgrencisi, BursSalon, BursSinav, BursSonucSatiri } from '../lib/bursluluk/tipler';
 
 const KURULU_DEGIL = "Bursluluk için veritabanı kurulu değil. Supabase SQL Editor'de sql/753_bursluluk_temel.sql (ve sonraki bursluluk SQL'lerini) çalıştırın.";
 type PgHata = { code?: string; message?: string } | null;
@@ -81,3 +81,16 @@ export interface YoklamaSonucu {
   zaten: boolean;
 }
 export const bursYoklamaNo = (sinav: string, metin: string) => cagir<YoklamaSonucu>('burs_yoklama_no', { p_sinav: sinav, p_metin: metin }, 'Yoklama kaydedilemedi.');
+
+// --- Aşama 758: puan, sıralama, karar, sonuç
+export interface PuanKayitSonucu {
+  kaydedilen: number;
+  hatalar: Array<{ satir: number; aday_no: string; hata: string }>;
+}
+export const bursPuanKaydet = (sinav: string, satirlar: Array<{ aday_no: string; d: number | null; y: number; b: number; acik: number | null }>) =>
+  cagir<PuanKayitSonucu>('burs_puan_kaydet', { p_sinav: sinav, p_satirlar: satirlar }, 'Puanlar kaydedilemedi.');
+export const bursSirala = (sinav: string) => cagir<{ siralanan: number; esit: number }>('burs_sirala', { p_sinav: sinav }, 'Sıralama yapılamadı.');
+export const bursSonuclar = async (sinav: string) => ((await cagir<BursSonucSatiri[] | null>('burs_sonuclar', { p_sinav: sinav }, 'Sonuçlar okunamadı.')) || []);
+export const bursKarar = (ids: string[], oran: number | null, oneriden = false) =>
+  cagir<{ degisen: number; atlanan: number }>('burs_karar', { p_ids: ids, p_oran: oran, p_oneriden: oneriden }, 'Karar kaydedilemedi.');
+export const bursSonucGeriCek = (ids: string[]) => cagir<number>('burs_sonuc_geri_cek', { p_ids: ids }, 'Sonuç geri çekilemedi.');

@@ -76,7 +76,7 @@ const dailyLimitFor = (addr) => {
   if (Number.isFinite(n) && n > 0) return Math.floor(n);
   return /@(gmail|googlemail)\.com$/i.test(String(addr || '')) ? 450 : 1800;
 };
-const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet', 'odev-sonuc-veli', 'etut-veli-bilgi', 'etut-veli-yoklama']); // Aşama 631: veli etüt e-postaları bir kez // Aşama 624: ödev sonucu (öğrenci + sonuç başına bir kez) // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
+const ONCE_EVENTS = new Set(['homework-created', 'homework-reminder', 'etut-created', 'etut-scheduled', 'etut-no-attendance', 'etut-yoklama-ozet', 'ders-yoklama-ozet', 'question-target', 'plan-report', 'plan-report-veli', 'parent-announce', 'ders-yoklama-gecikme', 'ders-devamsizlik-ozet', 'ders-devamsizlik-ders', 'ders-devamsizlik-sinir', 'ders-devamsizlik-sinir-idare', 'akademik-takvim', 'akademik-durum-sor', 'etut-eksik-ogrenci', 'etut-konu-onay', 'veli-randevu-davet', 'veli-randevu-hatirlatma', 'veli-toplanti-bitti', 'veli-toplanti-ogretmen', 'talep-yeni', 'talep-karar', 'talep-teslim', 'talep-not', 'talep-birim', 'talep-hatirlat', 'talep-yonetici-ozet', 'veli-tekrar-ara', 'veli-ay-sonu-ozet', 'odev-sonuc-veli', 'etut-veli-bilgi', 'etut-veli-yoklama', 'burs-sonuc']); // Aşama 758: burs-sonuc (aday + kod başına bir kez) // Aşama 631: veli etüt e-postaları bir kez // Aşama 624: ödev sonucu (öğrenci + sonuç başına bir kez) // Aşama 621: tekrar arama günü (gün başına) · ay sonu özeti (kurum + ay) // Aşama 486: talep hatırlatmaları tek seferlik · Aşama 456: talep bildirimleri bir kez · Aşama 411: veli randevu daveti / hatırlatması · 412: toplantı bitti // Aşama 221: ders-yoklama-gecikme · Aşama 223: ders-devamsizlik-ozet · Aşama 231: ders-devamsizlik-ders · Aşama 232: sınır · Aşama 328: akademik-takvim · Aşama 422: etut-eksik-ogrenci · Aşama 423: etut-konu-onay
 // Öğretmen hesap bildirimleri (Aşama 11): yöneticinin yaptığı değişiklikler; günde aynı türden en fazla bu kadar
 const TEACHER_EVENTS = {
   created: 'teacher-created',
@@ -2150,6 +2150,118 @@ async function actionOdevSonucVeli(caller, body, deadline) {
   }
   // e-posta sayıları üst düzeyde (callMail "remaining" kalırsa yeniden çağırır; SMS tekrar gitmez, tek seferlik anahtar)
   return { ...out, ...out.mail, ok: true };
+}
+
+// ----------------------------------------------------------------------------- Aşama 758: bursluluk sonucu veliye
+// Yetki ve kurum ayrımı veritabanında (burs_sonuc_hazirla çağıranın oturumuyla çalışır; yalnız idare ve ölçme).
+// Her aday için rastgele kod üretilir, veritabanına yalnız sha256 özeti yazılır; kod yalnız bu mesajda vardır.
+// SMS'te ad, puan, burs YOK (yalnız kurum adı + bağlantı). Kurum öğrencisinde kayıtlı veliler, dış adayda başvurudaki veli.
+const BURS_SONUC_EVENT = 'burs-sonuc';
+const BURS_SONUC_MAX = 200;
+async function actionBursSonuc(caller, body, req, deadline) {
+  const sinav = String(body.sinavId || '');
+  if (!/^[0-9a-f-]{36}$/i.test(sinav)) throw new HttpError(400, 'Sınav seçilmedi.');
+  const ids = uniqIds(arr(body.adayIds).map(String)).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  if (!ids.length) throw new HttpError(400, 'Aday seçilmedi.');
+  if (ids.length > BURS_SONUC_MAX) throw new HttpError(400, `Bir seferde en çok ${BURS_SONUC_MAX} adayın sonucu gönderilir.`);
+  const ch = body.channels && typeof body.channels === 'object' ? body.channels : {};
+  const wantSms = !!ch.sms;
+  const wantMail = !!ch.email;
+  if (!wantSms && !wantMail) throw new HttpError(400, 'En az bir gönderim yolu seçin (SMS veya e-posta).');
+  const vm = await veliMod();
+  if (!vm || !vm.bursKod) throw new HttpError(503, 'Sonuç sayfası şu an hazırlanamıyor.');
+  if (caller.kurumId && (await dondurma.kurumDondurulmus(okuServis, caller.kurumId))) throw new HttpError(403, dondurma.DONDURMA_MESAJ);
+
+  const kodlar = new Map(ids.map((id) => [id, vm.bursKod()]));
+  let h;
+  try {
+    h = await rest('rpc/burs_sonuc_hazirla', { token: caller.token, method: 'POST', body: { p_sinav: sinav, p_kodlar: ids.map((id) => ({ id, ozet: vm.hashToken(kodlar.get(id)) })) } });
+  } catch (err) {
+    if (rpcMissing(err)) throw new HttpError(409, "Bursluluk sonuç gönderimi için sql/758_bursluluk_sonuc.sql kurulu olmalı.");
+    throw new HttpError(err && err.status === 403 ? 403 : 400, clean(err && err.message) || 'Sonuç hazırlanamadı.');
+  }
+  const adaylar = arr(h && h.adaylar);
+  const out = { ok: true, aday: adaylar.length, atlanan: Number((h && h.atlanan) || 0), noContact: 0, sms: null, mail: { sent: 0, failed: 0, skipped: 0, remaining: 0, errors: [] } };
+  if (!adaylar.length) return out;
+  const kurumRows = await rest(`kurumlar?select=name&id=eq.${encodeURIComponent(String(h.kurum_id || ''))}`, { token: 'service' }).catch(() => []);
+  const kurumAd = clean(kurumRows && kurumRows[0] && kurumRows[0].name) || 'Okulunuz';
+  const pmap = await studentParentsMap(adaylar.map((a) => a.student_id).filter(Boolean));
+  const sm = wantSms ? await smsMod() : null;
+  const sender = wantMail ? await resolveSender(caller, { kisisel: false }) : null;
+  const base = appUrl(req);
+  const jobs = [];
+  const mailItems = [];
+  for (const a of adaylar) {
+    const url = `${base}/api/mail?burs=${kodlar.get(String(a.id))}`;
+    const refId = `${a.id}:${String(a.ozet || '').slice(0, 12)}`;
+    const veliler = a.student_id
+      ? pickParents((pmap.get(String(a.student_id)) || { parents: [] }).parents, null).map((p) => ({ ad: clean(p && p.name), tel: p && p.phone, em: String((p && p.email) || '').trim().toLowerCase() }))
+      : [{ ad: clean(a.veli_ad), tel: a.veli_tel, em: String(a.veli_eposta || '').trim().toLowerCase() }];
+    let any = false;
+    if (sm)
+      for (const v of veliler) {
+        const phone = sm.normPhone(v.tel);
+        if (!phone) continue;
+        jobs.push({ event: BURS_SONUC_EVENT, refId, once: true, role: 'veli', phone, text: vm.bursSmsMetni(kurumAd, url) });
+        any = true;
+      }
+    if (wantMail)
+      for (const v of veliler) {
+        if (!isEmail(v.em)) continue;
+        const ad = clean(a.ad_soyad) || 'Aday';
+        const { html, text } = layout({
+          heading: 'Bursluluk sınavı sonucu',
+          greeting: `Sayın ${v.ad || 'Veli'},`,
+          intro: `${ad} adlı adayın ${clean(h.sinav)} sonucu hazırlandı. Puan, sıra ve burs sonucu aşağıdaki bağlantıdadır.`,
+          rows: [['Aday no', clean(a.aday_no)], ['Sınıf', `${a.duzey}. sınıf`]],
+          buttonLabel: 'Sonucu gör',
+          url,
+          footer: 'Bu e-posta, bursluluk sınavı başvurusunda verdiğiniz ya da kurumda kayıtlı veli adresinize gönderilmiştir. Bağlantı 90 gün açıktır; lütfen paylaşmayın.',
+        });
+        mailItems.push({ event: BURS_SONUC_EVENT, refId, refTitle: clean(h.sinav).slice(0, 200), to: v.em, toName: `${v.ad || 'Veli'} (${ad} velisi)`.slice(0, 120), role: 'veli', noVeliCopy: true, subject: `[Veli] Bursluluk sınavı sonucu: ${ad}`.slice(0, 250), html, text });
+        any = true;
+      }
+    if (!any) out.noContact++;
+  }
+  let smsIs = null;
+  if (wantSms) {
+    if (!sm) out.sms = { available: false, error: 'SMS dosyası (api/_sms.js) sunucuda bulunamadı.' };
+    else if (!sm.smsConfigured()) out.sms = { available: false, error: 'SMS sağlayıcı bilgileri Vercel ayarlarında eksik.' };
+    else
+      smsIs = sm
+        .dispatchSms(rest, jobs)
+        .then((r) => {
+          out.sms = { available: true, live: sm.smsEnv().live, recipients: jobs.length, sent: r.sent, dry: r.dry, failed: r.failed, skipped: r.skipped, limited: r.limited, errors: (r.errors || []).slice(0, 3) };
+        })
+        .catch((err) => {
+          out.sms = { available: true, live: false, recipients: jobs.length, sent: 0, dry: 0, failed: jobs.length, skipped: 0, limited: 0, errors: [String((err && err.message) || err).slice(0, 200)] };
+        });
+  }
+  try {
+    if (mailItems.length) out.mail = await deliver(sender, caller, mailItems, deadline);
+  } finally {
+    if (smsIs) await smsIs;
+  }
+  return { ...out, ...out.mail, ok: true };
+}
+/** Aşama 758: velinin bursluluk sonuç sayfası (/api/mail?burs=<kod>; giriş gerektirmez) */
+async function bursSonucAc(res, token) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const vm = await veliMod();
+  if (!vm || !vm.bursSonucSayfasi) return res.status(503).send('Sayfa şu an açılamıyor.');
+  if (!env().service || !vm.isTokenShape(token)) return res.status(410).send(vm.bilgiSayfasi('', vm.GECERSIZ_YAZI));
+  let v;
+  try {
+    v = await rest('rpc/burs_sonuc_oku', { token: 'service', method: 'POST', body: { p_ozet: vm.hashToken(token) } });
+  } catch (err) {
+    console.error('[burs] sonuç okunamadı', err && err.message);
+    return res.status(503).send(vm.bilgiSayfasi('', 'Sayfa şu an hazırlanamadı. Lütfen biraz sonra yeniden deneyin.'));
+  }
+  if (!v || !v.kurum_id) return res.status(410).send(vm.bilgiSayfasi('', vm.GECERSIZ_YAZI));
+  if (await dondurma.kurumDondurulmus(okuServis, v.kurum_id)) return res.status(410).send(vm.bilgiSayfasi('', dondurma.DONDURMA_SAYFA_YAZI));
+  return res.status(200).send(vm.bursSonucSayfasi(v));
 }
 
 // ----------------------------------------------------------------------------- Aşama 142: giriş bilgisi SMS / e-posta
@@ -8818,6 +8930,9 @@ export default async function handler(req, res) {
       // Aşama 474: randevu "Takvime ekle" dosyası (/api/mail?ics=<bağlantı>; giriş gerektirmez, imza denetlenir)
       const randIcs = (req.query && req.query.ics) || new URL(req.url, 'http://x').searchParams.get('ics');
       if (randIcs) return await randevuIcsAc(req, res, String(randIcs));
+      // Aşama 758: bursluluk sonucu (/api/mail?burs=<kod>; giriş gerektirmez)
+      const bursK = (req.query && req.query.burs) || new URL(req.url, 'http://x').searchParams.get('burs');
+      if (bursK) return await bursSonucAc(res, String(bursK));
       // Aşama 656: öğretmenin ders programı takvim aboneliği (/api/mail?ical=<gizli anahtar>; giriş gerektirmez)
       const dersIcal = (req.query && req.query.ical) || new URL(req.url, 'http://x').searchParams.get('ical');
       if (dersIcal) return await dersIcalAc(req, res, String(dersIcal));
@@ -9222,6 +9337,9 @@ export default async function handler(req, res) {
         break;
       case 'credentials-send': // Aşama 142
         result = await actionCredentialsSend(caller, body, req, deadline);
+        break;
+      case 'burs-sonuc': // Aşama 758: bursluluk sonucu veliye (bağlantı)
+        result = await actionBursSonuc(caller, body, req, deadline);
         break;
       case 'odev-sonuc-veli': // Aşama 624: ödev sonucunu veliye gönder
         result = await actionOdevSonucVeli(caller, body, deadline);
