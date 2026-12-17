@@ -373,7 +373,7 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
                   <QrKod metin={baglanti!.sinif} boyut={176} />
                 </div>
               </div>
-              <p className="text-xs text-muted">QR kodu tahtaya yansıt ya da bağlantıyı gönder; öğrenci listeden adını seçer. Öğrenci kendi ana sayfasından (Bana gelenler › Oyun) da oynayabilir; her öğrenci bir kez oynar.</p>
+              <p className="text-xs text-muted">QR kodu yalnız sınıfta tahtaya yansıtın; bağlantıyı gruplara göndermeyin. Öğrenci listeden adını seçer ve oyunu başladığı cihazda bitirir (cihaz değiştirirse sonucunu sıfırlayın). Öğrenci kendi ana sayfasından (Bana gelenler › Oyun) da oynayabilir; her öğrenci bir kez oynar.</p>
               <div className="flex items-center gap-2">
                 <input readOnly aria-label="Sınıf bağlantısı" value={baglanti!.sinif} onFocus={(e) => e.currentTarget.select()} className="ui-field min-w-0 flex-1" />
                 <Button variant="secondary" leftIcon={<Copy className="w-3.5 h-3.5" />} onClick={() => void kopyala(baglanti!.sinif!)}>

@@ -51,6 +51,8 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
   const [ad, setAd] = useState('');
   const [mesgul, setMesgul] = useState(false);
   const [adimHata, setAdimHata] = useState<string | null>(null);
+  // Aşama 736: sınıf bağlantısında ada dokununca önce "… sen misin?" onayı (yanlış ada dokunmaya karşı)
+  const [onay, setOnay] = useState<SinifOgrenci | null>(null);
 
   const hataYaz = (e: unknown) => setHata({ mesaj: e instanceof Error ? e.message : 'Bir sorun oluştu.', kod: e instanceof OyunHatasi ? e.kod : '' });
 
@@ -242,6 +244,36 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
 
   // sınıf bağlantısı: adını seç
   const liste = bilgi.ogrenciler || [];
+  if (onay) {
+    return kapsayici(
+      <Kutu>
+        <div className="space-y-1 text-center" id="oyun-onay">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2 text-muted">
+            <UserRound className="w-6 h-6" aria-hidden />
+          </span>
+          <p className="text-base font-semibold text-fg">{onay.ad} sen misin?</p>
+          <p className="text-xs text-muted">Oyuna bu cihazda başlarsın; bu adla yalnız bu cihazdan devam edilir.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setOnay(null)} disabled={mesgul}>
+            Hayır
+          </Button>
+          <Button
+            onClick={() => {
+              const s = onay;
+              setOnay(null);
+              setOtoDenendi(true); // Aşama 736: elle seçimde hatırlanan adla ikinci kez başlatılmaz (çift istek)
+              setOgrenciId(s.id);
+              void basla(s.id);
+            }}
+            isLoading={mesgul}
+          >
+            Evet, başla
+          </Button>
+        </div>
+      </Kutu>
+    );
+  }
   return kapsayici(
     <Kutu>
       <div className="space-y-1">
@@ -264,15 +296,13 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
                 type="button"
                 disabled={mesgul}
                 onClick={() => {
-                  setOgrenciId(s.id);
-                  void basla(s.id);
+                  setAdimHata(null);
+                  setOnay(s);
                 }}
                 className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-fg transition-colors hover:bg-surface-2 disabled:opacity-60"
               >
                 <UserRound className="w-4 h-4 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-medium">{s.ad}</span>
-                {s.durum === 'bitti' && <span className="shrink-0 rounded-lg bg-success-soft px-1.5 py-0.5 text-2xs font-semibold text-success-fg">Oynadı</span>}
-                {s.durum === 'suruyor' && <span className="shrink-0 rounded-lg bg-warning-soft px-1.5 py-0.5 text-2xs font-semibold text-warning-fg">Devam</span>}
               </button>
             </li>
           ))}

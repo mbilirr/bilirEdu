@@ -7,6 +7,10 @@ import * as o from '../api/_oyun.js';
 const key = o.linkKey('gizli');
 const OYUN = '3f2b8c1e-9a47-4d65-8e10-0b7a5c6d4e21';
 
+// Aşama 736: sınıf bağlantısında cihaz anahtarı (istemci oyunCagri her istekte gönderir)
+const CIHAZ_A = 'cihazAnahtariAli0001';
+const CIHAZ_B = 'cihazAnahtariAyse002';
+
 test('bağlantı kodu: imzalı, sınıf ve kişisel biçim, bozulursa reddedilir', () => {
   const a = o.makeToken(key, OYUN, null);
   assert.equal(a.length, 22 + 1 + 22);
@@ -229,9 +233,9 @@ test('sunucu: sınıf bağlantısı — ad listesi kısaltılmış, yalnız sın
   assert.deepEqual(bilgi.ogrenciler.map((x: any) => x.ad), ['Ali Y.', 'Ayşe D.']);
   assert.equal(bilgi.oyun.soruSayisi, 4);
   // başka sınıfın öğrencisi
-  await assert.rejects(() => api.play({ op: 'basla', token, studentId: 's3' }), /bu öğrenci için açık değil/);
-  await assert.rejects(() => api.play({ op: 'basla', token }), /adınızı seçin/);
-  const b = await api.play({ op: 'basla', token, studentId: 's1' });
+  await assert.rejects(() => api.play({ op: 'basla', token, cihaz: CIHAZ_A, studentId: 's3' }), /bu öğrenci için açık değil/);
+  await assert.rejects(() => api.play({ op: 'basla', token, cihaz: CIHAZ_A }), /adınızı seçin/);
+  const b = await api.play({ op: 'basla', token, cihaz: CIHAZ_A, studentId: 's1' });
   assert.equal(b.tur, 'quiz');
   assert.equal(b.soru.no, 1);
   assert.ok(!JSON.stringify(b).includes('"dogru"'));
@@ -240,12 +244,12 @@ test('sunucu: sınıf bağlantısı — ad listesi kısaltılmış, yalnız sın
   let son: any = b;
   let toplamDogru = 0;
   for (let i = 1; i <= 4; i++) {
-    const c = await api.play({ op: 'cevap', token, studentId: 's1', no: i, secim: 0 });
+    const c = await api.play({ op: 'cevap', token, cihaz: CIHAZ_A, studentId: 's1', no: i, secim: 0 });
     toplamDogru += c.sonuc.dogru ? 1 : 0;
     assert.ok(c.sonuc.dogruSik >= 0 && c.sonuc.dogruSik <= 3);
     son = c;
     if (!c.bitti) {
-      const s = await api.play({ op: 'durum', token, studentId: 's1' });
+      const s = await api.play({ op: 'durum', token, cihaz: CIHAZ_A, studentId: 's1' });
       assert.equal(s.soru.no, i + 1);
     }
   }
@@ -255,11 +259,49 @@ test('sunucu: sınıf bağlantısı — ad listesi kısaltılmış, yalnız sın
   assert.equal(cevaplar.length, 4);
   assert.equal(cevaplar[0].kazanim_kodu?.startsWith('K.'), true);
   // tamamlanan oyun tekrar oynanamaz; sonucu görünür
-  await assert.rejects(() => api.play({ op: 'cevap', token, studentId: 's1', no: 1, secim: 0 }), /zaten tamamlandı/);
-  assert.equal((await api.play({ op: 'durum', token, studentId: 's1' })).tur, 'bitti');
-  // listede artık tamamlandı görünür
+  await assert.rejects(() => api.play({ op: 'cevap', token, cihaz: CIHAZ_A, studentId: 's1', no: 1, secim: 0 }), /zaten tamamlandı/);
+  assert.equal((await api.play({ op: 'durum', token, cihaz: CIHAZ_A, studentId: 's1' })).tur, 'bitti');
+  // Aşama 736 (B8-03): listede kimin oynadığı görünmez
   const yeni = await api.play({ op: 'bilgi', token });
-  assert.equal(yeni.ogrenciler.find((x: any) => x.id === 's1').durum, 'bitti');
+  assert.deepEqual(Object.keys(yeni.ogrenciler.find((x: any) => x.id === 's1')).sort(), ['ad', 'id']);
+});
+
+test('Aşama 736: sınıf bağlantısında başkası adına oynanmaz, bitmiş sonucu başka cihaz göremez', async () => {
+  const { api, denemeler } = sahteSunucu(oyunSatiri('quiz', 'sinif'));
+  const token = o.makeToken(key, OYUN, null);
+  // eski sayfa (cihaz anahtarı yok) ya da bozuk anahtar
+  await assert.rejects(() => api.play({ op: 'basla', token, studentId: 's1' }), (e: any) => e.status === 400 && /yenileyip/.test(e.message));
+  await assert.rejects(() => api.play({ op: 'basla', token, cihaz: 'kisa', studentId: 's1' }), (e: any) => e.status === 400);
+  // Ali kendi cihazında başlar; Ayşe Ali'nin adını seçerse devam edemez
+  await api.play({ op: 'basla', token, cihaz: CIHAZ_A, studentId: 's1' });
+  assert.ok(denemeler[0].durum_json.cihaz && denemeler[0].durum_json.cihaz !== CIHAZ_A, 'anahtarın kendisi değil izi saklanır');
+  await assert.rejects(() => api.play({ op: 'basla', token, cihaz: CIHAZ_B, studentId: 's1' }), (e: any) => e.status === 409 && /başka bir cihazda/.test(e.message));
+  await assert.rejects(() => api.play({ op: 'cevap', token, cihaz: CIHAZ_B, studentId: 's1', no: 1, secim: 0 }), /başka bir cihazda/);
+  // Ali bitirir; cihaz izi her hamlede korunur
+  for (let i = 1; i <= 4; i++) {
+    await api.play({ op: 'durum', token, cihaz: CIHAZ_A, studentId: 's1' });
+    await api.play({ op: 'cevap', token, cihaz: CIHAZ_A, studentId: 's1', no: i, secim: 0 });
+  }
+  assert.equal(denemeler[0].durum, 'bitti');
+  // bitmiş sonuç: aynı cihazda görünür, başka cihazda puan/doğru gelmez
+  assert.equal((await api.play({ op: 'durum', token, cihaz: CIHAZ_A, studentId: 's1' })).tur, 'bitti');
+  await assert.rejects(
+    () => api.play({ op: 'durum', token, cihaz: CIHAZ_B, studentId: 's1' }),
+    (e: any) => e.status === 409 && /bitirdi/.test(e.message) && !/puan/.test(e.message)
+  );
+  // 736 öncesi başlamış (izsiz) süren deneme: ilk gelen cihaz sahiplenir, sonra kilitlenir
+  await api.play({ op: 'basla', token, cihaz: CIHAZ_B, studentId: 's2' });
+  delete denemeler[1].durum_json.cihaz;
+  await api.play({ op: 'durum', token, cihaz: CIHAZ_A, studentId: 's2' });
+  await assert.rejects(() => api.play({ op: 'durum', token, cihaz: CIHAZ_B, studentId: 's2' }), /başka bir cihazda/);
+});
+
+test('Aşama 736: kişisel bağlantıda cihaz kilidi yok (bağlantı imzalı ve öğrenciye ait)', async () => {
+  const { api } = sahteSunucu(oyunSatiri('quiz', 'kisisel'));
+  const token = o.makeToken(key, OYUN, 's1');
+  await api.play({ op: 'basla', token, cihaz: CIHAZ_A });
+  assert.equal((await api.play({ op: 'durum', token, cihaz: CIHAZ_B })).tur, 'quiz');
+  assert.equal((await api.play({ op: 'durum', token })).tur, 'quiz');
 });
 
 test('sunucu: kişisel bağlantı yalnız o öğrenciyi açar; kapalı ve süresi dolmuş oyun açılmaz', async () => {
@@ -286,7 +328,7 @@ test('sunucu: kişisel bağlantı yalnız o öğrenciyi açar; kapalı ve süres
 test('sunucu: çark oyunu uçtan uca; kelime kaybedilene kadar cevap gönderilmez', async () => {
   const { api, cevaplar } = sahteSunucu(oyunSatiri('cark', 'sinif'));
   const token = o.makeToken(key, OYUN, null);
-  const b = await api.play({ op: 'basla', token, studentId: 's2' });
+  const b = await api.play({ op: 'basla', token, cihaz: CIHAZ_A, studentId: 's2' });
   assert.equal(b.tur, 'cark');
   assert.ok(b.tahta.acik.every((x: unknown) => x === null));
   assert.ok(!JSON.stringify(b).includes('ÇEKİRDEK'));
@@ -294,12 +336,12 @@ test('sunucu: çark oyunu uçtan uca; kelime kaybedilene kadar cevap gönderilme
   let bitti = false;
   let guvenlik = 0;
   while (!bitti && guvenlik++ < 200) {
-    let cv = await api.play({ op: 'cevir', token, studentId: 's2' });
+    let cv = await api.play({ op: 'cevir', token, cihaz: CIHAZ_A, studentId: 's2' });
     if (cv.olay.tur === 'iflas') continue;
-    const durum = await api.play({ op: 'durum', token, studentId: 's2' });
+    const durum = await api.play({ op: 'durum', token, cihaz: CIHAZ_A, studentId: 's2' });
     const denenen = durum.tahta.denenen as string[];
     const harf = o.HARFLER.find((h: string) => !denenen.includes(h));
-    const hr = await api.play({ op: 'harf', token, studentId: 's2', harf });
+    const hr = await api.play({ op: 'harf', token, cihaz: CIHAZ_A, studentId: 's2', harf });
     bitti = hr.bitti;
   }
   assert.ok(cevaplar.length >= 1);

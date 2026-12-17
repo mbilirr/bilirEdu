@@ -37,7 +37,8 @@ export interface OyunBaslangic {
 export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: string) => void; baslangic?: OyunBaslangic | null }> = ({ onClose, onCreated, baslangic }) => {
   const siniflar = useMemo(() => dataService.getClasses(), []);
   const [mod, setMod] = useState<OyunMod>('quiz');
-  const [kapsam, setKapsam] = useState<OyunKapsam>('sinif');
+  // Aşama 736 (K1): yeni oyunda varsayılan kişisel bağlantı (kimse başkasının yerine oynayamaz)
+  const [kapsam, setKapsam] = useState<OyunKapsam>('kisisel');
   const [ad, setAd] = useState(baslangic?.ad || '');
   const [classId, setClassId] = useState(baslangic && siniflar.some((c) => c.id === baslangic.classId) ? baslangic.classId : siniflar[0]?.id || '');
   const [sureSn, setSureSn] = useState<number>(SORU_SN.varsayilan);
@@ -165,13 +166,13 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
             <FieldLabel>Bağlantı türü</FieldLabel>
             <Segmented<OyunKapsam>
               items={[
-                { value: 'sinif', label: 'Sınıf (QR)' },
                 { value: 'kisisel', label: 'Kişisel' },
+                { value: 'sinif', label: 'Sınıf (QR)' },
               ]}
               value={kapsam}
               onChange={setKapsam}
             />
-            <p className="mt-1 text-xs text-muted">{kapsam === 'sinif' ? 'Tek bağlantı ve QR kod, sınıfta hızlı başlatmak için; öğrenci listeden adını seçer.' : 'Her öğrenciye kendine özel bağlantı; kimse başkasının yerine oynayamaz.'}</p>
+            <p className="mt-1 text-xs text-muted">{kapsam === 'sinif' ? 'Tek bağlantı ve QR kod, yalnız sınıfta göstermek için; öğrenci listeden adını seçer ve o cihazda oynar.' : 'Her öğrenciye kendine özel bağlantı; kimse başkasının yerine oynayamaz.'}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {(mod === 'quiz' || mod === 'savunma') && (

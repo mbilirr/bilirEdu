@@ -10,10 +10,36 @@ export interface OyunBilgi {
   soruSayisi: number;
   bitis: string;
 }
+// Aşama 736 (B8-03): sınıf listesinde kimin oynadığı gelmez; yalnız kısaltılmış ad
 export interface SinifOgrenci {
   id: string;
   ad: string;
-  durum: 'suruyor' | 'bitti' | null;
+}
+
+/**
+ * Aşama 736 (B8-01): bu cihazın oyun anahtarı (rastgele, cihazda kalır). Sınıf bağlantısında oyunu başlatan cihaz
+ * sunucuda bu anahtarın iziyle kilitlenir; aynı adla başka cihazdan devam edilemez, sonuç başka cihazda görünmez.
+ * Depolama kapalıysa (gizli sekme) sayfa açık kaldıkça aynı anahtar kullanılır.
+ */
+let cihazBellek = '';
+export function cihazAnahtari(): string {
+  if (cihazBellek) return cihazBellek;
+  const KEY = 'oyun-cihaz';
+  try {
+    const eski = localStorage.getItem(KEY);
+    if (eski && /^[A-Za-z0-9_-]{16,100}$/.test(eski)) return (cihazBellek = eski);
+  } catch {
+    /* depolama kapalı */
+  }
+  const b = new Uint8Array(18);
+  crypto.getRandomValues(b);
+  cihazBellek = Array.from(b, (x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x % 64]).join('');
+  try {
+    localStorage.setItem(KEY, cihazBellek);
+  } catch {
+    /* depolama kapalı: anahtar sayfa açıkken geçerli */
+  }
+  return cihazBellek;
 }
 /** Aşama 393: şıklar resimdeyse (yalnız A-D harfi yazılı) düğmeler tek satırda, büyük harfle */
 export const yalnizHarf = (siklar: string[]) => siklar.length === 4 && siklar.every((x, i) => x.trim().toLocaleUpperCase('tr-TR') === 'ABCD'[i]);
@@ -106,7 +132,7 @@ export class OyunHatasi extends Error {
 export async function oyunCagri<T = any>(token: string, op: string, ek: Record<string, unknown> = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'oyun-play', op, token, ...ek }) });
+    res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'oyun-play', op, token, cihaz: cihazAnahtari(), ...ek }) }); // Aşama 736
   } catch {
     throw new OyunHatasi('İnternet bağlantısı yok gibi görünüyor. Bağlantını kontrol edip tekrar dene.', 'ag');
   }

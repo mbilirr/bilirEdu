@@ -576,6 +576,24 @@ const durumYazi = {
   gecersiz: 'Oyun bağlantısı geçersiz. Bağlantıyı eksiksiz açtığınızdan emin olun.',
 };
 
+// ----------------------------------------------------------------------------- SINIF BAĞLANTISI CİHAZ KİLİDİ (Aşama 736)
+/**
+ * Sınıf bağlantısında (QR) öğrenci listeden adını seçer; bağlantı kimseye ait değildir. B8-01/B8-02: başkasının adına
+ * oynama ve başkasının sonucunu görme kapanır. Oyunu başlatan cihazın rastgele anahtarının izi (SHA-256) deneme
+ * durumuna yazılır; o adla devam etmek ve sonucu görmek yalnız aynı cihazda olur. Kişisel ve serbest bağlantılar
+ * imzalı olduğundan kilit yalnız sınıf bağlantısında uygulanır.
+ */
+export const CIHAZ_YAZI = {
+  eksik: 'Sayfa eski kaldı. Sayfayı yenileyip tekrar dene.',
+  bitirdi: 'Bu ad oyunu bitirdi. Kendi adını seçtiğinden emin ol.',
+  baskaCihaz: 'Bu adla başka bir cihazda oyun başlamış. Kendi adını seçtiğinden emin ol; cihaz değiştirdiysen öğretmenin sonucunu sıfırlayabilir.',
+};
+export function cihazIzi(anahtar) {
+  const a = String(anahtar || '');
+  if (!/^[A-Za-z0-9_-]{16,100}$/.test(a)) return null;
+  return crypto.createHash('sha256').update(`oyun-cihaz:${a}`).digest('base64url').slice(0, 32);
+}
+
 // ----------------------------------------------------------------------------- HIZ SINIRI (Aşama 386)
 /**
  * Herkese açık oyun isteği için dakikalık sayaç (sunucu örneğinin belleğinde). Bir döngüye giren ya da kötü niyetli
@@ -651,7 +669,7 @@ export function oyunApi(deps) {
     return { t, o, ogrenci };
   }
 
-  async function denemeYukle(o, ogrenci, olustur) {
+  async function denemeYukle(o, ogrenci, olustur, cihaz = null) {
     const q = `oyun_denemeleri?select=*&oyun_id=eq.${o.id}&student_id=eq.${encodeURIComponent(String(ogrenci.id))}`;
     let r = await rest(q, sv);
     if (r && r[0]) return r[0];
@@ -668,7 +686,7 @@ export function oyunApi(deps) {
         student_id: String(ogrenci.id),
         ogrenci_ad: clean(ogrenci.name || '').slice(0, 120),
         toplam: o.sorular.length,
-        durum_json: durum,
+        durum_json: cihaz ? { ...durum, cihaz } : durum, // Aşama 736: sınıf bağlantısında başlatan cihazın izi
       },
     });
     r = await rest(q, sv);
@@ -690,7 +708,10 @@ export function oyunApi(deps) {
     return rest(yol(''), sv);
   }
 
+  // Aşama 736: oyun kuralları durumu yeniden kurar; cihaz izi her yazımda korunur
+  const cihazKoru = (dn, durum) => (dn.durum_json && dn.durum_json.cihaz && durum && !durum.cihaz ? { ...durum, cihaz: dn.durum_json.cihaz } : durum);
   async function denemeYaz(dn, durum, puan, dogru, bitti) {
+    durum = cihazKoru(dn, durum);
     const rows = await rest(`oyun_denemeleri?id=eq.${dn.id}&v=eq.${dn.v}`, {
       ...sv,
       method: 'PATCH',
@@ -733,6 +754,7 @@ export function oyunApi(deps) {
   let hamleIslevYok = false;
   const islevYok = (err) => !!err && (err.code === 'PGRST202' || err.code === '42883' || err.status === 404);
   async function hamleYaz(o, dn, durum, puan, kayitlar, bitti) {
+    durum = cihazKoru(dn, durum);
     if (!hamleIslevYok) {
       try {
         const row = await rest('rpc/oyun_hamle_yaz', {
@@ -814,19 +836,26 @@ export function oyunApi(deps) {
         if (!r || !r[0] || String(r[0].class_id) !== String(o.class_id)) throw new HttpError(403, durumYazi.gecersiz);
         out.ogrenci = { id: String(r[0].id), ad: kisaAd(r[0].name) };
       } else {
+        // Aşama 736 (B8-03): listede kimin oynadığı gösterilmez (bağlantı sınıf dışına düşerse yalnız kısaltılmış adlar)
         const ogr = (await kapsamOgrenciler(o)).filter((s) => !s.status || s.status === 'active');
-        const dn = (await rest(`oyun_denemeleri?select=student_id,durum&oyun_id=eq.${o.id}&limit=1000`, sv)) || [];
-        const durumlar = new Map(dn.map((x) => [String(x.student_id), x.durum]));
-        out.ogrenciler = ogr
-          .map((s) => ({ id: String(s.id), ad: kisaAd(s.name), durum: durumlar.get(String(s.id)) || null }))
-          .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+        out.ogrenciler = ogr.map((s) => ({ id: String(s.id), ad: kisaAd(s.name) })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
       }
       return out;
     }
 
-    const { o, ogrenci } = await baglam(body, { ogrenciGerek: true });
-    let dn = await denemeYukle(o, ogrenci, op === 'basla');
+    const { t, o, ogrenci } = await baglam(body, { ogrenciGerek: true });
+    // Aşama 736: sınıf bağlantısında cihaz kilidi (B8-01, B8-02)
+    const sinifBag = !t.studentId;
+    const iz = sinifBag ? cihazIzi(body.cihaz) : null;
+    if (sinifBag && !iz) throw new HttpError(400, CIHAZ_YAZI.eksik, { code: 'cihaz' });
+    let dn = await denemeYukle(o, ogrenci, op === 'basla', iz);
     if (!dn) throw new HttpError(404, 'Önce oyunu başlatın.');
+    if (sinifBag && dn.durum_json.cihaz !== iz) {
+      // 736 öncesi başlamış, süren deneme: ilk gelen cihaz sahiplenir. Bitmiş denemenin sonucu kimseye açılmaz.
+      if (dn.durum !== 'bitti' && !dn.durum_json.cihaz) dn = await denemeYaz(dn, { ...dn.durum_json, cihaz: iz }, dn.puan, dn.dogru, false);
+      else if (dn.durum === 'bitti') throw new HttpError(409, CIHAZ_YAZI.bitirdi, { code: 'bitirdi' });
+      else throw new HttpError(409, CIHAZ_YAZI.baskaCihaz, { code: 'baska-cihaz' });
+    }
     const d = dn.durum_json;
 
     if (op === 'basla' || op === 'durum') {
