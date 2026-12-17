@@ -80,6 +80,16 @@ const BACKUP_TABLES: BackupTableDef[] = [
   { table: 'homeworks', sheet: 'Ödevler' }, // sistem satırları (__ ile başlayan) aşağıda çıkarılır
   { table: 'homework_submissions', sheet: 'Ödev Teslimleri' },
   { table: 'odev_veli_gonderim', sheet: 'Ödev Sonucu Gönderimleri' }, // Aşama 714 (B20-03): hangi öğrencinin hangi sonucu veliye / öğrenciye ne zaman gitti
+  // Aşama 759: bursluluk (yalnız kurum bölümü açıksa dolu; tablo yoksa atlanır). Sonuç bağlantı özeti yedeğe girmez.
+  { table: 'burs_sinav', sheet: 'Bursluluk Sınavları' },
+  { table: 'burs_salon', sheet: 'Bursluluk Salonları' },
+  {
+    table: 'burs_aday',
+    sheet: 'Bursluluk Adayları',
+    columns:
+      'id,sinav_id,kurum_id,aday_no,student_id,ad_soyad,okul,duzey,veli_ad,veli_tel,veli_eposta,kvkk_at,kvkk_surum,salon_id,sira,geldi_at,optik,acik,ham,puan,sira_no,oneri_oran,karar_oran,karar_at,karar_veren,sonuc_at,anonim_at,created_by,created_at,updated_at',
+  },
+  { table: 'burs_iokbs', sheet: 'İOKBS Takibi' },
   { table: 'attendance', sheet: 'Yoklama' },
   { table: 'grades', sheet: 'Notlar' },
   { table: 'etuts', sheet: 'Etütler' },
@@ -253,7 +263,8 @@ export async function createFullBackup(
       counts[def.table] = rows.length;
     } catch (e: any) {
       // Tablo yoksa (ör. eski kurulumda) yedeğin geri kalanı yine alınır
-      if (tabloYokMu(e)) {
+      // Aşama 759: bursluluk tablolarına okuma izni sql/759 ile gelir; o kurulmadıysa (izin yok) tablo yok sayılır
+      if (tabloYokMu(e) || (def.table.startsWith('burs_') && e?.code === '42501')) {
         missingTables.push(def.table);
         continue;
       }

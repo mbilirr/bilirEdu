@@ -209,3 +209,48 @@ export interface BursSonucSatiri {
   sonuc_at: string | null;
   anonim: boolean;
 }
+
+/** Aşama 759: İOKBS takip satırı (burs_iokbs_liste). Adımları idare işaretler; başvuruyu veli e-Okul'dan yapar. */
+export interface IokbsAdim {
+  basvuru?: boolean;
+  belge?: boolean;
+  girdi?: boolean;
+}
+export interface BursIokbsSatiri {
+  id: string;
+  student_id: string;
+  ad: string;
+  sinif: string;
+  duzey: number | null;
+  adim: IokbsAdim;
+  puan: number | null;
+  burs: boolean | null;
+  notu: string;
+  updated_at: string;
+}
+export const IOKBS_ADIMLARI: Array<{ k: keyof IokbsAdim; ad: string }> = [
+  { k: 'basvuru', ad: 'Başvurdu' },
+  { k: 'belge', ad: 'Belgesi alındı' },
+  { k: 'girdi', ad: 'Sınava girdi' },
+];
+/** İOKBS'ye giren düzeyler (ortaokul 5-7, lise 9-11); SQL burs_iokbs_adaylari ile aynı */
+export const IOKBS_DUZEYLERI = [5, 6, 7, 9, 10, 11];
+
+/** Aşama 759: rapor (burs_rapor; yalnız sayılar) */
+export interface BursRaporDuzey {
+  duzey: number;
+  aday: number;
+  dis: number;
+  geldi: number;
+  puanli: number;
+  ortalama: number | null;
+  en_yuksek: number | null;
+  burslu: number;
+  tam: number;
+  gonderildi: number;
+}
+export interface BursRapor {
+  duzeyler: BursRaporDuzey[];
+  okullar: Array<{ okul: string; aday: number; geldi: number; burslu: number }>;
+  anonim: number;
+}

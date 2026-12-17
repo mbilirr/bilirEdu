@@ -13,7 +13,15 @@ import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
 import type { BursKurumOgrencisi, BursSinav } from '../../../lib/bursluluk/tipler';
 import { bursKurumOgrencileri, bursOgrenciEkle } from '../../../services/burslulukService';
 
-export const OgrenciSecPenceresi: React.FC<{ sinav: BursSinav; onClose: () => void; onBitti: () => void }> = ({ sinav, onClose, onBitti }) => {
+/** Aşama 759: İOKBS takibi aynı pencereyi kendi kaynağıyla kullanır (öğrenci listesi ve ekleme işlevi) */
+export interface OgrenciKaynagi {
+  oku: (sinav: string) => Promise<BursKurumOgrencisi[]>;
+  ekle: (sinav: string, ids: string[]) => Promise<number>;
+  duzeyYazi: string;
+  bitti: (n: number) => string;
+}
+
+export const OgrenciSecPenceresi: React.FC<{ sinav: BursSinav; onClose: () => void; onBitti: () => void; kaynak?: OgrenciKaynagi }> = ({ sinav, onClose, onBitti, kaynak }) => {
   const [liste, setListe] = useState<BursKurumOgrencisi[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [secili, setSecili] = useState<Set<string>>(new Set());
@@ -23,13 +31,13 @@ export const OgrenciSecPenceresi: React.FC<{ sinav: BursSinav; onClose: () => vo
 
   const oku = useCallback(
     () =>
-      bursKurumOgrencileri(sinav.id)
+      (kaynak ? kaynak.oku(sinav.id) : bursKurumOgrencileri(sinav.id))
         .then((l) => {
           setListe(l);
           setHata(null);
         })
         .catch((e) => setHata(e instanceof Error ? e.message : 'Öğrenciler okunamadı.')),
-    [sinav.id],
+    [sinav.id, kaynak],
   );
   useEffect(() => {
     void oku();
@@ -55,8 +63,8 @@ export const OgrenciSecPenceresi: React.FC<{ sinav: BursSinav; onClose: () => vo
     setMesgul(true);
     setHata(null);
     try {
-      const n = await bursOgrenciEkle(sinav.id, [...secili]);
-      basariBildir(`${n} öğrenci aday olarak eklendi`);
+      const n = await (kaynak ? kaynak.ekle(sinav.id, [...secili]) : bursOgrenciEkle(sinav.id, [...secili]));
+      basariBildir(kaynak ? kaynak.bitti(n) : `${n} öğrenci aday olarak eklendi`);
       onBitti();
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Öğrenciler eklenemedi.');
@@ -70,7 +78,7 @@ export const OgrenciSecPenceresi: React.FC<{ sinav: BursSinav; onClose: () => vo
       onClose={mesgul ? () => undefined : onClose}
       size="sm"
       title="Kurum öğrencisi seç"
-      description={`${sinav.duzeyler.join(', ')}. sınıflar · ${secili.size} seçili`}
+      description={`${kaynak ? kaynak.duzeyYazi : `${sinav.duzeyler.join(', ')}. sınıflar`} · ${secili.size} seçili`}
       footer={
         <>
           <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>

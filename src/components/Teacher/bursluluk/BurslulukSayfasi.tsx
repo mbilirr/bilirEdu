@@ -1,7 +1,7 @@
 // ============================================================================
 // Aşama 753: BURSLULUK — sayfa kabuğu (kurum bölümü "bursluluk", varsayılan kapalı; yalnız çoklu kurum).
 //  Kullananlar: kurum yöneticisi, Müdür, Müdür Yrd., Ölçme Değerlendirme (kişiye özel kapatma/açma geçerli).
-//  Alt sayfalar sol menüden seçilir: Sınavlar · Adaylar · Salonlar · Belgeler (754) · Sınav günü (754) · Sonuçlar (758).
+//  Alt sayfalar sol menüden seçilir: Sınavlar · Adaylar · Salonlar · Belgeler (754) · Sınav günü (754) · Sonuçlar (758) · İOKBS, Raporlar (759).
 //  Her alt sayfa yalnız açılınca iner.
 //  Sınav listesi burada bir kez okunur; Adaylar ve Salonlar seçili sınavla çalışır (seçim geçmişte saklanır).
 // ============================================================================
@@ -22,9 +22,11 @@ const Salonlar = lazyNamed(() => import('./Salonlar'), 'Salonlar');
 const Belgeler = lazyNamed(() => import('./Belgeler'), 'Belgeler'); // Aşama 754
 const SinavGunu = lazyNamed(() => import('./SinavGunu'), 'SinavGunu'); // Aşama 754
 const Sonuclar = lazyNamed(() => import('./Sonuclar'), 'Sonuclar'); // Aşama 758
+const Iokbs = lazyNamed(() => import('./Iokbs'), 'Iokbs'); // Aşama 759
+const Raporlar = lazyNamed(() => import('./Raporlar'), 'Raporlar'); // Aşama 759
 
-type Sekme = 'sinavlar' | 'adaylar' | 'salonlar' | 'belgeler' | 'gun' | 'sonuclar';
-const SEKMELER: Sekme[] = ['sinavlar', 'adaylar', 'salonlar', 'belgeler', 'gun', 'sonuclar'];
+type Sekme = 'sinavlar' | 'adaylar' | 'salonlar' | 'belgeler' | 'gun' | 'sonuclar' | 'iokbs' | 'raporlar';
+const SEKMELER: Sekme[] = ['sinavlar', 'adaylar', 'salonlar', 'belgeler', 'gun', 'sonuclar', 'iokbs', 'raporlar'];
 const ACIKLAMA: Record<Sekme, string> = {
   sinavlar: 'Kurumun bursluluk sınavı ve MEB İOKBS takibi',
   adaylar: 'Kurum öğrencileri ve dışarıdan başvuran adaylar',
@@ -32,6 +34,8 @@ const ACIKLAMA: Record<Sekme, string> = {
   belgeler: 'Giriş belgeleri, kapı ve imza listeleri',
   gun: 'Sınav günü yoklaması',
   sonuclar: 'Puan, sıralama, burs kararı ve veliye sonuç',
+  iokbs: 'Öğrencilerin MEB bursluluk sınavı (İOKBS) başvuru ve sonuç takibi',
+  raporlar: 'Katılım, puan ve burs dağılımı',
 };
 
 export const BurslulukSayfasi: React.FC = () => {
@@ -70,8 +74,8 @@ export const BurslulukSayfasi: React.FC = () => {
         tone="brand"
         ust="Bursluluk"
         title={altSayfaAdi('bursluluk', sekme) || 'Bursluluk'}
-        description={sekme === 'sinavlar' || !sinav ? ACIKLAMA[sekme] : undefined}
-        actions={sekme !== 'sinavlar' && kurumSinavlari.length > 1 && sinav ? <SinavSecici liste={kurumSinavlari} secili={sinav.id} onSec={setSecili} /> : undefined}
+        description={sekme === 'sinavlar' || sekme === 'iokbs' || !sinav ? ACIKLAMA[sekme] : undefined}
+        actions={sekme !== 'sinavlar' && sekme !== 'iokbs' && kurumSinavlari.length > 1 && sinav ? <SinavSecici liste={kurumSinavlari} secili={sinav.id} onSec={setSecili} /> : undefined}
       />
       {hata && !liste ? (
         <YuklemeHatasi mesaj={hata} onTekrar={oku} />
@@ -85,6 +89,8 @@ export const BurslulukSayfasi: React.FC = () => {
           {sekme === 'belgeler' && <Belgeler sinav={sinav} onSinavlar={() => setSekme('sinavlar')} />}
           {sekme === 'gun' && <SinavGunu sinav={sinav} yenile={oku} onSinavlar={() => setSekme('sinavlar')} />}
           {sekme === 'sonuclar' && <Sonuclar sinav={sinav} yenile={oku} onSinavlar={() => setSekme('sinavlar')} />}
+          {sekme === 'iokbs' && <Iokbs liste={liste} yenile={oku} onSinavlar={() => setSekme('sinavlar')} />}
+          {sekme === 'raporlar' && <Raporlar sinav={sinav} onSinavlar={() => setSekme('sinavlar')} />}
         </Suspense>
       )}
     </div>

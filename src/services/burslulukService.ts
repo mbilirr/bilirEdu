@@ -4,7 +4,7 @@
 //  Öğrenci verisi hiçbir dış hizmete gönderilmez.
 // ============================================================================
 import { supabase } from '../lib/supabase';
-import type { BursAday, BursDurum, BursKurumOgrencisi, BursSalon, BursSinav, BursSonucSatiri } from '../lib/bursluluk/tipler';
+import type { BursAday, BursDurum, BursIokbsSatiri, BursKurumOgrencisi, BursRapor, BursSalon, BursSinav, BursSonucSatiri, IokbsAdim } from '../lib/bursluluk/tipler';
 
 const KURULU_DEGIL = "Bursluluk için veritabanı kurulu değil. Supabase SQL Editor'de sql/753_bursluluk_temel.sql (ve sonraki bursluluk SQL'lerini) çalıştırın.";
 type PgHata = { code?: string; message?: string } | null;
@@ -94,3 +94,13 @@ export const bursSonuclar = async (sinav: string) => ((await cagir<BursSonucSati
 export const bursKarar = (ids: string[], oran: number | null, oneriden = false) =>
   cagir<{ degisen: number; atlanan: number }>('burs_karar', { p_ids: ids, p_oran: oran, p_oneriden: oneriden }, 'Karar kaydedilemedi.');
 export const bursSonucGeriCek = (ids: string[]) => cagir<number>('burs_sonuc_geri_cek', { p_ids: ids }, 'Sonuç geri çekilemedi.');
+
+// --- Aşama 759: İOKBS takibi ve rapor
+export const bursIokbsListe = async (sinav: string) => ((await cagir<BursIokbsSatiri[] | null>('burs_iokbs_liste', { p_sinav: sinav }, 'İOKBS listesi okunamadı.')) || []);
+export const bursIokbsAdaylari = async (sinav: string) =>
+  (await cagir<BursKurumOgrencisi[] | null>('burs_iokbs_adaylari', { p_sinav: sinav }, 'Öğrenciler okunamadı.')) || [];
+export const bursIokbsEkle = (sinav: string, ids: string[]) => cagir<number>('burs_iokbs_ekle', { p_sinav: sinav, p_ids: ids }, 'Öğrenciler eklenemedi.');
+export const bursIokbsKaydet = (p: { id: string; adim: IokbsAdim; puan: number | null; burs: boolean | null; notu: string }) =>
+  cagir<void>('burs_iokbs_kaydet', { p }, 'Kaydedilemedi.');
+export const bursIokbsSil = (ids: string[]) => cagir<number>('burs_iokbs_sil', { p_ids: ids }, 'Silinemedi.');
+export const bursRapor = (sinav: string) => cagir<BursRapor | null>('burs_rapor', { p_sinav: sinav }, 'Rapor okunamadı.');

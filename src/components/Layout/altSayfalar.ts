@@ -140,6 +140,8 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
       { id: 'belgeler', title: 'Belgeler' }, // Aşama 754
       { id: 'gun', title: 'Sınav günü' }, // Aşama 754
       { id: 'sonuclar', title: 'Sonuçlar' }, // Aşama 758
+      { id: 'iokbs', title: 'İOKBS' }, // Aşama 759
+      { id: 'raporlar', title: 'Raporlar' }, // Aşama 759
     ],
   }),
   // Aşama 462: liste henüz okunmadıysa menü alt sayfa açmaz ve arkada okunur (sonraki açılışta görünür)

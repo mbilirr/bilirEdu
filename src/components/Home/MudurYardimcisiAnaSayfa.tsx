@@ -40,6 +40,7 @@ import { AktEtkinlikPencere, takvimdeGoster } from './AktEtkinlikPencere';
 import { akMesaj } from '../../lib/bildirim'; // Aşama 348
 import { VeliIletisimKarti } from './VeliKartlari'; // Aşama 409
 import { TalepKarti } from './TalepKarti'; // Aşama 456
+import { BursKarti } from './BursKarti'; // Aşama 759
 import { useKapsamliListeler } from '../../lib/takipKapsami'; // Aşama 459
 import { KapsamSecici } from '../ui/KapsamSecici';
 
@@ -1096,6 +1097,9 @@ export const MudurYardimcisiAnaSayfa: React.FC<Props> = ({
       {/* Aşama 409: aylık veli araması özeti (iletişim görev alanı açıksa; veritabanı da aynı kuralı uygular) */}
       {/* Aşama 456: talep özeti (yalnız Talepler bölümü açık ve kişi idareyse) */}
       <TalepKarti go={git} />
+
+      {/* Aşama 759: bursluluk özeti (yalnız Bursluluk bölümü açık, kişi yetkili ve kapanmamış sınav varsa) */}
+      <BursKarti go={git} />
 
       <VeliIletisimKarti go={git} />
 

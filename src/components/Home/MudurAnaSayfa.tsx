@@ -47,6 +47,7 @@ import { baslikYaz } from '../../lib/baslik'; // Aşama 331: başlıklar tek dü
 import { akMesaj } from '../../lib/bildirim'; // Aşama 348
 import { VeliIletisimKarti } from './VeliKartlari'; // Aşama 409
 import { TalepKarti } from './TalepKarti'; // Aşama 456
+import { BursKarti } from './BursKarti'; // Aşama 759
 
 // ============================================================================
 // Aşama 246: MÜDÜR ANA SAYFASI (taslak: mudur-akademik-takvim.html, Odak renkleri)
@@ -901,6 +902,9 @@ export const MudurAnaSayfa: React.FC<Props> = ({ currentTeacher, students, class
       {/* Aşama 409: aylık veli araması özeti (yalnız Veli iletişimi bölümü açık ve kişi idareyse) */}
       {/* Aşama 456: talep özeti (yalnız Talepler bölümü açık ve kişi idareyse) */}
       <TalepKarti go={git} />
+
+      {/* Aşama 759: bursluluk özeti (yalnız Bursluluk bölümü açık, kişi yetkili ve kapanmamış sınav varsa) */}
+      <BursKarti go={git} />
 
       <VeliIletisimKarti go={git} />
 
