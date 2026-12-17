@@ -1,3 +1,5 @@
+import { bildirimMetni } from './bildirimAdi'; // Aşama 746
+import { supabase } from './supabase';
 // Browser Push / Web Notification API helper with Audio Chime
 
 export async function requestBrowserNotificationPermission(): Promise<boolean> {
@@ -63,15 +65,40 @@ export function sendBrowserNotification(title: string, body: string, iconUrl?: s
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     try {
       // Aşama 99: bilgisayarda bildirim kendiliğinden birkaç saniyede kaybolmaz, 15 sn ekranda kalır
-      const n = new Notification(title, {
-        body,
-        icon: iconUrl || '/favicon.svg',
-        badge: iconUrl,
-        requireInteraction: true,
+      // Aşama 746: ilk satır kurumun bildirim adı, eski başlık ve metin altında (sunucu bildirimleriyle aynı biçim)
+      void benimBildirimAdim().then((ad) => {
+        const m = bildirimMetni(title, body, ad);
+        try {
+          const n = new Notification(m.title, {
+            body: m.body,
+            icon: iconUrl || '/favicon.svg',
+            badge: iconUrl,
+            requireInteraction: true,
+          });
+          window.setTimeout(() => n.close(), 15000);
+        } catch (err) {
+          console.warn('Could not display native notification:', err);
+        }
       });
-      window.setTimeout(() => n.close(), 15000);
     } catch (err) {
       console.warn('Could not display native notification:', err);
     }
   }
+}
+
+// Aşama 746: oturumdaki kişinin kurumunun bildirim adı (sunucu kuralı kurum_bildirim_adi)
+let onbellek: Promise<string> | null = null;
+/** Oturumdaki kişinin kurumunun bildirim adı (kurum değişince sayfa yenilenir; okunamazsa '' = eski biçim) */
+export function benimBildirimAdim(): Promise<string> {
+  // Ana pakete kurumSettings çekilmesin diye RPC burada doğrudan çağrılır (kural aynı: kurum_bildirim_adi)
+  if (!onbellek) {
+    onbellek = Promise.resolve(supabase.rpc('kurum_bildirim_adi', { p_kurum: null }))
+      .then(({ data, error }) => (error ? '' : String((Array.isArray(data) ? data[0] : data)?.gorunen || '')))
+      .catch(() => '');
+  }
+  return onbellek;
+}
+/** Ayar kaydedilince bu cihazda da hemen yeni ad kullanılsın */
+export function bildirimAdiYenile(): void {
+  onbellek = null;
 }

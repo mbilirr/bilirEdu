@@ -117,6 +117,58 @@ const clip = (s, n) => {
 // Aşama 368: dondurulmuş kurum denetimi için service okuma
 const okuServis = (path) => rest(path, { token: 'service' });
 
+// ----------------------------------------------------------------------------- Aşama 746: bildirimde kurum adı
+// Bildirimin ilk (kalın) satırı kurumun "Bildirim adı" (Kurum Ayarları; boşsa kurum adı), eski başlık ve metin altında.
+// "blrEdu sitesinden" / "biliredu.com" satırını cihaz yazar, siteden kaldırılamaz. Kural istemcide lib/bildirimAdi.ts ile aynı.
+/** Kurum satırından bildirimde görünen ad; bireysel hesapta ad girilmemişse '' (eski biçim) */
+export function bildirimAdiSec(k) {
+  const ad = clip(k && k.bildirim_adi, 40);
+  if (ad) return ad;
+  return k && k.tur === 'bireysel' ? '' : clip(k && k.name, 40);
+}
+/** Gönderilecek bildirim gövdesi; kurumAd boşsa eski biçim aynen */
+export function bildirimPaketi(payload, kurumAd) {
+  const baslik = clip(payload.title, 80);
+  const metin = clip(payload.body, 180);
+  return {
+    title: kurumAd || baslik,
+    body: kurumAd ? [baslik, metin].filter(Boolean).join('\n') : metin,
+    url: payload.url || '/',
+    tag: payload.tag || undefined,
+  };
+}
+const kurumAdOnbellek = new Map(); // kurum id → { at, v }
+/** auth id → bildirim adı (kurumsuz ya da okunamayan kişi listede olmaz) */
+async function kurumBildirimAdlari(uids) {
+  const kurumOf = new Map();
+  await chunked(uids, 100, async (part) => {
+    const [t, s] = await Promise.all([
+      rest(`teachers?select=auth_user_id,kurum_id&auth_user_id=in.${inList(part)}&kurum_id=not.is.null`, { token: 'service' }),
+      rest(`students?select=auth_user_id,kurum_id&auth_user_id=in.${inList(part)}&kurum_id=not.is.null`, { token: 'service' }),
+    ]);
+    for (const r of [...(t || []), ...(s || [])]) if (!kurumOf.has(String(r.auth_user_id))) kurumOf.set(String(r.auth_user_id), String(r.kurum_id));
+  });
+  const eksik = [...new Set(kurumOf.values())].filter((k) => {
+    const h = kurumAdOnbellek.get(k);
+    return !h || Date.now() - h.at > 5 * 60 * 1000;
+  });
+  if (eksik.length) {
+    let rows;
+    try {
+      rows = await rest(`kurumlar?select=id,name,tur,bildirim_adi&id=in.${inList(eksik)}`, { token: 'service' });
+    } catch {
+      rows = await rest(`kurumlar?select=id,name,tur&id=in.${inList(eksik)}`, { token: 'service' }); // 746 SQL'i yoksa kurum adı
+    }
+    for (const k of rows || []) kurumAdOnbellek.set(String(k.id), { at: Date.now(), v: bildirimAdiSec(k) });
+  }
+  const out = new Map();
+  for (const [u, k] of kurumOf) {
+    const v = kurumAdOnbellek.get(k)?.v;
+    if (v) out.set(u, v);
+  }
+  return out;
+}
+
 async function chunked(ids, size, fn) {
   const out = [];
   for (let i = 0; i < ids.length; i += size) out.push(...((await fn(ids.slice(i, i + size))) || []));
@@ -346,12 +398,19 @@ export async function sendToUsers(userIds, payload, { dedupe, deadline, policy }
   if (!subs.length) return out;
   const byUser = new Map();
   for (const s of subs) byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]);
-  const body = JSON.stringify({
-    title: clip(payload.title, 80),
-    body: clip(payload.body, 180),
-    url: payload.url || '/',
-    tag: payload.tag || undefined,
-  });
+  // Aşama 746: her alıcıya kendi kurumunun adıyla; okunamazsa eski biçim (gönderim hiç durmaz)
+  let adlar = new Map();
+  try {
+    adlar = await kurumBildirimAdlari(Array.from(byUser.keys()));
+  } catch (err) {
+    console.error('[push] kurum adı okunamadı', err && err.message);
+  }
+  const govdeler = new Map();
+  const govde = (u) => {
+    const ad = adlar.get(String(u)) || '';
+    if (!govdeler.has(ad)) govdeler.set(ad, JSON.stringify(bildirimPaketi(payload, ad)));
+    return govdeler.get(ad);
+  };
   // Aşama 290: eskiden her kullanıcı için sırayla bir kayıt isteği + gönderim yapılıyordu; 500+ alıcıda süre dolunca
   // döngü kesiliyor, kalanlar bildirimi hiç almıyordu. Artık "bir kez gönder" kaydı 200'lük toplu istekle alınır,
   // gönderim 25 cihaz birden yapılır (500 alıcı ≈ 3 kayıt isteği + 20 tur).
@@ -365,7 +424,7 @@ export async function sendToUsers(userIds, payload, { dedupe, deadline, policy }
     const cihazlar = gidecek.flatMap((u) => byUser.get(u));
     await havuz(cihazlar, 25, async (s) => {
         try {
-          await sendOne({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: 6 * 3600, urgency: 'high' });
+          await sendOne({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, govde(s.user_id), { TTL: 6 * 3600, urgency: 'high' });
           out.sent++;
         } catch (err) {
           const code = err && err.statusCode;

@@ -23,6 +23,7 @@ import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 import { EpostaRengi } from './EpostaRengi'; // Aşama 601
 import { OgrenciAyrilisKarti } from './OgrenciAyrilisKarti'; // Aşama 664
 import { DenemeSiraKarti } from './DenemeSiraKarti'; // Aşama 704
+import { BildirimAdiKarti } from './BildirimAdiKarti'; // Aşama 746
 
 // ============================================================================
 // KURUM AYARLARI (Aşama 82)
@@ -529,6 +530,8 @@ export const KurumSettingsPanel: React.FC<{ kurumId?: string; part?: 'all' | 'ge
             {show('genel') && <OgrenciAyrilisKarti kurumId={kurum.id} switchCls={switchCls} />}
             {/* Aşama 704: öğrenciye deneme sırası (varsayılan açık) */}
             {show('genel') && <DenemeSiraKarti kurumId={kurum.id} switchCls={switchCls} />}
+            {/* Aşama 746: bildirimin ilk satırında kurumun adı (ör. İSABETANT) */}
+            {show('genel') && <BildirimAdiKarti kurumId={kurum.id} kurumAdi={kurum.name} bireysel={kurum.tur === 'bireysel'} />}
 
             {/* Rol yetkileri */}
             {show('roller') && (

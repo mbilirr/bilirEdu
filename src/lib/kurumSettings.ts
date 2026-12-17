@@ -251,3 +251,23 @@ export async function kurumEpostaRenkKaydet(kurumId: string, renk: [string, stri
     throw new Error(error.message || 'Kaydedilemedi.');
   }
 }
+
+// Aşama 746: bildirimin ilk satırında görünen kurum adı (ör. İSABETANT); kayitli boşsa kurum adı yazılır
+const setup746 = "Bildirim adı için Supabase SQL Editor'de sql/746_kurum_bildirim_adi.sql dosyasını çalıştırın.";
+export async function kurumBildirimAdiOku(kurumId: string | null): Promise<{ kayitli: string; gorunen: string }> {
+  const { data, error } = await supabase.rpc('kurum_bildirim_adi', { p_kurum: kurumId });
+  if (error) {
+    if (error.code === 'PGRST202' || /kurum_bildirim_adi/.test(error.message || '')) throw new Error(setup746);
+    throw new Error(error.message || 'Okunamadı.');
+  }
+  const r = Array.isArray(data) ? data[0] : data;
+  return { kayitli: String(r?.kayitli || ''), gorunen: String(r?.gorunen || '') };
+}
+export async function kurumBildirimAdiKaydet(kurumId: string, ad: string): Promise<string> {
+  const { data, error } = await supabase.rpc('kurum_bildirim_adi_kaydet', { p_kurum: kurumId, p_ad: ad });
+  if (error) {
+    if (error.code === 'PGRST202' || /kurum_bildirim_adi/.test(error.message || '')) throw new Error(setup746);
+    throw new Error(error.message || 'Kaydedilemedi.');
+  }
+  return String(data || '');
+}
