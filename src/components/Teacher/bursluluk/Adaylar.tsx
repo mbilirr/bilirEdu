@@ -4,7 +4,7 @@
 //  Telefonda okul ve salon sütunu gizlenir; satır işlemleri "⋯" menüsündedir. Liste 50'şer gösterilir.
 // ============================================================================
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, GraduationCap, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
+import { FileSpreadsheet, FileText, GraduationCap, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { EmptyState, Segmented, cx } from '../../ui/kit';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
@@ -16,6 +16,7 @@ import { lazyNamed } from '../../../lib/lazyLoad';
 import { trFold } from '../../../lib/importNormalize';
 import type { BursAday, BursSinav } from '../../../lib/bursluluk/tipler';
 import { bursAdaySil, bursAdaylar } from '../../../services/burslulukService';
+import { belgeleriIndir } from './belgeIndir';
 
 const AdayPenceresi = lazyNamed(() => import('./AdayPenceresi'), 'AdayPenceresi');
 const OgrenciSecPenceresi = lazyNamed(() => import('./OgrenciSecPenceresi'), 'OgrenciSecPenceresi');
@@ -104,6 +105,16 @@ export const Adaylar: React.FC<{ sinav: BursSinav | null; yenile: () => Promise<
       await bitti();
     } catch (e) {
       hataBildir('Silinemedi', e instanceof Error ? e.message : undefined);
+    }
+  };
+
+  // Aşama 754: tek adayın giriş belgesi (A5)
+  const belge = async (a: BursAday) => {
+    if (!sinav) return;
+    try {
+      await belgeleriIndir(sinav, [a], []);
+    } catch (e) {
+      hataBildir('PDF hazırlanamadı', e instanceof Error ? e.message : undefined);
     }
   };
 
@@ -207,13 +218,14 @@ export const Adaylar: React.FC<{ sinav: BursSinav | null; yenile: () => Promise<
                           <span className={cx('ui-chip', d.ton)}>{d.ad}</span>
                         </td>
                         <td className="px-2 py-1">
-                          {!kapali && (
+                          {!a.anonim_at && (
                             <MoreMenu
                               ariaLabel={`${a.ad_soyad}: işlemler`}
                               sheetTitle={a.ad_soyad}
                               items={[
-                                { label: 'Düzenle', icon: Pencil, onClick: () => setPencere({ aday: a }), show: !a.student_id },
-                                { label: 'Sil', icon: Trash2, danger: true, onClick: () => void sil(a), show: a.puan === null && a.karar_oran === null },
+                                { label: 'Giriş belgesi', icon: FileText, onClick: () => void belge(a) },
+                                { label: 'Düzenle', icon: Pencil, onClick: () => setPencere({ aday: a }), show: !kapali && !a.student_id },
+                                { label: 'Sil', icon: Trash2, danger: true, onClick: () => void sil(a), show: !kapali && a.puan === null && a.karar_oran === null },
                               ]}
                             />
                           )}

@@ -6,7 +6,7 @@
 import { supabase } from '../lib/supabase';
 import type { BursAday, BursDurum, BursKurumOgrencisi, BursSalon, BursSinav } from '../lib/bursluluk/tipler';
 
-const KURULU_DEGIL = "Bursluluk için veritabanı kurulu değil. Supabase SQL Editor'de sql/753_bursluluk_temel.sql dosyasını çalıştırın.";
+const KURULU_DEGIL = "Bursluluk için veritabanı kurulu değil. Supabase SQL Editor'de sql/753_bursluluk_temel.sql (ve sonraki bursluluk SQL'lerini) çalıştırın.";
 type PgHata = { code?: string; message?: string } | null;
 export const kuruluDegil = (e: PgHata) =>
   !!e && (e.code === 'PGRST202' || e.code === '42883' || e.code === '42P01' || e.code === 'PGRST205' || (/burs_/.test(e.message || '') && /does not exist|could not find/i.test(e.message || '')));
@@ -68,3 +68,16 @@ export const bursSalonKaydet = (p: SalonGiris) => cagir<string>('burs_salon_kayd
 export const bursSalonSil = (id: string) => cagir<void>('burs_salon_sil', { p_id: id }, 'Salon silinemedi.');
 export const bursYerlestir = (sinav: string, karisik: boolean) =>
   cagir<{ yerlesen: number; yer_yok: number }>('burs_yerlestir', { p_sinav: sinav, p_karisik: karisik }, 'Yerleşim yapılamadı.');
+
+// --- Aşama 754: sınav günü yoklaması
+export const bursYoklama = (ids: string[], geldi: boolean) => cagir<number>('burs_yoklama', { p_ids: ids, p_geldi: geldi }, 'Yoklama kaydedilemedi.');
+export interface YoklamaSonucu {
+  id: string;
+  aday_no: string;
+  ad_soyad: string;
+  duzey: number;
+  salon: string | null;
+  sira: number | null;
+  zaten: boolean;
+}
+export const bursYoklamaNo = (sinav: string, metin: string) => cagir<YoklamaSonucu>('burs_yoklama_no', { p_sinav: sinav, p_metin: metin }, 'Yoklama kaydedilemedi.');

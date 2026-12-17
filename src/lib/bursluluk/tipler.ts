@@ -168,3 +168,20 @@ export interface BursKurumOgrencisi {
 }
 
 export const AYDINLATMA_SURUMU = '1';
+
+// Aşama 754: belge verisi (PDF'e giden alanlar; veli iletişimi belgeye YAZILMAZ)
+export const adaySinifi = (a: Pick<BursAday, 'sinif' | 'duzey'>) => a.sinif || `${a.duzey}. sınıf`;
+
+/** Belge sırası: salon sırası, sonra sıra no, salonsuzlar en sonda aday no ile */
+export function belgeSirasi<T extends Pick<BursAday, 'salon_id' | 'sira' | 'aday_no'>>(liste: T[], salonSira: Map<string, number>): T[] {
+  const sk = (a: T) => (a.salon_id ? (salonSira.get(a.salon_id) ?? 9999) : 99999);
+  return [...liste].sort((x, y) => sk(x) - sk(y) || (x.sira ?? 9999) - (y.sira ?? 9999) || Number(x.aday_no) - Number(y.aday_no));
+}
+
+/** Dosya adı: Türkçe harfler sadeleşir, boşluk alt çizgi */
+export const dosyaAdi = (ad: string) =>
+  ad
+    .replace(/[çğıöşüÇĞİÖŞÜ]/g, (h) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', Ç: 'C', Ğ: 'G', İ: 'I', Ö: 'O', Ş: 'S', Ü: 'U' })[h] || h)
+    .replace(/[^A-Za-z0-9-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60) || 'belge';
