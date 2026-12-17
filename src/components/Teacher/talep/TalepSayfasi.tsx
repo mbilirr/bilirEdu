@@ -63,7 +63,7 @@ export const TalepSayfasi: React.FC = () => {
         }
       />
       <Suspense fallback={<Yukleniyor metin="Yükleniyor…" />}>
-        {gorunen === 'gelen' ? <GelenTalepler surum={surum + yenile} toplam={ozet?.gelen?.toplam} /> : <Taleplerim surum={surum + yenile} onYeni={() => setForm(true)} />}
+        {gorunen === 'gelen' ? <GelenTalepler surum={surum + yenile} toplam={ozet?.gelen?.toplam} ayarSurum={yenile} /> : <Taleplerim surum={surum + yenile} onYeni={() => setForm(true)} />}
       </Suspense>
       {form && (
         <Suspense fallback={null}>

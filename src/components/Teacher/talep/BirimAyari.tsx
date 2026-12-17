@@ -121,18 +121,17 @@ export const BirimAyari: React.FC<{ onClose: () => void; onKaydedildi: () => voi
                 </div>
               </fieldset>
             )}
-            {adaylar.length > 0 && (
-              <label className="block border-t border-line pt-3">
-                <span className="ui-eyebrow mb-1.5 flex justify-between">
-                  <span>Yerler / derslikler</span>
-                  <span className="normal-case tracking-normal font-normal tabular-nums">
-                    {yerListesiCoz(yerMetni).length}/{YER_LISTE.en}
-                  </span>
+            {/* Aşama 751 (B4-01): yer listesi alıcı adaylarından bağımsız (müdür tanımlı değilse de düzenlenir) */}
+            <label className="block border-t border-line pt-3">
+              <span className="ui-eyebrow mb-1.5 flex justify-between">
+                <span>Yerler / derslikler</span>
+                <span className="normal-case tracking-normal font-normal tabular-nums">
+                  {yerListesiCoz(yerMetni).length}/{YER_LISTE.en}
                 </span>
-                <textarea className="ui-field min-h-20 resize-y leading-relaxed" value={yerMetni} onChange={(e) => setYerMetni(e.target.value)} placeholder={'8/A\nFen laboratuvarı\nKütüphane'} />
-                <span className="text-2xs text-muted mt-1 block">Her satıra bir yer (Excel sütunu yapıştırılabilir). Doluysa arıza formunda seçim kutusu çıkar; boşsa öğretmen yazar.</span>
-              </label>
-            )}
+              </span>
+              <textarea className="ui-field min-h-20 resize-y leading-relaxed" value={yerMetni} onChange={(e) => setYerMetni(e.target.value)} placeholder={'8/A\nFen laboratuvarı\nKütüphane'} />
+              <span className="text-2xs text-muted mt-1 block">Her satıra bir yer (Excel sütunu yapıştırılabilir). Doluysa arıza formunda seçim kutusu çıkar; boşsa öğretmen yazar.</span>
+            </label>
           </>
         )}
         {hata && (

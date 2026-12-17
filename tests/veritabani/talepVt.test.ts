@@ -153,3 +153,28 @@ test('749: sonuçlanan talepler 300\'er sayfalanır; tekrar ve eksik yok, yardı
   assert.equal(my1.gorulen.size, Number(calis('postgres', `select count(*) from public.talep where alici_uid = '${MY1}';`).deger));
   assert.match(calis(OGR1, `select public.talep_gelen_eski(now(), '${A}');`).hata, /yalnız idareye/);
 });
+
+test('751: bozuk tarih, alıcı ve adet Türkçe hata verir; doğru talep eskisi gibi açılır', (t) => {
+  if (!ulasilir) return t.skip(neden);
+  if (!calis('postgres', "select position('Aşama 751' in pg_get_functiondef('public.talep_olustur(jsonb)'::regprocedure)) > 0;").deger !== 't') return t.skip('751 SQL kurulu değil');
+  assert.equal(olustur(OGR1, { tur: 'etkinlik', baslik: 'Bozuk tarih', tarih: '2026-13-45', alici: MY1 }).hata, 'Tarih geçersiz.');
+  assert.equal(olustur(OGR1, { tur: 'etkinlik', baslik: 'Bozuk tarih', tarih: 'yarın', alici: MY1 }).hata, 'Tarih geçersiz.');
+  assert.equal(olustur(OGR1, { tur: 'ariza', baslik: 'Bozuk alıcı', alici: 'abc' }).hata, 'Talebin gideceği yöneticiyi seçin.');
+  assert.equal(olustur(OGR1, { tur: 'satin_alma', baslik: 'Bozuk adet', urunler: [{ ad: 'Kalem', adet: 'abc' }], alici: MY1 }).hata, 'Ürün adedi sayı olmalı.');
+  const r = olustur(OGR1, { tur: 'satin_alma', baslik: 'Doğru talep', urunler: [{ ad: 'Kalem', adet: '12' }, { ad: 'Silgi' }, 'metin'], alici: MY1 });
+  assert.ok(r.ok, r.hata);
+  assert.deepEqual(r.deger.urunler.map((u: any) => [u.ad, u.adet]), [['Kalem', 12], ['Silgi', 1]]);
+});
+
+test('751: talep özetinde "açık" yalnız bekleyen ve takipteki satın alma / arıza', (t) => {
+  if (!ulasilir) return t.skip(neden);
+  if (!calis('postgres', "select position('Aşama 751' in pg_get_functiondef('public.talep_ozet()'::regprocedure)) > 0;").deger !== 't') return t.skip('751 SQL kurulu değil');
+  const say = () => calis(OGR2, 'select public.talep_ozet();').deger.benim.acik;
+  const once = say();
+  const e = olustur(OGR2, { tur: 'etkinlik', baslik: 'Şenlik', alici: MY1 }).deger.id;
+  const s = olustur(OGR2, { tur: 'satin_alma', baslik: 'Kağıt', urunler: [{ ad: 'A4', adet: 2 }], alici: MY1 }).deger.id;
+  assert.equal(say(), once + 2);
+  calis(MY1, `select public.talep_karar('${e}', 'onay', '');`);
+  calis(MY1, `select public.talep_karar('${s}', 'onay', '');`);
+  assert.equal(say(), once + 1, 'onaylı etkinlik açık sayılmaz, onaylı satın alma takipte sayılır');
+});

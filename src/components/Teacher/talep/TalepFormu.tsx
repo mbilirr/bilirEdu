@@ -69,7 +69,11 @@ export const TalepFormu: React.FC<{ onClose: () => void; onGonderildi: () => voi
     const gecersiz = secilen.find((d) => !ekTipiUygun(d.type || (/\.pdf$/i.test(d.name) ? 'application/pdf' : '')));
     if (gecersiz) setHata(`"${gecersiz.name}" eklenemez: yalnız fotoğraf ve PDF.`);
     const uygun = secilen.filter((d) => ekTipiUygun(d.type || (/\.pdf$/i.test(d.name) ? 'application/pdf' : '')));
-    setDosyalar((l) => [...l, ...uygun].slice(0, TALEP_EK.en));
+    setDosyalar((l) => {
+      const yeni = [...l, ...uygun];
+      if (yeni.length > TALEP_EK.en) setHata(`En çok ${TALEP_EK.en} dosya eklenebilir; fazlası alınmadı.`); // Aşama 751 (B5-01)
+      return yeni.slice(0, TALEP_EK.en);
+    });
     if (dosyaGirdi.current) dosyaGirdi.current.value = '';
   };
 

@@ -1,7 +1,7 @@
 // ============================================================================
 // Aşama 456: GELEN TALEPLER (idare) — Bekleyen · Takipte (onaylı satın alma / arıza, tamamlanmamış) · Sonuçlanan · Tümü.
 //  Onay / red küçük pencerede (not isteğe bağlı). Onaylanan satın alma ve arıza kendiliğinden satın alma birimine gider;
-//  WhatsApp tek tıkla hazır mesajı açar. "Tamamlandı" talep edene "teslim alabilirsiniz" SMS'i gönderir.
+//  WhatsApp tek tıkla hazır mesajı açar. "Tamamlandı" talep edene "teslim alabilirsiniz" bildirimi gönderir.
 // ============================================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Mail, MessageCircle } from 'lucide-react';
@@ -26,12 +26,12 @@ const uyar = (b: BildirimSonucu) => b.uyari && bildir({ tur: 'bilgi', baslik: 'B
 
 function birimBildirimi(b: BildirimSonucu) {
   if (b.birim === 'gitti') basariBildir('Satın alma birimine e-posta gönderildi');
-  else if (b.birim === 'ayar_yok') bildir({ tur: 'bilgi', baslik: 'Satın alma birimi tanımlı değil', ayrinti: '"Satın alma birimi" düğmesinden e-posta ya da telefon girin, sonra talepte "Birime gönder"e basın.' });
+  else if (b.birim === 'ayar_yok') bildir({ tur: 'bilgi', baslik: 'Satın alma birimi tanımlı değil', ayrinti: '"Ayarlar" düğmesinden birimin e-postasını ya da telefonunu girin, sonra talepte "Birime gönder"e basın.' /* Aşama 751 (B12-01) */ });
   else if (b.birim === 'elle') bildir({ tur: 'bilgi', baslik: 'Birime henüz gönderilmedi', ayrinti: 'Otomatik gönderim kapalı; talepte "Birime gönder" ya da WhatsApp düğmesini kullanın.' });
   else if (b.birim === 'hata') hataBildir('Satın alma birimine e-posta gönderilemedi', 'Talepte "Birime gönder"e tekrar basın.');
 }
 
-export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ surum, toplam }) => {
+export const GelenTalepler: React.FC<{ surum: number; toplam?: number; ayarSurum?: number }> = ({ surum, toplam, ayarSurum = 0 }) => {
   const [liste, setListe] = useState<Talep[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [ayar, setAyar] = useState<TalepAyar | null>(null);
@@ -53,13 +53,16 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
         setHata(null);
       })
       .catch((e) => setHata(e instanceof Error ? e.message : 'Gelen talepler okunamadı.'));
-    talepAyarOku()
-      .then(setAyar)
-      .catch(() => setAyar(null));
   }, []);
   useEffect(() => {
     oku();
   }, [oku, surum]);
+  // Aşama 751 (B17-01): birim ayarı her canlı yenilemede değil, açılışta ve Ayarlar kaydında okunur
+  useEffect(() => {
+    talepAyarOku()
+      .then(setAyar)
+      .catch(() => setAyar(null));
+  }, [ayarSurum]);
 
   const tum = useMemo(() => {
     if (!liste) return null;
@@ -163,6 +166,7 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
 
   return (
     <div className="space-y-3">
+      {hata && <YuklemeHatasi mesaj="Liste güncellenemedi, gösterilen durum eski olabilir." onTekrar={oku} />} {/* Aşama 751 (B8-01) */}
       <Segmented
         size="sm"
         value={secili}
@@ -175,7 +179,7 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
       />
       {!gorunen.length ? (
         <div className="ui-card">
-          <EmptyState title={secili === 'bekleyen' ? 'Bekleyen talep yok' : 'Bu görünümde talep yok'} description="Yeni talep gelince ana sayfanıza düşer ve telefonunuza SMS gider." />
+          <EmptyState title={secili === 'bekleyen' ? 'Bekleyen talep yok' : 'Bu görünümde talep yok'} description="Yeni talep gelince ana sayfanıza düşer ve size bildirim gider." /> {/* Aşama 751 (B21-02): kanal kurum ayarına bağlı */}
         </div>
       ) : (
         <>
@@ -209,18 +213,18 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
                       )}
                       {t.karar_verebilir && (
                         <>
-                          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setDevret(t)} title="Başka bir müdür yardımcısı ya da müdüre devret">
+                          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" disabled={bm} onClick={() => setDevret(t)} title="Başka bir müdür yardımcısı ya da müdüre devret">
                             Devret
                           </button>
                           {!t.bilgi_bekliyor && t.notlar.length < 20 && (
-                            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setSoru(t)} title="Talep edene kısa bir soru sor">
+                            <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" disabled={bm} onClick={() => setSoru(t)} title="Talep edene kısa bir soru sor">
                               Bilgi iste
                             </button>
                           )}
-                          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: false })}>
+                          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: false })}>
                             Reddet
                           </button>
-                          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-24 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: true })}>
+                          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-32 text-xs" disabled={bm} onClick={() => setKarar({ t, onay: true })}>
                             Onayla
                           </button>
                         </>
@@ -324,7 +328,7 @@ const DevretPenceresi: React.FC<{ t: Talep; onClose: () => void; onBitti: (ad: s
       description={`${t.eden_ad} · ${turAdi(t.tur)}`}
       footer={
         <>
-          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>
+          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" onClick={onClose} disabled={mesgul}>
             Vazgeç
           </button>
           <button type="button" className="ui-btn ui-btn-primary ui-btn-sm h-8 w-28 text-xs" onClick={() => void yolla()} disabled={mesgul || !alici}>
@@ -384,7 +388,7 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
       description={`${t.eden_ad} · ${turAdi(t.tur)}`}
       footer={
         <>
-          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-24 text-xs" onClick={onClose} disabled={mesgul}>
+          <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 w-32 text-xs" onClick={onClose} disabled={mesgul}>
             Vazgeç
           </button>
           <button type="button" className={`ui-btn ui-btn-sm h-8 w-28 text-xs ${onay ? 'ui-btn-primary' : 'ui-btn-danger'}`} onClick={() => void yolla()} disabled={mesgul || gerekceEksik}>
@@ -398,9 +402,9 @@ const KararPenceresi: React.FC<{ t: Talep; onay: boolean; onClose: () => void; o
         <p className="text-xs text-muted">
           {onay
             ? birimeGiderMi(t.tur)
-              ? 'Onaylayınca talep eden öğretmene SMS gider; talep satın alma birimine iletilir.'
-              : 'Onaylayınca talep eden öğretmene SMS gider.'
-            : 'Reddedince talep eden öğretmene SMS gider.'}
+              ? 'Onaylayınca talep eden öğretmene bildirim gider; talep satın alma birimine iletilir.'
+              : 'Onaylayınca talep eden öğretmene bildirim gider.'
+            : 'Reddedince talep eden öğretmene bildirim gider.'}
         </p>
         {onay && t.tur === 'gezi' && <p className="text-2xs text-warning-fg">{GEZI_NOTU}</p>}
         {onay && (t.tur === 'gezi' || t.tur === 'etkinlik') && t.tarih && <p className="text-2xs text-muted">Akademik takvim bölümü açıksa bu tarih takvime de eklenir.</p>}

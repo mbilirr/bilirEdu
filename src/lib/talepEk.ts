@@ -30,7 +30,9 @@ export interface HazirEk {
 export async function ekHazirla(dosya: File): Promise<HazirEk> {
   const tip = dosya.type || (/\.pdf$/i.test(dosya.name) ? 'application/pdf' : '');
   if (!ekTipiUygun(tip)) throw new Error(`"${dosya.name}" eklenemez: yalnız fotoğraf ve PDF.`);
-  if (tip === 'application/pdf' || tip === 'image/heic' || tip === 'image/heif') {
+  // Aşama 751 (B5-01): HEIC de aşağıda JPEG'e çevrilmeye çalışılır (Windows / Android'de açılır, konum bilgisi düşer);
+  // tarayıcı çözemezse eskisi gibi olduğu gibi yüklenir.
+  if (tip === 'application/pdf') {
     if (dosya.size > TALEP_EK.boyut) throw new Error(`"${dosya.name}" 5 MB sınırını aşıyor.`);
     return { blob: dosya, tip, ad: dosya.name };
   }
@@ -53,6 +55,6 @@ export async function ekHazirla(dosya: File): Promise<HazirEk> {
   } catch {
     /* çözülemeyen fotoğraf: aşağıda olduğu gibi denenir */
   }
-  if (dosya.size > TALEP_EK.boyut) throw new Error(`"${dosya.name}" küçültülemedi ve 5 MB sınırını aşıyor.`);
+  if (dosya.size > TALEP_EK.boyut) throw new Error(`"${dosya.name}" ${tip === 'image/heic' || tip === 'image/heif' ? '' : 'küçültülemedi ve '}5 MB sınırını aşıyor.`);
   return { blob: dosya, tip, ad: dosya.name };
 }

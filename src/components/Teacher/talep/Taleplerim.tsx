@@ -89,6 +89,7 @@ export const Taleplerim: React.FC<{ surum: number; onYeni: () => void }> = ({ su
     );
   return (
     <div className="space-y-2">
+      {hata && <YuklemeHatasi mesaj="Liste güncellenemedi, gösterilen durum eski olabilir." onTekrar={oku} />} {/* Aşama 751 (B8-01) */}
       <ul className="space-y-2">
         {sayfa.visible.map((t) => (
           <TalepSatiri
