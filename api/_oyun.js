@@ -130,7 +130,11 @@ export function karistir(liste, rnd = Math.random) {
 /** Soru başına puan: doğruysa 100 + (kalan süreye göre en çok 50) */
 export const QUIZ_TABAN = 100;
 export const QUIZ_BONUS = 50;
-const QUIZ_TOLERANS_MS = 2500; // ağ gecikmesi payı
+const QUIZ_TOLERANS_MS = 2500; // ağ gecikmesi payı (cevabın geçerli sayılması için)
+// Aşama 740 (B3-03): hız bonusu ağ gecikmesini saymasın. Sayaç soru sunucudan çıkınca başlar; sorunun telefona
+// ulaşması ve cevabın geri gelmesi (yavaş ağda ~1 sn) öğrencinin süresinden düşülür. Kayda geçen süre (sure_ms)
+// de bu payı düşülmüş süredir: 738 anahtar düzeltmesi bonusu sure_ms'den aynı kuralla yeniden hesaplar.
+export const QUIZ_GECIKME_PAYI_MS = 1000;
 
 export function quizBaslat(sorular, rnd = Math.random) {
   const sira = karistir(sorular.map((s) => s.id), rnd);
@@ -175,12 +179,13 @@ export function quizCevapla(d, sorular, no, secim, sureSn, now) {
   const gecerli = !!d.servis && Number.isInteger(secim) && secim >= 0 && secim <= 3 && gecen <= sureMs + QUIZ_TOLERANS_MS;
   // Aşama 738: öğretmen "herkese doğru say" dediyse (anahtar düzeltme) soru herkese doğru sayılır
   const dogru = s.herkese === true || (gecerli && perm[secim] === s.dogru);
-  const kazanilan = dogru ? QUIZ_TABAN + Math.floor(QUIZ_BONUS * Math.max(0, 1 - Math.min(gecen, sureMs) / sureMs)) : 0;
+  const net = gecerli ? Math.max(0, gecen - QUIZ_GECIKME_PAYI_MS) : Math.max(0, gecen); // Aşama 740 (B3-03): pay yalnız süresinde gelen cevapta
+  const kazanilan = dogru ? QUIZ_TABAN + Math.floor(QUIZ_BONUS * Math.max(0, 1 - Math.min(net, sureMs) / sureMs)) : 0;
   return {
     durum: { ...d, i: d.i + 1, servis: null },
     sonuc: { dogru, dogruSik: perm.indexOf(s.dogru), aciklama: s.aciklama || '', kazanilan },
     // Aşama 738: secilen = sorunun ASIL sırasıyla seçilen şık (-1 boş / süre doldu); anahtar düzeltmede yeniden puanlanır
-    kayit: { soruId: s.id, kazanim: s.kazanim_kodu || null, dogru, puan: kazanilan, sureMs: Math.min(Math.max(0, Math.round(gecen)), 3600000), secilen: gecerli ? perm[secim] : -1 },
+    kayit: { soruId: s.id, kazanim: s.kazanim_kodu || null, dogru, puan: kazanilan, sureMs: Math.min(Math.round(net), 3600000), secilen: gecerli ? perm[secim] : -1 },
   };
 }
 
@@ -625,16 +630,25 @@ export function cihazIzi(anahtar) {
   return crypto.createHash('sha256').update(`oyun-cihaz:${a}`).digest('base64url').slice(0, 32);
 }
 
+/** Aşama 740 (B5-04): bir sınıftan okunan en çok öğrenci (1.000'lik sayfalarla) */
+export const SINIF_OGRENCI_SAYFA = 1000;
+export const SINIF_OGRENCI_SINIR = 5000;
+export const SINIF_SINIR_UYARI = `Bu sınıfta ${SINIF_OGRENCI_SINIR.toLocaleString('tr-TR')}'den fazla öğrenci kaydı var; oyun yalnız ilk ${SINIF_OGRENCI_SINIR.toLocaleString('tr-TR')} öğrenciye kuruldu. Sınıf listesini kontrol edin.`;
+
 // ----------------------------------------------------------------------------- HIZ SINIRI (Aşama 386)
 /**
  * Herkese açık oyun isteği için dakikalık sayaç (sunucu örneğinin belleğinde). Bir döngüye giren ya da kötü niyetli
  * istemcinin Vercel / Supabase kotasını tüketmesini önler; gerçek oyunda (öğrenci saniyede en çok bir iki tıklar)
  * sınıra yaklaşılmaz. Sayaç örnek başınadır: Vercel yeni örnek açarsa sayaç sıfırdan başlar (kaba bir fren, kilit değil).
+ * Aşama 740 (B3-02): okulda bütün sınıflar TEK IP adresinden çıkar; adres sınırı (dakikada 6.000) 300 öğrencili
+ * eşzamanlı çarkta dolup gerçek öğrencileri durdurabiliyordu. Artık imzası doğru bağlantıda sayaç BAĞLANTI ve
+ * ÖĞRENCİ başınadır (adres sayılmaz); adres sınırı yalnız imzası geçersiz isteklerde (veritabanına gitmeden reddedilir).
  */
 export const OYUN_HIZ = {
   pencereMs: 60_000,
-  ogrenci: 150, // bir öğrenci + bir bağlantı: dakikada en çok (çarkta harf, bulmacada ipucu dahil)
-  adres: 6000, // bir IP adresi: okulda bütün sınıflar aynı adresten çıkar (Aşama 387: birkaç sınıf aynı anda oynasa da yetsin)
+  ogrenci: 150, // bir öğrenci + bir oyun: dakikada en çok (çarkta harf, bulmacada ipucu dahil)
+  baglanti: 6000, // bir bağlantı (sınıf bağlantısında bütün sınıf; kişisel bağlantıda tek öğrenci)
+  gecersiz: 300, // imzası geçersiz istek: bir IP adresinden dakikada en çok
 };
 export function hizSayaci(pencereMs = OYUN_HIZ.pencereMs, enCokAnahtar = 20_000) {
   const m = new Map();
@@ -666,8 +680,20 @@ export function oyunApi(deps) {
     return r && r[0] ? r[0] : null;
   }
   const oyunDurumu = (o) => (o.kapali_at ? 'kapali' : Date.parse(o.bitis) <= Date.now() ? 'doldu' : 'acik');
-  const kapsamOgrenciler = async (o) =>
-    (await rest(`students?select=id,name,class_id,class_name,status&class_id=eq.${encodeURIComponent(o.class_id)}&limit=400`, sv)) || [];
+  // Aşama 740 (B5-04): sınıf öğrencileri eskiden 400 satırla SESSİZCE kesiliyordu (401. öğrenci bağlantı / bildirim
+  // almıyordu). Artık 1.000'lik sayfalarla okunur; SINIF_OGRENCI_SINIR'a ulaşılırsa liste.kesildi = true olur ve
+  // oyun hazırlayan öğretmene uyarı döner.
+  async function sinifOgrencileri(classId, alanlar, yetki) {
+    const out = [];
+    for (let from = 0; from < SINIF_OGRENCI_SINIR; from += SINIF_OGRENCI_SAYFA) {
+      const r = (await rest(`students?select=${alanlar}&class_id=eq.${encodeURIComponent(String(classId))}&order=id&limit=${SINIF_OGRENCI_SAYFA}&offset=${from}`, yetki)) || [];
+      out.push(...r);
+      if (r.length < SINIF_OGRENCI_SAYFA) return out;
+    }
+    out.kesildi = true;
+    return out;
+  }
+  const kapsamOgrenciler = (o) => sinifOgrencileri(o.class_id, 'id,name,class_id,class_name,status', sv);
 
   /** Bağlantıdan oyun + öğrenci çözülür; her halükârda sunucu denetler */
   async function baglam(body, { ogrenciGerek }) {
@@ -815,7 +841,16 @@ export function oyunApi(deps) {
   }
 
   // Aşama 739: öğrenci biliniyorsa süre onun ek süresiyle yazılır
-  const ozet = (o, sid = null) => ({ ad: o.ad, mod: o.mod, kapsam: o.kapsam, sinif: o.class_ad || '', sureSn: sid ? ogrenciSoruSn(o, sid) : o.soru_sn, soruSayisi: o.sorular.length, bitis: o.bitis });
+  const ozet = (o, sid = null) => ({
+    ad: o.ad,
+    mod: o.mod,
+    kapsam: o.kapsam,
+    sinif: o.class_ad || '',
+    sureSn: sid ? ogrenciSoruSn(o, sid) : o.soru_sn,
+    soruSayisi: o.sorular.length,
+    bitis: o.bitis,
+    ...(o.mod === 'savunma' ? { can: SAVUNMA_CAN } : {}), // Aşama 740 (B2-02): oyun öncesi açıklama kuraldan
+  });
   // Aşama 735: sorulan = öğrenciye sorulan soru (savunmada canlar bitince kalan sorular sorulmaz). 735 SQL'i yoksa alan gelmez.
   const sonucOzeti = (dn) => ({ puan: dn.puan, dogru: dn.dogru, toplam: dn.toplam, sorulan: Number.isInteger(dn.sorulan) ? dn.sorulan : null, bitti: dn.durum === 'bitti' });
 
@@ -848,13 +883,20 @@ export function oyunApi(deps) {
   }
 
   const hiz = hizSayaci();
-  /** Aşama 386: oyun isteği hız sınırı (adres + bağlantı/öğrenci); aşılırsa 429 */
+  /** Aşama 386: oyun isteği hız sınırı; aşılırsa 429. Aşama 740 (B3-02): bağlantı + öğrenci başına (okul IP'si sayılmaz) */
   function hizDenetle(body, ip) {
-    const adres = String(ip || '-').slice(0, 64);
-    const bag = `${adres}|${String(body.token || '').slice(-24)}|${String(body.studentId || '').slice(0, 64)}`;
-    if (!hiz('a:' + adres, OYUN_HIZ.adres) || !hiz('b:' + bag, OYUN_HIZ.ogrenci)) {
+    const asil = () => {
       throw new HttpError(429, 'Çok hızlı istek gönderildi. Birkaç saniye bekleyip tekrar dene.', { code: 'hiz' });
+    };
+    const t = readToken(key(), body.token);
+    if (!t) {
+      // geçersiz bağlantı zaten veritabanına gitmeden reddedilir; yalnız döngüyü frenlemek için adres başına sayılır
+      if (!hiz('g:' + String(ip || '-').slice(0, 64), OYUN_HIZ.gecersiz)) asil();
+      return;
     }
+    const bag = `${t.oyunId}|${t.studentId || ''}`;
+    const ogrenci = `${bag}|${t.studentId || String(body.studentId || '').slice(0, 64)}`;
+    if (!hiz('l:' + bag, OYUN_HIZ.baglanti) || !hiz('o:' + ogrenci, OYUN_HIZ.ogrenci)) asil();
   }
 
   async function play(body, ip) {
@@ -1350,7 +1392,8 @@ export function oyunApi(deps) {
       if ((mod === 'bulmaca' || mod === 'hafiza') && new Set(sorular.map((s) => trUpper(s.cevap))).size !== sorular.length) throw new HttpError(400, `${MOD_ADI[mod]} oyununda aynı cevap iki kez kullanılamaz.`);
       const sinif = ((await rest(`classes?select=id,name&id=eq.${encodeURIComponent(String(body.classId || ''))}`, { token: caller.token })) || [])[0];
       if (!sinif) throw new HttpError(404, 'Sınıf bulunamadı ya da bu sınıfı görme yetkiniz yok.');
-      const ogr = ((await rest(`students?select=id,status&class_id=eq.${encodeURIComponent(String(sinif.id))}&limit=400`, { token: caller.token })) || []).filter((s) => !s.status || s.status === 'active');
+      const ham = await sinifOgrencileri(sinif.id, 'id,status', { token: caller.token });
+      const ogr = ham.filter((s) => !s.status || s.status === 'active');
       if (!ogr.length) throw new HttpError(400, 'Bu sınıfta etkin öğrenci yok.');
       const siraliSorular = ids.map((id) => {
         const s = sorular.find((x) => x.id === id);
@@ -1394,20 +1437,20 @@ export function oyunApi(deps) {
       if (!o) throw new HttpError(500, 'Oyun kaydedilemedi.');
       // Aşama 385: öğrenciye uygulama içi bildirim (Bildirim sekmesi); oyun ana sayfadaki "Oyun" sekmesinde de çıkar
       const bildirim = body.bildir === false ? 0 : await ogrencilereBildir(o, ogr, caller, gun);
-      return { ok: true, oyun: { id: o.id, bitis }, bildirim, ...(await baglantilar(o, req)) };
+      return { ok: true, oyun: { id: o.id, bitis }, bildirim, ...(await baglantilar(o, req)), ...(ham.kesildi ? { uyari: SINIF_SINIR_UYARI } : {}) }; // Aşama 740 (B5-04)
     }
     if (op === 'ek-sure-oku') {
       // Aşama 739: yeni oyun hazırlanırken sınıfın son süreli oyunundaki ek süreler (sınıf çağıranın KENDİ oturumuyla)
       const sinif = ((await rest(`classes?select=id&id=eq.${encodeURIComponent(String(body.classId || ''))}`, { token: caller.token })) || [])[0];
       if (!sinif) throw new HttpError(404, 'Sınıf bulunamadı ya da bu sınıfı görme yetkiniz yok.');
-      const ogr = ((await rest(`students?select=id,status&class_id=eq.${encodeURIComponent(String(sinif.id))}&limit=400`, { token: caller.token })) || []).filter((x) => !x.status || x.status === 'active');
+      const ogr = (await sinifOgrencileri(sinif.id, 'id,status', { token: caller.token })).filter((x) => !x.status || x.status === 'active');
       return { ok: true, ekSure: ekSureTemizle(await sinifEkSuresi(caller.kurumId, sinif.id), ogr.map((x) => x.id)) };
     }
     if (op === 'sinif-gelisim') {
       // Aşama 397: sınıf öğretmenin KENDİ oturumuyla okunur (göremediği sınıfın özeti verilmez); özet sunucuda hesaplanır
       const sinif = ((await rest(`classes?select=id,name&id=eq.${encodeURIComponent(String(body.classId || ''))}`, { token: caller.token })) || [])[0];
       if (!sinif) throw new HttpError(404, 'Sınıf bulunamadı ya da bu sınıfı görme yetkiniz yok.');
-      const ogr = ((await rest(`students?select=id,name,status&class_id=eq.${encodeURIComponent(String(sinif.id))}&limit=400`, { token: caller.token })) || []).filter((x) => !x.status || x.status === 'active');
+      const ogr = (await sinifOgrencileri(sinif.id, 'id,name,status', { token: caller.token })).filter((x) => !x.status || x.status === 'active');
       if (!ogr.length) return { ok: true, sinif: { id: String(sinif.id), ad: sinif.name || '' }, ogrenciler: [], zayif: [] };
       let r;
       try {

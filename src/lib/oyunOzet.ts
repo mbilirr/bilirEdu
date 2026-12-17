@@ -5,7 +5,9 @@
 //   • okulOzeti    : idarenin okul görünümü (öğretmene ve sınıfa göre katılım ve başarı)
 // Başarı = bitirilen denemelerde doğru / cevaplanan (puan değil; oyun türleri arasında karşılaştırılabilir).
 // Katılım = oyunu bitiren öğrenci / oyunun sınıfındaki etkin öğrenci.
+// Aşama 740 (K3): ortalama başarıya yalnız bilgi ölçen türler katılır; hafıza ve çark "pekiştirme" (lib/oyunTurleri).
 // ============================================================================
+import { pekistirmeMi } from './oyunTurleri';
 
 export interface CevapSatiri {
   soruId: string | null;
@@ -66,6 +68,8 @@ export interface OzetOyun {
   olusturanAd: string;
   bitis: string;
   kapaliAt: string | null;
+  /** Aşama 740 (K3): pekiştirme türü (hafıza, çark) ortalama başarıya katılmaz; tür bilinmiyorsa katılır */
+  mod?: string;
 }
 
 export const yuzde = (d: number, t: number): number | null => (t > 0 ? Math.round((d / t) * 100) : null);
@@ -161,6 +165,10 @@ export interface OyunlarimOzeti {
   haftaMevcut: number;
   basari: number | null;
   bitenDeneme: number;
+  /** Aşama 740 (K3): başarıya katılan (pekiştirme olmayan) bitirilmiş deneme */
+  basariDeneme: number;
+  /** Aşama 740 (K3): listede pekiştirme türünden (hafıza, çark) sonuç var */
+  pekistirmeVar: boolean;
   /** açık oyunlarda henüz başlamayan öğrenci sayısı (oyun başına toplanır) */
   oynamayan: number;
 }
@@ -184,9 +192,15 @@ export function oyunlarimOzeti(oyunlar: OzetOyun[], satirlar: KatilimSatiri[], m
   let dogru = 0;
   let toplam = 0;
   let biten = 0;
-  for (const k of harita.values()) {
-    dogru += k.dogru;
-    toplam += k.toplam;
+  let basariDeneme = 0;
+  let pekistirmeVar = false;
+  const pekistirme = new Set(oyunlar.filter((o) => o.mod && pekistirmeMi(o.mod)).map((o) => o.id)); // Aşama 740 (K3)
+  for (const [id, k] of harita) {
+    if (!pekistirme.has(id)) {
+      dogru += k.dogru;
+      toplam += k.toplam;
+      basariDeneme += k.bitti;
+    } else if (k.bitti) pekistirmeVar = true;
     biten += k.bitti;
   }
   let oynamayan = 0;
@@ -203,6 +217,8 @@ export function oyunlarimOzeti(oyunlar: OzetOyun[], satirlar: KatilimSatiri[], m
     haftaMevcut: [...haftaSiniflar].reduce((n, c) => n + mevcut(c), 0),
     basari: yuzde(dogru, toplam),
     bitenDeneme: biten,
+    basariDeneme,
+    pekistirmeVar,
     oynamayan,
   };
 }
@@ -243,8 +259,11 @@ export function okulOzeti(oyunlar: OzetOyun[], satirlar: KatilimSatiri[], mevcut
       x.mevcut += mevcut(o.classId);
       if (k) {
         x.bitti += k.bitti;
-        x.dogru += k.dogru;
-        x.toplam += k.toplam;
+        // Aşama 740 (K3): pekiştirme türü katılıma sayılır, başarıya sayılmaz
+        if (!(o.mod && pekistirmeMi(o.mod))) {
+          x.dogru += k.dogru;
+          x.toplam += k.toplam;
+        }
       }
       g.set(a, x);
     }
@@ -254,7 +273,9 @@ export function okulOzeti(oyunlar: OzetOyun[], satirlar: KatilimSatiri[], mevcut
   };
   let dogru = 0;
   let toplam = 0;
-  for (const k of harita.values()) {
+  const pekistirme = new Set(oyunlar.filter((o) => o.mod && pekistirmeMi(o.mod)).map((o) => o.id)); // Aşama 740 (K3)
+  for (const [id, k] of harita) {
+    if (pekistirme.has(id)) continue;
     dogru += k.dogru;
     toplam += k.toplam;
   }

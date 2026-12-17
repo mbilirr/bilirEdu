@@ -10,11 +10,12 @@ import { notifyPush } from '../lib/push'; // Aşama 385
 import { cevapOzeti, type CevapOzeti, type CevapSatiri, type KatilimSatiri, type SoruMetni } from '../lib/oyunOzet'; // Aşama 642
 export type { CevapOzeti, KatilimSatiri, SoruMetni } from '../lib/oyunOzet';
 
-export type OyunMod = 'quiz' | 'cark' | 'bulmaca' | 'hafiza' | 'savunma';
+// Aşama 740 (B2-01): tür adları tek yerden (lib/oyunTurleri); bu servisten içe aktaranlar değişmeden çalışır
+import { MOD_AD, type OyunMod } from '../lib/oyunTurleri';
+export { MOD_AD, PEKISTIRME_MODLARI, PEKISTIRME_NOTU, pekistirmeMi, type OyunMod } from '../lib/oyunTurleri';
 export type OyunKapsam = 'sinif' | 'kisisel';
 export type OyunDurum = 'acik' | 'kapali' | 'doldu';
 
-export const MOD_AD: Record<OyunMod, string> = { quiz: 'Soru yarışı', cark: 'Kelime çarkı', bulmaca: 'Bulmaca', hafiza: 'Hafıza', savunma: 'Savunma' };
 /** Aşama 398: türün soru tipi (tek yerden) */
 export const MOD_TUR: Record<OyunMod, 'coktan' | 'kelime'> = { quiz: 'coktan', cark: 'kelime', bulmaca: 'kelime', hafiza: 'kelime', savunma: 'coktan' };
 /** Aşama 386: canlı sinyal tabloları (sql/386; useTabloSurumu ile dinlenir).
@@ -144,16 +145,29 @@ const oyunCevir = (r: any): OyunKaydi => {
   return { ...o, durum: oyunDurumu(o) };
 };
 
+/** Aşama 740 (B6-01): oyun listesi eskiden en yeni 200 oyunla SESSİZCE kesiliyordu (idarenin okul görünümünde birkaç
+ *  ayda aşılır; eski oyunlar Oyunlarım'da ve turnuva seçiminde görünmüyordu). Artık 1.000'lik sayfalarla okunur
+ *  (sayfalar kaymasın diye created_at + id sırası); OYUN_LISTE_SINIR'a ulaşılırsa ekran uyarı gösterir. */
+export const OYUN_LISTE_SINIR = 20000;
+export const OYUN_LISTE_SINIR_YAZI = `Listede en yeni ${OYUN_LISTE_SINIR.toLocaleString('tr-TR')} oyun gösteriliyor; daha eskiler görünmez. Kullanılmayan eski oyunları silebilirsiniz.`;
 /** Aşama 642: olusturan verilirse yalnız o kişinin oyunları (idarenin "Benim" görünümü; RLS idareye hepsini verir) */
 export async function listOyunlar(olusturan?: string): Promise<OyunKaydi[]> {
-  let q = supabase
-    .from('oyun_oyunlari')
-    // Aşama 386: soruların kendisi (cevaplarıyla) listeye çekilmez; sayı veritabanında hesaplanır (sql/385)
-    .select('id,ad,mod,kapsam,class_id,class_ad,olusturan,olusturan_ad,soru_sn,soru_sayisi,bitis,kapali_at,created_at');
-  if (olusturan) q = q.eq('olusturan', olusturan);
-  const { data, error } = await q.order('created_at', { ascending: false }).limit(200);
-  if (error) throw hata(error);
-  return (data || []).map(oyunCevir);
+  const out: OyunKaydi[] = [];
+  for (let from = 0; from < OYUN_LISTE_SINIR; from += 1000) {
+    let q = supabase
+      .from('oyun_oyunlari')
+      // Aşama 386: soruların kendisi (cevaplarıyla) listeye çekilmez; sayı veritabanında hesaplanır (sql/385)
+      .select('id,ad,mod,kapsam,class_id,class_ad,olusturan,olusturan_ad,soru_sn,soru_sayisi,bitis,kapali_at,created_at');
+    if (olusturan) q = q.eq('olusturan', olusturan);
+    const { data, error } = await q
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, Math.min(from + 999, OYUN_LISTE_SINIR - 1));
+    if (error) throw hata(error);
+    out.push(...(data || []).map(oyunCevir));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
 }
 
 // Aşama 735: deneme okumalarına 'sorulan' sütunu (sql/735) eklenir. Sütun yoksa (SQL kurulmadı) bir kez anlaşılır,
@@ -261,12 +275,13 @@ async function sunucu(op: string, ek: Record<string, unknown>): Promise<Record<s
   return r;
 }
 
-export async function olusturOyun(g: OyunGirdi): Promise<{ id: string; baglantilar: OyunBaglantilari }> {
+export async function olusturOyun(g: OyunGirdi): Promise<{ id: string; baglantilar: OyunBaglantilari; uyari?: string }> {
   const r = await sunucu('olustur', { ...g });
   const id = String(r.oyun.id);
   // Aşama 385: telefon bildirimi ayrı sunucuda (api/push.js); gitmese de oyun kurulmuştur
   if (g.bildir) notifyPush('oyun-yeni', { oyunId: id });
-  return { id, baglantilar: { sinif: r.sinif, kisisel: r.kisisel } };
+  // Aşama 740 (B5-04): sınıf öğrenci sınırı aşıldıysa sunucunun uyarısı
+  return { id, baglantilar: { sinif: r.sinif, kisisel: r.kisisel }, ...(typeof r.uyari === 'string' && r.uyari ? { uyari: r.uyari } : {}) };
 }
 export async function oyunBaglantilari(oyunId: string): Promise<OyunBaglantilari> {
   const r = await sunucu('baglantilar', { oyunId });
@@ -276,6 +291,21 @@ export const kapatOyun = (oyunId: string) => sunucu('kapat', { oyunId }).then(()
 export const acOyun = (oyunId: string) => sunucu('ac', { oyunId }).then(() => undefined);
 export const uzatOyun = (oyunId: string, gun: number) => sunucu('uzat', { oyunId, gun }).then((r) => String(r.bitis));
 export const silOyun = (oyunId: string) => sunucu('sil', { oyunId }).then(() => undefined);
+/** Aşama 740 (B5-01): silmeden önce ne gideceği — sonucu olan öğrenci, bitiren ve oyunu içeren (görülebilen) turnuva.
+ *  Oyun silinince sonuçlar geri dönüşsüz silinir (cascade), turnuvadan sessizce düşer; onay penceresi bunu sayıyla söyler. */
+import type { SilmeEtkisi } from '../lib/oyunSilme';
+export type { SilmeEtkisi } from '../lib/oyunSilme';
+export async function oyunSilmeEtkisi(oyunId: string): Promise<SilmeEtkisi> {
+  const [hepsi, biten, turnuva] = await Promise.all([
+    supabase.from('oyun_denemeleri').select('id', { count: 'exact', head: true }).eq('oyun_id', oyunId),
+    supabase.from('oyun_denemeleri').select('id', { count: 'exact', head: true }).eq('oyun_id', oyunId).eq('durum', 'bitti'),
+    supabase.from('oyun_turnuvalari').select('id', { count: 'exact', head: true }).contains('oyun_ids', [oyunId]),
+  ]);
+  if (hepsi.error) throw hata(hepsi.error);
+  if (biten.error) throw hata(biten.error);
+  // turnuva tablosu (sql/389) kurulu değilse oyun hiçbir turnuvada değildir
+  return { ogrenci: hepsi.count || 0, bitiren: biten.count || 0, turnuva: turnuva.error ? 0 : turnuva.count || 0 };
+}
 export const sifirlaDeneme = (oyunId: string, studentId: string) => sunucu('sifirla', { oyunId, studentId }).then(() => undefined);
 /** Aşama 739: yeni oyunda önerilen ek süreler (sınıfın son süreli oyunundan) */
 export const sinifEkSuresi = (classId: string) => sunucu('ek-sure-oku', { classId }).then((r) => ekSureOku(r.ekSure));

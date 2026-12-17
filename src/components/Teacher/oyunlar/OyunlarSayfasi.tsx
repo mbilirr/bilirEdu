@@ -23,7 +23,7 @@ import { SelectBox } from '../FormParts';
 import { appConfirm } from '../../../lib/appDialog';
 import { basariBildir, hataBildir } from '../../../lib/bildirim';
 import { dataService } from '../../../services/dataService';
-import { SIK_HARF, TUR_AD, ZORLUK_AD, kontrolEtOyunSorulari, listOyunSorulari, silOyunSorulari, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
+import { SIK_HARF, SORU_BANKA_SINIR_YAZI, TUR_AD, ZORLUK_AD, bankaSinirda, kontrolEtOyunSorulari, listOyunSorulari, silOyunSorulari, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
 import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
 import { OYUN_SINIFLARI, tarihYaz } from './ortak';
 
@@ -239,6 +239,12 @@ export const OyunlarSayfasi: React.FC = () => {
             />
           ) : (
             <div className="space-y-4">
+              {/* Aşama 740 (B4-02): sessiz kesilme yerine uyarı */}
+              {bankaSinirda(liste.length) && (
+                <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-fg" role="status" id="oyun-banka-sinir">
+                  {SORU_BANKA_SINIR_YAZI}
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <SelectBox aria-label="Ders" value={fDers} onChange={(e) => setFDers(e.target.value)} className="ui-field cursor-pointer w-full">
                   <option value="">Bütün dersler</option>

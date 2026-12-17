@@ -26,6 +26,7 @@ import {
   GUN_SECENEKLERI,
   MOD_AD,
   OYUN_SONUC_TABLOSU,
+  pekistirmeMi,
   birimAd,
   birimDan,
   acOyun,
@@ -40,6 +41,8 @@ import {
   oyunEkSuresi,
   type EkSureListesi,
   silOyun,
+  oyunSilmeEtkisi,
+  type SilmeEtkisi,
   sifirlaDeneme,
   uzatOyun,
   type CevapOzeti,
@@ -50,6 +53,7 @@ import {
 } from '../../../services/oyunOturumService';
 import { anahtarSuphesi, sonucYazisi, sorulanSayi, yuzde } from '../../../lib/oyunOzet';
 import { AnahtarDuzelt } from './AnahtarDuzelt'; // Aşama 738
+import { OyunSilOnayi } from './OyunSilOnayi'; // Aşama 740
 import { EkSureSecici, ekSureOzeti } from './EkSureSecici'; // Aşama 739
 import { QrKod } from './QrKod';
 import type { OyunBaslangic } from './OyunHazirla';
@@ -86,6 +90,7 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   const [gun, setGun] = useState(7);
   const [arama, setArama] = useState('');
   const [duzelt, setDuzelt] = useState<SoruMetni | null>(null); // Aşama 738: anahtarı düzeltilecek soru
+  const [silOnay, setSilOnay] = useState<{ etki: SilmeEtkisi | null } | null>(null); // Aşama 740
   // Aşama 739 (B18-02): öğrenciye özel ek süre (süreli oyunlar)
   const [ekSure, setEkSure] = useState<EkSureListesi | null>(null);
   const [ekSureTaslak, setEkSureTaslak] = useState<EkSureListesi | null>(null);
@@ -167,13 +172,32 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
       setOyun((o) => ({ ...o, bitis, kapaliAt: null }));
     }, 'Süre uzatıldı');
 
+  // Aşama 740 (B5-01): onayda kaç öğrencinin sonucu gideceği; sonucu olan açık oyunda önce "Kapat" önerisi.
+  // Sayılar okunamazsa (ağ) pencere yine açılır, genel uyarıyla.
   const sil = async () => {
-    const onay = await appConfirm({ title: 'Oyun silinsin mi?', message: `"${oyun.ad}" oyununun bağlantıları çalışmaz olur ve bütün sonuçları silinir.`, danger: true });
-    if (!onay) return;
+    setMesgul(true);
+    let etki: SilmeEtkisi | null = null;
+    try {
+      etki = await oyunSilmeEtkisi(oyun.id);
+    } catch {
+      etki = null;
+    }
+    setMesgul(false);
+    setSilOnay({ etki });
+  };
+  const silOnayla = async () => {
     await islem(async () => {
       await silOyun(oyun.id);
+      setSilOnay(null);
       onClose();
     }, 'Oyun silindi');
+  };
+  const silYerineKapat = async () => {
+    setSilOnay(null);
+    await islem(async () => {
+      await kapatOyun(oyun.id);
+      setOyun((o) => ({ ...o, kapaliAt: new Date().toISOString() }));
+    }, 'Oyun kapatıldı, sonuçlar duruyor');
   };
 
   const sifirla = async (d: DenemeKaydi) => {
@@ -186,7 +210,9 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   };
 
   const kazanimlar = cevap?.kazanimlar || [];
-  const zayif = kazanimlar.filter((k) => k.toplam > 0 && k.dogru / k.toplam < ZAYIF_ORAN).map((k) => k.kod);
+  // Aşama 740 (K3, B9-03): hafıza / çark sonucu pekiştirmedir; kazanım başarısı gibi renklendirilmez, "zayıf" sayılmaz
+  const pekistirme = pekistirmeMi(oyun.mod);
+  const zayif = pekistirme ? [] : kazanimlar.filter((k) => k.toplam > 0 && k.dogru / k.toplam < ZAYIF_ORAN).map((k) => k.kod);
   const bitenler = (denemeler || []).filter((d) => d.durum === 'bitti');
   const basari = yuzde(
     bitenler.reduce((t, d) => t + d.dogru, 0),
@@ -238,7 +264,7 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
       <div className="grid grid-cols-3 gap-2" id="oyun-detay-sayilar">
         {[
           { ad: 'Bitirdi', deger: denemeler ? `${bitenler.length} / ${mevcut || '—'}` : '…' },
-          { ad: 'Ortalama başarı', deger: basari === null ? '—' : `%${basari}` },
+          { ad: pekistirme ? 'Pekiştirme sonucu' : 'Ortalama başarı', deger: basari === null ? '—' : `%${basari}` }, // Aşama 740 (K3)
           { ad: 'Soru başı süre', deger: cevap?.ortSureSn ? `${cevap.ortSureSn} sn` : '—' },
         ].map((x) => (
           <div key={x.ad} className="rounded-xl bg-surface-2 px-3 py-2">
@@ -428,18 +454,22 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
                     <li key={k.kod} className="space-y-1">
                       <div className="flex items-center justify-between gap-3 text-xs">
                         <span className="min-w-0 truncate font-semibold text-fg-2">{k.kod}</span>
-                        <span className="shrink-0 tabular-nums text-muted">
-                          %{o} · {k.dogru}/{k.toplam}
-                        </span>
+                        <span className="shrink-0 tabular-nums text-muted">{pekistirme ? `${k.dogru}/${k.toplam} ${oyun.mod === 'hafiza' ? 'eşleşme' : 'kelime'}` : `%${o} · ${k.dogru}/${k.toplam}`}</span>
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                        <div className={cx('h-full rounded-full', cubukRenk(o))} style={{ width: `${o}%` }} />
+                        <div className={cx('h-full rounded-full', pekistirme ? 'bg-brand' : cubukRenk(o))} style={{ width: `${o}%` }} />
                       </div>
                     </li>
                   );
                 })}
               </ul>
-              <p className="text-2xs text-subtle">En zayıf kazanım üstte. Düşük çıkanları derste tekrar edebilirsiniz.</p>
+              {pekistirme ? (
+                <p className="text-2xs text-subtle" id="oyun-detay-pekistirme">
+                  {MOD_AD[oyun.mod]} pekiştirme oyunudur: sonuçlar kazanım başarısı ve ortalama başarıya katılmaz. Bilgiyi ölçmek için Soru yarışı ya da Savunma kullanın.
+                </p>
+              ) : (
+                <p className="text-2xs text-subtle">En zayıf kazanım üstte. Düşük çıkanları derste tekrar edebilirsiniz.</p>
+              )}
               {onZayifOyun && zayif.length > 0 && (
                 <Button variant="secondary" leftIcon={<Sparkles className="w-3.5 h-3.5" />} onClick={() => onZayifOyun({ ad: `${oyun.ad} · tekrar`.slice(0, 80), classId: oyun.classId, kazanimlar: zayif })}>
                   Zayıf kazanımlardan oyun hazırla ({zayif.length})
@@ -493,6 +523,17 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
             </section>
           )}
         </div>
+      )}
+      {silOnay && (
+        <OyunSilOnayi
+          ad={oyun.ad}
+          etki={silOnay.etki}
+          acik={!oyun.kapaliAt && durum === 'acik'}
+          mesgul={mesgul}
+          onKapat={() => void silYerineKapat()}
+          onSil={() => void silOnayla()}
+          onClose={() => setSilOnay(null)}
+        />
       )}
       {duzelt && <AnahtarDuzelt oyunId={oyun.id} savunma={oyun.mod === 'savunma'} soru={duzelt} onClose={() => setDuzelt(null)} onDuzeltildi={() => void anahtarDuzeltildi()} />}
     </Modal>

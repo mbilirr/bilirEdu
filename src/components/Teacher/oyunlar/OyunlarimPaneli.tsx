@@ -16,7 +16,7 @@ import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { SelectBox } from '../FormParts';
 import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
 import { dataService } from '../../../services/dataService';
-import { DURUM_AD, MOD_AD, OYUN_LISTE_TABLOSU, OYUN_SONUC_TABLOSU, birimAd, listKatilimSatirlari, listOyunlar, type KatilimSatiri, type OyunDurum, type OyunKaydi, type OyunMod } from '../../../services/oyunOturumService';
+import { DURUM_AD, MOD_AD, OYUN_LISTE_SINIR, OYUN_LISTE_SINIR_YAZI, OYUN_LISTE_TABLOSU, PEKISTIRME_NOTU, pekistirmeMi, OYUN_SONUC_TABLOSU, birimAd, listKatilimSatirlari, listOyunlar, type KatilimSatiri, type OyunDurum, type OyunKaydi, type OyunMod } from '../../../services/oyunOturumService';
 import { kalanGun, katilimHaritasi, oyunlarimOzeti, yuzde } from '../../../lib/oyunOzet';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 import { MOD_SIMGE, tarihYaz } from './ortak';
@@ -148,7 +148,12 @@ export const OyunlarimPaneli: React.FC<{ yeniAc: boolean; onYeniKapandi: () => v
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" id="oyun-ozet-kartlari">
           <StatCard label="Açık oyun" value={ozet.acik} hint={ozet.enYakinBitis ? `En yakını ${kisaTarih(ozet.enYakinBitis)} kapanıyor` : 'Açık oyun yok'} />
           <StatCard label="Bu hafta oynayan" value={ozet.haftaOynayan} hint={ozet.haftaSinif ? `${ozet.haftaSinif} sınıfta ${ozet.haftaMevcut} öğrenciden` : 'Bu hafta oynayan yok'} />
-          <StatCard label="Ortalama başarı" value={ozet.basari === null ? '—' : `%${ozet.basari}`} hint={ozet.bitenDeneme ? `Bitirilen ${ozet.bitenDeneme} oyunda` : 'Henüz bitiren yok'} />
+          {/* Aşama 740 (K3): hafıza ve çark pekiştirmedir, ortalamaya katılmaz */}
+          <StatCard
+            label="Ortalama başarı"
+            value={ozet.basari === null ? '—' : `%${ozet.basari}`}
+            hint={ozet.basariDeneme ? `Bitirilen ${ozet.basariDeneme} oyunda${ozet.pekistirmeVar ? ' · hafıza ve çark hariç' : ''}` : ozet.pekistirmeVar ? 'Hafıza ve çark pekiştirme sayılır' : 'Henüz bitiren yok'}
+          />
           <StatCard label="Henüz oynamayan" value={ozet.oynamayan} hint="Açık oyunlarda" />
         </div>
       )}
@@ -173,6 +178,12 @@ export const OyunlarimPaneli: React.FC<{ yeniAc: boolean; onYeniKapandi: () => v
             />
           ) : (
             <div className="space-y-4">
+              {/* Aşama 740 (B6-01): sessiz kesilme yerine uyarı */}
+              {liste.length >= OYUN_LISTE_SINIR && (
+                <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-fg" role="status" id="oyun-liste-sinir">
+                  {OYUN_LISTE_SINIR_YAZI}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2.5" id="oyun-suzgec">
                 <Segmented<DurumSuzgec>
                   size="sm"
@@ -262,7 +273,10 @@ export const OyunlarimPaneli: React.FC<{ yeniAc: boolean; onYeniKapandi: () => v
                           </span>
                           <span className="hidden text-right sm:block">
                             <span className="block text-sm font-bold tabular-nums text-fg">{basari === null ? '—' : `%${basari}`}</span>
-                            <span className="block text-2xs font-semibold text-muted">başarı</span>
+                            {/* Aşama 740 (K3) */}
+                            <span className="block text-2xs font-semibold text-muted" title={pekistirmeMi(o.mod) ? PEKISTIRME_NOTU : undefined}>
+                              {pekistirmeMi(o.mod) ? 'pekiştirme' : 'başarı'}
+                            </span>
                           </span>
                         </button>
                       </li>

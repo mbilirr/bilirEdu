@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Panel, StatCard } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { SelectBox } from '../FormParts';
-import { OYUN_LISTE_TABLOSU, OYUN_SONUC_TABLOSU, listKatilimSatirlari, listOkulOyunlari } from '../../../services/oyunOturumService';
+import { OYUN_LISTE_TABLOSU, OYUN_SONUC_TABLOSU, PEKISTIRME_NOTU, listKatilimSatirlari, listOkulOyunlari } from '../../../services/oyunOturumService';
 import { ayBasi, haftaBasi, okulOzeti, type OkulOzeti, type OkulSatiri } from '../../../lib/oyunOzet';
 import { useTabloSurumu } from '../../../lib/tabloSurumu';
 
@@ -32,7 +32,9 @@ const Tablo: React.FC<{ id: string; baslik: string; ilk: string; satirlar: OkulS
               <th className="w-18 px-2 py-2 text-right" title="Oyunu bitiren öğrenci / oyunun sınıflarındaki öğrenci">
                 Katılım
               </th>
-              <th className="w-16 py-2 pl-2 text-right">Başarı</th>
+              <th className="w-16 py-2 pl-2 text-right" title={PEKISTIRME_NOTU}>
+                Başarı
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -107,7 +109,7 @@ export const OkulOzetiPaneli: React.FC<{ mevcut: (classId: string) => number; on
             <StatCard label="Hazırlanan oyun" value={sayi(ozet.oyun)} hint={`${ozet.ogretmen} öğretmen · ${DONEM_AD[donem].toLocaleLowerCase('tr-TR')}`} />
             <StatCard label="Katılan öğrenci" value={sayi(ozet.katilanOgrenci)} hint={okulMevcut ? `Oyun verilen sınıflarda ${sayi(okulMevcut)} öğrenciden` : 'Oyun verilen sınıf yok'} />
             <StatCard label="Cevaplanan soru" value={sayi(ozet.cevaplanan)} hint="Öğretmenlerin verdiği oyunlarda" />
-            <StatCard label="Ortalama başarı" value={yz(ozet.basari)} hint="Bitirilen oyunlarda doğru oranı" />
+            <StatCard label="Ortalama başarı" value={yz(ozet.basari)} hint="Bitirilen oyunlarda doğru oranı · hafıza ve çark hariç" /> {/* Aşama 740 (K3) */}
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Tablo id="oyun-okul-ogretmen" baslik="Öğretmenlere Göre" ilk="Öğretmen" satirlar={ozet.ogretmenler} onSatir={(s) => onOgretmen(s.anahtar)} />

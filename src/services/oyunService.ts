@@ -118,9 +118,13 @@ const SORU_ALANLARI = 'id,olusturan,olusturan_ad,tur,sinif,ders,konu,kazanim_kod
 // Aşama 738: kontrol_bekliyor sütunu sql/738 ile gelir; kurulmamışsa (42703) sütunsuz okunur, bir kez denenir
 let kontrolSutunuYok = false;
 const sutunYok = (e: { code?: string; message?: string } | null) => !!e && (e.code === '42703' || /kontrol_bekliyor/.test(e.message || ''));
+/** Aşama 740 (B4-02): bankadan okunan en çok soru; ulaşılırsa ekran uyarır (eskiden sessizce kesiliyordu) */
+export const SORU_BANKA_SINIR = 20000;
+export const SORU_BANKA_SINIR_YAZI = `Soru bankasında ${SORU_BANKA_SINIR.toLocaleString('tr-TR')}'den fazla soru var; yalnız en yeni ${SORU_BANKA_SINIR.toLocaleString('tr-TR')} soru listeleniyor. Kullanılmayan eski soruları silebilirsiniz.`;
+export const bankaSinirda = (n: number) => n >= SORU_BANKA_SINIR;
 export async function listOyunSorulari(): Promise<OyunSoru[]> {
   const out: OyunSoru[] = [];
-  for (let from = 0; from < 20000; from += 1000) {
+  for (let from = 0; from < SORU_BANKA_SINIR; from += 1000) {
     const oku = () =>
       supabase
         .from('oyun_sorulari')

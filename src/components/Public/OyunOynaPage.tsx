@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { cx } from '../ui/kit';
 import { OyunHatasi, kalanYazi, oyunCagri, type OyunBilgi, type OyunEkrani, type OyunOzet, type SinifOgrenci } from './oyun/istek';
 import { sonucYazisi } from '../../lib/oyunOzet'; // Aşama 735
+import { MOD_AD, SAVUNMA_CAN } from '../../lib/oyunTurleri'; // Aşama 740 (B2-01): tür adları tek yerden
 
 // ============================================================================
 // GİRİŞSİZ OYUN SAYFASI (Aşama 381)
@@ -19,7 +20,6 @@ const BulmacaOyunu = React.lazy(() => import('./oyun/BulmacaOyunu').then((m) => 
 const SavunmaOyunu = React.lazy(() => import('./oyun/SavunmaOyunu').then((m) => ({ default: m.SavunmaOyunu }))); // Aşama 399
 const HafizaOyunu = React.lazy(() => import('./oyun/HafizaOyunu').then((m) => ({ default: m.HafizaOyunu }))); // Aşama 398
 
-const MOD_AD = { quiz: 'Soru yarışı', cark: 'Kelime çarkı', bulmaca: 'Bulmaca', hafiza: 'Hafıza', savunma: 'Savunma' } as const;
 const secimAnahtari = (token: string) => `oyun-ogrenci:${token.slice(0, 40)}`;
 const okuSecim = (token: string) => {
   try {
@@ -211,6 +211,8 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
   }
 
   const kalan = kalanYazi(bilgi.bitis);
+  // Aşama 740 (B2-02): can sayısı sunucunun kuralından (eski sunucu yanıtında yoksa ortak sabit)
+  const can = bilgi.can ?? SAVUNMA_CAN;
   const oyunNotu =
     bilgi.mod === 'quiz'
       ? `${bilgi.soruSayisi} soru · her soru için ${bilgi.sureSn} sn · hızlı doğru cevap daha çok puan`
@@ -219,7 +221,7 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
         : bilgi.mod === 'hafiza'
           ? `${bilgi.soruSayisi * 2} kart · ipucunu kelimesiyle eşleştir, az hamlede bitir`
           : bilgi.mod === 'savunma'
-            ? `${bilgi.soruSayisi} düşman · her soru ${bilgi.sureSn} sn · 3 canla kaleni koru`
+            ? `${bilgi.soruSayisi} düşman · her soru ${bilgi.sureSn} sn · ${can} canla kaleni koru`
         : `${bilgi.soruSayisi} kelime · çarkı çevir, harf seç, kelimeyi bul`;
 
   // Aşama 739 (B7-01): süreli oyunda süre sayfadan çıkınca da işler; öğrenci önceden bilir

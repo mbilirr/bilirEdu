@@ -13,6 +13,8 @@ import { dataService } from '../../../services/dataService';
 import { kontrolEtOyunSorulari, listOyunSorulari, type OyunSoru } from '../../../services/oyunService';
 import { appConfirm } from '../../../lib/appDialog';
 import { SoruSecici } from './SoruSecici';
+import { SAVUNMA_CAN } from '../../../lib/oyunTurleri'; // Aşama 740
+import { bilgiBildir } from '../../../lib/bildirim'; // Aşama 740
 import { GUN_SECENEKLERI, MOD_AD, MOD_LIM, MOD_TUR, SORU_SN, SURELI_MOD, olusturOyun, sinifEkSuresi, type EkSureListesi, type OyunKapsam, type OyunMod } from '../../../services/oyunOturumService';
 import { EkSureSecici, ekSureOzeti } from './EkSureSecici'; // Aşama 739
 
@@ -22,7 +24,7 @@ const MOD_NOT: Record<OyunMod, string> = {
   cark: 'İpucundan kelimeyi bulma oyunu: çark çevrilir, harf seçilir, kelime tahmin edilir.',
   bulmaca: 'Kelimeler çengel bulmaca olarak dizilir; öğrenci ipuçlarından kelimeleri yazar, gerekirse harf ipucu alır.',
   hafiza: 'Her kelimenin ipucu ve kelime kartı kapalı dizilir; öğrenci iki kart açarak eşleştirir. Az hamle, çok puan.',
-  savunma: 'Kaleye düşmanlar yürür; süresinde doğru cevap düşmanı durdurur. Her yanlış bir can götürür, 3 can bitince oyun biter.',
+  savunma: `Kaleye düşmanlar yürür; süresinde doğru cevap düşmanı durdurur. Her yanlış bir can götürür, ${SAVUNMA_CAN} can bitince oyun biter.`, // Aşama 740 (B2-02)
 };
 
 const SURELER = [10, 15, 20, 30, 45, 60];
@@ -148,6 +150,7 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
         setBank((l) => (l ? l.map((s) => (bekleyen.includes(s.id) ? { ...s, kontrolBekliyor: false } : s)) : l));
       }
       const r = await olusturOyun({ mod, kapsam, ad: ad.trim(), classId, soruIds: secili, sureSn, gun, bildir, ...(SURELI_MOD(mod) && ekSureGonder ? { ekSure } : {}) });
+      if (r.uyari) bilgiBildir('Oyun hazırlandı', r.uyari); // Aşama 740 (B5-04): sessiz sınır yerine uyarı
       onCreated(r.id);
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Oyun hazırlanamadı.');

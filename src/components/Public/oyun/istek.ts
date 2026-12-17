@@ -1,5 +1,6 @@
 // Aşama 381: herkese açık oyun sayfasının sunucu çağrıları (giriş gerektirmez; her istekte bağlantı imzası denetlenir)
-export type OyunMod = 'quiz' | 'cark' | 'bulmaca' | 'hafiza' | 'savunma';
+import type { OyunMod } from '../../../lib/oyunTurleri'; // Aşama 740 (B2-01): tek yerden
+export type { OyunMod };
 
 export interface OyunBilgi {
   ad: string;
@@ -9,6 +10,8 @@ export interface OyunBilgi {
   sureSn: number;
   soruSayisi: number;
   bitis: string;
+  /** Aşama 740 (B2-02): savunmada başlangıç canı (sunucu kuralından) */
+  can?: number;
 }
 // Aşama 736 (B8-03): sınıf listesinde kimin oynadığı gelmez; yalnız kısaltılmış ad
 export interface SinifOgrenci {

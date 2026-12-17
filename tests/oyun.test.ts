@@ -54,8 +54,8 @@ test('quiz: şıklar karışık, doğru cevap sunucuda denetlenir, puan süreye 
   assert.equal(r.sonuc.kazanilan, 150);
   assert.equal(r.sonuc.dogruSik, dogruGosterilen);
   assert.equal(r.durum.i, 1);
-  // sürenin yarısında doğru: 100 + 25
-  r = o.quizCevapla(d1, QS, 1, dogruGosterilen, 20, t0 + 10_000);
+  // sürenin yarısında doğru: 100 + 25 (Aşama 740: ağ gecikmesi payı öğrencinin süresinden düşülür)
+  r = o.quizCevapla(d1, QS, 1, dogruGosterilen, 20, t0 + 10_000 + o.QUIZ_GECIKME_PAYI_MS);
   assert.equal(r.sonuc.kazanilan, 125);
   // yanlış şık, süre dolunca ve boş cevap: 0 puan
   const yanlis = (dogruGosterilen + 1) % 4;
@@ -614,8 +614,8 @@ test('sunucu: aynı öğrenciden döngüyle gelen oyun isteği 429 alır', async
     await api.play({ op: 'bilgi', token }, '10.0.0.1').catch((e: any) => (red = e));
   }
   assert.equal(red?.status, 429);
-  // başka adresten gelen öğrenci etkilenmez
-  const b = await api.play({ op: 'bilgi', token }, '10.0.0.2');
+  // Aşama 740 (B3-02): sayaç bağlantı + öğrenci başına; aynı okul adresinden gelen başka öğrenci etkilenmez
+  const b = await api.play({ op: 'bilgi', token: o.makeToken(key, OYUN, 's2') }, '10.0.0.1');
   assert.equal(b.ok, true);
 });
 

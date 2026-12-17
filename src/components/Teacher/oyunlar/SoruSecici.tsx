@@ -7,7 +7,7 @@ import { Search } from 'lucide-react';
 import { cx } from '../../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../../ui/Durum';
 import { FieldLabel, SelectBox } from '../FormParts';
-import { TUR_AD, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
+import { SORU_BANKA_SINIR_YAZI, TUR_AD, bankaSinirda, type OyunSoru, type OyunSoruTur } from '../../../services/oyunService';
 
 const norm = (v: string) => v.toLocaleLowerCase('tr-TR');
 
@@ -49,6 +49,12 @@ export const SoruSecici: React.FC<{
       </div>
       {bankHata && <YuklemeHatasi mesaj={bankHata} onTekrar={onTekrar} />}
       {!bankHata && bank === null && <Yukleniyor satir={3} metin="Soru bankası yükleniyor…" />}
+      {/* Aşama 740 (B4-02) */}
+      {bank && bankaSinirda(bank.length) && (
+        <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-fg" role="status">
+          {SORU_BANKA_SINIR_YAZI}
+        </p>
+      )}
       {bank && uygun.length === 0 && (
         <p className="rounded-xl bg-surface-2 px-3.5 py-3 text-xs text-muted">
           Soru bankasında {tur === 'coktan' ? 'çoktan seçmeli' : 'kelime'} soru yok. Önce "Soru bankası" sekmesinden soru ekleyin.

@@ -5,7 +5,7 @@
 // bağlantıyla açılan sayfanın aynısıyla oynanır (cevap, puan ve süre sunucuda).
 // ============================================================================
 import { callMailOnce } from '../lib/mailApi';
-import type { OyunMod } from './oyunOturumService';
+import { MOD_AD, SAVUNMA_CAN, type OyunMod } from '../lib/oyunTurleri'; // Aşama 740 (B2-01): tür adları tek yerden
 
 export interface OgrenciOyun {
   id: string;
@@ -68,11 +68,12 @@ export type SerbestZorluk = '' | 'kolay' | 'orta' | 'zor';
 
 export const SERBEST_MODLAR: Array<{ mod: SerbestMod; ad: string; not: string }> = [
   { mod: 'calisma', ad: 'Çalışma', not: 'Süre yok, yanlışta açıklama' },
+  // kendin oynada soru yarışının adı bilerek farklı (rekor denemesi)
   { mod: 'quiz', ad: 'Meydan okuma', not: 'Süreli, rekorunu geç' },
-  { mod: 'cark', ad: 'Kelime çarkı', not: 'Harf harf bul' },
-  { mod: 'bulmaca', ad: 'Bulmaca', not: 'Çapraz bulmaca' },
-  { mod: 'hafiza', ad: 'Hafıza', not: 'Kartları eşleştir' },
-  { mod: 'savunma', ad: 'Savunma', not: 'Kaleni 3 canla koru' },
+  { mod: 'cark', ad: MOD_AD.cark, not: 'Harf harf bul' },
+  { mod: 'bulmaca', ad: MOD_AD.bulmaca, not: 'Çapraz bulmaca' },
+  { mod: 'hafiza', ad: MOD_AD.hafiza, not: 'Kartları eşleştir' },
+  { mod: 'savunma', ad: MOD_AD.savunma, not: `Kaleni ${SAVUNMA_CAN} canla koru` },
 ];
 /** sunucudaki SERBEST_SAYI ile aynı: seçilebilir sayılar ve en az sayı */
 export const SERBEST_SAYILAR: Record<SerbestMod, { secenek: number[]; enAz: number }> = {
