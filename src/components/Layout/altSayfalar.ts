@@ -129,6 +129,16 @@ const TANIMLAR: Partial<Record<TeacherTabType, () => Tanim>> = {
     ilk: 'taleplerim',
     sayfalar: () => [{ id: 'taleplerim', title: 'Taleplerim' }, dataService.talepIdare() && { id: 'gelen', title: 'Gelen talepler' }],
   }),
+  // Aşama 753: Bursluluk alt sayfaları (yalnız idare ve ölçme; dataService.burslulukYetkili, SQL burs_yetkili ile aynı kural)
+  bursluluk: () => ({
+    anahtar: 'burs.sekme',
+    ilk: 'sinavlar',
+    sayfalar: () => [
+      { id: 'sinavlar', title: 'Sınavlar' },
+      { id: 'adaylar', title: 'Adaylar' },
+      { id: 'salonlar', title: 'Salonlar' },
+    ],
+  }),
   // Aşama 462: liste henüz okunmadıysa menü alt sayfa açmaz ve arkada okunur (sonraki açılışta görünür)
   veli_iletisim: () => {
     const l = veliMenuSekmeleri();

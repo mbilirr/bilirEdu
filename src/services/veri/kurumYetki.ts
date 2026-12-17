@@ -988,7 +988,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     const allowed = new Set<TeacherTabType>();
     const add = (...tabs: TeacherTabType[]) => tabs.forEach((t) => allowed.add(t));
     if (roles.includes('rehberlik')) add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim', 'talepler'); // 430: haftam_bolum_ok ile aynı · 408: veli_bolum_ok ile aynı
-    if (roles.includes('olcme_degerlendirme')) add('home', 'students', 'messages', 'archive', 'deneme', 'akademik_takvim', 'talepler'); // Aşama 456: talepler tüm rollere açık (talep_bolum_ok ile aynı)
+    if (roles.includes('olcme_degerlendirme')) add('home', 'students', 'messages', 'archive', 'deneme', 'akademik_takvim', 'talepler', 'bursluluk'); // Aşama 753: bursluluk (burs_yetkili ile aynı) // Aşama 456: talepler tüm rollere açık (talep_bolum_ok ile aynı)
     if (roles.includes('ogretmen') || roles.includes('zumre_baskani'))
       add('home', 'students', 'homework', 'etuts', 'messages', 'archive', 'grades', 'question_tracking', 'deneme', 'akademik_takvim', 'oyunlar', 'haftam', 'veli_iletisim', 'talepler'); // 242: takvim okunur · 380: oyunlar · 430: haftam · 408: veli iletişimi
     if (roles.includes('etut_ogretmeni')) add('home', 'etuts', 'talepler'); // Aşama 609: etüt öğretmeni kendi ana sayfasını (253, EtutAnaSayfa) görür
@@ -1158,6 +1158,7 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (tab === 'haftam') return this.haftamAcik(); // Aşama 430: yalnız bölümü açılan kurumda
     if (tab === 'veli_iletisim') return this.veliIletisimAcik(); // Aşama 408: yalnız bölümü açılan kurumda
     if (tab === 'talepler') return this.talepAcik(); // Aşama 456: yalnız bölümü açılan ÇOKLU kurumda
+    if (tab === 'bursluluk') return this.burslulukYetkili(); // Aşama 753: bölüm açık + idare / ölçme
     return mod ? this.canUseModule(mod) : true;
   }
 
@@ -1194,6 +1195,22 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
    * Aşama 456: Talepler yalnız kurum içinde, genel yöneticinin bölümü AÇTIĞI ve BİREYSEL olmayan kurumda çalışır (varsayılan kapalı).
    * Veritabanı da aynı kuralı uygular (sql/456: talep_acik / talep_bolum_ok).
    */
+  /**
+   * Aşama 753: Bursluluk yalnız kurum içinde, genel yöneticinin bölümü AÇTIĞI ve BİREYSEL olmayan kurumda çalışır (varsayılan kapalı).
+   * Kullanan: kurum yöneticisi, Müdür, Müdür Yrd., Ölçme Değerlendirme. Veritabanı aynı kuralı uygular (burs_acik / burs_yetkili);
+   * kişiye özel kapatma/açma roleAllowsTab'te (müdür bölüm izinleri).
+   */
+  public burslulukAcik(): boolean {
+    return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.tur !== 'bireysel' && this.myKurum.modules?.bursluluk === true;
+  }
+  public burslulukYetkili(): boolean {
+    if (!this.burslulukAcik()) return false;
+    if (this.isKurumAdmin()) return true;
+    const sec = this.myKurum.sections || { allow: [], deny: [] };
+    if ((sec.deny || []).includes('bursluluk')) return false;
+    if ((sec.allow || []).includes('bursluluk')) return true;
+    return this.hasRole('mudur') || this.hasRole('mudur_yardimcisi') || this.hasRole('olcme_degerlendirme');
+  }
   public talepAcik(): boolean {
     return this.myKurum.supported && !!this.getMyKurumId() && this.myKurum.tur !== 'bireysel' && this.myKurum.modules?.talep === true;
   }

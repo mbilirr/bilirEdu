@@ -70,6 +70,7 @@ const PAGE_LOADERS = {
   haftam: () => import('./components/Teacher/haftam/HaftamSayfasi'), // Aşama 430
   veli_iletisim: () => import('./components/Teacher/veli/VeliIletisimSayfasi'), // Aşama 408
   talepler: () => import('./components/Teacher/talep/TalepSayfasi'), // Aşama 456
+  bursluluk: () => import('./components/Teacher/bursluluk/BurslulukSayfasi'), // Aşama 753
 } as const;
 const STUDENT_LOADERS = [
   () => import('./components/Student/StudentPortal'),
@@ -90,6 +91,7 @@ const HaftamSayfasi = lazyNamed(PAGE_LOADERS.haftam, 'HaftamSayfasi'); // Aşama
 const VeliIletisimSayfasi = lazyNamed(PAGE_LOADERS.veli_iletisim, 'VeliIletisimSayfasi'); // Aşama 408
 const AdminBackupReminder = lazyNamed(() => import('./components/Admin/AdminBackupReminder'), 'AdminBackupReminder'); // Aşama 464: yalnız genel yönetici
 const TalepSayfasi = lazyNamed(PAGE_LOADERS.talepler, 'TalepSayfasi'); // Aşama 456
+const BurslulukSayfasi = lazyNamed(PAGE_LOADERS.bursluluk, 'BurslulukSayfasi'); // Aşama 753
 // Aşama 244: yeni tasarımlı ana sayfalar (sol menü + hayalet etiket). Hangisinin açılacağı anaSayfaTuru() ile seçilir.
 const SistemSahibiAnaSayfa = lazyNamed(() => import('./components/Home/SistemSahibiAnaSayfa'), 'SistemSahibiAnaSayfa');
 const KurumYoneticisiAnaSayfa = lazyNamed(() => import('./components/Home/KurumYoneticisiAnaSayfa'), 'KurumYoneticisiAnaSayfa'); // Aşama 245
@@ -625,7 +627,7 @@ export default function App() {
     if (sessionRole === 'student') return prefetchModules(STUDENT_LOADERS);
     if (sessionRole !== 'teacher') return;
     // Aşama 689: kurumda açık olan diğer bölümler de (Haftam, takvim, oyunlar, veli, talepler) sıranın sonunda iner
-    const order: Array<keyof typeof PAGE_LOADERS> = ['students', 'homework', 'etuts', 'messages', 'grades', 'question_tracking', 'deneme', 'archive', 'haftam', 'akademik_takvim', 'oyunlar', 'veli_iletisim', 'talepler'];
+    const order: Array<keyof typeof PAGE_LOADERS> = ['students', 'homework', 'etuts', 'messages', 'grades', 'question_tracking', 'deneme', 'archive', 'haftam', 'akademik_takvim', 'oyunlar', 'veli_iletisim', 'talepler', 'bursluluk'];
     // Aşama 597 (hız raporu H9): Deneme (≈220 KB) yalnız denemeyle işi olan rollerde önceden iner; öteki öğretmen
     // Deneme'yi açınca indirir. Rol bilgisi sıra o parçaya gelince (kurum bilgisi gelmişken) sorulur.
     const denemeIsi = () =>
@@ -1128,6 +1130,7 @@ export default function App() {
                   {teacherTab === 'veli_iletisim' && <VeliIletisimSayfasi />}
 
                   {teacherTab === 'talepler' && <TalepSayfasi />}
+                  {teacherTab === 'bursluluk' && <BurslulukSayfasi />}
 
                   {/* Aşama 143: Yönetim sayfası bölümlere ayrıldı (Kurumlar · Bildirim ve SMS · Yedek ve bakım · Kendi alanım) */}
                   {teacherTab === 'user_management' && (

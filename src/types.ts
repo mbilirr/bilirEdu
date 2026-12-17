@@ -17,6 +17,7 @@ export type TeacherTabType =
   | 'haftam' // Aşama 430: Haftam (haftalık ders planı; yalnız bölümü açık kurumda)
   | 'veli_iletisim' // Aşama 408: Veli İletişimi (aylık veli araması; yalnız bölümü açık kurumda)
   | 'talepler' // Aşama 456: Talepler (satın alma, arıza, etkinlik, gezi; yalnız bölümü açık ÇOKLU kurumda)
+  | 'bursluluk' // Aşama 753: Bursluluk (sınav giriş bölümü; yalnız bölümü açık ÇOKLU kurumda, idare + ölçme)
   | 'user_management';
 
 export interface Teacher {
@@ -555,6 +556,7 @@ export type KurumModule =
   | 'haftam' // Aşama 430: Haftam (haftalık ders planı), varsayılan kapalı
   | 'veli_iletisim' // Aşama 408: Veli İletişimi (aylık veli araması), varsayılan kapalı
   | 'talep' // Aşama 456: Talepler (öğretmenden idareye talep formu, satın alma birimi), varsayılan kapalı
+  | 'bursluluk' // Aşama 753: Bursluluk sınavları, giriş belgesi ve sonuçlar, varsayılan kapalı
   | 'kocluk'; // Aşama 490: Koçluk grupları (farklı sınıflardan öğrencilerin akademik başarı takibi), varsayılan kapalı
 
 export interface KurumInfo {

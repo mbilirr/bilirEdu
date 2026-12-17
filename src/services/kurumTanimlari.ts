@@ -30,6 +30,8 @@ export const KURUM_MODULES: Array<{ key: KurumModule; title: string; description
   // Aşama 456: öğretmen talep yazar (satın alma, arıza, etkinlik, gezi), idare onaylar, satın alma birimine e-posta gider; yalnız çoklu kurum (varsayılan kapalı)
   { key: 'talep', title: 'Talepler', description: 'Öğretmen talep formu: satın alma, arıza, etkinlik, gezi; idare onaylar, satın alma birimine iletilir (yalnız çoklu kurum)' },
   // Aşama 490: farklı sınıflardan öğrenciler tek grupta; yalnız deneme ve soru çözümü izlenir, yoklama / ders / etüt yok (varsayılan kapalı)
+  // Aşama 753: bursluluk sınavı (aday, salon, giriş belgesi, sonuç, burs kararı) + İOKBS takibi; idare ve ölçme (varsayılan kapalı)
+  { key: 'bursluluk', title: 'Bursluluk', description: 'Bursluluk sınavı: aday kaydı, salon, giriş belgesi, sonuç ve burs kararı; İOKBS takibi (yalnız çoklu kurum)' },
   { key: 'kocluk', title: 'Koçluk grupları', description: 'Farklı sınıflardan öğrencileri tek grupta toplar; yalnız deneme sonuçları ve soru çözümü izlenir (yoklama, ders, etüt yok)' },
   { key: 'haftam', title: 'Haftam', description: 'Haftalık ders planı: idare toplu yükler, öğretmen ders ders adım adım rehber ve tahtada ders görür' },
   { key: 'veli', title: 'Veli görünümü', description: 'Velilere yalnız okunur haftalık özet bağlantısı (SMS / e-posta); kapatınca açık bağlantılar geçersiz olur' },

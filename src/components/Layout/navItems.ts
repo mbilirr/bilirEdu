@@ -1,4 +1,4 @@
-import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck, PhoneCall, ClipboardList, MessagesSquare, School } from 'lucide-react';
+import { Home, Users, BookOpen, CalendarDays, MessageSquare, FolderArchive, HelpCircle, ShieldCheck, ClipboardCheck, BarChart3, CalendarRange, Gamepad2, CalendarCheck, PhoneCall, ClipboardList, MessagesSquare, School, GraduationCap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { TeacherTabType } from '../../types';
 import type { Tone } from '../ui/kit';
@@ -36,6 +36,8 @@ export const TEACHER_NAV: TeacherNavItem[] = [
   { id: 'akademik_takvim', kisa: 'Takvim', title: 'Akademik Takvim', description: 'Yıllık öğrenci ve veli etkinlikleri', icon: CalendarRange, tone: 'brand', keywords: 'akademik takvim etkinlik yıllık gezi veli sergi excel' },
   // Aşama 380: yalnız "Oyunlar" bölümü açık kurumda görünür (dataService.canUseTab)
   { id: 'oyunlar', kisa: 'Oyun', title: 'Oyunlar', description: 'Kazanıma bağlı soru bankası ve sınıf oyunları', icon: Gamepad2, tone: 'info', keywords: 'oyun soru bankası kazanım quiz bulmaca yarışma' },
+  // Aşama 753: yalnız "Bursluluk" bölümü açık çoklu kurumda, idare ve ölçmede görünür (dataService.canUseTab)
+  { id: 'bursluluk', kisa: 'Burs', title: 'Bursluluk', description: 'Bursluluk sınavı: adaylar, giriş belgesi ve sonuçlar', icon: GraduationCap, tone: 'brand', keywords: 'burs bursluluk sınav giriş belgesi aday salon iokbs sonuç' },
   { id: 'deneme', kisa: 'Deneme', title: 'Deneme Analizi', description: 'Optik sonuçları, puan ve kazanım analizi (5-8. sınıf)', icon: BarChart3, tone: 'brand', keywords: 'deneme lgs optik txt fmt karne net puan kazanım' },
   {
     id: 'user_management',
@@ -79,7 +81,7 @@ export interface MenuGrubu {
 export const MENU_GRUPLARI: Record<MenuGrupId, MenuGrubu> = {
   g_ders: { id: 'g_ders', kisa: 'Ders', title: 'Ders', description: 'Haftalık ders planı, ders programı, yoklama ve notlar', icon: ClipboardCheck, bolumler: ['haftam', 'grades'] },
   // Mustafa: Soru takibi Ölçme'de ama en altta
-  g_olcme: { id: 'g_olcme', kisa: 'Ölçme', title: 'Ölçme', description: 'Deneme analizi, kazanım oyunları ve soru takibi', icon: BarChart3, bolumler: ['deneme', 'oyunlar', 'question_tracking'] },
+  g_olcme: { id: 'g_olcme', kisa: 'Ölçme', title: 'Ölçme', description: 'Deneme analizi, bursluluk, kazanım oyunları ve soru takibi', icon: BarChart3, bolumler: ['deneme', 'bursluluk', 'oyunlar', 'question_tracking'] },
   g_iletisim: { id: 'g_iletisim', kisa: 'İletişim', title: 'İletişim', description: 'Mesajlar, duyurular ve veli iletişimi', icon: MessagesSquare, bolumler: ['messages', 'veli_iletisim'] },
   // Aşama 456 Talepler (satın alma, arıza, gezi): okul işi
   g_okul: { id: 'g_okul', kisa: 'Okul', title: 'Okul', description: 'Akademik takvim, arşiv ve talepler', icon: School, bolumler: ['akademik_takvim', 'archive', 'talepler'] },

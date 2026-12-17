@@ -1,0 +1,70 @@
+// ============================================================================
+// Aşama 753: BURSLULUK — okuma ve yazma yalnız bu dosyadan (sql/753 burs_* işlevleri).
+//  Tablolara doğrudan erişim yoktur; yetki, kurum ayrımı ve alan denetimi veritabanı işlevlerindedir.
+//  Öğrenci verisi hiçbir dış hizmete gönderilmez.
+// ============================================================================
+import { supabase } from '../lib/supabase';
+import type { BursAday, BursDurum, BursKurumOgrencisi, BursSalon, BursSinav } from '../lib/bursluluk/tipler';
+
+const KURULU_DEGIL = "Bursluluk için veritabanı kurulu değil. Supabase SQL Editor'de sql/753_bursluluk_temel.sql dosyasını çalıştırın.";
+type PgHata = { code?: string; message?: string } | null;
+export const kuruluDegil = (e: PgHata) =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || e.code === '42P01' || e.code === 'PGRST205' || (/burs_/.test(e.message || '') && /does not exist|could not find/i.test(e.message || '')));
+function hata(e: PgHata, yedek: string): Error {
+  if (kuruluDegil(e)) return new Error(KURULU_DEGIL);
+  if (e?.code === '42501') return new Error('Bursluluk bölümünü kullanma yetkiniz yok.');
+  return new Error(e?.message || yedek);
+}
+async function cagir<T>(ad: string, args: Record<string, unknown> | undefined, yedek: string): Promise<T> {
+  const { data, error } = await supabase.rpc(ad, args);
+  if (error) throw hata(error, yedek);
+  return data as T;
+}
+
+// --- Sınavlar
+export const bursSinavlar = async () => ((await cagir<BursSinav[] | null>('burs_sinavlar', undefined, 'Sınavlar okunamadı.')) || []);
+export type SinavGiris = Partial<Omit<BursSinav, 'sayi' | 'created_at' | 'updated_at'>>;
+export const bursSinavKaydet = (p: SinavGiris) => cagir<string>('burs_sinav_kaydet', { p }, 'Sınav kaydedilemedi.');
+export const bursSinavDurum = (id: string, durum: BursDurum) => cagir<void>('burs_sinav_durum', { p_id: id, p_durum: durum }, 'Durum değiştirilemedi.');
+export const bursSinavSil = (id: string) => cagir<void>('burs_sinav_sil', { p_id: id }, 'Sınav silinemedi.');
+
+// --- Adaylar
+export const bursAdaylar = async (sinav: string) => ((await cagir<BursAday[] | null>('burs_adaylar', { p_sinav: sinav }, 'Adaylar okunamadı.')) || []);
+export const bursKurumOgrencileri = async (sinav: string) =>
+  (await cagir<BursKurumOgrencisi[] | null>('burs_kurum_ogrencileri', { p_sinav: sinav }, 'Öğrenciler okunamadı.')) || [];
+export const bursOgrenciEkle = (sinav: string, ids: string[]) => cagir<number>('burs_ogrenci_ekle', { p_sinav: sinav, p_ids: ids }, 'Öğrenciler eklenemedi.');
+export interface AdayGiris {
+  id?: string;
+  sinav_id: string;
+  ad_soyad: string;
+  okul: string;
+  duzey: number;
+  veli_ad: string;
+  veli_tel: string;
+  veli_eposta: string;
+  kvkk: boolean;
+  kvkk_surum?: string;
+}
+export const bursAdayKaydet = (p: AdayGiris) => cagir<{ id: string; aday_no: string }>('burs_aday_kaydet', { p }, 'Aday kaydedilemedi.');
+export interface TopluSonuc {
+  eklenen: number;
+  hatalar: Array<{ satir: number; hata: string }>;
+}
+export const bursAdayToplu = (sinav: string, satirlar: Array<Omit<AdayGiris, 'sinav_id' | 'kvkk'> & { satir: number }>, kvkk: boolean) =>
+  cagir<TopluSonuc>('burs_aday_toplu', { p_sinav: sinav, p_satirlar: satirlar, p_kvkk: kvkk }, 'Adaylar yüklenemedi.');
+export const bursAdaySil = (ids: string[]) => cagir<number>('burs_aday_sil', { p_ids: ids }, 'Aday silinemedi.');
+
+// --- Salonlar
+export const bursSalonlar = async (sinav: string) => ((await cagir<BursSalon[] | null>('burs_salonlar', { p_sinav: sinav }, 'Salonlar okunamadı.')) || []);
+export interface SalonGiris {
+  id?: string;
+  sinav_id: string;
+  ad: string;
+  kapasite: number;
+  duzey: number | null;
+  gozetmen: string;
+}
+export const bursSalonKaydet = (p: SalonGiris) => cagir<string>('burs_salon_kaydet', { p }, 'Salon kaydedilemedi.');
+export const bursSalonSil = (id: string) => cagir<void>('burs_salon_sil', { p_id: id }, 'Salon silinemedi.');
+export const bursYerlestir = (sinav: string, karisik: boolean) =>
+  cagir<{ yerlesen: number; yer_yok: number }>('burs_yerlestir', { p_sinav: sinav, p_karisik: karisik }, 'Yerleşim yapılamadı.');
