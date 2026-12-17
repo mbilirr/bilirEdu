@@ -186,7 +186,8 @@ export const BulmacaOyunu: React.FC<{
                   c.harf ? (kaciyor ? 'text-danger-fg' : 'text-fg') : 'text-transparent'
                 )}
               >
-                {c.no !== undefined && <span className="absolute left-0.5 top-0 text-3xs font-semibold leading-none text-muted">{c.no}</span>}
+                {/* Aşama 739 (B18-03): kare numarası en az 10 px */}
+                {c.no !== undefined && <span className="absolute left-0.5 top-px text-xs font-semibold leading-none text-muted">{c.no}</span>}
                 {c.harf || '·'}
               </button>
             );

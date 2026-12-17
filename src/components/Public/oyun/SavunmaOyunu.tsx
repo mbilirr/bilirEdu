@@ -87,6 +87,7 @@ export const SavunmaOyunu: React.FC<{
   const [hata, setHata] = useState<string | null>(null);
   const bitis = useRef(performance.now() + ilk.soru.kalanMs);
   const gonderildi = useRef(false);
+  const yokken = useRef(!!ilk.soru.yokkenDoldu); // Aşama 739 (B7-01)
   const sonOran = useRef(1);
 
   const kur = (s: QuizSoru, c?: number) => {
@@ -97,6 +98,7 @@ export const SavunmaOyunu: React.FC<{
     setHata(null);
     if (typeof c === 'number') setCan(c);
     gonderildi.current = false;
+    yokken.current = !!s.yokkenDoldu;
     bitis.current = performance.now() + s.kalanMs;
   };
 
@@ -227,6 +229,7 @@ export const SavunmaOyunu: React.FC<{
               {sonuc.dogru ? `Düşman durdu! +${sonuc.kazanilan} puan` : sonuc.can > 0 ? `Bir can gitti, ${sonuc.can} can kaldı.` : 'Canların bitti, kale düştü.'}
               {sonuc.bonus > 0 && ` Kalan canların +${sonuc.bonus} puan getirdi.`}
             </p>
+            {!sonuc.dogru && secim === null && yokken.current && <p className="mt-1 text-xs">Bu sorunun süresi sen sayfada yokken doldu.</p>}
             {sonuc.aciklama && <p className="mt-1 text-xs leading-relaxed">{sonuc.aciklama}</p>}
           </div>
         )}

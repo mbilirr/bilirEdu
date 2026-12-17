@@ -105,12 +105,13 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
 
   const kapsayici = (icerik: React.ReactNode) =>
     onKapat ? (
-      <div className="mx-auto max-w-xl space-y-4 pb-6" id="oyun-sayfa">
+      <div className="oyun-alani mx-auto max-w-xl space-y-4 pb-6" id="oyun-sayfa">
         {icerik}
       </div>
     ) : (
-    <div className="min-h-screen bg-canvas text-fg" id="oyun-sayfa">
-      <header className="border-b border-line bg-surface">
+    <div className="oyun-alani min-h-screen bg-canvas text-fg" id="oyun-sayfa">
+      {/* Aşama 739 (B22-01): ana ekrana eklenmiş iPhone'da başlık saat / çentik altında kalmaz (güvenli alan) */}
+      <header className="pt-safe border-b border-line bg-surface">
         <div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-fg">
             <Gamepad2 className="w-5 h-5" aria-hidden />
@@ -221,6 +222,9 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
             ? `${bilgi.soruSayisi} düşman · her soru ${bilgi.sureSn} sn · 3 canla kaleni koru`
         : `${bilgi.soruSayisi} kelime · çarkı çevir, harf seç, kelimeyi bul`;
 
+  // Aşama 739 (B7-01): süreli oyunda süre sayfadan çıkınca da işler; öğrenci önceden bilir
+  const sureNotu = bilgi.mod === 'quiz' || bilgi.mod === 'savunma' ? 'Soru açıldıktan sonra sayfadan çıksan da süre işler.' : null;
+
   // kişisel bağlantı: tek düğme
   if (bilgi.kisisel && bilgi.ogrenci) {
     return kapsayici(
@@ -228,6 +232,7 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
         <div className="space-y-1">
           <p className="text-base font-semibold text-fg">Merhaba {bilgi.ogrenci.ad}!</p>
           <p className="text-sm text-muted">{oyunNotu}</p>
+          {sureNotu && <p className="text-xs text-subtle">{sureNotu}</p>}
           {kalan && <p className="text-xs text-subtle">Oyun {kalan} daha açık; bir kez oynayabilirsin.</p>}
         </div>
         {adimHata && (
@@ -279,6 +284,7 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
       <div className="space-y-1">
         <p className="text-base font-semibold text-fg">Adını seç</p>
         <p className="text-sm text-muted">{oyunNotu}</p>
+        {sureNotu && <p className="text-xs text-subtle">{sureNotu}</p>}
         {kalan && <p className="text-xs text-subtle">Oyun {kalan} daha açık. Herkes oyunu bir kez oynar.</p>}
       </div>
       {adimHata && (
@@ -299,7 +305,7 @@ export const OyunOynaPage: React.FC<{ token: string; onKapat?: () => void }> = (
                   setAdimHata(null);
                   setOnay(s);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-fg transition-colors hover:bg-surface-2 disabled:opacity-60"
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-fg transition-colors hover:bg-surface-2 disabled:opacity-60"
               >
                 <UserRound className="w-4 h-4 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-medium">{s.ad}</span>

@@ -13,7 +13,8 @@ import { dataService } from '../../../services/dataService';
 import { kontrolEtOyunSorulari, listOyunSorulari, type OyunSoru } from '../../../services/oyunService';
 import { appConfirm } from '../../../lib/appDialog';
 import { SoruSecici } from './SoruSecici';
-import { GUN_SECENEKLERI, MOD_AD, MOD_LIM, MOD_TUR, SORU_SN, olusturOyun, type OyunKapsam, type OyunMod } from '../../../services/oyunOturumService';
+import { GUN_SECENEKLERI, MOD_AD, MOD_LIM, MOD_TUR, SORU_SN, SURELI_MOD, olusturOyun, sinifEkSuresi, type EkSureListesi, type OyunKapsam, type OyunMod } from '../../../services/oyunOturumService';
+import { EkSureSecici, ekSureOzeti } from './EkSureSecici'; // Aşama 739
 
 /** Aşama 398: tür açıklamaları */
 const MOD_NOT: Record<OyunMod, string> = {
@@ -50,6 +51,12 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
   const [bankHata, setBankHata] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [kaydediyor, setKaydediyor] = useState(false);
+  // Aşama 739 (B18-02): ek süre — sınıf seçilince sınıfın son süreli oyunundaki işaretler önerilir
+  const [ekSure, setEkSure] = useState<EkSureListesi>({});
+  const [ekSureAcik, setEkSureAcik] = useState(false);
+  const [ekSureHazir, setEkSureHazir] = useState(false);
+  // öneri okunamadıysa ve öğretmen dokunmadıysa liste gönderilmez: sunucu sınıfın son oyunundan kendisi devralır
+  const [ekSureGonder, setEkSureGonder] = useState(false);
 
   const yukle = async () => {
     try {
@@ -81,6 +88,34 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
   }, [kazanimSorulari]);
 
   const sinif = siniflar.find((c) => c.id === classId);
+  const sinifOgrencileri = useMemo(
+    () =>
+      dataService
+        .getStudents()
+        .filter((x) => x.classId === classId && (!x.status || x.status === 'active'))
+        .map((x) => ({ id: x.id, ad: x.name })),
+    [classId]
+  );
+  useEffect(() => {
+    if (!classId) return;
+    let iptal = false;
+    setEkSureHazir(false);
+    sinifEkSuresi(classId)
+      .then((l) => {
+        if (iptal) return;
+        setEkSure(l);
+        setEkSureGonder(true);
+      })
+      .catch(() => {
+        if (iptal) return;
+        setEkSure({});
+        setEkSureGonder(false);
+      })
+      .finally(() => !iptal && setEkSureHazir(true));
+    return () => {
+      iptal = true;
+    };
+  }, [classId]);
   // bulmacada ve hafızada aynı cevap iki kez olamaz (bulmacada iki kelime aynı yere düşer, hafızada çift karışır)
   const tekrarVar = useMemo(() => {
     if ((mod !== 'bulmaca' && mod !== 'hafiza') || !bank) return false;
@@ -112,7 +147,7 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
         await kontrolEtOyunSorulari(bekleyen).catch(() => 0);
         setBank((l) => (l ? l.map((s) => (bekleyen.includes(s.id) ? { ...s, kontrolBekliyor: false } : s)) : l));
       }
-      const r = await olusturOyun({ mod, kapsam, ad: ad.trim(), classId, soruIds: secili, sureSn, gun, bildir });
+      const r = await olusturOyun({ mod, kapsam, ad: ad.trim(), classId, soruIds: secili, sureSn, gun, bildir, ...(SURELI_MOD(mod) && ekSureGonder ? { ekSure } : {}) });
       onCreated(r.id);
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Oyun hazırlanamadı.');
@@ -216,6 +251,33 @@ export const OyunHazirla: React.FC<{ onClose: () => void; onCreated: (oyunId: st
           </div>
         </div>
         {sinif && kapsam === 'kisisel' && <p className="text-xs text-muted">{sinif.name} sınıfındaki etkin öğrenciler için ayrı bağlantı üretilir.</p>}
+        {SURELI_MOD(mod) && classId && (
+          <div className="rounded-xl border border-line px-3.5 py-2.5" id="oyun-ek-sure">
+            <div className="flex items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-fg">Ek süre</span>
+                <span className="block truncate text-xs text-muted">{ekSureHazir ? ekSureOzeti(ekSure, sinifOgrencileri) : 'Yükleniyor…'}</span>
+              </span>
+              <Button variant="secondary" size="sm" onClick={() => setEkSureAcik((a) => !a)} aria-expanded={ekSureAcik} disabled={!ekSureHazir}>
+                {ekSureAcik ? 'Kapat' : 'Düzenle'}
+              </Button>
+            </div>
+            {ekSureAcik && (
+              <div className="mt-2.5 space-y-1.5">
+                <p className="text-xs text-muted">Okuma ya da dikkat güçlüğü olan öğrenciye daha uzun süre verin. Seçim bu sınıfın sonraki süreli oyunlarına da önerilir.</p>
+                <EkSureSecici
+                  ogrenciler={sinifOgrencileri}
+                  deger={ekSure}
+                  onChange={(v) => {
+                    setEkSure(v);
+                    setEkSureGonder(true);
+                  }}
+                  sureSn={sureSn}
+                />
+              </div>
+            )}
+          </div>
+        )}
         {/* Aşama 385: oyun her durumda öğrencinin ana sayfasında (Bana gelenler › Oyun) kendi adıyla açılır */}
         <label className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-sm text-fg" id="oyun-bildir">
           <input type="checkbox" checked={bildir} onChange={(ev) => setBildir(ev.target.checked)} className="mt-0.5 shrink-0" />

@@ -53,6 +53,8 @@ export interface QuizSoru {
   siklar: string[];
   sureSn: number;
   kalanMs: number;
+  /** Aşama 739 (B7-01): soru önceden açılmış, süresi öğrenci sayfada yokken dolmuş */
+  yokkenDoldu?: boolean;
 }
 /** Aşama 396: Çalışma modu sorusu (süre yok); tekrar = turun sonunda yeniden sorulan yanlış soru */
 export interface CalismaSoru extends QuizSoru {
@@ -66,6 +68,8 @@ export interface CarkTahta {
   denenen: string[];
   hata: number;
   hak: number;
+  /** Aşama 739 (B9-04): oyundaki bir kelimede geçen Q / W / X (klavyeye eklenir) */
+  ekHarfler?: string[];
   tur: number;
   asama: 'cevir' | 'harf';
   deger: number;

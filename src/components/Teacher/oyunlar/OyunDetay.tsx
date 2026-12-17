@@ -8,6 +8,7 @@
 //   • Kazanımlar: önceki "Kazanım başarısı" + "Zayıf kazanımlardan oyun hazırla" aynen.
 //   • Yönet (Kapat / Yeniden aç, Süreyi uzat, Sil) panelin altında sabit.
 //   Cevaplar tablosu tek okumayla (listCevapOzeti) gelir; sonuç değişince Öğrenciler, Sorular ve Kazanımlar tazelenir.
+// Aşama 739: Öğrenciler bölümünde süreli oyunlarda "Ek süre" (×1,5 / ×2; EkSureSecici.tsx).
 // Aşama 738: Sorular bölümünde "Anahtarı düzelt" (Soru yarışı, Savunma; AnahtarDuzelt.tsx) ve çok az doğru yapılan
 //   soruda (en az 5 cevap, %20'nin altı) "anahtarı kontrol edin" uyarısı.
 // ============================================================================
@@ -34,6 +35,10 @@ import {
   oyunBaglantilari,
   oyunDurumu,
   oyunSoruMetinleri,
+  SURELI_MOD,
+  ekSureKaydet,
+  oyunEkSuresi,
+  type EkSureListesi,
   silOyun,
   sifirlaDeneme,
   uzatOyun,
@@ -45,6 +50,7 @@ import {
 } from '../../../services/oyunOturumService';
 import { anahtarSuphesi, sonucYazisi, sorulanSayi, yuzde } from '../../../lib/oyunOzet';
 import { AnahtarDuzelt } from './AnahtarDuzelt'; // Aşama 738
+import { EkSureSecici, ekSureOzeti } from './EkSureSecici'; // Aşama 739
 import { QrKod } from './QrKod';
 import type { OyunBaslangic } from './OyunHazirla';
 import { panoyaKopyala } from './kopya';
@@ -80,6 +86,9 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   const [gun, setGun] = useState(7);
   const [arama, setArama] = useState('');
   const [duzelt, setDuzelt] = useState<SoruMetni | null>(null); // Aşama 738: anahtarı düzeltilecek soru
+  // Aşama 739 (B18-02): öğrenciye özel ek süre (süreli oyunlar)
+  const [ekSure, setEkSure] = useState<EkSureListesi | null>(null);
+  const [ekSureTaslak, setEkSureTaslak] = useState<EkSureListesi | null>(null);
 
   const durum = oyunDurumu(oyun);
 
@@ -98,6 +107,16 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   useEffect(() => {
     void yukle();
   }, [yukle]);
+  useEffect(() => {
+    if (!SURELI_MOD(oyun.mod)) return;
+    let iptal = false;
+    oyunEkSuresi(oyun.id)
+      .then((l) => !iptal && setEkSure(l))
+      .catch(() => !iptal && setEkSure({}));
+    return () => {
+      iptal = true;
+    };
+  }, [oyun.id, oyun.mod]);
 
   // Aşama 386: öğrenci oyuna başlayınca / bitirince sonuçlar ve cevap özeti kendiliğinden tazelenir (sql/386).
   // Bağlantılar ve soru metinleri yeniden istenmez (değişmezler).
@@ -175,16 +194,26 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
   );
   const kisiler = useMemo(() => baglanti?.kisisel || [], [baglanti]);
   // Aşama 642: oynamayanlar sınıf bağlantısında da görünür (sınıfın etkin öğrencileri; kişisel bağlantıda o liste)
+  const sinifListesi = useMemo(
+    () =>
+      kisiler.length
+        ? kisiler.map((k) => ({ id: k.id, ad: k.ad }))
+        : dataService
+            .getStudents()
+            .filter((s) => s.classId === oyun.classId && (!s.status || s.status === 'active'))
+            .map((s) => ({ id: s.id, ad: s.name })),
+    [kisiler, oyun.classId]
+  );
   const oynamayan = useMemo(() => {
     const oynayan = new Set((denemeler || []).map((d) => d.studentId));
-    const sinif = kisiler.length
-      ? kisiler.map((k) => ({ id: k.id, ad: k.ad }))
-      : dataService
-          .getStudents()
-          .filter((s) => s.classId === oyun.classId && (!s.status || s.status === 'active'))
-          .map((s) => ({ id: s.id, ad: s.name }));
-    return sinif.filter((k) => !oynayan.has(k.id)).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
-  }, [kisiler, denemeler, oyun.classId]);
+    return sinifListesi.filter((k) => !oynayan.has(k.id)).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+  }, [sinifListesi, denemeler]);
+  const ekSureyiKaydet = () =>
+    islem(async () => {
+      const l = await ekSureKaydet(oyun.id, ekSureTaslak || {});
+      setEkSure(l);
+      setEkSureTaslak(null);
+    }, 'Ek süreler kaydedildi');
   const mevcut = kisiler.length || sinifMevcudu;
   const gorunenKisiler = kisiler.filter((k) => !arama.trim() || k.ad.toLocaleLowerCase('tr-TR').includes(arama.trim().toLocaleLowerCase('tr-TR')));
   const metinOf = useMemo(() => new Map(metinler.map((m) => [m.id, m])), [metinler]);
@@ -271,6 +300,36 @@ export const OyunDetay: React.FC<{ oyun: OyunKaydi; sinifMevcudu?: number; onClo
 
       {yuklendi && bolum === 'ogrenci' && (
         <div className="space-y-4" id="oyun-detay-ogrenciler">
+          {SURELI_MOD(oyun.mod) && ekSure && (
+            <section className="rounded-xl border border-line px-3.5 py-2.5" id="oyun-detay-ek-sure">
+              <div className="flex items-center gap-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-fg">Ek süre</span>
+                  <span className="block truncate text-xs text-muted">{ekSureOzeti(ekSure, sinifListesi)}</span>
+                </span>
+                {ekSureTaslak ? (
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => setEkSureTaslak(null)} disabled={mesgul}>
+                      Vazgeç
+                    </Button>
+                    <Button size="sm" onClick={() => void ekSureyiKaydet()} disabled={mesgul}>
+                      Kaydet
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => setEkSureTaslak({ ...ekSure })} disabled={mesgul}>
+                    Düzenle
+                  </Button>
+                )}
+              </div>
+              {ekSureTaslak && (
+                <div className="mt-2.5 space-y-1.5">
+                  <p className="text-xs text-muted">Değişiklik öğrencinin sıradaki sorusundan itibaren geçerli olur.</p>
+                  <EkSureSecici ogrenciler={sinifListesi} deger={ekSureTaslak} onChange={setEkSureTaslak} sureSn={oyun.soruSn} />
+                </div>
+              )}
+            </section>
+          )}
           {oynamayan.length > 0 && (
             <section>
               <Eyebrow>Henüz oynamayan · {oynamayan.length}</Eyebrow>

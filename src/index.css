@@ -1601,3 +1601,10 @@ html[data-scrolling] .animate-beacon::after {
   .dokunma-44-kare { min-height: 44px; min-width: 44px; display: inline-grid; place-items: center; }
   input[type="checkbox"].dokunma-44-kutu { width: 22px; height: 22px; }
 }
+
+/* Aşama 739 (B18-01): öğrencinin oyun ekranlarında (girişsiz sayfa, Kendin oyna, Oyunlar) dokunmatikte bütün düğmeler
+   en az 44 px. Fareli bilgisayarda görünüm değişmez. */
+@media (pointer: coarse) {
+  .oyun-alani .ui-btn { min-height: 44px; }
+  .oyun-alani .ui-btn-icon { min-width: 44px; }
+}

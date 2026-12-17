@@ -236,7 +236,10 @@ export const KendinOyna: React.FC<{ studentId: string; onKapat: () => void; ilkS
     else if (g.tur === 'bitti') oyun = <Yukleniyor yazi="Sonuç hazırlanıyor…" />;
     return kap(
       <>
-        <React.Suspense fallback={<Yukleniyor yazi="Oyun yükleniyor…" />}>{oyun}</React.Suspense>
+        {/* Aşama 739 (B18-01): oyun ekranında dokunmatikte düğmeler en az 44 px (index.css .oyun-alani) */}
+        <div className="oyun-alani">
+          <React.Suspense fallback={<Yukleniyor yazi="Oyun yükleniyor…" />}>{oyun}</React.Suspense>
+        </div>
         {hataKutusu}
       </>
     );

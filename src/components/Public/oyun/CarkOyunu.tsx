@@ -9,7 +9,8 @@ import { OyunHatasi, oyunCagri, type CarkTahta, type OyunEkrani, type OyunOzet }
 // Çarkı ve kelimeyi sunucu bilir; tarayıcıya yalnız açılmış harfler gelir.
 const DILIMLER: Array<number | 'IFLAS'> = [100, 150, 200, 250, 300, 400, 500, 'IFLAS'];
 const DILIM_ACI = 360 / DILIMLER.length;
-const HARFLER = Array.from('ABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ');
+// Aşama 739 (B9-04): Türk alfabesinin 29 harfi; Q / W / X yalnız oyundaki bir kelimede geçiyorsa sunucu ekler (ekHarfler)
+const HARFLER = Array.from('ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ');
 const SURE_MS = 2600;
 const DOLGU = ['fill-brand-soft', 'fill-surface-2'];
 
@@ -241,8 +242,9 @@ export const CarkOyunu: React.FC<{
           ) : (
             <p className="text-center text-xs font-semibold text-muted">Şimdi bir harf seç ({typeof tahta.deger === 'number' ? tahta.deger : 0} puan / harf)</p>
           )}
-          <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-11" role="group" aria-label="Harfler">
-            {HARFLER.map((h) => {
+          {/* Aşama 739 (B18-01): telefonda 6 sütun, tuşlar en az 44 px */}
+          <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10" role="group" aria-label="Harfler">
+            {[...HARFLER, ...(tahta.ekHarfler || []).filter((h) => !HARFLER.includes(h))].map((h) => {
               const denendi = tahta.denenen.includes(h);
               return (
                 <button
@@ -250,7 +252,7 @@ export const CarkOyunu: React.FC<{
                   type="button"
                   disabled={!harfAktif || denendi}
                   onClick={() => void harfSec(h)}
-                  className={cx('ui-btn ui-btn-secondary w-full !px-0 font-semibold', denendi && 'line-through opacity-40', harfAktif && !denendi && 'hover:bg-brand-soft')}
+                  className={cx('ui-btn ui-btn-secondary min-h-11 w-full !px-0 text-base font-semibold', denendi && 'line-through opacity-40', harfAktif && !denendi && 'hover:bg-brand-soft')}
                 >
                   {h}
                 </button>

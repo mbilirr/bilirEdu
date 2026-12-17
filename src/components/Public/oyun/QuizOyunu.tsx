@@ -31,6 +31,8 @@ export const QuizOyunu: React.FC<{
   const [hata, setHata] = useState<string | null>(null);
   const bitis = useRef(performance.now() + ilk.soru.kalanMs);
   const gonderildi = useRef(false);
+  // Aşama 739 (B7-01): dönüşte süresi dolmuş soru "sen yokken doldu" diye açıklanır
+  const yokken = useRef(!!ilk.soru.yokkenDoldu);
 
   const kur = (s: QuizSoru) => {
     setSoru(s);
@@ -39,6 +41,7 @@ export const QuizOyunu: React.FC<{
     setKalan(s.kalanMs);
     setHata(null);
     gonderildi.current = false;
+    yokken.current = !!s.yokkenDoldu;
     bitis.current = performance.now() + s.kalanMs;
   };
 
@@ -165,7 +168,7 @@ export const QuizOyunu: React.FC<{
 
         {sonuc && (
           <div role="status" className={cx('rounded-xl px-3.5 py-3 text-sm', sonuc.dogru ? 'bg-success-soft text-success-fg' : 'bg-danger-soft text-danger-fg')}>
-            <p className="font-semibold">{sonuc.dogru ? `Doğru! +${sonuc.kazanilan} puan` : secim === null ? 'Süre doldu.' : 'Yanlış.'}</p>
+            <p className="font-semibold">{sonuc.dogru ? `Doğru! +${sonuc.kazanilan} puan` : secim === null ? (yokken.current ? 'Bu sorunun süresi sen sayfada yokken doldu.' : 'Süre doldu.') : 'Yanlış.'}</p>
             {sonuc.aciklama && <p className="mt-1 text-xs leading-relaxed">{sonuc.aciklama}</p>}
           </div>
         )}

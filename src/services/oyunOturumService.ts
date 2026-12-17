@@ -90,6 +90,28 @@ export interface OyunGirdi {
   gun: number;
   /** Aşama 385: öğrencilere "Yeni oyun" bildirimi (uygulama içi + telefon) */
   bildir: boolean;
+  /** Aşama 739: süreli oyunda öğrenciye özel ek süre { öğrenciId: 1.5 | 2 } */
+  ekSure?: EkSureListesi;
+}
+
+// Aşama 739 (B18-02): öğrenciye özel ek süre (Soru yarışı, Savunma). Oyunun ayar.ekSure alanında tutulur; süre
+// sunucuda o öğrencinin süresiyle hesaplanır. Yeni oyun, sınıfın son süreli oyunundaki işaretleri devralır.
+export type EkSureCarpani = 1.5 | 2;
+export type EkSureListesi = Record<string, EkSureCarpani>;
+export const EK_SURE_SECENEKLERI: Array<{ value: '1' | '1.5' | '2'; label: string }> = [
+  { value: '1', label: 'Yok' },
+  { value: '1.5', label: '×1,5' },
+  { value: '2', label: '×2' },
+];
+export const SURELI_MOD = (m: OyunMod) => m === 'quiz' || m === 'savunma';
+export function ekSureOku(v: unknown): EkSureListesi {
+  const out: EkSureListesi = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    const c = Number(x);
+    if (c === 1.5 || c === 2) out[k] = c;
+  }
+  return out;
 }
 
 const SQL_EKSIK = "Oyun oturumları veritabanında henüz kurulu değil. Supabase SQL Editor'de 381 numaralı SQL dosyasını çalıştırın.";
@@ -255,6 +277,16 @@ export const acOyun = (oyunId: string) => sunucu('ac', { oyunId }).then(() => un
 export const uzatOyun = (oyunId: string, gun: number) => sunucu('uzat', { oyunId, gun }).then((r) => String(r.bitis));
 export const silOyun = (oyunId: string) => sunucu('sil', { oyunId }).then(() => undefined);
 export const sifirlaDeneme = (oyunId: string, studentId: string) => sunucu('sifirla', { oyunId, studentId }).then(() => undefined);
+/** Aşama 739: yeni oyunda önerilen ek süreler (sınıfın son süreli oyunundan) */
+export const sinifEkSuresi = (classId: string) => sunucu('ek-sure-oku', { classId }).then((r) => ekSureOku(r.ekSure));
+/** Aşama 739: oyunun ek süre listesini değiştirir (oyun sürerken de; sonraki sorudan itibaren geçerli) */
+export const ekSureKaydet = (oyunId: string, ekSure: EkSureListesi) => sunucu('ek-sure', { oyunId, ekSure }).then((r) => ekSureOku(r.ekSure));
+/** Aşama 739: oyunun şimdiki ek süre listesi (oyunu hazırlayan ve idare okur) */
+export async function oyunEkSuresi(oyunId: string): Promise<EkSureListesi> {
+  const { data, error } = await supabase.from('oyun_oyunlari').select('ayar').eq('id', oyunId).maybeSingle();
+  if (error) throw hata(error);
+  return ekSureOku((data as any)?.ayar?.ekSure);
+}
 
 // Aşama 738 (B5-02): anahtarı düzelt ve yeniden puanla. uygula: false → yalnız önizleme (hiçbir şey yazılmaz).
 export interface AnahtarIstek {

@@ -20,6 +20,30 @@ export const SORU_SN = { en_az: 5, en_cok: 120, varsayilan: 20 };
 export const QUIZ_SORU = { en_az: 3, en_cok: 30 };
 export const CARK_KELIME = { en_az: 1, en_cok: 10 };
 export const GUN_SECENEKLERI = [1, 3, 7, 14, 30];
+
+// Aşama 739 (B18-02, WCAG 2.2.1): öğrenciye özel ek süre. Öğretmen süreli oyunda (Soru yarışı, Savunma) öğrenciyi
+// ×1,5 ya da ×2 işaretler; oyunun ayar.ekSure alanında { öğrenciId: çarpan } tutulur (SQL gerekmez). Süre ve hız
+// bonusu sunucuda o öğrencinin süresiyle hesaplanır. Yeni oyun, aynı sınıfın son süreli oyunundaki işaretleri devralır.
+export const EK_SURE_CARPANLARI = [1.5, 2];
+export const SURELI_MODLAR = ['quiz', 'savunma'];
+export function ekSureCarpani(o, sid) {
+  const m = o && o.ayar && o.ayar.ekSure;
+  const c = m && typeof m === 'object' ? Number(m[String(sid)]) : 1;
+  return EK_SURE_CARPANLARI.includes(c) ? c : 1;
+}
+/** Öğrencinin soru süresi (sn) */
+export const ogrenciSoruSn = (o, sid) => Math.round(o.soru_sn * ekSureCarpani(o, sid));
+/** Gelen ek süre listesini temizler: yalnız verilen öğrenciler ve geçerli çarpanlar */
+export function ekSureTemizle(girdi, ogrenciIds) {
+  const izin = new Set((ogrenciIds || []).map(String));
+  const out = {};
+  if (!girdi || typeof girdi !== 'object' || Array.isArray(girdi)) return out;
+  for (const [k, v] of Object.entries(girdi)) {
+    const c = Number(v);
+    if (izin.has(String(k)) && EK_SURE_CARPANLARI.includes(c)) out[String(k)] = c;
+  }
+  return out;
+}
 export const CARK_HAK = 6;
 export const CARK_DILIMLERI = [100, 150, 200, 250, 300, 400, 500, 'IFLAS'];
 export const OGRENCI_GECMIS_GUN = 7; // Aşama 385: süresi dolan oyun öğrencinin listesinde bu kadar gün kalır (oynadıysa)
@@ -43,6 +67,8 @@ export const MOD_ADI = { quiz: 'Soru yarışı', cark: 'Kelime çarkı', bulmaca
 export const MOD_TUR = { quiz: 'coktan', calisma: 'coktan', cark: 'kelime', bulmaca: 'kelime', hafiza: 'kelime', savunma: 'coktan' };
 export const modBirim = (mod) => (MOD_TUR[mod] === 'kelime' ? 'kelime' : 'soru');
 export const HARFLER = Array.from('ABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ');
+// Aşama 739 (B9-04): çark klavyesi Türk alfabesinin 29 harfi; Q, W, X yalnız oyundaki bir kelimede geçiyorsa eklenir
+export const YABANCI_HARFLER = ['Q', 'W', 'X'];
 const TR_BUYUK = /^[A-ZÇĞİÖŞÜ]{2,15}$/;
 
 // ----------------------------------------------------------------------------- bağlantı imzası
@@ -132,6 +158,8 @@ export function quizSoru(d, sorular, sureSn, now) {
       siklar: d.sik[s.id].map((k) => s.siklar[k]),
       sureSn,
       kalanMs: Math.max(0, sureSn * 1000 - gecen),
+      // Aşama 739 (B7-01): soru daha önce açılmış ve süresi öğrenci sayfada yokken dolmuş
+      ...(d.servis && gecen >= sureSn * 1000 ? { yokkenDoldu: true } : {}),
     },
   };
 }
@@ -238,6 +266,7 @@ export function carkGorunum(d, sorular) {
     denenen: d.harfler,
     hata: d.hata,
     hak: CARK_HAK,
+    ekHarfler: YABANCI_HARFLER.filter((h) => sorular.some((x) => trUpper(x.cevap || '').includes(h))),
     tur: d.tur,
     asama: d.asama,
     deger: d.deger,
@@ -785,7 +814,8 @@ export function oyunApi(deps) {
     return yeni;
   }
 
-  const ozet = (o) => ({ ad: o.ad, mod: o.mod, kapsam: o.kapsam, sinif: o.class_ad || '', sureSn: o.soru_sn, soruSayisi: o.sorular.length, bitis: o.bitis });
+  // Aşama 739: öğrenci biliniyorsa süre onun ek süresiyle yazılır
+  const ozet = (o, sid = null) => ({ ad: o.ad, mod: o.mod, kapsam: o.kapsam, sinif: o.class_ad || '', sureSn: sid ? ogrenciSoruSn(o, sid) : o.soru_sn, soruSayisi: o.sorular.length, bitis: o.bitis });
   // Aşama 735: sorulan = öğrenciye sorulan soru (savunmada canlar bitince kalan sorular sorulmaz). 735 SQL'i yoksa alan gelmez.
   const sonucOzeti = (dn) => ({ puan: dn.puan, dogru: dn.dogru, toplam: dn.toplam, sorulan: Number.isInteger(dn.sorulan) ? dn.sorulan : null, bitti: dn.durum === 'bitti' });
 
@@ -794,11 +824,11 @@ export function oyunApi(deps) {
     const d = dn.durum_json;
     if (dn.durum === 'bitti') return { tur: 'bitti', sonuc: sonucOzeti(dn) };
     if (o.mod === 'quiz') {
-      const r = quizSoru(d, o.sorular, o.soru_sn, now);
+      const r = quizSoru(d, o.sorular, ogrenciSoruSn(o, dn.student_id), now); // Aşama 739: öğrencinin ek süresiyle
       return { tur: 'quiz', soru: r.soru, puan: dn.puan, yeniDurum: r.durum };
     }
     if (o.mod === 'savunma') {
-      const r = quizSoru(d, o.sorular, o.soru_sn, now);
+      const r = quizSoru(d, o.sorular, ogrenciSoruSn(o, dn.student_id), now);
       return { tur: 'savunma', soru: r.soru, puan: dn.puan, can: d.can, canEnCok: SAVUNMA_CAN, yeniDurum: r.durum };
     }
     if (o.mod === 'calisma') {
@@ -833,7 +863,7 @@ export function oyunApi(deps) {
     const now = Date.now();
     if (op === 'bilgi') {
       const { t, o } = await baglam(body, { ogrenciGerek: false });
-      const out = { ok: true, oyun: ozet(o), kisisel: !!t.studentId };
+      const out = { ok: true, oyun: ozet(o, t.studentId || null), kisisel: !!t.studentId };
       if (t.studentId) {
         const r = await rest(`students?select=id,name,class_id&id=eq.${encodeURIComponent(t.studentId)}`, sv);
         if (!r || !r[0] || String(r[0].class_id) !== String(o.class_id)) throw new HttpError(403, durumYazi.gecersiz);
@@ -871,19 +901,19 @@ export function oyunApi(deps) {
         gorunur.soru = soru;
         if (gorselId) soru.gorsel = await gorselOku(o.kurum_id, gorselId);
       }
-      return { ok: true, oyun: ozet(o), ogrenci: { id: String(ogrenci.id), ad: kisaAd(ogrenci.name) }, ...gorunur };
+      return { ok: true, oyun: ozet(o, ogrenci.id), ogrenci: { id: String(ogrenci.id), ad: kisaAd(ogrenci.name) }, ...gorunur };
     }
     if (dn.durum === 'bitti') throw new HttpError(409, 'Bu oyun zaten tamamlandı.');
 
     if (o.mod === 'quiz' && op === 'cevap') {
-      const r = quizCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), o.soru_sn, now);
+      const r = quizCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), ogrenciSoruSn(o, ogrenci.id), now);
       if (r.hata) throw new HttpError(409, r.hata);
       const bitti = quizBitti(r.durum);
       dn = await hamleYaz(o, dn, r.durum, dn.puan + r.sonuc.kazanilan, [r.kayit], bitti);
       return { ok: true, sonuc: r.sonuc, puan: dn.puan, bitti, ...(bitti ? { ozet: sonucOzeti(dn) } : {}) };
     }
     if (o.mod === 'savunma' && op === 'cevap') {
-      const r = savunmaCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), o.soru_sn, now);
+      const r = savunmaCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), ogrenciSoruSn(o, ogrenci.id), now);
       if (r.hata) throw new HttpError(409, r.hata);
       dn = await hamleYaz(o, dn, r.durum, dn.puan + r.sonuc.kazanilan + r.bonus, [r.kayit], r.bitti);
       return { ok: true, sonuc: r.sonuc, puan: dn.puan, can: r.durum.can, bitti: r.bitti, ...(r.bitti ? { ozet: sonucOzeti(dn) } : {}) };
@@ -1337,6 +1367,10 @@ export function oyunApi(deps) {
         };
       });
       const bitis = new Date(Date.now() + gun * 86400000).toISOString();
+      // Aşama 739: süreli oyunda ek süre (gönderilmediyse sınıfın son süreli oyunundan devralınır)
+      const ekSure = SURELI_MODLAR.includes(mod)
+        ? ekSureTemizle(body.ekSure && typeof body.ekSure === 'object' ? body.ekSure : await sinifEkSuresi(caller.kurumId, sinif.id), ogr.map((x) => x.id))
+        : null;
       const kayit = await rest('oyun_oyunlari', {
         ...sv,
         method: 'POST',
@@ -1353,6 +1387,7 @@ export function oyunApi(deps) {
           sorular: siraliSorular,
           soru_sn: sn,
           bitis,
+          ...(ekSure ? { ayar: { ekSure } } : {}),
         },
       });
       const o = kayit && kayit[0];
@@ -1360,6 +1395,13 @@ export function oyunApi(deps) {
       // Aşama 385: öğrenciye uygulama içi bildirim (Bildirim sekmesi); oyun ana sayfadaki "Oyun" sekmesinde de çıkar
       const bildirim = body.bildir === false ? 0 : await ogrencilereBildir(o, ogr, caller, gun);
       return { ok: true, oyun: { id: o.id, bitis }, bildirim, ...(await baglantilar(o, req)) };
+    }
+    if (op === 'ek-sure-oku') {
+      // Aşama 739: yeni oyun hazırlanırken sınıfın son süreli oyunundaki ek süreler (sınıf çağıranın KENDİ oturumuyla)
+      const sinif = ((await rest(`classes?select=id&id=eq.${encodeURIComponent(String(body.classId || ''))}`, { token: caller.token })) || [])[0];
+      if (!sinif) throw new HttpError(404, 'Sınıf bulunamadı ya da bu sınıfı görme yetkiniz yok.');
+      const ogr = ((await rest(`students?select=id,status&class_id=eq.${encodeURIComponent(String(sinif.id))}&limit=400`, { token: caller.token })) || []).filter((x) => !x.status || x.status === 'active');
+      return { ok: true, ekSure: ekSureTemizle(await sinifEkSuresi(caller.kurumId, sinif.id), ogr.map((x) => x.id)) };
     }
     if (op === 'sinif-gelisim') {
       // Aşama 397: sınıf öğretmenin KENDİ oturumuyla okunur (göremediği sınıfın özeti verilmez); özet sunucuda hesaplanır
@@ -1403,6 +1445,15 @@ export function oyunApi(deps) {
       return { ok: true };
     }
     if (op === 'anahtar') return anahtarDuzelt(caller, o, body);
+    if (op === 'ek-sure') {
+      // Aşama 739: oyunun ek süre listesi değişir; o andan sonraki sorular (süren soru dahil) yeni süreyle sayılır
+      if (!SURELI_MODLAR.includes(o.mod)) throw new HttpError(400, 'Ek süre yalnız Soru yarışı ve Savunma oyunlarında verilir.');
+      const tam = await oyunYukle(o.id);
+      const ogr = (await kapsamOgrenciler(tam)).filter((x) => !x.status || x.status === 'active');
+      const ekSure = ekSureTemizle(body.ekSure, ogr.map((x) => x.id));
+      await rest(`oyun_oyunlari?id=eq.${o.id}`, { ...sv, method: 'PATCH', prefer: 'return=minimal', body: { ayar: { ...(tam.ayar || {}), ekSure } } });
+      return { ok: true, ekSure };
+    }
     if (op === 'sifirla') {
       const sid = clean(body.studentId || '').slice(0, 120);
       if (!sid) throw new HttpError(400, 'Öğrenci seçilmedi.');
@@ -1410,6 +1461,16 @@ export function oyunApi(deps) {
       return { ok: true };
     }
     throw new HttpError(400, 'Bilinmeyen işlem.');
+  }
+
+  /** Aşama 739: sınıfın en son hazırlanan süreli oyunundaki ek süre listesi (yoksa boş). Hangi öğretmenin oyunu
+   *  olduğu fark etmez: ek süre öğrencinin ihtiyacıdır. Boş liste kaydedilmiş oyun da "kaldırıldı" diye devralınır. */
+  async function sinifEkSuresi(kurumId, classId) {
+    const r = await rest(
+      `oyun_oyunlari?select=ayar&kurum_id=eq.${encodeURIComponent(String(kurumId))}&class_id=eq.${encodeURIComponent(String(classId))}&kapsam=neq.serbest&ayar->ekSure=not.is.null&order=created_at.desc&limit=1`,
+      sv
+    ).catch(() => null);
+    return (r && r[0] && r[0].ayar && r[0].ayar.ekSure) || {};
   }
 
   // Aşama 738 (B5-02): anahtarı düzelt ve yeniden puanla. Oyunun sahibi / idare (oyunum: çağıranın kendi oturumuyla
