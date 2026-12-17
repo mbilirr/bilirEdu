@@ -156,7 +156,7 @@ test('749: sonuçlanan talepler 300\'er sayfalanır; tekrar ve eksik yok, yardı
 
 test('751: bozuk tarih, alıcı ve adet Türkçe hata verir; doğru talep eskisi gibi açılır', (t) => {
   if (!ulasilir) return t.skip(neden);
-  if (!calis('postgres', "select position('Aşama 751' in pg_get_functiondef('public.talep_olustur(jsonb)'::regprocedure)) > 0;").deger !== 't') return t.skip('751 SQL kurulu değil');
+  if (calis('postgres', "select position('Aşama 751' in pg_get_functiondef('public.talep_olustur(jsonb)'::regprocedure)) > 0;").deger !== 't') return t.skip('751 SQL kurulu değil');
   assert.equal(olustur(OGR1, { tur: 'etkinlik', baslik: 'Bozuk tarih', tarih: '2026-13-45', alici: MY1 }).hata, 'Tarih geçersiz.');
   assert.equal(olustur(OGR1, { tur: 'etkinlik', baslik: 'Bozuk tarih', tarih: 'yarın', alici: MY1 }).hata, 'Tarih geçersiz.');
   assert.equal(olustur(OGR1, { tur: 'ariza', baslik: 'Bozuk alıcı', alici: 'abc' }).hata, 'Talebin gideceği yöneticiyi seçin.');
@@ -168,7 +168,7 @@ test('751: bozuk tarih, alıcı ve adet Türkçe hata verir; doğru talep eskisi
 
 test('751: talep özetinde "açık" yalnız bekleyen ve takipteki satın alma / arıza', (t) => {
   if (!ulasilir) return t.skip(neden);
-  if (!calis('postgres', "select position('Aşama 751' in pg_get_functiondef('public.talep_ozet()'::regprocedure)) > 0;").deger !== 't') return t.skip('751 SQL kurulu değil');
+  if (calis('postgres', "select position('Aşama 751' in pg_get_functiondef('public.talep_ozet()'::regprocedure)) > 0;").deger !== 't') return t.skip('751 SQL kurulu değil');
   const say = () => calis(OGR2, 'select public.talep_ozet();').deger.benim.acik;
   const once = say();
   const e = olustur(OGR2, { tur: 'etkinlik', baslik: 'Şenlik', alici: MY1 }).deger.id;
@@ -177,4 +177,47 @@ test('751: talep özetinde "açık" yalnız bekleyen ve takipteki satın alma / 
   calis(MY1, `select public.talep_karar('${e}', 'onay', '');`);
   calis(MY1, `select public.talep_karar('${s}', 'onay', '');`);
   assert.equal(say(), once + 1, 'onaylı etkinlik açık sayılmaz, onaylı satın alma takipte sayılır');
+});
+
+test('748: kapalı bölüm, yanıt beklenen talep ve hafta sonu taramalardan çıkar; yanıt soruyu sorana da gider', (t) => {
+  if (!ulasilir) return t.skip(neden);
+  if (calis('postgres', "select position('Aşama 748' in pg_get_functiondef('public.talep_hatirlat_tara()'::regprocedure)) > 0;").deger !== 't') return t.skip('748 SQL kurulu değil');
+  const C = 'cccccccc-0000-0000-0000-000000000003';
+  const ekle = (kurum: string, alici: string, baslik: string, notlar = '[]') =>
+    calis(
+      'postgres',
+      `alter table public.talep disable trigger user;
+       insert into public.talep (kurum_id, eden_uid, eden_ad, tur, baslik, alici_uid, alici_ad, durum, created_at, notlar, not_at)
+       values ('${kurum}', '${kurum === A ? OGR1 : OGRC}', 'Ö', 'ariza', '${baslik}', '${alici}', 'Y', 'bekliyor', now() - interval '12 days', '${notlar}'::jsonb,
+               ${notlar === '[]' ? 'null' : "now() - interval '1 hour'"})
+       returning id;
+       alter table public.talep enable trigger user;`
+    ).deger;
+  // calis son satırı döndürür (ALTER); kimlikleri başlıktan oku
+  ekle(A, MY1, 'Açık okul arıza');
+  ekle(C, U('c2'), 'Kapalı okul arıza');
+  ekle(A, MY1, 'Bilgi bekleyen arıza', JSON.stringify([{ k: 'i', uid: MUD, ad: 'Müdür Bey', m: 'Hangi sınıf?', t: '2026-01-01' }]));
+  ekle(A, MY1, 'Yanıtlanan arıza', JSON.stringify([{ k: 'i', uid: MUD, ad: 'Müdür Bey', m: 'Hangi sınıf?', t: '2026-01-01' }, { k: 'y', uid: OGR1, ad: 'Ö', m: '5-A', t: '2026-01-02' }]));
+  const id = (b: string) => calis('postgres', `select id from public.talep where baslik = '${b}';`).deger;
+  const tara = calis('service_role', 'select public.talep_hatirlat_tara();').deger;
+  const aliciIds = tara.alici.map((x: any) => x.id);
+  const ozetIds = tara.yonetici.flatMap((g: any) => g.talepler.map((x: any) => x.id));
+  const haftaSonu = Number(calis('postgres', "select extract(isodow from (now() at time zone 'Europe/Istanbul'));").deger) >= 6;
+  if (haftaSonu) {
+    assert.deepEqual(aliciIds, []);
+    assert.deepEqual(ozetIds, []);
+  } else {
+    assert.ok(aliciIds.includes(id('Açık okul arıza')) && ozetIds.includes(id('Açık okul arıza')));
+    assert.ok(aliciIds.includes(id('Yanıtlanan arıza')), 'yanıtlanınca yeniden hatırlatılır');
+  }
+  for (const l of [aliciIds, ozetIds]) {
+    assert.ok(!l.includes(id('Kapalı okul arıza')), 'kapalı bölüm');
+    assert.ok(!l.includes(id('Bilgi bekleyen arıza')), 'öğretmen yanıtı bekleniyor');
+  }
+  const bek = calis('service_role', 'select public.talep_bildirim_bekleyen();').deger.map((x: any) => x.id);
+  assert.ok(bek.includes(id('Yanıtlanan arıza')) && !bek.includes(id('Kapalı okul arıza')));
+  const bilgi = calis('service_role', `select public.talep_bildirim_bilgi('${id('Yanıtlanan arıza')}');`).deger;
+  assert.equal(bilgi.soran_uid, MUD);
+  assert.equal(bilgi.soran_email, 'mud@ornek.test');
+  assert.equal(bilgi.birim_kanal, '');
 });

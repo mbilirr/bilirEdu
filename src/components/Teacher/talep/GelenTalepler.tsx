@@ -188,7 +188,7 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number; ayarSurum
               const bm = mesgul === t.id;
               const birimYolu = birimeGiderMi(t.tur) && (t.durum === 'onaylandi' || t.durum === 'tamamlandi');
               const wa = birimYolu && !!whatsappNumara(ayar?.birim_telefon || '');
-              const eposta = birimYolu && !t.birim_at && !!ayar?.birim_eposta;
+              const eposta = birimYolu && (!t.birim_at || t.birim_kanal === 'whatsapp') && !!ayar?.birim_eposta; // Aşama 748 (B12-02): WhatsApp açıldı diye e-posta düğmesi kalkmaz
               return (
                 <TalepSatiri
                   key={t.id}
