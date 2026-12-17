@@ -8,6 +8,8 @@ import { fetchTeacherRoles, onTeacherRolesSaved, type TeacherRole } from '../../
 import { EMPTY_GRADES, classesCoveredBy, fetchTeacherGrades, gradeOptionsFrom, saveTeacherGrades, type TeacherGrades } from '../../../lib/teacherGrades';
 import { fetchTeacherContacts, saveTeacherContact, type TeacherContact } from '../../../lib/teacherContacts';
 import { normalizeTurkishPhone, PHONE_ERROR } from '../../../lib/importNormalize';
+import { saveTeacherTc, teacherTcHash, teacherTcKayitli } from '../../../lib/teacherTc'; // Aşama 755
+import { validTc } from '../../../lib/tcDogrula';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
 import { bildir, hataBildir } from '../../../lib/bildirim';
 import { WIDE_ROLES, TeacherMailKind, isTeacherAccount, notifyTeacherByMail, toastType, AdminUserManagementProps } from './ortak';
@@ -84,6 +86,14 @@ export function useKullaniciYonetimi({
     avatar: '',
   });
   const [resimAcik, setResimAcik] = useState(false); // Aşama 334: düzenleme penceresinden profil resmi
+  // Aşama 755: kayıtlı öğretmene sonradan TC (yalnız yönetici; set_teacher_tc ile aynı yetki). TC yalnız bellekte durur.
+  const canEditTeacherTc = dataService.isHeadAdmin() || dataService.isKurumAdmin();
+  const [editTc, setEditTc] = useState('');
+  const [editTcKayitli, setEditTcKayitli] = useState<boolean | null>(null);
+  const [editTcSil, setEditTcSil] = useState(false);
+  const [editTcAcik, setEditTcAcik] = useState(false);
+  const [editTcHata, setEditTcHata] = useState<string | null>(null);
+  const [editKaydediliyor, setEditKaydediliyor] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [editPwOpen, setEditPwOpen] = useState(false); // Aşama 182: şifre satırı kapalı başlar
@@ -298,6 +308,15 @@ export function useKullaniciYonetimi({
   // Open Edit Form
   const handleOpenEdit = (user: UnifiedUser) => {
     setEditPwOpen(false);
+    // Aşama 755: TC satırı her açılışta temiz başlar; kayıtlı mı bilgisi veritabanından okunur
+    setEditTc('');
+    setEditTcSil(false);
+    setEditTcAcik(false);
+    setEditTcHata(null);
+    setEditTcKayitli(null);
+    if (isTeacherAccount(user) && canEditTeacherTc) {
+      void teacherTcKayitli(user.id).then((v) => setEditTcKayitli((cur) => (cur === null ? v : cur)));
+    }
     setEditModalUser(user);
     setNotifyTeacher(true);
     setEditFormData({
@@ -333,6 +352,24 @@ export function useKullaniciYonetimi({
       showToast(PHONE_ERROR, 'error');
       return;
     }
+    // Aşama 755: TC önce denetlenip parmak izine çevrilir; geçersizse hiçbir şey yazılmadan pencere açık kalır
+    let tcHash: string | null = null;
+    const tcIslem = isTeacherEdit && canEditTeacherTc ? (editTc ? 'yaz' : editTcSil ? 'sil' : null) : null;
+    if (tcIslem === 'yaz') {
+      if (!validTc(editTc)) {
+        setEditTcHata('TC kimlik numarası geçersiz (11 hane, kontrol haneleri tutmalı).');
+        return;
+      }
+      setEditKaydediliyor(true);
+      try {
+        tcHash = await teacherTcHash(editTc);
+      } catch (er: any) {
+        setEditTcHata(er?.message || 'TC denetlenemedi.');
+        setEditKaydediliyor(false);
+        return;
+      }
+    }
+    setEditKaydediliyor(true);
     try {
       await dataService.adminUpdateUserProfile(editModalUser.id, {
         name: editFormData.name,
@@ -351,17 +388,36 @@ export function useKullaniciYonetimi({
         avatar: editFormData.avatar !== (before.avatar || '') ? editFormData.avatar : undefined,
       });
 
+      // Aşama 755: eksik kalan parçalar tek bildirimde yazılır (eskiden hata bildiriminin hemen ardından
+      // "başarıyla güncellendi" de çıkıyordu); bir parça kaydedilemezse pencere açık kalır, Kaydet yeniden denenir.
+      const eksik: string[] = [];
       if (isTeacherEdit && (phoneN.value !== phoneOf(before) || editFormData.birthDate !== birthOf(before))) {
         try {
           await saveTeacherContact(before.id, { phone: phoneN.value, birthDate: editFormData.birthDate });
           reloadContacts();
         } catch (er: any) {
-          showToast(`Telefon / doğum tarihi kaydedilemedi: ${er?.message || 'hata'}`, 'error');
+          eksik.push(`telefon / doğum tarihi (${er?.message || 'hata'})`);
         }
+      }
+      if (tcIslem) {
+        try {
+          await saveTeacherTc(before.id, tcIslem === 'yaz' ? tcHash : null);
+          setEditTcKayitli(tcIslem === 'yaz');
+          setEditTc('');
+          setEditTcSil(false);
+          setEditTcAcik(false);
+        } catch (er: any) {
+          eksik.push(`TC (${er?.message || 'hata'})`);
+          setEditTcHata(er?.message || 'TC kaydedilemedi.');
+        }
+      }
+      loadData();
+      if (eksik.length) {
+        showToast(`"${editFormData.name}" bilgileri kaydedildi, ancak şunlar kaydedilemedi: ${eksik.join('; ')}. Kaydet ile yeniden deneyin.`, 'error');
+        return;
       }
       showToast(`✓ "${editFormData.name}" kullanıcı bilgileri başarıyla güncellendi.`, 'success');
       setEditModalUser(null);
-      loadData();
       // Öğretmene değişiklikleri e-postayla bildir
       if (isTeacherAccount(before) && notifyTeacher) {
         const norm = (v?: string) => (v || '').trim();
@@ -384,6 +440,8 @@ export function useKullaniciYonetimi({
       }
     } catch (err: any) {
       showToast(err.message || 'Güncelleme sırasında hata oluştu.', 'error');
+    } finally {
+      setEditKaydediliyor(false);
     }
   };
 
@@ -599,6 +657,17 @@ export function useKullaniciYonetimi({
     setEditFormData,
     resimAcik,
     setResimAcik,
+    canEditTeacherTc,
+    editTc,
+    setEditTc,
+    editTcKayitli,
+    editTcSil,
+    setEditTcSil,
+    editTcAcik,
+    setEditTcAcik,
+    editTcHata,
+    setEditTcHata,
+    editKaydediliyor,
     showPassword,
     setShowPassword,
     editPwOpen,

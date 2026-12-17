@@ -710,15 +710,25 @@ export function useOgrenciYonetimi({
     }
 
     setIsSavingStudent(true);
+    // Aşama 755: TC parmak izi öğrenci kaydedilmeden ÖNCE alınır (öğretmen formuyla aynı). Servis hata verirse hiçbir
+    // şey yazılmaz, hata TC kutusunun altında görünür; eskiden öğrenci kaydedilip "TC kaydedilemedi" deniyordu.
+    let tcHash: string | null = null;
+    if (canTc && tcDigits) {
+      const h = await hashTcs([tcDigits]);
+      if (!h.ok || !h.hashes[0]) {
+        setStudentTcError(h.ok ? 'TC kimlik numarası geçersiz.' : h.error);
+        setStudentFormError('TC denetlenemedi; öğrenci kaydedilmedi. TC kutusunu düzeltin ya da boşaltın.');
+        setIsSavingStudent(false);
+        return;
+      }
+      tcHash = h.hashes[0];
+    }
     // Aşama 50: TC parmak izi (öğrenci kaydedildikten sonra; TC'nin kendisi gönderilip atılır)
     const saveTc = async (id: string): Promise<string> => {
       if (!canTc) return '';
       try {
-        if (tcDigits) {
-          const h = await hashTcs([tcDigits]);
-          if (!h.ok) return ` TC kaydedilemedi: ${h.error}`;
-          if (!h.hashes[0]) return ' TC geçersiz olduğu için kaydedilmedi.';
-          const r = await setStudentTcHashes([{ id, hash: h.hashes[0] }]);
+        if (tcHash) {
+          const r = await setStudentTcHashes([{ id, hash: tcHash }]);
           return r.ok ? ' TC parmak izi kaydedildi.' : ' TC kaydedilemedi (yetki).';
         }
         if (studentTcRemove) {

@@ -8,6 +8,7 @@ import { callMail, describeMailResult } from '../../lib/mailApi';
 import { appCopyFallback } from '../../lib/appDialog';
 import { gradeOptionsFrom, gradesLabel, saveTeacherGrades, type TeacherGrades } from '../../lib/teacherGrades';
 import { saveTeacherContact } from '../../lib/teacherContacts';
+import { saveTeacherTc, teacherTcHashList } from '../../lib/teacherTc'; // Aşama 755
 import { roleFromBranch, roleLabel, saveTeacherRoles } from '../../lib/teacherRoles'; // Aşama 147
 import { describeTeacherCredentialResult, sendTeacherCredentials } from '../../lib/teacherCredentialSend';
 import {
@@ -128,6 +129,15 @@ const TeacherExcelUploadContent: React.FC<Omit<TeacherExcelUploadModalProps, 'op
     const bad: Array<{ name: string; error: string }> = [];
     const warn: string[] = [];
     const taken = new Set(dataService.getTeachers().map((t) => (t.username || '').toLowerCase()));
+    // Aşama 755: TC parmak izleri hesaplar açılmadan önce tek istekte alınır (TC'nin kendisi yalnız bellekte durur)
+    let tcHashes: Array<string | null> = [];
+    if (valid.some((r) => r.tc)) {
+      try {
+        tcHashes = await teacherTcHashList(valid.map((r) => r.tc));
+      } catch (er: any) {
+        warn.push(`TC'ler kaydedilemedi (${er?.message || 'hata'}). Hesaplar açılıyor; TC'leri Düzenle penceresinden girin.`);
+      }
+    }
     for (let i = 0; i < valid.length; i++) {
       const r = valid[i];
       const password = dataService.generatePassword();
@@ -165,6 +175,12 @@ const TeacherExcelUploadContent: React.FC<Omit<TeacherExcelUploadModalProps, 'op
         if (r.phone || r.birthDate) {
           await saveTeacherContact(res.teacher.id, { phone: r.phone, birthDate: r.birthDate }).catch((er) =>
             warn.push(`${r.name}: telefon / doğum tarihi kaydedilemedi (${er?.message || 'hata'}).`)
+          );
+        }
+        const tcHash = tcHashes[i];
+        if (tcHash) {
+          await saveTeacherTc(res.teacher.id, tcHash).catch((er) =>
+            warn.push(`${r.name}: TC kaydedilemedi (${er?.message || 'hata'}), Düzenle penceresinden girin.`)
           );
         }
         ok.push({
@@ -318,7 +334,7 @@ const TeacherExcelUploadContent: React.FC<Omit<TeacherExcelUploadModalProps, 'op
       description={
         stage === 'done'
           ? `${created.length} öğretmenin hesabı açıldı${failures.length ? `, ${failures.length} açılamadı` : ''}`
-          : 'Ad soyad, branş, doğum tarihi, telefon ve e-posta okunur; TC okunmaz.'
+          : 'Ad soyad, TC, branş, doğum tarihi, telefon ve e-posta okunur. TC saklanmaz; yalnız geri çevrilemez parmak izi tutulur.' // Aşama 755
       }
       footer={footer}
       id="ogretmen-excel-pencere"

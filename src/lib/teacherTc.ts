@@ -32,3 +32,24 @@ export async function saveTeacherTc(teacherId: string, hash: string | null): Pro
   const { error } = await supabase.rpc('set_teacher_tc', { p_teacher_id: teacherId, p_hash: hash });
   if (error) throw new Error(isMissing(error) ? missingMsg : error.message);
 }
+
+/**
+ * Aşama 755: öğretmenin kayıtlı TC parmak izi var mı? (yalnız yönetici okur: ttc_admin_select)
+ * true / false; tablo yoksa ya da okunamazsa null (ekranda durum yazılmaz, giriş yine yapılabilir).
+ */
+export async function teacherTcKayitli(teacherId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('teacher_tc').select('teacher_id').eq('teacher_id', teacherId).maybeSingle();
+  if (error) return null;
+  return !!data;
+}
+
+/**
+ * Aşama 755: Excel ile toplu öğretmen eklemede TC parmak izleri (tek istekte). Geçersiz TC için null.
+ * Hata olursa açıklamalı hata fırlatır; hesaplar yine açılır, TC'ler sonra Düzenle penceresinden girilir.
+ */
+export async function teacherTcHashList(tcs: string[]): Promise<Array<string | null>> {
+  if (!tcs.length) return [];
+  const r = await hashTcs(tcs.map((t) => validTc(t) || ''));
+  if (!r.ok) throw new Error(r.error);
+  return r.hashes;
+}

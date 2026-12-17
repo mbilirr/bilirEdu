@@ -10,6 +10,7 @@ import { GradeTicks, secimCls } from '../GradeTicks';
 import { saveTeacherContact } from '../../../lib/teacherContacts';
 import { normalizeTurkishPhone, PHONE_ERROR, trFold } from '../../../lib/importNormalize';
 import { saveTeacherTc, teacherTcExists, teacherTcHash } from '../../../lib/teacherTc';
+import { sifreSorunu } from '../../../lib/sifreKurali';
 import { appCopyFallback } from '../../../lib/appDialog';
 import { Modal } from '../../ui/kit';
 import { useBildirimKanali } from '../../../lib/bildirim';
@@ -55,6 +56,8 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
   const [tc, setTc] = useState('');
   const [tcNote, setTcNote] = useState<string | null>(null);
   const [password, setPassword] = useState(() => dataService.generatePassword());
+  // Aşama 755: şifre kuralı yazarken denetlenir (sunucudaki createTeacherAccount ile aynı kural, sifreKurali.ts)
+  const sifreUyari = password ? sifreSorunu(password, { identifier: username, name, personel: true }) : null;
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; username: string; password: string } | null>(null);
@@ -97,6 +100,10 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
       setError(PHONE_ERROR);
       return;
     }
+    if (sifreUyari) {
+      setError(sifreUyari); // Aşama 755: hesap açılmadan önce
+      return;
+    }
     setIsSaving(true);
     try {
       // Aşama 254: TC yazıldıysa hesap açılmadan önce denetlenir (geçersiz ya da kurumda kayıtlıysa hesap açılmaz)
@@ -137,7 +144,7 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
         try {
           await saveTeacherTc(res.teacher.id, tcHash);
         } catch (er: any) {
-          setTcNote(`TC kaydedilemedi (${er?.message || 'hata'}). Hesap açıldı; TC'yi daha sonra yeniden girin.`);
+          setTcNote(`TC kaydedilemedi (${er?.message || 'hata'}). Hesap açıldı; TC'yi Kullanıcılar › Düzenle penceresinden girin.`); // Aşama 755
         }
       }
       setTc('');
@@ -307,7 +314,9 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
                   <input
                     id="teacher-create-password"
                     required
-                    minLength={6}
+                    minLength={8}
+                    aria-invalid={!!sifreUyari}
+                    aria-describedby="teacher-create-password-help"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
@@ -323,6 +332,10 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
                     <span>Üret</span>
                   </button>
                 </div>
+                {/* Aşama 755: personel şifre kuralı (339) yazarken gösterilir; eskiden kutu 6 karakter kabul edip hata ancak gönderince çıkıyordu */}
+                <p id="teacher-create-password-help" className={`text-xs mt-1 ${sifreUyari ? 'text-danger-fg font-semibold' : 'text-muted'}`}>
+                  {sifreUyari || 'En az 8 karakter, harf ve rakam.'}
+                </p>
               </div>
             </div>
           </section>

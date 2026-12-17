@@ -2,6 +2,7 @@
 import React from 'react';
 import { RefreshCw, Edit, Key, Copy, Check, Eye, EyeOff, BadgeCheck, LayoutGrid } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
+import { TcSatiri } from '../../kisi/TcSatiri'; // Aşama 755
 import { CompactRow } from '../../ui/Compact';
 import { KayitliSifre } from '../../ui/KayitliSifre';
 import { MailOptIn } from '../../Teacher/FormParts';
@@ -12,7 +13,7 @@ import { ProfilResmiSecModal, isTeacherAccount } from './ortak';
 import { useKullaniciBaglam } from './useKullaniciYonetimi';
 
 export function KullaniciDuzenlePenceresi() {
-  const { currentAdmin, classes, setYetkiTeacherId, setSinifDersUser, editModalUser, setEditModalUser, editFormData, setEditFormData, resimAcik, setResimAcik, showPassword, setShowPassword, editPwOpen, setEditPwOpen, copiedPassword, setCopiedPassword, notifyTeacher, setNotifyTeacher, unvanlar, handleSaveEdit, handleGeneratePassword, handleCopyPassword } = useKullaniciBaglam();
+  const { currentAdmin, classes, setYetkiTeacherId, setSinifDersUser, editModalUser, setEditModalUser, editFormData, setEditFormData, resimAcik, setResimAcik, showPassword, setShowPassword, editPwOpen, setEditPwOpen, copiedPassword, setCopiedPassword, notifyTeacher, setNotifyTeacher, unvanlar, handleSaveEdit, handleGeneratePassword, handleCopyPassword, canEditTeacherTc, editTc, setEditTc, editTcKayitli, editTcSil, setEditTcSil, editTcAcik, setEditTcAcik, editTcHata, setEditTcHata, editKaydediliyor } = useKullaniciBaglam();
   return (
     <>
       {editModalUser && (
@@ -68,8 +69,8 @@ export function KullaniciDuzenlePenceresi() {
               <button type="button" onClick={() => setEditModalUser(null)} className="ui-btn ui-btn-secondary w-32">
                 İptal
               </button>
-              <button type="submit" form="kullanici-duzenle-formu" className="ui-btn ui-btn-primary w-32">
-                Kaydet
+              <button type="submit" form="kullanici-duzenle-formu" disabled={editKaydediliyor} className="ui-btn ui-btn-primary w-32">
+                {editKaydediliyor ? 'Kaydediliyor…' : 'Kaydet'}
               </button>
             </>
           }
@@ -241,6 +242,23 @@ export function KullaniciDuzenlePenceresi() {
                 )}
               </div>
 
+              {/* Aşama 755: kayıtlı öğretmene sonradan TC (eskiden yalnız yeni öğretmen penceresinde vardı) */}
+              {editModalUser.role !== 'student' && canEditTeacherTc && (
+                <TcSatiri
+                  id="ogretmen-duzen-tc"
+                  yeni={false}
+                  kayitli={editTcKayitli}
+                  deger={editTc}
+                  setDeger={setEditTc}
+                  sil={editTcSil}
+                  setSil={setEditTcSil}
+                  acik={editTcAcik}
+                  setAcik={setEditTcAcik}
+                  hata={editTcHata}
+                  setHata={setEditTcHata}
+                  bilgi="İsteğe bağlı; kurumda aynı TC ile ikinci öğretmen açılmasını önler."
+                />
+              )}
               {/* Aşama 182: şifre bölümü tek satır; kutu yalnız "Yeni şifre" ile açılır, açıklama ⓘ içinde */}
               {(() => {
                 const pwOpen = editPwOpen || !!editFormData.newPassword;

@@ -2,10 +2,12 @@
 // Aşama 144: ÖĞRETMENLERİ EXCEL İLE TOPLU EKLEME — dosya okuma ve doğrulama
 // Kurumun kendi Excel'i (ADI SOYADI, TC, BRANŞ, DOĞUM TARİHİ, TELEFON NO, MAİL ADRESİ) okunur.
 // Başlıklar büyük/küçük harf ve Türkçe karaktere duyarsız, sütun sırası serbest.
-// TC sütunu hiç okunmaz (TC kimlik no saklanmaz).
+// Aşama 755: TC sütunu okunur ve denetlenir (11 hane + kontrol haneleri); TC'nin kendisi saklanmaz, hesap açılınca
+// yalnız geri çevrilemez parmak izi yazılır (Aşama 254 teacher_tc). Eskiden TC sütunu hiç okunmuyordu.
 // Bu dosya saf işlevlerdir: ekran ve veritabanı bilgisi yok, kolay sınanır.
 // ============================================================================
-import { emailIssue, matrixToRows, resolveColumns, normalizeTurkishPhone, PHONE_ERROR, trFold, trNormalizeHeader, parseGender, type ColumnSpec } from './importNormalize';
+import { validTc } from './tcDogrula';
+import { emailIssue, matrixToRows, resolveColumns, normalizeTurkishPhone, PHONE_ERROR, trFold, trNormalizeHeader, parseGender, tcBasligiMi, type ColumnSpec } from './importNormalize';
 
 export type TeacherField = 'fullName' | 'firstName' | 'lastName' | 'branch' | 'birthDate' | 'phone' | 'email' | 'gender';
 
@@ -20,7 +22,7 @@ export const TEACHER_COLUMNS: Record<TeacherField, ColumnSpec> = {
   gender: { exact: ['CİNSİYET', 'Cinsiyeti', 'Cins'], partial: ['cinsiyet'] }, // Aşama 171 (isteğe bağlı)
 };
 
-/** Şablon başlıkları: kurumun kendi Excel'iyle aynı sıra (TC sütunu boş bırakılabilir, okunmaz) */
+/** Şablon başlıkları: kurumun kendi Excel'iyle aynı sıra (TC sütunu boş bırakılabilir) */
 export const TEACHER_TEMPLATE_HEADERS = ['ADI SOYADI', 'TC', 'BRANŞ', 'DOĞUM TARİHİ', 'TELEFON NO', 'MAİL ADRESİ'];
 
 export interface ParsedTeacherRow {
@@ -34,6 +36,8 @@ export interface ParsedTeacherRow {
   email: string;
   /** Aşama 171: '' = sütun yok ya da boş (hesap açılırken addan tahmin edilir) */
   gender: '' | 'K' | 'E';
+  /** Aşama 755: geçerli TC (11 hane) ya da boş; yalnız bellekte durur, parmak izi alınıp atılır */
+  tc: string;
   username: string;
   /** Satır atlanır (kırmızı) */
   error?: string;
@@ -134,8 +138,10 @@ export function parseTeacherMatrix(
 ): { rows: ParsedTeacherRow[]; missingName: boolean } {
   const textMatrix = matrix.map((r) => (Array.isArray(r) ? r.map(cellToText) : []));
   const { headers, rows } = matrixToRows(textMatrix, TEACHER_COLUMNS as unknown as Record<string, ColumnSpec>);
-  // TC başlığı hiçbir alana eşlenmesin diye önce ayıklanır
-  const isTc = (h: string) => /^(tc|tckn|tckimlik|tckimlikno|kimlikno|tcno)$/.test(trNormalizeHeader(h));
+  // TC başlığı başka alana eşlenmesin diye ayrı tutulur (Aşama 755: artık okunur)
+  // Aşama 755: öğrenci yüklemeyle aynı tanıma (tcBasligiMi: "T.C. Kimlik No", "TCKN" …) + eski kısa biçimler
+  const isTc = (h: string) => tcBasligiMi(h) || /^(tc|tckn|tckimlik|tckimlikno|kimlikno|tcno)$/.test(trNormalizeHeader(h));
+  const tcHeader = headers.find(isTc);
   const usable = headers.filter((h) => !isTc(h));
   const map = resolveColumns(usable, TEACHER_COLUMNS);
   const missingName = !map.fullName && !map.firstName;
@@ -145,6 +151,7 @@ export function parseTeacherMatrix(
   const existingEmails = new Set(existing.map((t) => (t.email || '').trim().toLowerCase()).filter(Boolean));
   const seenNames = new Set<string>();
   const seenEmails = new Set<string>();
+  const seenTcs = new Set<string>();
 
   const out: ParsedTeacherRow[] = rows.map((r, i) => {
     const v = (f: TeacherField) => (map[f] ? r.values[map[f] as string] || '' : '');
@@ -153,6 +160,8 @@ export function parseTeacherMatrix(
     const phoneN = normalizeTurkishPhone(v('phone'));
     const email = v('email').trim().toLowerCase();
     const birth = parseBirthDate(v('birthDate'), now);
+    const tcRaw = tcHeader ? String(r.values[tcHeader] || '').replace(/\D/g, '') : '';
+    const tc = tcRaw ? validTc(tcRaw) : '';
     const row: ParsedTeacherRow = {
       key: `r${r.rowNumber}-${i}`,
       rowNumber: r.rowNumber,
@@ -162,6 +171,7 @@ export function parseTeacherMatrix(
       phone: phoneN.valid ? phoneN.value : v('phone'),
       email,
       gender: parseGender(v('gender')),
+      tc,
       username: '',
     };
     const nk = nameKey(name);
@@ -175,13 +185,17 @@ export function parseTeacherMatrix(
     else if (email && existingEmails.has(email)) row.error = 'Bu e-posta başka bir öğretmende kayıtlı';
     else if (email && seenEmails.has(email)) row.error = 'Dosyada aynı e-posta iki kez var';
     else if (birth === null) row.error = 'Doğum tarihi okunamadı (örn. 15.03.1985)';
+    else if (tc && seenTcs.has(tc)) row.error = 'Dosyada aynı TC iki kez var';
 
     if (!row.error) {
       seenNames.add(nk);
       if (email) seenEmails.add(email);
+      if (tc) seenTcs.add(tc);
       row.username = uniqueUsername(usernameBase(name), takenUsernames);
       takenUsernames.add(row.username);
-      if (!row.phone) row.warning = 'Telefon yok: SMS gönderilemez';
+      // Aşama 755: hatalı TC satırı engellemez; hesap açılır, TC yazılmaz (sonra Düzenle penceresinden girilir)
+      if (tcRaw && !tc) row.warning = 'TC geçersiz: TC kaydedilmeyecek, sonra Düzenle penceresinden girin';
+      else if (!row.phone) row.warning = 'Telefon yok: SMS gönderilemez';
       else if (!row.email) row.warning = 'E-posta yok: bilgiler e-postayla gitmez';
     }
     return row;
