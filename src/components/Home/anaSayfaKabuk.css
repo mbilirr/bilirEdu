@@ -321,8 +321,10 @@
   --smg-vurgu-zemin: rgb(255 255 255 / .08);
   --smg-kilavuz: rgb(255 255 255 / .12);
   --smg-yeni: var(--red); /* Aşama 732 */
+  --smg-rozet: var(--red); /* Aşama 752: rozet şeritteki gibi */
 }
 .ak .smg .secili .smg-ust .ikon { box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
+.ak:not(.ak-odak) .smg .badge { box-shadow: none; } /* Aşama 752: yönetici şeridinde rozet halkasız (şeritteki gibi) */
 
 /* Aşama 611: GECE YEŞİLİ — yalnız yönetici sayfaları (sistem sahibi, kurum yöneticisi) açıkken. Sitenin koyu renk
    değişkenleri yeşil-siyah aileye döner: sayfa, kartlar, üst çubuk, alt bilgi ve pencereler tek aile (eski denemelerdeki

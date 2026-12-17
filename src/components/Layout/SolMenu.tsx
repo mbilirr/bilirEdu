@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { teacherNavFor, MENU_GRUPLARI, MENU_SIRASI, type MenuGrupId, type TeacherNavItem } from './navItems';
@@ -239,6 +240,8 @@ interface Olcu {
   ikonBoy: number;
   kaydir: number;
   satir: Array<{ ust: number; boy: number }>; // her öğenin menüdeki yeri (kaydırma dahil)
+  svg: number; // Aşama 752: simge çiziminin boyu (katman artık menünün içinde değil, ölçüyle aynı kalır)
+  hedef: HTMLElement; // Aşama 752: katmanın çizildiği yer (menünün dışı)
 }
 
 function olc(ogeler: AkMenuOge[], idOnEk: string): Olcu | null {
@@ -249,6 +252,7 @@ function olc(ogeler: AkMenuOge[], idOnEk: string): Olcu | null {
   const n = nav.getBoundingClientRect();
   const k = kap.getBoundingClientRect();
   const ikon = ilk.querySelector('.ikon')?.getBoundingClientRect();
+  const svg = ilk.querySelector('.ikon svg')?.getBoundingClientRect();
   const b0 = ilk.getBoundingClientRect();
   // katman menünün kaydırılan iç kutusuyla hizalanır (ana sayfa kabuğunda iç kutu yapışkandır)
   // Aşama 448b: sayfa kaydırılınca iç kutunun üstü ekranın dışına taşar (k.top < 0). Katman ekranın üstünden başlar;
@@ -262,6 +266,11 @@ function olc(ogeler: AkMenuOge[], idOnEk: string): Olcu | null {
     ikonUst: ikon ? ikon.top - b0.top : 2,
     ikonBoy: ikon ? ikon.height : 44,
     kaydir: kap.scrollTop + (ust - k.top),
+    svg: svg?.width || 20,
+    // Aşama 752: katman menünün kaydırılan iç kutusunun (overflow-y: auto) İÇİNDE çizilirse Safari onu o kutunun
+    // sınırında keser: menü genişleyince yalnız simge eni kalır, adlar ve alt sayfalar görünmez, sayfa kararmaz.
+    // Katman menünün dışına, menüyü taşıyan kaba çizilir (ana sayfada .ak kabuğu: renk değişkenleri ondan gelir).
+    hedef: nav.parentElement || document.body,
     satir: ogeler.map((m) => {
       const r = document.getElementById(`${idOnEk}-${m.id}`)?.getBoundingClientRect();
       return { ust: r ? r.top - k.top + kap.scrollTop : 0, boy: r ? r.height : 0 };
@@ -439,11 +448,11 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
     }
   };
 
-  return (
+  return createPortal(
     <div
       ref={kok}
       className="smg"
-      style={{ left: olcu.sol, top: olcu.ust, height: olcu.boy, ['--smg-en' as string]: `${olcu.en}px`, ['--smg-ikon' as string]: `${olcu.ikonBoy}px`, ['--smg-ikon-ust' as string]: `${olcu.ikonUst}px` }}
+      style={{ left: olcu.sol, top: olcu.ust, height: olcu.boy, ['--smg-en' as string]: `${olcu.en}px`, ['--smg-ikon' as string]: `${olcu.ikonBoy}px`, ['--smg-ikon-ust' as string]: `${olcu.ikonUst}px`, ['--smg-svg' as string]: `${olcu.svg}px` }}
       onKeyDown={tus}
       onBlur={(e) => {
         if (!kapaniyor.current && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) kapat(false);
@@ -524,7 +533,8 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
       {/* Aşama 572: listenin üstünde / altında görünmeyen satır varsa kenarda yumuşak geçiş */}
       <div className="smg-ipucu ust" data-on={ipucu.ust || undefined} aria-hidden="true" />
       <div className="smg-ipucu alt" data-on={ipucu.alt || undefined} aria-hidden="true" />
-    </div>
+    </div>,
+    olcu.hedef
   );
 };
 

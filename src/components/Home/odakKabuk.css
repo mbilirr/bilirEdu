@@ -303,3 +303,5 @@ button.od-ev:focus-visible { outline: 2px solid var(--brand); outline-offset: 1p
 }
 .ak-odak .smg .secili .smg-ust .ikon { box-shadow: none; }
 .ak-odak .smg .smg-ust { color: var(--smg-muted); }
+/* Aşama 752: katman şeridin dışına taşındı; üzerine gelince koyulaşma eskiden şeridin kuralından geliyordu */
+@media (hover: hover) and (pointer: fine) { .ak-odak .smg .smg-ust:hover { color: var(--smg-fg); } }

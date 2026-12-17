@@ -113,7 +113,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sol-menu .ikon, .sol-menu .ad, .smg-ipucu { transition: none; }
+  .sol-menu .ikon, .sol-menu .ad, .smg-ipucu, .smg .ikon { transition: none; } /* Aşama 752: .smg .ikon */
 }
 
 /* ============================================================================
@@ -169,6 +169,35 @@ html[data-theme="dark"] .smg { --smg-perde: rgb(0 0 0 / .35); }
 .smg-ipucu.alt { bottom: 0; border-radius: 0 0 1rem 0; background: linear-gradient(to top, var(--smg-bg) 15%, transparent); }
 .smg-ipucu[data-on] { opacity: 1; }
 .smg-satir { will-change: transform; }
+
+/* Aşama 752: katman artık menünün içinde değil (menüyü taşıyan kapta, Safari kesmesin diye). Simge kutusu, simge ve rozet
+   eskiden menünün kurallarından geliyordu; aynı ölçüler burada, menüden ölçülen boylarla (--smg-ikon, --smg-svg). */
+.smg { --smg-b: calc(var(--smg-ikon) / 2.75); --smg-rozet: var(--color-danger); }
+.smg .ikon {
+  position: relative;
+  border-radius: calc(0.75 * var(--smg-b));
+  display: grid;
+  place-items: center;
+  transition: transform .35s var(--sol-menu-spring), background-color .2s, color .2s;
+}
+.smg .ikon svg { width: var(--smg-svg); height: var(--smg-svg); }
+.smg .badge {
+  position: absolute;
+  top: calc(0.25 * var(--smg-b));
+  right: calc(0.25 * var(--smg-b));
+  min-width: var(--smg-b);
+  height: var(--smg-b);
+  padding: 0 calc(0.25 * var(--smg-b));
+  border-radius: 999px;
+  background: var(--smg-rozet);
+  color: var(--on-fill, #fff);
+  font-size: calc(0.625 * var(--smg-b));
+  font-weight: 700;
+  line-height: var(--smg-b);
+  text-align: center;
+  box-shadow: 0 0 0 calc(0.125 * var(--smg-b)) var(--smg-bg);
+}
+.smg .tnum { font-variant-numeric: tabular-nums; }
 
 .smg .smg-ust {
   position: relative;
