@@ -47,6 +47,13 @@ export async function gelenTalepler(): Promise<Talep[]> {
   return (data || []) as Talep[];
 }
 
+/** Aşama 749: verilen talepten daha eski 300 sonuçlanan talep (Gelen talepler › Sonuçlanan / Tümü) */
+export async function gelenTaleplerEski(son: Pick<Talep, 'id' | 'created_at'>): Promise<Talep[]> {
+  const { data, error } = await supabase.rpc('talep_gelen_eski', { p_tarih: son.created_at, p_id: son.id });
+  if (error) throw hata(error, 'Daha eski talepler okunamadı.');
+  return (data || []) as Talep[];
+}
+
 export interface TalepGiris {
   tur: TalepTur;
   baslik: string;

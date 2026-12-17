@@ -14,12 +14,14 @@ import { ShowMoreBar, usePagedList } from '../../../lib/listPaging';
 import { SelectBox } from '../FormParts';
 import { GEZI_NOTU, RED_GEREKCE_MIN, birimMesaji, birimeGiderMi, turAdi, whatsappNumara, type Talep, type TalepAlici, type TalepAyar } from '../../../lib/talep';
 import { dataService } from '../../../services/dataService';
-import { gelenTalepler, talepAlicilari, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepDevret, talepKarar, talepNotEkle, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
+import { gelenTalepler, gelenTaleplerEski, talepAlicilari, talepAyarOku, talepBirimeGonder, talepBirimIsaretle, talepDevret, talepKarar, talepNotEkle, talepTamamla, type BildirimSonucu } from '../../../services/talepService';
 import { TalepSatiri } from './TalepSatiri';
 
 type Filtre = 'bekleyen' | 'takip' | 'biten' | 'hepsi';
 const FILTRE_AD: Record<Filtre, string> = { bekleyen: 'Bekleyen', takip: 'Takipte', biten: 'Sonuçlanan', hepsi: 'Tümü' };
 const takipte = (t: Talep) => birimeGiderMi(t.tur) && t.durum === 'onaylandi';
+const sonuclandi = (t: Talep) => t.durum !== 'bekliyor' && !takipte(t);
+const ESKI_ADIM = 300; // Aşama 749: talep_gelen ve talep_gelen_eski sonuçlananlardan bir seferde 300 taşır
 const uyar = (b: BildirimSonucu) => b.uyari && bildir({ tur: 'bilgi', baslik: 'Bildirim gönderilemedi', ayrinti: b.uyari });
 
 function birimBildirimi(b: BildirimSonucu) {
@@ -38,11 +40,16 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
   const [devret, setDevret] = useState<Talep | null>(null); // Aşama 486
   const [soru, setSoru] = useState<Talep | null>(null); // Aşama 488: bilgi iste
   const [mesgul, setMesgul] = useState<string | null>(null);
+  const [eski, setEski] = useState<Talep[]>([]); // Aşama 749: "Daha eski" ile eklenen sonuçlanan talepler
+  const [eskiBitti, setEskiBitti] = useState(false);
+  const [eskiYukleniyor, setEskiYukleniyor] = useState(false);
 
   const oku = useCallback(() => {
     gelenTalepler()
       .then((l) => {
         setListe(l);
+        setEski([]); // Aşama 749: yenilemede eski sayfalar baştan istenir
+        setEskiBitti(false);
         setHata(null);
       })
       .catch((e) => setHata(e instanceof Error ? e.message : 'Gelen talepler okunamadı.'));
@@ -54,25 +61,54 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
     oku();
   }, [oku, surum]);
 
+  const tum = useMemo(() => {
+    if (!liste) return null;
+    if (!eski.length) return liste;
+    const var_ = new Set(liste.map((t) => t.id));
+    return [...liste, ...eski.filter((t) => !var_.has(t.id))];
+  }, [liste, eski]);
+
   const sayilar = useMemo(() => {
     // Aşama 465: liste bekleyen ve takipteki talepleri eksiksiz, sonuçlananların en yeni 300'ünü taşır; Tümü / Sonuçlanan
     // sayıları ana sayfayla aynı kaynaktan (talep_ozet.toplam; eski SQL'de yoksa listeden)
-    const l = liste || [];
+    const l = tum || [];
     const bekleyen = l.filter((t) => t.durum === 'bekliyor').length;
     const takip = l.filter(takipte).length;
     const hepsi = Math.max(toplam ?? l.length, l.length);
     return { bekleyen, takip, biten: hepsi - bekleyen - takip, hepsi };
-  }, [liste, toplam]);
+  }, [tum, toplam]);
   const secili: Filtre = filtre ?? (sayilar.bekleyen ? 'bekleyen' : sayilar.takip ? 'takip' : 'hepsi');
   const gorunen = useMemo(() => {
-    const l = liste || [];
+    const l = tum || [];
     const acil = (t: Talep) => t.oncelik === 'acil' && t.durum === 'bekliyor';
-    const suz = secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter((t) => t.durum !== 'bekliyor' && !takipte(t)) : l;
+    const suz = secili === 'bekleyen' ? l.filter((t) => t.durum === 'bekliyor') : secili === 'takip' ? l.filter(takipte) : secili === 'biten' ? l.filter(sonuclandi) : l;
     return [...suz.filter(acil), ...suz.filter((t) => !acil(t))]; // Aşama 487: acil bekleyen talep her görünümde en üstte
-  }, [liste, secili]);
+  }, [tum, secili]);
   const sayfa = usePagedList(gorunen, secili + (liste ? liste.length : 0));
 
-  const degistir = (t: Talep) => setListe((l) => (l ? l.map((x) => (x.id === t.id ? t : x)) : l));
+  const degistir = (t: Talep) => {
+    setListe((l) => (l ? l.map((x) => (x.id === t.id ? t : x)) : l));
+    setEski((l) => (l.some((x) => x.id === t.id) ? l.map((x) => (x.id === t.id ? t : x)) : l));
+  };
+
+  // Aşama 749 (B9-01): sonuçlananlardan en yeni 300'ün ötesi; en eski görünen sonuçlanan talepten geriye 300 daha
+  const bitenSay = useMemo(() => (tum || []).filter(sonuclandi).length, [tum]);
+  const eskiVar = !eskiBitti && bitenSay >= ESKI_ADIM && bitenSay < sayilar.biten && (secili === 'biten' || secili === 'hepsi');
+  const eskiGetir = async () => {
+    const l = (tum || []).filter(sonuclandi);
+    const son = l.reduce<Talep | null>((a, t) => (!a || t.created_at < a.created_at || (t.created_at === a.created_at && t.id < a.id) ? t : a), null);
+    if (!son) return;
+    setEskiYukleniyor(true);
+    try {
+      const r = await gelenTaleplerEski(son);
+      setEski((e) => [...e, ...r]);
+      if (r.length < ESKI_ADIM) setEskiBitti(true);
+    } catch (e) {
+      hataBildir('Daha eski talepler getirilemedi', e instanceof Error ? e.message : undefined);
+    } finally {
+      setEskiYukleniyor(false);
+    }
+  };
 
   const tamamla = async (t: Talep) => {
     const satin = t.tur === 'satin_alma';
@@ -123,7 +159,7 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
   };
 
   if (hata && !liste) return <YuklemeHatasi mesaj={hata} onTekrar={oku} />;
-  if (!liste) return <Yukleniyor metin="Gelen talepler yükleniyor…" />;
+  if (!liste || !tum) return <Yukleniyor metin="Gelen talepler yükleniyor…" />;
 
   return (
     <div className="space-y-3">
@@ -196,6 +232,16 @@ export const GelenTalepler: React.FC<{ surum: number; toplam?: number }> = ({ su
             })}
           </ul>
           <ShowMoreBar remaining={sayfa.remaining} total={sayfa.total} shown={sayfa.visible.length} onMore={sayfa.showMore} onAll={sayfa.showAll} />
+          {eskiVar && sayfa.remaining <= 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-3">
+              <span className="text-xs text-muted tabular-nums">
+                Sonuçlanan {sayilar.biten} talebin {bitenSay} tanesi gösteriliyor.
+              </span>
+              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm h-8 text-xs" disabled={eskiYukleniyor} onClick={() => void eskiGetir()}>
+                {eskiYukleniyor ? 'Getiriliyor…' : 'Daha eski talepler'}
+              </button>
+            </div>
+          )}
         </>
       )}
       {devret && (
