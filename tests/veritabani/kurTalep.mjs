@@ -5,7 +5,7 @@
 // 2) talepTemel.sql (Supabase yerine geçen küçük temel)
 // 3) supabase/schema.sql'den talep tabloları, dizinleri, işlevleri, tetikleri ve kuralları OLDUĞU GİBİ
 // 4) --ek klasöründeki .sql dosyaları ad sırasıyla (henüz şemaya girmemiş paket SQL'leri: 747, 749 …; _geri_al atlanır)
-// 5) yetkiler (canlıdaki paketlerin kuralı: talep_* idare/öğretmene, bildirim taramaları yalnız sunucuya) + talepTohum.sql
+// 3b) tablo yetkileri (ek SQL'lerden önce) · 5) işlev yetkileri (canlıdaki paketlerin kuralı: talep_* idare/öğretmene, bildirim taramaları yalnız sunucuya) + talepTohum.sql
 // Ayrıntı: tests/veritabani/OKU.md
 // ============================================================================================================
 import { execFileSync } from 'node:child_process';
@@ -63,7 +63,9 @@ begin
       execute format('grant execute on function %s to authenticated, service_role', f.imza);
     end if;
   end loop;
-end $$;
+end $$;`;
+// Aşama 760: tablo yetkileri ek SQL'lerden ÖNCE verilir (ek SQL'in verdiği yetkiyi, ör. 760 SELECT, geri almasın)
+const TABLO_YETKI = `
 revoke all on public.talep, public.talep_ayar, public.talep_yer from public, anon, authenticated;
 grant select on public.talep to authenticated;
 grant all on public.talep, public.talep_ayar, public.talep_yer to service_role;
@@ -77,6 +79,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const gecici = join(tmpdir(), `talep-sinama-${process.pid}.sql`);
   writeFileSync(gecici, sql);
   psql(vtUrl.href, gecici);
+  komut(vtUrl.href, TABLO_YETKI);
   const ekler = EK ? readdirSync(EK).filter((f) => f.endsWith('.sql') && !/geri_al/.test(f)).sort() : [];
   for (const f of ekler) {
     const s = psql(vtUrl.href, join(EK, f)).trim().split('\n').pop();

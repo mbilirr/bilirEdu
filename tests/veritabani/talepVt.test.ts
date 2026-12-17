@@ -221,3 +221,20 @@ test('748: kapalı bölüm, yanıt beklenen talep ve hafta sonu taramalardan ç�
   assert.equal(bilgi.soran_email, 'mud@ornek.test');
   assert.equal(bilgi.birim_kanal, '');
 });
+
+test('760: sistem sahibi talep tablolarını okur (yedek), yazamaz; diğerleri ayar / yer tablolarını göremez', (t) => {
+  if (!ulasilir) return t.skip(neden);
+  if (calis('postgres', "select count(*) from pg_policies where policyname = 'tp760_sahip_okur';").deger !== 1) return t.skip('760 SQL kurulu değil');
+  const sahip = (sql: string) =>
+    calis('postgres', `set role authenticated;\nselect set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ff","role":"authenticated","sahip":true}', false) \\g /dev/null\n${sql}`);
+  const hepsi = Number(calis('postgres', 'select count(*) from public.talep;').deger);
+  assert.ok(hepsi > 0);
+  assert.equal(Number(sahip('select count(*) from public.talep;').deger), hepsi);
+  assert.equal(Number(sahip('select count(*) from public.talep_ayar;').deger), Number(calis('postgres', 'select count(*) from public.talep_ayar;').deger));
+  assert.ok(sahip('select count(*) from public.talep_yer;').ok);
+  assert.match(sahip("update public.talep set baslik = 'Değişti';").hata, /permission denied/);
+  assert.match(sahip('delete from public.talep_ayar;').hata, /permission denied/);
+  assert.equal(calis(MY1, 'select count(*) from public.talep_ayar;').deger, 0, 'idare tabloyu doğrudan okuyamaz');
+  assert.equal(calis(OGR2, `select count(*) from public.talep where eden_uid <> '${OGR2}';`).deger, 0, 'öğretmen yine yalnız kendi talebini görür');
+  assert.equal(calis(OGRB, 'select count(*) from public.talep;').deger, 0, 'başka kurum yine göremez');
+});

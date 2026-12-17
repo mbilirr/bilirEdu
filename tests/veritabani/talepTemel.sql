@@ -30,3 +30,6 @@ create or replace function public.my_kurum_id() returns uuid language sql stable
 create or replace function public.is_kurum_admin() returns boolean language sql stable security definer set search_path=public,pg_temp as $$ select exists (select 1 from public.teachers t where t.auth_user_id = auth.uid() and t.kurum_id is not null and coalesce(t.is_admin,false) and coalesce(t.status,'approved')='approved') $$;
 create or replace function public.has_any_role(p text[]) returns boolean language sql stable security definer set search_path=public,pg_temp as $$ select exists (select 1 from public.teachers t join public.teacher_roles_etkin r on r.teacher_id=t.id where t.auth_user_id = auth.uid() and coalesce(t.status,'approved')='approved' and r.role = any(p)) $$;
 create or replace function public.ders_uyesi() returns boolean language sql stable security definer set search_path=public,pg_temp as $$ select public.my_kurum_id() is not null and exists (select 1 from public.teachers t where t.auth_user_id = auth.uid() and coalesce(t.status,'approved')='approved') $$;
+-- Aşama 760: sistem sahibi (yerelde JWT talebi "sahip": true)
+create or replace function public.is_head_admin() returns boolean language sql stable as
+$$ select coalesce((current_setting('request.jwt.claims', true)::jsonb ->> 'sahip')::boolean, false) $$;
