@@ -8,9 +8,10 @@ import { fetchTeacherRoles, onTeacherRolesSaved, type TeacherRole } from '../../
 import { EMPTY_GRADES, classesCoveredBy, fetchTeacherGrades, gradeOptionsFrom, saveTeacherGrades, type TeacherGrades } from '../../../lib/teacherGrades';
 import { fetchTeacherContacts, saveTeacherContact, type TeacherContact } from '../../../lib/teacherContacts';
 import { normalizeTurkishPhone, PHONE_ERROR } from '../../../lib/importNormalize';
-import { saveTeacherTc, teacherTcHash, teacherTcKayitli } from '../../../lib/teacherTc'; // Aşama 755
+import { teacherTcHash, teacherTcKayitli } from '../../../lib/teacherTc'; // Aşama 755
+import { ogretmenEkBilgiKaydet, type OgretmenEkBilgi } from '../../../lib/kisiKaydet'; // Aşama 757
 import { validTc } from '../../../lib/tcDogrula';
-import { getStudentTcHash, setStudentTcHashes } from '../../../services/denemeService'; // Aşama 756
+import { getStudentTcHash } from '../../../services/denemeService'; // Aşama 756
 import { cleanParents, hasParentInfo, parentIssue } from '../../../lib/parents';
 import type { StudentParent } from '../../../types';
 import { matchTurkishSearch } from '../../../utils/turkishSearch';
@@ -407,6 +408,30 @@ export function useKullaniciYonetimi({
     }
     setEditKaydediliyor(true);
     try {
+      // Aşama 757: öğretmenin telefon / doğum tarihi ve TC'si TEK işlemde ve profilden ÖNCE yazılır.
+      // Hata olursa hiçbir şey yazılmamıştır (757 SQL'i kuruluysa); pencere açık kalır, Kaydet yeniden denenir.
+      if (isTeacherEdit) {
+        const iletisimDegisti = phoneN.value !== phoneOf(before) || editFormData.birthDate !== birthOf(before);
+        const ek: OgretmenEkBilgi = {
+          ...(iletisimDegisti ? { iletisim: { phone: phoneN.value, birthDate: editFormData.birthDate } } : {}),
+          ...(tcIslem === 'yaz' && tcHash ? { tc: { islem: 'yaz' as const, hash: tcHash } } : tcIslem === 'sil' ? { tc: { islem: 'sil' as const } } : {}),
+        };
+        try {
+          await ogretmenEkBilgiKaydet(before.id, ek);
+        } catch (er: any) {
+          const msg = er?.message || 'hata';
+          if (ek.tc && /TC/i.test(msg)) setEditTcHata(msg);
+          setEditHata(`Hiçbir bilgi kaydedilmedi: ${msg}`);
+          return;
+        }
+        if (ek.iletisim) reloadContacts();
+        if (ek.tc) {
+          setEditTcKayitli(ek.tc.islem === 'yaz');
+          setEditTc('');
+          setEditTcSil(false);
+          setEditTcAcik(false);
+        }
+      }
       await dataService.adminUpdateUserProfile(editModalUser.id, {
         name: editFormData.name,
         username: editFormData.username,
@@ -425,41 +450,17 @@ export function useKullaniciYonetimi({
         // Aşama 756: öğrencide doğum tarihi ve veliler de (Öğrenciler sayfasıyla aynı alanlar)
         ...(isStudentEdit && JSON.stringify(cleanParents(editParents)) !== editOgrenciIlk.current.parents ? { parents: cleanParents(editParents) } : {}),
         ...(isStudentEdit && editFormData.birthDate !== editOgrenciIlk.current.birthDate ? { birthDate: editFormData.birthDate } : {}),
+        // Aşama 757: öğrenci TC'si öğrenci kaydıyla AYNI yazımda (students.tc_hash); ayrı adım yok
+        ...(isStudentEdit && tcIslem ? { tcHash: tcIslem === 'yaz' ? tcHash : null } : {}),
       });
+      if (isStudentEdit && tcIslem) {
+        setEditTcKayitli(tcIslem === 'yaz');
+        setEditTc('');
+        setEditTcSil(false);
+        setEditTcAcik(false);
+      }
 
-      // Aşama 755: eksik kalan parçalar tek bildirimde yazılır (eskiden hata bildiriminin hemen ardından
-      // "başarıyla güncellendi" de çıkıyordu); bir parça kaydedilemezse pencere açık kalır, Kaydet yeniden denenir.
-      const eksik: string[] = [];
-      if (isTeacherEdit && (phoneN.value !== phoneOf(before) || editFormData.birthDate !== birthOf(before))) {
-        try {
-          await saveTeacherContact(before.id, { phone: phoneN.value, birthDate: editFormData.birthDate });
-          reloadContacts();
-        } catch (er: any) {
-          eksik.push(`telefon / doğum tarihi (${er?.message || 'hata'})`);
-        }
-      }
-      if (tcIslem) {
-        try {
-          if (isStudentEdit) {
-            const r = await setStudentTcHashes([{ id: before.id, hash: tcIslem === 'yaz' ? tcHash : null }]);
-            if (!r.ok) throw new Error('yetki');
-          } else {
-            await saveTeacherTc(before.id, tcIslem === 'yaz' ? tcHash : null);
-          }
-          setEditTcKayitli(tcIslem === 'yaz');
-          setEditTc('');
-          setEditTcSil(false);
-          setEditTcAcik(false);
-        } catch (er: any) {
-          eksik.push(`TC (${er?.message || 'hata'})`);
-          setEditTcHata(er?.message || 'TC kaydedilemedi.');
-        }
-      }
       loadData();
-      if (eksik.length) {
-        showToast(`"${editFormData.name}" bilgileri kaydedildi, ancak şunlar kaydedilemedi: ${eksik.join('; ')}. Kaydet ile yeniden deneyin.`, 'error');
-        return;
-      }
       showToast(`✓ "${editFormData.name}" kullanıcı bilgileri başarıyla güncellendi.`, 'success');
       setEditModalUser(null);
       // Öğretmene değişiklikleri e-postayla bildir

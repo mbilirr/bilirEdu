@@ -6,10 +6,10 @@ import { Modal } from '../ui/kit';
 import { dataService } from '../../services/dataService';
 import { callMail, describeMailResult } from '../../lib/mailApi';
 import { appCopyFallback } from '../../lib/appDialog';
-import { gradeOptionsFrom, gradesLabel, saveTeacherGrades, type TeacherGrades } from '../../lib/teacherGrades';
-import { saveTeacherContact } from '../../lib/teacherContacts';
-import { saveTeacherTc, teacherTcHashList } from '../../lib/teacherTc'; // Aşama 755
-import { roleFromBranch, roleLabel, saveTeacherRoles } from '../../lib/teacherRoles'; // Aşama 147
+import { gradeOptionsFrom, gradesLabel, type TeacherGrades } from '../../lib/teacherGrades';
+import { teacherTcHashList } from '../../lib/teacherTc'; // Aşama 755
+import { ogretmenEkBilgiKaydet, type OgretmenEkBilgi } from '../../lib/kisiKaydet'; // Aşama 757
+import { roleFromBranch, roleLabel } from '../../lib/teacherRoles'; // Aşama 147
 import { describeTeacherCredentialResult, sendTeacherCredentials } from '../../lib/teacherCredentialSend';
 import {
   TEACHER_TEMPLATE_HEADERS,
@@ -161,28 +161,19 @@ const TeacherExcelUploadContent: React.FC<Omit<TeacherExcelUploadModalProps, 'op
       if (res) {
         taken.add(res.teacher.username);
         const unvan = roleFromBranch(r.branch);
-        if (roleUi) {
-          await saveTeacherRoles(res.teacher.id, [unvan]).catch((er) =>
-            warn.push(`${r.name}: unvan verilemedi (${er?.message || 'hata'}), Yetkiler penceresinden verin.`)
-          );
-        }
-        // Rehberlik tüm kademeleri görür (rol yetkileri açıkken); tek tek eklemedeki gibi kademe kaydedilmez
-        if (gradeSel && res.teacher.auth_user_id && !(rolesOn && unvan === 'rehberlik')) {
-          await saveTeacherGrades(res.teacher.auth_user_id, gradeSel).catch((er) =>
-            warn.push(`${r.name}: kademe verilemedi (${er?.message || 'hata'}), listedeki erişim düğmesinden verin.`)
-          );
-        }
-        if (r.phone || r.birthDate) {
-          await saveTeacherContact(res.teacher.id, { phone: r.phone, birthDate: r.birthDate }).catch((er) =>
-            warn.push(`${r.name}: telefon / doğum tarihi kaydedilemedi (${er?.message || 'hata'}).`)
-          );
-        }
+        // Aşama 757: unvan, kademe, telefon / doğum tarihi ve TC tek işlemde (kisi_ogretmen_kaydet); biri düşerse hiçbiri
+        // yazılmaz ve öğretmen için tek uyarı çıkar (eskiden her parça ayrı yazılıyor, kayıt yarım kalabiliyordu).
+        // Rehberlik tüm kademeleri görür (rol yetkileri açıkken); tek tek eklemedeki gibi kademe kaydedilmez.
         const tcHash = tcHashes[i];
-        if (tcHash) {
-          await saveTeacherTc(res.teacher.id, tcHash).catch((er) =>
-            warn.push(`${r.name}: TC kaydedilemedi (${er?.message || 'hata'}), Düzenle penceresinden girin.`)
-          );
-        }
+        const ek: OgretmenEkBilgi = {
+          ...(roleUi ? { roller: [unvan] } : {}),
+          ...(gradeSel && !(rolesOn && unvan === 'rehberlik') ? { kademe: { sel: gradeSel, authId: res.teacher.auth_user_id } } : {}),
+          ...(r.phone || r.birthDate ? { iletisim: { phone: r.phone, birthDate: r.birthDate } } : {}),
+          ...(tcHash ? { tc: { islem: 'yaz' as const, hash: tcHash } } : {}),
+        };
+        await ogretmenEkBilgiKaydet(res.teacher.id, ek).catch((er) =>
+          warn.push(`${r.name}: unvan / kademe / telefon / TC kaydedilemedi (${er?.message || 'hata'}). Hesap açıldı; bilgileri Düzenle penceresinden girin.`)
+        );
         ok.push({
           teacherId: res.teacher.id,
           name: res.teacher.name,

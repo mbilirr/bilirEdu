@@ -504,6 +504,8 @@ export interface StudentAccountInput {
   gradeLevel?: string;
   branch?: string;
   password?: string; // Boşsa rastgele şifre üretilir
+  parents?: StudentParent[]; // Aşama 757: veliler öğrenci satırıyla aynı yazımda
+  tcHash?: string; // Aşama 757: TC parmak izi öğrenci satırıyla aynı yazımda (TC'nin kendisi değil)
 }
 
 // Yeni açılan veya şifresi yenilenen hesabın giriş bilgisi (şifre YALNIZCA bu an gösterilir, saklanmaz)

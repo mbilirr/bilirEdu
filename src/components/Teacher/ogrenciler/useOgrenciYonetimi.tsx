@@ -5,7 +5,7 @@ import { usePagedList, useMediaQuery } from '../../../lib/listPaging';
 import { Student, ClassGroup, StudentCredential, StudentAccountFailure, StudentParent } from '../../../types';
 import { cleanParents, hasParentInfo, parentIssue } from '../../../lib/parents';
 import { dataService } from '../../../services/dataService';
-import { getStudentTcHash, setStudentTcHashes } from '../../../services/denemeService';
+import { getStudentTcHash } from '../../../services/denemeService';
 import { hashTcs, validTc } from '../../../lib/tcApi';
 import { ogrenciGuncellendi } from '../../../lib/geriAl';
 import { gecerliDogumTarihi } from '../../../lib/dogumTarihi';
@@ -723,23 +723,6 @@ export function useOgrenciYonetimi({
       }
       tcHash = h.hashes[0];
     }
-    // Aşama 50: TC parmak izi (öğrenci kaydedildikten sonra; TC'nin kendisi gönderilip atılır)
-    const saveTc = async (id: string): Promise<string> => {
-      if (!canTc) return '';
-      try {
-        if (tcHash) {
-          const r = await setStudentTcHashes([{ id, hash: tcHash }]);
-          return r.ok ? ' TC parmak izi kaydedildi.' : ' TC kaydedilemedi (yetki).';
-        }
-        if (studentTcRemove) {
-          const r = await setStudentTcHashes([{ id, hash: null }]);
-          return r.ok ? ' TC parmak izi silindi.' : ' TC silinemedi (yetki).';
-        }
-      } catch (e: any) {
-        return ` ${e?.message || 'TC kaydedilemedi.'}`;
-      }
-      return '';
-    };
     try {
       if (editingStudent) {
         // Aşama 306: düzenlemeden önceki hâl ("Geri al" için; ekrandaki kopya eski olabilir, servisteki taze alınır)
@@ -757,13 +740,17 @@ export function useOgrenciYonetimi({
             gender: payload.gender,
             birthDate: payload.birthDate, // Aşama 324
           },
-          { newPassword: payload.password || undefined }
+          {
+            newPassword: payload.password || undefined,
+            // Aşama 757: TC parmak izi öğrenci bilgileriyle AYNI yazımda (ayrı adım yok; biri düşerse ikisi de yazılmaz)
+            ...(canTc && tcHash ? { tcHash } : canTc && studentTcRemove ? { tcHash: null } : {}),
+          }
         );
         const fresh = dataService.getAllStudents().find((s) => s.id === editingStudent.id);
         if (payload.password && fresh) {
           setCredentialsResult({ credentials: [{ student: fresh, password: payload.password }], failures: [], title: 'Yeni Giriş Bilgileri' });
         }
-        const tcMsg = await saveTc(editingStudent.id);
+        const tcMsg = canTc && tcHash ? ' TC parmak izi kaydedildi.' : canTc && studentTcRemove ? ' TC parmak izi silindi.' : '';
         // Aşama 306: şifre ya da TC değişmediyse 10 sn "Geri al" (ikisi geri okunamadığı için yarım geri alma yapılmaz)
         if (!payload.password && !tcDigits && !studentTcRemove) ogrenciGuncellendi(oncesi);
         setStudentSuccessFeedback(`Öğrenci "${payload.name}" başarıyla güncellendi.${tcMsg}`);
@@ -780,17 +767,13 @@ export function useOgrenciYonetimi({
           gender: payload.gender,
           birthDate: payload.birthDate || undefined, // Aşama 324
           password: payload.password,
+          // Aşama 757: veliler ve TC parmak izi öğrenci satırıyla AYNI yazımda (eskiden hesap açıldıktan sonra ayrı
+          // ayrı yazılıyor, biri düşerse "kaydedilemedi" notu çıkıyordu). Hesap açılamazsa satır zaten geri alınır.
+          parents: payload.parents,
+          ...(canTc && tcHash ? { tcHash } : {}),
         });
-        const tcMsg = credential?.student?.id ? await saveTc(credential.student.id) : '';
-        // Aşama 69: veli bilgileri hesap açıldıktan sonra öğrencinin kaydına yazılır
-        let parentMsg = '';
-        if (credential?.student?.id && payload.parents.length) {
-          try {
-            await dataService.updateStudent(credential.student.id, { parents: payload.parents });
-          } catch (e: any) {
-            parentMsg = ` Veli bilgileri kaydedilemedi: ${(e?.message || '').replace(/^Öğrenci bilgileri kaydedilemedi:\s*/, '') || 'bağlantı sorunu'}`;
-          }
-        }
+        const tcMsg = canTc && tcHash ? ' TC parmak izi kaydedildi.' : '';
+        const parentMsg = '';
         setIsAddStudentOpen(false);
         setCredentialsResult({ credentials: [credential], failures: [], title: 'Öğrenci Eklendi' });
         setStudentSuccessFeedback(`Öğrenci "${payload.name}" eklendi ve giriş hesabı açıldı.${tcMsg}${parentMsg}`);

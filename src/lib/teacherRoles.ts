@@ -302,6 +302,11 @@ async function readTeacherRoles(): Promise<Map<string, TeacherRole[]>> {
   return map;
 }
 
+/** Aşama 757: başka yoldan (kisi_ogretmen_kaydet) kaydedilen rolleri dinleyicilere bildirir */
+export function rollerKaydedildiBildir(teacherId: string, roles: TeacherRole[]): void {
+  rolesSavedListeners.forEach((cb) => cb(teacherId, roles));
+}
+
 export async function saveTeacherRoles(teacherId: string, roles: TeacherRole[]): Promise<TeacherRole[]> {
   const { data, error } = await supabase.rpc('set_teacher_roles', { p_teacher_id: teacherId, p_roles: roles });
   if (error) throw new Error(isMissing(error) ? missingMsg : error.message);

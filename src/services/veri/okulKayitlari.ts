@@ -540,7 +540,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     const currentTeacherId = session.user.id;
     const created: StudentCredential[] = [];
     const failed: StudentAccountFailure[] = [];
-    const prepared: Array<{ student: Student; password: string }> = [];
+    const prepared: Array<{ student: Student; password: string; tcHash?: string }> = [];
     const seenNumbers = new Set<string>();
     // Aşama 171: cinsiyet verilmediyse addan tahmin (ad listesi yalnız burada, gerektiğinde iner)
     let tahmin: ((n: string) => 'K' | 'E' | undefined) | null = null;
@@ -590,6 +590,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
         avatar: item.avatar || undefined,
         gender: normGender(item.gender) ?? (tahmin ? tahmin(name) : undefined),
         birthDate: gecerliDogumTarihi(item.birthDate) || undefined, // Aşama 324
+        ...(item.parents && item.parents.length ? { parents: item.parents } : {}), // Aşama 757
         createdAt: new Date().toISOString(),
         status: 'active',
         createdTeacherId: currentTeacherId,
@@ -597,7 +598,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
         // Aşama 76: kurum yöneticisinin eklediği öğrenci kurumunundur (veritabanı da aynısını yazar)
         kurumId: this.getMyKurumId(),
       };
-      prepared.push({ student, password });
+      prepared.push({ student, password, tcHash: item.tcHash && /^[0-9a-f]{40}$/.test(item.tcHash) ? item.tcHash : undefined });
     }
 
     // 1) Satırları ekle (10'arlı gruplar)
@@ -606,10 +607,11 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
       const chunk = prepared.slice(i, i + 10);
       const insertRows = () =>
         supabase.from('students').insert(
-          chunk.map(({ student }) => ({
+          chunk.map(({ student, tcHash }) => ({
             id: student.id,
             ...this.studentToRow(student, true),
             registered_at: student.createdAt,
+            ...(tcHash ? { tc_hash: tcHash } : {}), // Aşama 757: TC parmak izi satırla birlikte
           }))
         );
       let { error } = await insertRows();
@@ -754,7 +756,7 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
   public async updateStudent(
     id: string,
     updates: Partial<Student>,
-    options: { newPassword?: string; mustChangePassword?: boolean } = {}
+    options: { newPassword?: string; mustChangePassword?: boolean; tcHash?: string | null } = {}
   ): Promise<{ password?: string }> {
     const current = this.students.find((s) => s.id === id);
     if (!current) throw new Error('Öğrenci bulunamadı.');
@@ -799,6 +801,15 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
     if ('birthDate' in updates && !('birth_date' in after) && !BulutDepoKatmani.birthMissing && next.birthDate !== current.birthDate) {
       patch.birth_date = next.birthDate || '';
     }
+    // Aşama 757: TC parmak izi (verildiyse) aynı yazımda; null = sil. Biçim denetimi istemcide ve /api/tc'de.
+    // Geri almada eski parmak izi geri yazılsın diye önce okunur (yalnız TC değişirken; okunamazsa geri almada dokunulmaz).
+    let eskiTc: string | null | undefined;
+    if (options.tcHash !== undefined) {
+      if (options.tcHash !== null && !/^[0-9a-f]{40}$/.test(options.tcHash)) throw new Error('Geçersiz TC parmak izi.');
+      patch.tc_hash = options.tcHash;
+      const { data: tcSatir, error: tcHata } = await supabase.from('students').select('tc_hash').eq('id', id).maybeSingle();
+      eskiTc = tcHata ? undefined : ((tcSatir as { tc_hash?: string | null } | null)?.tc_hash ?? null);
+    }
     const numberChanged = 'student_number' in patch;
 
     const prevStudents = this.students;
@@ -818,6 +829,11 @@ export abstract class OkulKayitKatmani extends HesapKatmani {
         Object.keys(patch).forEach((k) => {
           undo[k] = (before as any)[k];
         });
+        // Aşama 757: TC parmak izi eski hâline (okunamadıysa hiç dokunulmaz)
+        if ('tc_hash' in patch) {
+          if (eskiTc === undefined) delete undo.tc_hash;
+          else undo.tc_hash = eskiTc;
+        }
         // Aşama 585: geri yazma başarısızsa ekran veritabanından yenilenir, çağıran "geri alındı" demez
         const geriOk = await this.patchStudentRow(id, undo).then((r) => r.success).catch(() => false);
         if (!geriOk) this.resyncStudentsAfterPartialWrite(new Set([id]));

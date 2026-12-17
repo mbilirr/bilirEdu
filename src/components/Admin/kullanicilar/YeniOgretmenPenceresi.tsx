@@ -4,12 +4,12 @@ import { RefreshCw, Copy, Check } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
 import { InfoTip } from '../../ui/Compact';
 import { FieldLabel, MailOptIn, SelectBox } from '../../Teacher/FormParts';
-import { ROLE_DEFS, roleLabel, saveTeacherRoles, roleFromBranch, type TeacherRole } from '../../../lib/teacherRoles';
-import { EMPTY_GRADES, gradeOptionsFrom, gradesLabel, saveTeacherGrades, type TeacherGrades } from '../../../lib/teacherGrades';
+import { ROLE_DEFS, roleLabel, roleFromBranch, type TeacherRole } from '../../../lib/teacherRoles';
+import { EMPTY_GRADES, gradeOptionsFrom, gradesLabel, type TeacherGrades } from '../../../lib/teacherGrades';
 import { GradeTicks, secimCls } from '../GradeTicks';
-import { saveTeacherContact } from '../../../lib/teacherContacts';
 import { normalizeTurkishPhone, PHONE_ERROR, trFold } from '../../../lib/importNormalize';
-import { saveTeacherTc, teacherTcExists, teacherTcHash } from '../../../lib/teacherTc';
+import { teacherTcExists, teacherTcHash } from '../../../lib/teacherTc';
+import { ekBilgiVar, ogretmenEkBilgiKaydet, type OgretmenEkBilgi } from '../../../lib/kisiKaydet'; // Aşama 757
 import { sifreSorunu } from '../../../lib/sifreKurali';
 import { appCopyFallback } from '../../../lib/appDialog';
 import { KisiPenceresi, KisiBolum, KisiIzgara, KisiAlan, kisiKutu } from '../../kisi/KisiFormu'; // Aşama 756
@@ -55,9 +55,8 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
   const [gender, setGender] = useState<'' | 'K' | 'E'>('');
   const genderTouched = React.useRef(false);
   const [contactNote, setContactNote] = useState<string | null>(null);
-  // Aşama 254: TC yalnız bu pencerede yazılır; kaydedilen yalnız geri çevrilemez parmak izidir
+  // Aşama 254: kaydedilen yalnız geri çevrilemez parmak izidir (Aşama 755: sonradan Düzenle penceresinden de girilir)
   const [tc, setTc] = useState('');
-  const [tcNote, setTcNote] = useState<string | null>(null);
   // Aşama 756: profil resmi yeni kayıtta da seçilir (öğrenci formuyla aynı); hesap açılınca yazılır
   const [avatar, setAvatar] = useState('');
   const [resimAcik, setResimAcik] = useState(false);
@@ -98,6 +97,24 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
     });
   };
 
+  // Aşama 757: ek bilgiler yazılamazsa bekletilir; "Tekrar dene" aynı bilgiyi yeniden gönderir (hesap yeniden açılmaz)
+  const [ekBekleyen, setEkBekleyen] = useState<{ teacherId: string; ek: OgretmenEkBilgi; hata: string } | null>(null);
+  const [ekDeneniyor, setEkDeneniyor] = useState(false);
+  const ekBilgiYaz = async (teacherId: string, ek: OgretmenEkBilgi) => {
+    if (!ekBilgiVar(ek)) {
+      setEkBekleyen(null);
+      return;
+    }
+    try {
+      await ogretmenEkBilgiKaydet(teacherId, ek);
+      setEkBekleyen(null);
+      if (ek.roller) setRoleNote({ ok: true, text: `Unvan: ${ek.roller.map(roleLabel).join(', ')}` });
+      if (ek.kademe) setGradeNote({ ok: true, text: `Kademe: ${gradesLabel(ek.kademe.sel)}` });
+    } catch (er: any) {
+      setEkBekleyen({ teacherId, ek, hata: er?.message || 'hata' });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -120,44 +137,20 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
       }
       const wanted = roleUi ? roles.filter((r) => r !== 'zumre_baskani' || branch.trim()) : [];
       const res = await dataService.createTeacherAccount({ name, username, branch, email, password, gender: gender || undefined });
-      // Roller hesapla birlikte verilir; verilemezse hesap yine açılmış olur (Unvanlar ve Roller'den verilir)
-      if (wanted.length) {
-        try {
-          const saved = await saveTeacherRoles(res.teacher.id, wanted);
-          setRoleNote({ ok: true, text: `Unvan: ${saved.map(roleLabel).join(', ')}` });
-        } catch (er: any) {
-          setRoleNote({ ok: false, text: `Rol verilemedi (${er?.message || 'hata'}). "Unvanlar ve Roller" bölümünden verin.` });
-        }
-      }
-      // Aşama 102: kademeler hesapla birlikte verilir; verilemezse erişim (kalkan) penceresinden verilir
-      if (!createSeesAll && (grades.all || grades.grades.length)) {
-        try {
-          if (!res.teacher.auth_user_id) throw new Error('giriş hesabı bulunamadı');
-          const g = await saveTeacherGrades(res.teacher.auth_user_id, grades);
-          setGradeNote({ ok: true, text: `Kademe: ${gradesLabel(g)} (${g.classes} sınıf)` });
-        } catch (er: any) {
-          setGradeNote({ ok: false, text: `Kademe verilemedi (${er?.message || 'hata'}). Listedeki kalkan (erişim) düğmesinden verin.` });
-        }
-      }
-      if (phoneN.value || birthDate) {
-        try {
-          await saveTeacherContact(res.teacher.id, { phone: phoneN.value, birthDate });
-        } catch (er: any) {
-          setContactNote(`Telefon / doğum tarihi kaydedilemedi (${er?.message || 'hata'}). Düzenle penceresinden yeniden girin.`);
-        }
-      }
+      // Aşama 757: telefon / doğum tarihi, TC, unvan ve kademe TEK işlemde yazılır (kisi_ogretmen_kaydet).
+      // Biri hata verirse hiçbiri yazılmaz; hesap açık kalır ve sonuç ekranındaki "Tekrar dene" aynı işi yeniden yapar.
+      const ek: OgretmenEkBilgi = {
+        ...(phoneN.value || birthDate ? { iletisim: { phone: phoneN.value, birthDate } } : {}),
+        ...(tcHash ? { tc: { islem: 'yaz' as const, hash: tcHash } } : {}),
+        ...(wanted.length ? { roller: wanted } : {}),
+        ...(!createSeesAll && (grades.all || grades.grades.length) ? { kademe: { sel: grades, authId: res.teacher.auth_user_id } } : {}),
+      };
+      await ekBilgiYaz(res.teacher.id, ek);
       if (avatar) {
         try {
           await dataService.adminUpdateUserProfile(res.teacher.id, { avatar });
         } catch (er: any) {
-          setContactNote((n) => `${n ? `${n} ` : ''}Profil resmi kaydedilemedi (${er?.message || 'hata'}). Düzenle penceresinden yeniden seçin.`);
-        }
-      }
-      if (tcHash) {
-        try {
-          await saveTeacherTc(res.teacher.id, tcHash);
-        } catch (er: any) {
-          setTcNote(`TC kaydedilemedi (${er?.message || 'hata'}). Hesap açıldı; TC'yi Kullanıcılar › Düzenle penceresinden girin.`); // Aşama 755
+          setContactNote(`Profil resmi kaydedilemedi (${er?.message || 'hata'}). Düzenle penceresinden yeniden seçin.`);
         }
       }
       setTc('');
@@ -210,8 +203,26 @@ export const CreateTeacherAccountContent: React.FC<CreateTeacherAccountModalProp
           <span className="font-mono text-sm font-semibold text-fg select-all">{created.password}</span>
         </div>
       </div>
+      {ekBekleyen && (
+        <div className={`${noteCls('warn')} flex flex-wrap items-center gap-2`} id="teacher-create-ek-bekleyen">
+          <span className="flex-1 min-w-0">
+            Hesap açıldı, ancak telefon / TC / unvan / kademe bilgileri kaydedilemedi ({ekBekleyen.hata}). Hiçbiri yarım yazılmadı.
+          </span>
+          <button
+            type="button"
+            className="ui-btn ui-btn-secondary ui-btn-sm"
+            disabled={ekDeneniyor}
+            onClick={async () => {
+              setEkDeneniyor(true);
+              await ekBilgiYaz(ekBekleyen.teacherId, ekBekleyen.ek);
+              setEkDeneniyor(false);
+            }}
+          >
+            {ekDeneniyor ? 'Deneniyor…' : 'Tekrar dene'}
+          </button>
+        </div>
+      )}
       {contactNote && <div className={noteCls('warn')}>{contactNote}</div>}
-      {tcNote && <div className={noteCls('warn')}>{tcNote}</div>}
       {roleNote && (
         <div id="teacher-create-role-note" className={noteCls(roleNote.ok ? 'info' : 'warn')}>
           {roleNote.text}

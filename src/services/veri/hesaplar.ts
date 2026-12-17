@@ -251,6 +251,8 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
       /** Aşama 756: yalnız öğrencide (Yönetim › Öğrenciler düzenlemesi, Öğrenciler sayfasıyla aynı alanlar) */
       birthDate?: string;
       parents?: Student['parents'];
+      /** Aşama 757: yalnız öğrencide; TC parmak izi aynı yazımda (null = sil, verilmezse dokunulmaz) */
+      tcHash?: string | null;
     }
   ): Promise<void> {
     const newPassword = updates.newPassword?.trim() || '';
@@ -335,6 +337,7 @@ export abstract class HesapKatmani extends EsitlemeKatmani {
       await this.updateStudent(userId, studentUpdates, {
         newPassword: newPassword || undefined,
         mustChangePassword: updates.mustChangePassword,
+        ...(updates.tcHash !== undefined ? { tcHash: updates.tcHash } : {}),
       });
       return;
     }

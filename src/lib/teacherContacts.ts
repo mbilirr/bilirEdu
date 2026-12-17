@@ -36,6 +36,15 @@ export async function fetchTeacherContacts(force = false): Promise<Map<string, T
   return map;
 }
 
+/** Aşama 757: başka yoldan (kisi_ogretmen_kaydet) yazılan bilgiyi önbelleğe işler */
+export function teacherContactOnbellegeYaz(teacherId: string, c: TeacherContact): void {
+  if (!cache) return;
+  const next = new Map(cache.map);
+  if (c.phone || c.birthDate) next.set(teacherId, { phone: c.phone || '', birthDate: c.birthDate || '' });
+  else next.delete(teacherId);
+  cache = { at: cache.at, map: next };
+}
+
 export async function saveTeacherContact(teacherId: string, c: TeacherContact): Promise<void> {
   const { error } = await supabase.rpc('set_teacher_contact', {
     p_teacher_id: teacherId,
