@@ -6,6 +6,7 @@
 // ============================================================================
 import { callMailOnce } from '../lib/mailApi';
 import { MOD_AD, SAVUNMA_CAN, type OyunMod } from '../lib/oyunTurleri'; // Aşama 740 (B2-01): tür adları tek yerden
+import { yuzDogruNotu, yuzDogruSayac } from '../lib/oyunOzet'; // Aşama 745 (B12-01)
 
 export interface OgrenciOyun {
   id: string;
@@ -197,6 +198,8 @@ export interface Gelisim {
   rozetler: Array<{ rozet: RozetKod; kazanildi: string; detay: { ders?: string; konu?: string } | null }>;
   /** Aşama 742 (K3): konular hafıza ve çark hariç hesaplandı (sql/742 kurulu) */
   pekistirmeAyri: boolean;
+  /** Aşama 745 (B12-01): doğru bilinen FARKLI soru (hafıza / çark hariç); "Yüz doğru" rozeti bununla. sql/745 yoksa null */
+  farkliDogru: number | null;
 }
 export async function gelisimim(): Promise<Gelisim> {
   const r = await serbestCagri('gelisim');
@@ -209,15 +212,18 @@ export async function gelisimim(): Promise<Gelisim> {
     konular: Array.isArray(r.konular) ? r.konular : [],
     rozetler: Array.isArray(r.rozetler) ? r.rozetler : [],
     pekistirmeAyri: r.pekistirmeAyri === true,
+    farkliDogru: r.yuzDogruFarkli === true && Number.isFinite(Number(r.farkliDogru)) ? Number(r.farkliDogru) : null,
   };
 }
 
+export { yuzDogruNotu, yuzDogruSayac }; // Aşama 745: saf hesaplar lib/oyunOzet.ts'te (test supabase'siz okur)
+
 /** Kazanılmamış rozet için ilerleme (0-1); ölçülemeyenler null */
-export function rozetIlerleme(kod: RozetKod, g: Pick<Gelisim, 'seri' | 'toplamDogru'>): number | null {
+export function rozetIlerleme(kod: RozetKod, g: Pick<Gelisim, 'seri' | 'toplamDogru'> & Partial<Pick<Gelisim, 'farkliDogru'>>): number | null {
   if (kod === 'seri_3') return Math.min(1, g.seri / 3);
   if (kod === 'seri_7') return Math.min(1, g.seri / 7);
   if (kod === 'seri_30') return Math.min(1, g.seri / 30);
-  if (kod === 'yuz_dogru') return Math.min(1, g.toplamDogru / 100);
+  if (kod === 'yuz_dogru') return Math.min(1, yuzDogruSayac({ toplamDogru: g.toplamDogru, farkliDogru: g.farkliDogru ?? null }) / 100); // Aşama 745
   return null;
 }
 /** Sıradaki seri rozeti: kazanılmamış en küçük eşik */

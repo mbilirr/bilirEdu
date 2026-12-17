@@ -21,7 +21,7 @@ puanlanıyordu. 743'te sunucu anahtarı denemeden sonra yeniden okur (eski kod 1
    `npm run veritabani:kur -- --pg postgres://postgres:SIFRE@127.0.0.1:5432/postgres --ek <paket sql klasörü>`
    - Oyun tabloları, işlevleri ve tetikleri `supabase/schema.sql`'den olduğu gibi alınır; Supabase'in yerini
      `temel.sql` tutar (roller, auth.uid(), kurumlar / classes / students gibi sade tablolar).
-   - `--ek`: şemaya henüz girmemiş paket SQL'leri (ör. 735, 737, 738, 742 dosyalarının kopyası). Ad sırasıyla
+   - `--ek`: şemaya henüz girmemiş paket SQL'leri (ör. 735, 737, 738, 742, 745 dosyalarının kopyası). Ad sırasıyla
      çalışır, `_geri_al` dosyaları atlanır. Yeni sistem zip'inin `schema.sql`'i bunları içeriyorsa `--ek` gerekmez.
 2. PostgREST (ayrı pencerede), `sinama.conf`:
    ```

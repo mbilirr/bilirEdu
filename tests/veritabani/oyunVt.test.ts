@@ -3,7 +3,7 @@
 // anahtar düzeltme, pekiştirme. Gerçek api/_oyun.js, gerçek PostgREST, gerçek Postgres (YEREL; tests/veritabani/OKU.md).
 // `npm test` bu dosyayı çalıştırmaz; `npm run test:veritabani` çalıştırır. PostgREST'e ulaşılamazsa bütün sınamalar
 // "atlandı" der (hata vermez). Canlı adres reddedilir: yalnız 127.0.0.1 / localhost.
-// Henüz şemaya girmemiş paket SQL'i (735, 737, 738, 742) kurulu değilse o sınama atlanır ve nedeni yazılır.
+// Henüz şemaya girmemiş paket SQL'i (735, 737, 738, 742, 745) kurulu değilse o sınama atlanır ve nedeni yazılır.
 // ============================================================================================================
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -64,7 +64,7 @@ before(async () => {
   }
   if (!ulasilir) return;
   yollar = Object.keys((await (await fetch(`${REST}/`, { headers: { Authorization: `Bearer ${SERVIS}` } })).json()).paths || {});
-  SQL = { s735: islevVar('oyun_hamle_yaz'), s738: islevVar('oyun_anahtar_duzelt'), s742: islevVar('oyun_pekistirme_modu') };
+  SQL = { s735: islevVar('oyun_hamle_yaz'), s738: islevVar('oyun_anahtar_duzelt'), s742: islevVar('oyun_pekistirme_modu'), s745: islevVar('oyun_farkli_dogru') };
 });
 const atla = (t: any, neden: string | null) => {
   if (!ulasilir) return t.skip(`PostgREST'e ulaşılamadı (${REST}); tests/veritabani/OKU.md`), true;
@@ -247,4 +247,34 @@ test('742: hafıza / çark öğrenci panelindeki orana ve zorlanılan konuya say
   assert.equal(g.pekistirmeAyri, true);
   assert.deepEqual([ben.soru, ben.olcum, ben.olcumDogru], [16, 10, 3]);
   assert.deepEqual(g.zayif.map((z: any) => `${z.konu} ${z.dogru}/${z.toplam}`), ['Basınç 3/10']);
+});
+
+test('745: "Yüz doğru" rozeti 100 FARKLI soruyla; aynı soruları tekrar oynamak ve hafıza sayılmaz', async (t) => {
+  if (atla(t, SQL.s745 ? null : '745 SQL kurulu değil (oyun_farkli_dogru yok)')) return;
+  const o_ = await okul(3);
+  const [a, b, c] = o_.ogr.map((x) => x.id);
+  /** oyunu açar, öğrenciye her soruyu doğru bilmiş bir deneme yazar ve bitirir (özet / rozet tetiği çalışır) */
+  const oyna = async (mod: string, ids: string[], sid: string) => {
+    const oyun = await o_.olustur(mod, ids);
+    const [dn] = await rest('oyun_denemeleri', { method: 'POST', prefer: 'return=representation', body: { oyun_id: oyun, kurum_id: o_.k.id, student_id: sid, ogrenci_ad: 'x', durum: 'suruyor', puan: 0, dogru: ids.length, toplam: ids.length, durum_json: {}, v: 1, sorulan: ids.length } });
+    await rest('oyun_cevaplari', { method: 'POST', body: ids.map((id) => ({ deneme_id: dn.id, oyun_id: oyun, kurum_id: o_.k.id, student_id: sid, soru_id: id, dogru: true, puan: 100, sure_ms: 0 })) });
+    await rest(`oyun_denemeleri?id=eq.${dn.id}`, { method: 'PATCH', body: { durum: 'bitti' } });
+  };
+  const rozet = async (sid: string) => (await rest(`oyun_rozetleri?student_id=eq.${encodeURIComponent(sid)}&rozet=eq.yuz_dogru`)).length > 0;
+  const ozet = async (sid: string) => (await rest(`oyun_ogrenci_ozet?student_id=eq.${encodeURIComponent(sid)}`))[0].toplam_dogru;
+  const gelisim = (sid: string) => rest('rpc/oyun_gelisim', { method: 'POST', body: { p_student: sid } });
+  // a: aynı 10 soruyu 10 kez → toplam 100, farklı 10
+  const on = await o_.soru('coktan', 10);
+  for (let i = 0; i < 10; i++) await oyna('quiz', on, a);
+  // b: 10 oyunda 100 farklı soru
+  for (let i = 0; i < 10; i++) await oyna('quiz', await o_.soru('coktan', 10), b);
+  // c: 50 farklı soru (soru yarışı) + 60 kelime hafızada → toplam 110, ölçen farklı 50
+  for (let i = 0; i < 5; i++) await oyna('quiz', await o_.soru('coktan', 10), c);
+  for (let i = 0; i < 10; i++) await oyna('hafiza', await o_.soru('kelime', 6), c);
+  assert.deepEqual([await ozet(a), await ozet(b), await ozet(c)], [100, 100, 110], 'toplam doğru (seri / özet) değişmedi');
+  assert.deepEqual([await rozet(a), await rozet(b), await rozet(c)], [false, true, false]);
+  const [ga, gb, gc] = [await gelisim(a), await gelisim(b), await gelisim(c)];
+  assert.deepEqual([ga.farkliDogru, gb.farkliDogru, gc.farkliDogru], [10, 100, 50]);
+  assert.equal(ga.yuzDogruFarkli, true);
+  assert.equal(ga.toplamDogru, 100);
 });

@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ChevronRight } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/kit';
-import { gelisimim, ROZETLER, rozetIlerleme, takvimIzgarasi, USTA_EN_AZ, USTA_ORAN, type Gelisim } from '../../../services/oyunOgrenciService';
+import { gelisimim, ROZETLER, rozetIlerleme, takvimIzgarasi, USTA_EN_AZ, USTA_ORAN, yuzDogruNotu, yuzDogruSayac, type Gelisim } from '../../../services/oyunOgrenciService';
 
 const GUNLER = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'];
 const tarihYaz = (gun: string) => new Date(gun + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
@@ -192,7 +192,7 @@ export const Gelisimim: React.FC<{ onKonu: (ders: string, konu: string) => void 
               <li
                 key={r.kod}
                 id={`rozet-${r.kod}`}
-                title={k ? `${r.ad}: ${new Date(k.kazanildi).toLocaleDateString('tr-TR')} tarihinde kazandın` : `${r.ad}: ${r.not}`}
+                title={k ? `${r.ad}: ${new Date(k.kazanildi).toLocaleDateString('tr-TR')} tarihinde kazandın` : `${r.ad}: ${r.kod === 'yuz_dogru' ? yuzDogruNotu(g) : r.not}`}
                 className={cx('flex min-w-0 flex-col items-center rounded-xl border border-line px-1.5 py-2.5 text-center', !k && 'opacity-55')}
               >
                 <i
@@ -206,7 +206,8 @@ export const Gelisimim: React.FC<{ onKonu: (ders: string, konu: string) => void 
                 </i>
                 <b className="block w-full truncate text-xs font-semibold text-fg">{r.ad}</b>
                 <span className="block w-full truncate text-3xs text-muted">
-                  {ustaKonu || (r.kod === 'yuz_dogru' && !k ? `${Math.min(g.toplamDogru, 100)} / 100` : r.not)}
+                  {/* Aşama 745 (B12-01): sayaç farklı soru (SQL kuruluysa) */}
+                {ustaKonu || (r.kod === 'yuz_dogru' && !k ? `${Math.min(yuzDogruSayac(g), 100)} / 100${g.farkliDogru !== null ? ' farklı' : ''}` : r.kod === 'yuz_dogru' ? yuzDogruNotu(g) : r.not)}
                 </span>
                 {ilerleme !== null ? (
                   <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-surface-2" aria-hidden>

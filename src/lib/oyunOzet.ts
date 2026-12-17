@@ -305,3 +305,8 @@ export const ogrenciOrani = (o: { soru: number; dogru: number; olcum?: number; o
   const pay = o.olcum !== undefined ? (o.olcumDogru ?? 0) : o.dogru;
   return payda > 0 ? Math.round((pay / payda) * 100) : null;
 };
+
+/** Aşama 745 (B12-01): "Yüz doğru" rozetinin sayacı. 745 SQL'i kuruluysa doğru bilinen FARKLI soru (hafıza / çark hariç),
+ *  değilse eski kural (toplam doğru). farkliDogru null = SQL kurulu değil. */
+export const yuzDogruSayac = (g: { toplamDogru: number; farkliDogru: number | null }): number => g.farkliDogru ?? g.toplamDogru;
+export const yuzDogruNotu = (g: { farkliDogru: number | null }): string => (g.farkliDogru === null ? 'Toplam 100 doğru' : '100 farklı soruyu doğru bil');
