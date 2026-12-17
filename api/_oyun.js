@@ -918,7 +918,8 @@ export function oyunApi(deps) {
       return out;
     }
 
-    const { t, o, ogrenci } = await baglam(body, { ogrenciGerek: true });
+    const { t, o: o0, ogrenci } = await baglam(body, { ogrenciGerek: true });
+    let o = o0;
     // Aşama 736: sınıf bağlantısında cihaz kilidi (B8-01, B8-02)
     const sinifBag = !t.studentId;
     const iz = sinifBag ? cihazIzi(body.cihaz) : null;
@@ -946,6 +947,15 @@ export function oyunApi(deps) {
       return { ok: true, oyun: ozet(o, ogrenci.id), ogrenci: { id: String(ogrenci.id), ad: kisaAd(ogrenci.name) }, ...gorunur };
     }
     if (dn.durum === 'bitti') throw new HttpError(409, 'Bu oyun zaten tamamlandı.');
+
+    // Aşama 743: cevap, denemeden SONRA yeniden okunan anahtarla puanlanır. Oyun denemeden önce okunduğu için, arada
+    // biten bir anahtar düzeltmesinde (738) eski anahtar yeni deneme sürümüyle yazılabiliyordu (yerel veritabanı
+    // sınamasında 10 cevaptan 1-5'i). Şimdi düzeltme okumadan önce bittiyse yeni anahtar, sonra biterse sürüm (v) tutmaz.
+    if (op === 'cevap' && (o.mod === 'quiz' || o.mod === 'savunma')) {
+      const taze = await oyunYukle(o.id);
+      if (!taze) throw new HttpError(404, durumYazi.gecersiz);
+      o = { ...o, sorular: taze.sorular };
+    }
 
     if (o.mod === 'quiz' && op === 'cevap') {
       const r = quizCevapla(d, o.sorular, body.no, body.secim === null || body.secim === undefined ? null : Number(body.secim), ogrenciSoruSn(o, ogrenci.id), now);

@@ -13,6 +13,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:veritabani": "node --import tsx --test tests/veritabani/*.test.ts",
+    "veritabani:kur": "node tests/veritabani/kur.mjs",
     "denetim:tasarim": "node scripts/tasarim-denetimi.mjs",
     "denetim:konu": "node scripts/sayfa-konulari.mjs"
   },
@@ -32,7 +34,7 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "recharts": "^3.10.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
