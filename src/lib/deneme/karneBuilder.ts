@@ -9,8 +9,9 @@ import type { StudySuggestion } from './kazanimKarne';
 import type { PdfBlock } from './karnePdf';
 import { priorityKarne, veliKarneData } from './veliKurumKarne';
 import { byExamOrder, sonDeneme, tekSayfaData, type TekSayfaData } from './tekSayfaKarne';
-import { dateTr, kazanimKarneBlocks, oncelikKarneBlocks, studentKarneBlocks, studyPlanKarneBlocks, usedSubjects, veliKarneBlocks } from './karneModel';
+import { bransSuz, bransYazisi, dateTr, kazanimKarneBlocks, oncelikKarneBlocks, studentKarneBlocks, studyPlanKarneBlocks, usedSubjects, veliKarneBlocks } from './karneModel';
 import { oturumlarOf } from './lgs';
+import { bransKarneData, ogrenciBransKarneBlocks } from './ogrenciBransKarne'; // Aşama 741
 
 export type PdfOrientation = 'portrait' | 'landscape';
 
@@ -21,6 +22,7 @@ export const TUR_TITLE: Record<KarneTur, string> = {
   oncelik: 'Öncelikli konu karnen',
   veli: 'Veli bilgilendirme karnesi',
   tek: 'Deneme sonuç karnen', // Aşama 135
+  brans: 'Branş karnen', // Aşama 741
 };
 export const TUR_NAME: Record<KarneTur, string> = {
   genel: 'deneme karnesi',
@@ -29,12 +31,13 @@ export const TUR_NAME: Record<KarneTur, string> = {
   oncelik: 'öncelikli konu karnesi',
   veli: 'veli bilgilendirme karnesi',
   tek: 'deneme sonuç karnesi', // Aşama 135
+  brans: 'branş karnesi', // Aşama 741
 };
 
 /** Aşama 502b: examId — tek sayfa karnede karnenin gerçekten ait olduğu deneme (e-posta/SMS adı ve linki bununla) */
 export type BuiltKarne = { blocks: PdfBlock[]; footer: string; file: string; title: string; orientation: PdfOrientation; examId?: string };
 /** Aşama 135: tekExamId — tek sayfa karnenin denemesi (boşsa kapsamdaki son deneme) */
-export type KarneContext = { tur: KarneTur; exams: DenemeExam[]; scopeLabel: string; bank?: BankRow[] | null; teacherName?: string; tekExamId?: string; /** Aşama 733: kazanım takibi ve çalışma planında yalnız bu branşlar (boş = hepsi) */ subjectKeys?: string[] };
+export type KarneContext = { tur: KarneTur; exams: DenemeExam[]; scopeLabel: string; bank?: BankRow[] | null; teacherName?: string; tekExamId?: string; /** Aşama 733: kazanım takibi ve çalışma planında yalnız bu branşlar (boş = hepsi) */ subjectKeys?: string[]; /** Aşama 741: branş karnesinde kazanım sınıf ortalaması için sınıf(lar)ın sonuçları (öğrencinin sınıfı süzülür) */ sinifSonuclari?: DenemeResult[] | null };
 export type KarneStudent = { id: string; name: string; className: string; no?: string };
 /** Aşama 424: etutler — veli karnesinin "Aldığı etütler" bölümü */
 export type KarneExtra = { target: number | null; detailExamId?: string; veliNote?: string; planPicks?: StudySuggestion[]; etutler?: KarneEtut[] };
@@ -112,6 +115,12 @@ export function buildStudentKarne(ctx: KarneContext, s: KarneStudent, studentRes
   }
   if (tur === 'kazanim') {
     return out(kazanimKarneBlocks({ ...base, exams, results, scopeLabel, bank: ctx.bank, subjectKeys: ctx.subjectKeys }), 'kazanım takip karnesi', 'Kazanim-Takip-Karnesi');
+  }
+  if (tur === 'brans') {
+    // Aşama 741: branş karnesi (A+C): seçilen branşlar, sınıf ortalaması sınıf sonuçlarından
+    const tum = usedSubjects(exams.filter((e) => results.some((r) => r.examId === e.id)));
+    const d = bransKarneData({ exams, results, subs: bransSuz(tum, ctx.subjectKeys), bank: ctx.bank, sinifSonuclari: ctx.sinifSonuclari });
+    return out(d ? ogrenciBransKarneBlocks(d, { ...base, scopeLabel, bransSatiri: bransYazisi(tum, ctx.subjectKeys) }) : null, 'branş karnesi', 'Brans-Karnesi');
   }
   if (tur === 'veli') {
     const d = veliKarneData(exams, results, extra.target, usedSubjects(exams));

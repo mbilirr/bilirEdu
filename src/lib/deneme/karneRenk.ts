@@ -78,7 +78,7 @@ export const DERS_ACIK: Record<string, RGB> = {
   sos: [157, 105, 0],
   din: [137, 57, 96],
   ing: [145, 87, 237],
-  mat: [43, 93, 157],
+  mat: [31, 42, 68], // Aşama 741: Matematik lacivert (Mustafa 17 Ara; eski mavi #2b5d9d). Sitenin vurgu laciverti --color-brand
   fen: [28, 161, 197],
 };
 export const DERS_KOYU: Record<string, RGB> = {
@@ -86,7 +86,7 @@ export const DERS_KOYU: Record<string, RGB> = {
   sos: [138, 122, 16],
   din: [242, 33, 148],
   ing: [162, 129, 245],
-  mat: [46, 103, 233],
+  mat: [219, 227, 242], // Aşama 741: koyu temada lacivertin açık tonu (--color-brand koyu); eski mavi #2e67e9
   fen: [0, 135, 163],
 };
 /** Tanımsız ders (5-7 seçmeli vb.) için yedek renkler */

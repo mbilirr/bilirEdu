@@ -35,7 +35,8 @@ export interface GelisimPanoData {
 }
 export interface IsiNoktaData {
   denemeler: Array<{ no: number; tarih: string }>;
-  dersler: Array<{ ad: string; renk: RGB; genelOran: number; satirlar: Array<{ ad: string; hucre: Array<number | null>; genel: number }>; genel: Array<number | null> }>;
+  /** Aşama 741: girmedi[i] = öğrenci o denemede dersin oturumuna girmedi (boş daire yerine 'G'; sıfır sayılmaz) */
+  dersler: Array<{ ad: string; renk: RGB; genelOran: number; satirlar: Array<{ ad: string; hucre: Array<number | null>; genel: number }>; genel: Array<number | null>; girmedi?: boolean[] }>;
 }
 
 // Aşama 628: renkler B (karneRenk.ts): yeşil iyi / öğrenci, mandalina dikkat, gri-yeşil karşılaştırma
@@ -698,6 +699,18 @@ export function drawIsiNokta(c: PdfCtx, g: IsiNoktaData): void {
   doc.setLineDashPattern([], 0);
   T.ink(FG2);
   T.text('sorulmadı', lx + 3.4, c.y + 2.6);
+  if (g.dersler.some((d) => d.girmedi?.some(Boolean))) {
+    // Aşama 741: girmediği oturum işareti
+    lx += 7 + doc.getTextWidth(c.t('sorulmadı'));
+    T.fill(TRACK);
+    doc.circle(lx + 1.3, c.y + 1.6, 1.2, 'F');
+    T.font(4.2, true);
+    T.ink(MUTED);
+    T.text('G', lx + 1.3, c.y + 2.2, { align: 'center' });
+    T.font(6.6);
+    T.ink(FG2);
+    T.text('girmedi', lx + 3.4, c.y + 2.6);
+  }
   c.y += 6;
 
   const xCell = (i: number) => c.M + 3 + labelW + i * CELL + CELL / 2;
@@ -770,6 +783,15 @@ export function drawIsiNokta(c: PdfCtx, g: IsiNoktaData): void {
           T.font(6.2, true);
           T.ink(v === null ? SOFT : LV_TEXT[levelOf(v)]);
           T.text(v === null ? '-' : `%${v}`, x, mid + 1, { align: 'center' });
+          return;
+        }
+        if (v === null && d.girmedi?.[i]) {
+          // Aşama 741: oturuma girmedi (627: sıfır sayılmaz) — dolu soluk daire + G
+          T.fill(TRACK);
+          doc.circle(x, mid, R, 'F');
+          T.font(5, true);
+          T.ink(MUTED);
+          T.text('G', x, mid + 0.85, { align: 'center' });
           return;
         }
         if (v === null) {

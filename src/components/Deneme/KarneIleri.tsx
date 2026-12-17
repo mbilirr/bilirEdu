@@ -32,7 +32,7 @@ import {
 // ============================================================================
 
 // Öğrenci karnesinin türü (öğretmen ve öğrenci ekranı ortak)
-export type KarneTur = 'genel' | 'kazanim' | 'plan' | 'oncelik' | 'veli' | 'tek'; // Aşama 135: tek = tek sayfa sonuç karnesi
+export type KarneTur = 'genel' | 'kazanim' | 'plan' | 'oncelik' | 'veli' | 'tek' | 'brans'; // Aşama 135: tek = tek sayfa sonuç karnesi · Aşama 741: brans = branş karnesi (yalnız öğretmen/idare ekranı)
 export const KARNE_TURLERI: Array<{ value: KarneTur; label: string }> = [
   { value: 'genel', label: 'Genel karne' }, // Aşama 571: öğrenci menüsüyle aynı ad
   { value: 'kazanim', label: 'Kazanım takibi' },

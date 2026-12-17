@@ -312,13 +312,14 @@ export const SeviyeNokta: React.FC<{ v: number; className?: string }> = ({ v, cl
   <span className={cx('inline-block h-2 w-2 shrink-0 rounded-full', className)} style={{ background: rgb(lvRgb(v)) }} title={LEVEL_INFO[levelOf(v)].label} />
 );
 /** Başarı çubuğu: seviye renginde; kurum verilirse siyah çizgi */
-export const SeviyeCubuk: React.FC<{ v: number; kurum?: number | null; renk?: RGB; className?: string }> = ({ v, kurum, renk, className }) => (
+// Aşama 741: isaretAdi — çizginin adı (varsayılan "Kurum"; branş karnesinde "Sınıf ort.")
+export const SeviyeCubuk: React.FC<{ v: number; kurum?: number | null; renk?: RGB; className?: string; isaretAdi?: string }> = ({ v, kurum, renk, className, isaretAdi = 'Kurum' }) => (
   <div className={cx('relative', className)}>
     <div className="h-2.5 rounded-full bg-surface-2">
       <div className="h-full rounded-full" style={{ width: `${Math.max(3, Math.min(100, v))}%`, background: rgb(renk || lvRgb(v)) }} />
     </div>
     {kurum !== null && kurum !== undefined && (
-      <span className="absolute -top-1 bottom-[-4px] w-0.5 rounded bg-fg" style={{ left: `calc(${Math.max(0, Math.min(100, kurum))}% - 1px)` }} title={`Kurum %${kurum}`} />
+      <span className="absolute -top-1 bottom-[-4px] w-0.5 rounded bg-fg" style={{ left: `calc(${Math.max(0, Math.min(100, kurum))}% - 1px)` }} title={`${isaretAdi} %${kurum}`} />
     )}
   </div>
 );

@@ -253,6 +253,12 @@
   border: 1px dashed var(--kb-cizgi2);
   color: var(--kb-soluk);
 }
+/* Aşama 741: öğrenci o denemede dersin oturumuna girmedi (627: sıfır sayılmaz) — çizgili soluk hücre + G */
+.kb-hucre.girmedi {
+  background: repeating-linear-gradient(45deg, var(--kb-izgara) 0 4px, transparent 4px 8px);
+  border: 1px solid var(--kb-cizgi);
+  color: var(--kb-soluk);
+}
 .kb-sv-iyi {
   background: #bfe3cf;
 }

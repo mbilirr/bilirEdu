@@ -3,6 +3,7 @@ import { useHistoryState } from '../../lib/useHistoryState';
 import { Ban, ChevronDown, Download, FileArchive, Mail, MessageCircle, MessageSquare, Save, Send, Square } from 'lucide-react';
 import { CalismaPlaniView, KARNE_TURLERI, KazanimTakipView, type KarneTur } from './KarneIleri';
 import { PlanaAktarModal } from './PlanaAktarModal';
+import { OgrenciBransKarnesiView } from './OgrenciBransKarnesi'; // Aşama 741
 import { BransSecici } from './BransSecici'; // Aşama 733
 import { StudentSearchSelect } from '../Common/StudentSearchSelect'; // Aşama 57: aranabilir öğrenci listesi
 import { PLAN_SUBJECT_NAME, type StudySuggestion } from '../../lib/deneme/kazanimKarne';
@@ -24,6 +25,7 @@ import {
   kazanimHeatBlocks,
   kurumOzetBlocks,
   usedSubjects,
+  bransSuz, // Aşama 741
   pickScope,
   scopeLabel,
   dateTr,
@@ -55,7 +57,7 @@ import { useBildirimKanali } from '../../lib/bildirim'; // Aşama 353
 
 type Mode = 'ogrenci' | 'sinif' | 'karsilastirma' | 'isi' | 'kurum';
 /** Aşama 630: toplu gönderim başlığında karne türünün ekrandaki sekme adı */
-const TUR_ETIKET: Record<KarneTur, string> = { genel: 'Genel karne', tek: 'Tek sayfa karne', kazanim: 'Kazanım takibi', plan: 'Çalışma planı', oncelik: 'Öncelikli konular', veli: 'Veli karnesi' };
+const TUR_ETIKET: Record<KarneTur, string> = { genel: 'Genel karne', tek: 'Tek sayfa karne', kazanim: 'Kazanım takibi', plan: 'Çalışma planı', oncelik: 'Öncelikli konular', veli: 'Veli karnesi', brans: 'Branş karnesi' };
 // Aşama 55: sınıf karnesinin türü
 type SinifTur = 'genel' | 'birlesik' | 'brans'; // Aşama 130: brans = branş (ders) şube gelişim karnesi
 type PdfOrientation = 'portrait' | 'landscape';
@@ -180,7 +182,14 @@ const TOPLU_KUTU_BASLIK = 'flex items-center gap-1 text-xs font-bold uppercase t
 // Aşama 133 (119b): seçili öğrencinin 4 tek tık düğmesi (en-boy eşit, yazı sığsın diye w-40)
 const TEK_BTN = 'ui-btn ui-btn-secondary ui-btn-sm h-8 w-40 justify-center';
 // Aşama 135: yönetim ekranında "Tek sayfa karne" türü (öğrenci ekranının tür listesi değişmez)
-const KARNE_TURLERI_YONETIM: Array<{ value: KarneTur; label: string }> = [KARNE_TURLERI[0], { value: 'tek', label: 'Tek sayfa karne' }, ...KARNE_TURLERI.slice(1)];
+// Aşama 741: "Branş karnesi" Veli karnesinden önce (yalnız yönetim ekranı; öğrenci menüsü değişmez)
+const KARNE_TURLERI_YONETIM: Array<{ value: KarneTur; label: string }> = [
+  KARNE_TURLERI[0],
+  { value: 'tek', label: 'Tek sayfa karne' },
+  ...KARNE_TURLERI.slice(1).filter((t) => t.value !== 'veli'),
+  { value: 'brans', label: 'Branş karnesi' },
+  ...KARNE_TURLERI.filter((t) => t.value === 'veli'),
+];
 
 const TopluKarneGonder: React.FC<{
   examIds: string[];
@@ -258,7 +267,7 @@ const TopluKarneGonder: React.FC<{
     return { list, skipped: classStudents.filter((s) => ids.has(s.id)).length - list.filter((s) => ids.has(s.id)).length };
   };
 
-  const ctxOf = (data: { exams: DenemeExam[] }): KarneContext => ({ tur, exams: data.exams, scopeLabel: scopeLabel(scope), bank: bank ?? null, teacherName, tekExamId, subjectKeys });
+  const ctxOf = (data: { exams: DenemeExam[]; results: DenemeResult[] }): KarneContext => ({ tur, exams: data.exams, scopeLabel: scopeLabel(scope), bank: bank ?? null, teacherName, tekExamId, subjectKeys, sinifSonuclari: tur === 'brans' ? data.results : undefined }); // Aşama 741: branş karnesinde sınıf ortalaması
   // Aşama 135: tek sayfa karnede SMS linki ve e-posta başlığı yalnız seçili denemeye göre
   const isTek = tur === 'tek' && !!tekExamId;
   const linkExamIds = isTek ? [tekExamId!] : examIds;
@@ -624,7 +633,7 @@ export const DenemeKarne: React.FC<{
   const [planPicks, setPlanPicks] = useState<StudySuggestion[] | null>(null);
   // Aşama 733: kazanım takibi ve çalışma planı branş süzgeci (boş = bütün branşlar)
   const [bransKeys, setBransKeys] = useState<string[]>([]);
-  const bransSecili = mode === 'ogrenci' && (tur === 'kazanim' || tur === 'plan') ? bransKeys : [];
+  const bransSecili = mode === 'ogrenci' && (tur === 'kazanim' || tur === 'plan' || tur === 'brans') ? bransKeys : []; // Aşama 741: branş karnesi
   const [transfer, setTransfer] = useState<StudySuggestion[] | null>(null);
   const [veliNote, setVeliNote] = useState(''); // Aşama 56: veli karnesindeki öğretmen notu (kaydedilmez)
   useEffect(() => setVeliNote(''), [studentId]);
@@ -769,6 +778,23 @@ export const DenemeKarne: React.FC<{
   // Aşama 502b: öğrenci karnesi ekranda da PDF ile aynı kapsamla (girmediği denemeler atlanır, sonda not)
   const ogr = useMemo(() => (mode === 'ogrenci' && student ? ogrenciKapsami(fullExams, results, student.id) : { results, not: '' }), [mode, student, fullExams, results]);
   const ogrResults = ogr.results;
+  // Aşama 741: branş karnesinde kazanım sınıf ortalaması — öğrencinin sınıfının sonuçları yalnız bu türde, bir kez okunur
+  const [sinifSonuc, setSinifSonuc] = useState<{ key: string; rs: DenemeResult[] } | null>(null);
+  const sinifKey = mode === 'ogrenci' && tur === 'brans' && student?.classId && loadIdsKey ? `${student.classId}|${loadIdsKey}` : '';
+  useEffect(() => {
+    if (!sinifKey || sinifSonuc?.key === sinifKey) return;
+    let alive = true;
+    const [cid] = sinifKey.split('|');
+    listResultsFor({ examIds: loadExams, classId: cid })
+      .then((rs) => alive && setSinifSonuc({ key: sinifKey, rs }))
+      .catch(() => alive && setSinifSonuc({ key: sinifKey, rs: [] })); // okunamazsa çizgisiz
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sinifKey]);
+  const sinifSonuclari = sinifKey && sinifSonuc?.key === sinifKey ? sinifSonuc.rs : null;
+  const bransSubs = useMemo(() => (mode === 'ogrenci' && tur === 'brans' ? bransSuz(usedSubjects(fullExams.filter((e) => ogrResults.some((r) => r.examId === e.id))), bransSecili) : []), [mode, tur, fullExams, ogrResults, bransSecili]);
   const veliData = useMemo(() => (mode === 'ogrenci' && tur === 'veli' && ogrResults.length ? veliKarneData(fullExams, ogrResults, target, usedSubjects(fullExams)) : null), [mode, tur, fullExams, ogrResults, target]);
   const pk = useMemo(() => (mode === 'ogrenci' && tur === 'oncelik' ? priorityKarne(fullExams, ogrResults, usedSubjects(fullExams)) : null), [mode, tur, fullExams, ogrResults]);
   // Aşama 135 / 502b: ekrandaki özet ile PDF aynı veriden (seçili denemeye girmediyse önceki son denemesi + not)
@@ -804,7 +830,7 @@ export const DenemeKarne: React.FC<{
     // Aşama 101: öğrenci karneleri ortak üreticiden (toplu indirme / e-posta / SMS ile aynı karne)
     if (mode === 'ogrenci' && student) {
       const k = buildStudentKarne(
-        { tur, exams: fullExams, scopeLabel: label, bank, teacherName, tekExamId, subjectKeys: bransSecili },
+        { tur, exams: fullExams, scopeLabel: label, bank, teacherName, tekExamId, subjectKeys: bransSecili, sinifSonuclari }, // Aşama 741
         { id: student.id, name: student.name, className: student.className || '', no: student.studentNumber },
         results,
         { target, detailExamId, veliNote, planPicks: planPicks ?? undefined, etutler: veliEtutRef.current ?? veliEtutler }
@@ -1104,8 +1130,8 @@ export const DenemeKarne: React.FC<{
                 />
               </div>
             )}
-            {/* Aşama 733: kazanım takibi ve çalışma planı branş özelinde de alınabilir (çok seçim; seçim yoksa bütün branşlar) */}
-            {mode === 'ogrenci' && (tur === 'kazanim' || tur === 'plan') && (
+            {/* Aşama 733: kazanım takibi ve çalışma planı branş özelinde de alınabilir (çok seçim; seçim yoksa bütün branşlar) · 741: branş karnesi */}
+            {mode === 'ogrenci' && (tur === 'kazanim' || tur === 'plan' || tur === 'brans') && (
               <div className={PICKER_BOX}>
                 <label className="ui-label" htmlFor="karne-brans">Branş</label>
                 <BransSecici
@@ -1208,6 +1234,8 @@ export const DenemeKarne: React.FC<{
         <TekSayfaView data={tekData} />
       ) : mode === 'ogrenci' && tur === 'kazanim' ? (
         <KazanimTakipView exams={fullExams} results={ogrResults} bank={bank} bankLoading={bank === undefined} subjectKeys={bransSecili} />
+      ) : mode === 'ogrenci' && tur === 'brans' ? (
+        <OgrenciBransKarnesiView exams={fullExams} results={ogrResults} subs={bransSubs} sinifSonuclari={sinifSonuclari} onTransfer={limited ? undefined : (list) => setTransfer(list)} />
       ) : mode === 'ogrenci' && tur === 'plan' ? (
         <CalismaPlaniView exams={fullExams} results={ogrResults} subjectKeys={bransSecili} editable onChange={setPlanPicks} onTransfer={limited ? undefined : (list) => setTransfer(list)} />
       ) : /* Aşama 105: veli ve öncelik karnesi genel öğrenci karnesinden önce */ mode === 'ogrenci' && tur === 'veli' ? (
