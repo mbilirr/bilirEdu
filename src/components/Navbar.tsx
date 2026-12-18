@@ -44,6 +44,7 @@ const TeacherAvatarModal = lazyNamed(() => import('./Teacher/TeacherAvatarModal'
 const StudentAvatarModal = lazyNamed(() => import('./Student/StudentAvatarModal'), 'StudentAvatarModal');
 const StudentProfileEditModal = lazyNamed(() => import('./Student/StudentProfileModals'), 'StudentProfileEditModal');
 const StudentPasswordModal = lazyNamed(() => import('./Student/StudentProfileModals'), 'StudentPasswordModal');
+const KurtarmaPinPenceresi = lazyNamed(() => import('./Student/KurtarmaPinPenceresi'), 'KurtarmaPinPenceresi'); // Aşama 765
 
 export interface NavbarProps {
   role?: UserRole;
@@ -133,6 +134,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isMailSettingsOpen, setIsMailSettingsOpen] = useState(false);
   const [isStudentEditProfileOpen, setIsStudentEditProfileOpen] = useState(false);
   const [isStudentChangePasswordOpen, setIsStudentChangePasswordOpen] = useState(false);
+  const [kurtarmaPinAcik, setKurtarmaPinAcik] = useState(false); // Aşama 765
   const [isStudentAvatarModalOpen, setIsStudentAvatarModalOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -500,6 +502,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <MenuItem icon={KeyRound} onClick={closeAnd(() => setIsStudentChangePasswordOpen(true))}>
                           Şifre Değiştir
                         </MenuItem>
+                        {/* Aşama 765: şifre unutulunca giriş ekranında numara + PIN ile yenileme (gözüyle bakarken yok) */}
+                        {!readGozu() && (
+                          <MenuItem icon={ShieldCheck} onClick={closeAnd(() => setKurtarmaPinAcik(true))}>
+                            Kurtarma PIN'i
+                          </MenuItem>
+                        )}
                       </>
                     )}
 
@@ -600,6 +608,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Suspense fallback={null}>
             {isStudentAvatarModalOpen && <StudentAvatarModal isOpen onClose={() => setIsStudentAvatarModalOpen(false)} student={activeStudent} />}
             {isStudentEditProfileOpen && <StudentProfileEditModal isOpen onClose={() => setIsStudentEditProfileOpen(false)} student={activeStudent} />}
+            {kurtarmaPinAcik && <KurtarmaPinPenceresi onClose={() => setKurtarmaPinAcik(false)} />}
             {isStudentChangePasswordOpen && (
               <StudentPasswordModal isOpen onClose={() => setIsStudentChangePasswordOpen(false)} student={activeStudent} />
             )}

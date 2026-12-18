@@ -45,7 +45,8 @@ const initialUrlIsRecovery =
 
 // Aşama 550: şifre yenileme bağlantısıyla (kendi e-postamız ?sifre= ya da eski type=recovery) açılan sekmede geçici oturum
 // yalnız bu sekmeye yazılır; cihazdaki "Bu cihazda açık kal" oturumu (başka bir hesap da olabilir) bozulmaz.
-if (typeof window !== 'undefined' && (initialUrlIsRecovery || /[?&]sifre=/.test(window.location.search))) acikKalGeciciSekme();
+// Aşama 765: yetkilinin QR bağlantısı (?yenile=) da aynı geçici oturumla açılır
+if (typeof window !== 'undefined' && (initialUrlIsRecovery || /[?&](sifre|yenile)=/.test(window.location.search))) acikKalGeciciSekme();
 
 // GÜVENLİK: Giriş oturumu (JWT) varsayılan olarak yalnızca bu sekme açıkken saklanır (sessionStorage).
 // Sekme/tarayıcı kapanınca oturum da biter; "uygulamadan çıkılmış ama arka planda geçerli oturum kalmış" durumu oluşmaz.
@@ -83,6 +84,29 @@ try {
   if (typeof window !== 'undefined') {
     const url = new URL(window.location.href);
     const token = url.searchParams.get('sifre') || '';
+    // Aşama 765: QR bağlantısı (/?yenile=<jeton>, 15 dk, bir kez) — jeton sunucuda yenileme özetine çevrilir,
+    // sonra aşağıdaki /?sifre= yoluyla aynı şekilde doğrulanır. Jeton adresten hemen silinir.
+    const jeton = token ? '' : url.searchParams.get('yenile') || '';
+    if (jeton) {
+      url.searchParams.delete('yenile');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      passwordRecoveryActive = true;
+      const gecersiz = 'Bu QR kodunun süresi dolmuş ya da daha önce kullanılmış. Öğretmeninden yeni QR iste.';
+      sifreBaglantisi = /^[A-Za-z0-9_-]{32}$/.test(jeton)
+        ? fetch('/api/giris', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'jeton', jeton }) })
+            .then((r) => r.json().catch(() => null))
+            .then((d: any) =>
+              d && d.ok && typeof d.sifre === 'string' && /^[A-Za-z0-9_-]{10,200}$/.test(d.sifre)
+                ? supabase.auth
+                    .verifyOtp({ type: 'recovery', token_hash: d.sifre })
+                    .then(({ error }) => (!error ? null : /biliredu_donduruldu/i.test(error.message || '') ? 'Kurumunuzun hesabı geçici olarak durduruldu; şu an şifre yenilenemez. Bilgi için okulunuzla görüşün.' : gecersiz))
+                : d && d.donduruldu
+                  ? 'Kurumunuzun hesabı geçici olarak durduruldu; şu an şifre yenilenemez. Bilgi için okulunuzla görüşün.'
+                  : gecersiz
+            )
+            .catch(() => 'Bağlantı doğrulanamadı. İnternet bağlantınızı kontrol edip sayfayı yenileyin.')
+        : Promise.resolve(gecersiz);
+    }
     if (token) {
       url.searchParams.delete('sifre');
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);

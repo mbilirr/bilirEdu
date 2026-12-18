@@ -11,6 +11,9 @@ import { inputCls } from '../FormParts';
 import { Modal, cx } from '../../ui/kit';
 import { ExcelStudentUploadModal, ExcelStudentUpdateModal, ExcelClassUploadModal, StudentListExportModal, CinsiyetDoldurModal, StudentWelcomeCredentialsModal, CredentialSendModal, StudentCredentialPickModal, Ogrenci360Pencere } from './ortak';
 import { useOgrenciBaglam } from './useOgrenciYonetimi';
+import { lazyNamed } from '../../../lib/lazyLoad';
+
+const SifreQrBolumu = lazyNamed(() => import('./SifreQrBolumu'), 'SifreQrBolumu'); // Aşama 765
 
 export function OgrenciPencereleri() {
   const { karne360, setKarne360, students, classes, selectedClassFilter, gradeFilter, selectedStudentIds, credSendList, setCredSendList, credPickOpen, setCredPickOpen, credPickStudents, isBulkDeleteModalOpen, setIsBulkDeleteModalOpen, isExcelModalOpen, setIsExcelModalOpen, isExcelUpdateOpen, setIsExcelUpdateOpen, isListExportOpen, setIsListExportOpen, isExcelClassModalOpen, setIsExcelClassModalOpen, everExcelOpen, everExcelUpdateOpen, everExcelClassOpen, studentToDelete, setStudentToDelete, classToDelete, setClassToDelete, credentialsResult, setCredentialsResult, passwordTarget, setPasswordTarget, passwordTargetValue, setPasswordTargetValue, passwordTargetError, isSettingPassword, setStudentSuccessFeedback, isGenderFillOpen, setIsGenderFillOpen, handleConfirmBulkDelete, handleConfirmSetPassword } = useOgrenciBaglam();
@@ -238,6 +241,12 @@ export function OgrenciPencereleri() {
                 🎲 Üret
               </button>
             </div>
+            {/* Aşama 765: hesabı olan öğrencide ikinci yol — QR ile öğrenci şifresini kendisi belirler */}
+            {passwordTarget.auth_user_id && (
+              <Suspense fallback={null}>
+                <SifreQrBolumu key={passwordTarget.id} studentId={passwordTarget.id} ad={passwordTarget.name} />
+              </Suspense>
+            )}
           </div>
         )}
       </Modal>

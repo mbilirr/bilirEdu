@@ -52,6 +52,7 @@ import { loadOgrBolumCache, myBolumAcik, ogrBolumOgrenciAcik, useOgrBolumSurum, 
 import { sonTeslimMs, sonTeslimYazisi } from '../../lib/sonTeslim'; // Aşama 713
 import { basariBildir } from '../../lib/bildirim'; // Aşama 353
 import { ogrenciOyunlari } from '../../services/oyunOgrenciService'; // Aşama 397
+import { kurtarmaPinDurum } from '../../services/kurtarmaService'; // Aşama 765
 
 // Aşama 15: soru modülü (grafik kütüphanesiyle birlikte) yalnız Sorular sekmesi açılınca yüklenir
 const StudentQuestionModule = lazyNamed(() => import('./StudentQuestionModule'), 'StudentQuestionModule');
@@ -59,6 +60,7 @@ const StudentQuestionModule = lazyNamed(() => import('./StudentQuestionModule'),
 const StudentDenemeSonuclari = lazyNamed(() => import('./StudentDenemeSonuclari'), 'StudentDenemeSonuclari');
 const StudentDersDevamsizlik = lazyNamed(() => import('./StudentDersDevamsizlik'), 'StudentDersDevamsizlik'); // Aşama 223
 const StudentDersProgrami = lazyNamed(() => import('./StudentDersProgrami'), 'StudentDersProgrami'); // Aşama 231
+const KurtarmaPinPenceresi = lazyNamed(() => import('./KurtarmaPinPenceresi'), 'KurtarmaPinPenceresi'); // Aşama 765
 const OgrenciAnaSayfa = lazyNamed<React.ComponentProps<typeof import('./OgrenciAnaSayfa').OgrenciAnaSayfa>>(() => import('./OgrenciAnaSayfa'), 'OgrenciAnaSayfa'); // Aşama 253
 
 // Aşama 109: üst menüdeki bütün kutular aynı en ve boyda (en uzun yazıya göre), içerik sola dayalı
@@ -247,6 +249,41 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     Boolean(currentStudent.mustChangePassword) || dataService.basitSifreVarMi(currentStudent.id);
   // Aşama 107: önizlemede açılmaz. Aşama 252: sistem sahibi öğrencinin gözüyle bakarken de açılmaz (öğrencinin şifresi değişmesin)
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(isMandatoryPasswordChange && !preview && !readGozu());
+  // Aşama 765: kurtarma PIN'i olmayan öğrenciye girişten sonra bir kez sorulur (zorunlu şifre değişikliğinden SONRA).
+  // "Sonra" denirse bu oturumda yeniden sorulmaz; bir sonraki girişte yine sorulur. SQL 765 yoksa hiç sorulmaz.
+  // Şifresini TC / doğum tarihiyle yenileyen öğrencide "Sonra" yok: PIN belirlemeden pencere kapanmaz (zorunlu).
+  const [pinSoru, setPinSoru] = useState<false | 'soru' | 'zorunlu'>(false);
+  useEffect(() => {
+    if (preview || readGozu() || isPasswordModalOpen) return;
+    let sonraDedi = false;
+    try {
+      sonraDedi = !!sessionStorage.getItem('pin765-sonra');
+    } catch {
+      /* depolama kapalı: yine sorulur */
+    }
+    let iptal = false;
+    const t = window.setTimeout(() => {
+      void kurtarmaPinDurum()
+        .then((d) => {
+          if (iptal || !d || d.var) return;
+          if (d.zorunlu) setPinSoru('zorunlu');
+          else if (!sonraDedi) setPinSoru('soru');
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => {
+      iptal = true;
+      window.clearTimeout(t);
+    };
+  }, [preview, isPasswordModalOpen]);
+  const pinSoruKapat = () => {
+    try {
+      sessionStorage.setItem('pin765-sonra', '1');
+    } catch {
+      /* yok say */
+    }
+    setPinSoru(false);
+  };
   const [isStudentDropdownOpen, setIsStudentDropdownOpen] = useState(false);
 
   // Submit modal state
@@ -1425,6 +1462,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         const g = ogrAltGrup(altAcik.tab);
         return g ? <AltSayfaMenusu baslik={altAcik.ad} grup={g} anchor={altAcik.el} onKapat={() => setAltAcik(null)} /> : null;
       })()}
+
+      {/* Aşama 765: kurtarma PIN'i sorusu */}
+      {pinSoru && (
+        <Suspense fallback={null}>
+          <KurtarmaPinPenceresi ilkSoru zorunlu={pinSoru === 'zorunlu'} onClose={pinSoruKapat} />
+        </Suspense>
+      )}
 
       {/* Student Password Change Modal */}
       <StudentPasswordModal

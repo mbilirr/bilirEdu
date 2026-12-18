@@ -56,6 +56,8 @@ const OLAY: Record<string, [string, OlayGrubu]> = {
   'teacher-email-changed': ['E-posta değişikliği', 'hesap'],
   'sifre-sifirla': ['Şifre sıfırlama', 'hesap'],
   'giris-kilit': ['Giriş kilidi uyarısı', 'hesap'],
+  'kurtarma-kilit': ['Şifre kurtarma kilidi', 'hesap'], // Aşama 765
+  'kurtarma-veli': ['Şifre yenileme veli bilgisi', 'hesap'], // Aşama 765
   'kurum-durum': ['Kurum durumu', 'hesap'],
   'sms-test': ['Sınama', 'diger'],
   test: ['Sınama', 'diger'],

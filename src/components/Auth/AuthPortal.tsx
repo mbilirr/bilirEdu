@@ -6,6 +6,8 @@ import { Button } from '../ui/Button';
 import { profilResmi } from '../../lib/profilResmi';
 import { acikKalGiris, acikKalVazgec } from '../../lib/acikKal';
 import { robotHazirla } from '../../lib/robotKoruma';
+import { kimlikIleYenile, pinIleYenile, yenilemeSayfasiniAc, type Veli } from '../../services/kurtarmaService'; // Aşama 765
+import { pinTemizle } from '../../lib/kurtarmaPin';
 import {
   getBiometricSupport,
   getBiometricProfile,
@@ -145,6 +147,16 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   const [capsOn, setCapsOn] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  // Aşama 765: öğrenci "Şifremi unuttum" → numara + kurtarma PIN'i ekranı
+  const [pinAcik, setPinAcik] = useState(false);
+  const [pinDeger, setPinDeger] = useState('');
+  const pinInputRef = useRef<HTMLInputElement>(null);
+  // Aşama 765: PIN'i olmayan öğrenci — TC + doğum tarihi + anne / baba telefonunun son 4 hanesi
+  const [kimlikYolu, setKimlikYolu] = useState(false);
+  const BOS_KIMLIK = { tc: '', dogum: '', veli: '' as Veli | '', tel4: '' };
+  const [kimlikBilgi, setKimlikBilgi] = useState(BOS_KIMLIK);
+  const [kimlikHata, setKimlikHata] = useState<{ tc?: string; dogum?: string; veli?: string; tel4?: string }>({});
+  const tcInputRef = useRef<HTMLInputElement>(null);
 
   // Remember Me & Easy Login (Role-specific separation)
   const [rememberedTeacher, setRememberedTeacher] = useState(() => dataService.getRememberedUser('teacher'));
@@ -246,6 +258,11 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     setSelectedRole(role);
     writeLastRole(role);
     setBioFallback(false);
+    setPinAcik(false); // Aşama 765
+    setPinDeger('');
+    setKimlikYolu(false);
+    setKimlikBilgi(BOS_KIMLIK);
+    setKimlikHata({});
     setError(null);
     setFieldErr({});
     setSuccessMsg(null);
@@ -275,6 +292,108 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     window.setTimeout(() => usernameInputRef.current?.focus(), 30);
   };
 
+  // --- Aşama 765: KURTARMA PIN'İ İLE ŞİFRE YENİLEME (öğrenci) ---
+  const pinKapat = () => {
+    setPinAcik(false);
+    setPinDeger('');
+    setKimlikYolu(false);
+    setKimlikBilgi(BOS_KIMLIK);
+    setKimlikHata({});
+    setError(null);
+    setFieldErr({});
+  };
+  const kimlikYoluAc = (ac: boolean) => {
+    setKimlikYolu(ac);
+    setError(null);
+    setFieldErr((f) => ({ user: f.user }));
+    setKimlikHata({});
+    setPinDeger('');
+    window.setTimeout(() => (loginUsername.trim() ? (ac ? tcInputRef.current : pinInputRef.current) : usernameInputRef.current)?.focus(), 30);
+  };
+  const kimlikDegis = (alan: 'tc' | 'dogum' | 'veli' | 'tel4', deger: string) => {
+    setKimlikBilgi((k) => ({ ...k, [alan]: deger }));
+    if (kimlikHata[alan]) setKimlikHata((h) => ({ ...h, [alan]: undefined }));
+  };
+  const handleKimlikSubmit = async () => {
+    const no = loginUsername.trim();
+    const k = kimlikBilgi;
+    const hata = {
+      tc: k.tc.length !== 11 ? 'TC kimlik numarası 11 rakam.' : undefined,
+      dogum: !k.dogum ? 'Doğum tarihini seç.' : undefined,
+      veli: !k.veli ? 'Anne mi baba mı, seç.' : undefined,
+      tel4: k.tel4.length !== 4 ? 'Son 4 rakamı yaz.' : undefined,
+    };
+    if (!no || hata.tc || hata.dogum || hata.veli || hata.tel4) {
+      setFieldErr((f) => ({ ...f, user: !no ? 'Okul numaranı yaz.' : undefined }));
+      setKimlikHata(hata);
+      if (!no) usernameInputRef.current?.focus();
+      else if (hata.tc) tcInputRef.current?.focus();
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const r = await kimlikIleYenile(no, k.tc, k.dogum, k.veli, k.tel4);
+      if (r.ok) {
+        setSuccessMsg('Bilgiler doğru. Yeni şifre ekranı açılıyor…');
+        yenilemeSayfasiniAc(r.sifre);
+        return;
+      }
+      setError(r.mesaj);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  const handlePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isLoading) return;
+    setError(null);
+    setSuccessMsg(null);
+    if (kimlikYolu) return handleKimlikSubmit();
+    const no = loginUsername.trim();
+    const hata = { user: !no ? 'Okul numaranı yaz.' : undefined, pass: pinDeger.length !== 6 ? 'PIN 6 rakam.' : undefined };
+    if (hata.user || hata.pass) {
+      setFieldErr(hata);
+      (hata.user ? usernameInputRef.current : pinInputRef.current)?.focus();
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const r = await pinIleYenile(no, pinDeger);
+      if (r.ok) {
+        setSuccessMsg('PIN doğru. Yeni şifre ekranı açılıyor…');
+        yenilemeSayfasiniAc(r.sifre);
+        return; // sayfa yenilenir; yükleniyor hâli kalır
+      }
+      setError(r.mesaj);
+      setPinDeger('');
+      if (!r.kilitli) pinInputRef.current?.focus();
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  // Aşama 441: kayıtlı e-postası olan öğrenci için eski yol (PIN ekranındaki bağlantı)
+  const handleOgrenciEposta = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    const no = loginUsername.trim().toLowerCase();
+    if (!no) {
+      setFieldErr({ user: 'Okul numaranı yaz.' });
+      usernameInputRef.current?.focus();
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await dataService.sendPasswordResetEmail(no, 'ogrenci');
+      setSuccessMsg(
+        'Hesabına kayıtlı bir e-posta adresi varsa şifre yenileme bağlantısı oraya gönderildi (1 saat geçerli). Gereksiz (spam) klasörüne de bak. E-posta gelmezse öğretmenine başvur.'
+      );
+    } catch (err: any) {
+      setError(err?.message || 'Şifre yenileme e-postası gönderilemedi.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // --- ŞİFREMİ UNUTTUM ---
   // Aşama 262: öğretmen kullanıcı adını ya da kayıtlı e-postasını yazar; yenileme bağlantısı sitemizin kendi
   // e-postasıyla hesabın kayıtlı adresine gider.
@@ -283,24 +402,14 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     setError(null);
     setSuccessMsg(null);
 
+    // Aşama 765: öğrencide önce PIN ekranı açılır (çoğunda e-posta yok); e-posta yolu o ekranda bağlantı olarak kalır
     if (selectedRole === 'student') {
-      const no = loginUsername.trim().toLowerCase();
-      if (!no) {
-        setError('Önce okul numaranı yukarıdaki kutuya yaz, sonra "Şifremi unuttum"a bas.');
-        usernameInputRef.current?.focus();
-        return;
-      }
-      setIsLoading(true);
-      try {
-        await dataService.sendPasswordResetEmail(no, 'ogrenci');
-        setSuccessMsg(
-          'Hesabına kayıtlı bir e-posta adresi varsa şifre yenileme bağlantısı oraya gönderildi (1 saat geçerli). Gereksiz (spam) klasörüne de bak. E-posta gelmezse öğretmenine başvur.'
-        );
-      } catch (err: any) {
-        setError(err?.message || 'Şifre yenileme e-postası gönderilemedi.');
-      } finally {
-        setIsLoading(false);
-      }
+      setPinAcik(true);
+      setPinDeger('');
+      setKimlikYolu(false);
+      setKimlikHata({});
+      setFieldErr({});
+      window.setTimeout(() => (loginUsername.trim() ? pinInputRef.current : usernameInputRef.current)?.focus(), 30);
       return;
     }
 
@@ -727,7 +836,168 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 </div>
               )}
 
-              {!bioMode && (
+              {/* Aşama 765: öğrenci şifremi unuttum — numara + kurtarma PIN'i */}
+              {!bioMode && pinAcik && selectedRole === 'student' && (
+                <form onSubmit={handlePinSubmit} className="space-y-4" noValidate id="pin-yenile">
+                  <div>
+                    <h3 className="text-base font-bold text-fg">Şifreni Yenile</h3>
+                    <p className="text-xs text-muted leading-relaxed mt-1">
+                      {kimlikYolu
+                        ? 'PIN\'in yoksa okul numaranı, TC kimlik numaranı, doğum tarihini ve annenin ya da babanın telefonunun son 4 rakamını yaz.'
+                        : 'Okul numaranı ve kurtarma PIN\'ini yaz. Doğruysa yeni şifreni hemen kendin belirlersin.'}
+                    </p>
+                  </div>
+                  <AuthField
+                    ref={usernameInputRef}
+                    label="Öğrenci numarası"
+                    type="text"
+                    aria-required="true"
+                    autoComplete="username"
+                    error={fieldErr.user}
+                    value={loginUsername}
+                    onChange={(e) => {
+                      setLoginUsername(e.target.value);
+                      if (fieldErr.user) setFieldErr((f) => ({ ...f, user: undefined }));
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="Örn: 1042"
+                  />
+                  {kimlikYolu ? (
+                    <div className="space-y-4" id="kimlik-yenile">
+                      <AuthField
+                        ref={tcInputRef}
+                        id="kimlik-yenile-tc"
+                        label="TC kimlik numarası"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        aria-required="true"
+                        autoComplete="off"
+                        error={kimlikHata.tc}
+                        value={kimlikBilgi.tc}
+                        onChange={(e) => kimlikDegis('tc', e.target.value.replace(/\D/g, '').slice(0, 11))}
+                        placeholder="11 rakam"
+                      />
+                      <AuthField
+                        id="kimlik-yenile-dogum"
+                        label="Doğum tarihi"
+                        type="date"
+                        min="1990-01-01"
+                        max={new Date().toISOString().slice(0, 10)}
+                        aria-required="true"
+                        autoComplete="off"
+                        error={kimlikHata.dogum}
+                        value={kimlikBilgi.dogum}
+                        onChange={(e) => kimlikDegis('dogum', e.target.value)}
+                      />
+                      <div className="space-y-1.5">
+                        <p id="kimlik-yenile-veli-etiket" className="block text-sm lg:text-xs font-semibold text-fg-2">
+                          Kimin telefonu?
+                        </p>
+                        <div
+                          className="auth-seg grid grid-cols-2 gap-1 p-1"
+                          role="radiogroup"
+                          aria-labelledby="kimlik-yenile-veli-etiket"
+                          aria-describedby={kimlikHata.veli ? 'kimlik-yenile-veli-error' : undefined}
+                          id="kimlik-yenile-veli"
+                        >
+                          {(
+                            [
+                              { v: 'anne', ad: 'Anne' },
+                              { v: 'baba', ad: 'Baba' },
+                            ] as const
+                          ).map((o) => {
+                            const on = kimlikBilgi.veli === o.v;
+                            return (
+                              <button
+                                key={o.v}
+                                type="button"
+                                role="radio"
+                                aria-checked={on}
+                                id={`kimlik-yenile-veli-${o.v}`}
+                                onClick={() => kimlikDegis('veli', o.v)}
+                                className={`auth-seg-btn inline-flex items-center justify-center text-sm font-semibold cursor-pointer ${on ? 'is-on' : ''}`}
+                              >
+                                {o.ad}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {kimlikHata.veli && (
+                          <p id="kimlik-yenile-veli-error" className="auth-err-text text-xs font-medium">
+                            {kimlikHata.veli}
+                          </p>
+                        )}
+                      </div>
+                      <AuthField
+                        id="kimlik-yenile-tel4"
+                        label={kimlikBilgi.veli === 'baba' ? 'Babanın telefonunun son 4 rakamı' : kimlikBilgi.veli === 'anne' ? 'Annenin telefonunun son 4 rakamı' : 'Telefonun son 4 rakamı'}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        aria-required="true"
+                        autoComplete="off"
+                        error={kimlikHata.tel4}
+                        value={kimlikBilgi.tel4}
+                        onChange={(e) => kimlikDegis('tel4', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="Örn: 2233"
+                      />
+                    </div>
+                  ) : (
+                    <AuthField
+                      ref={pinInputRef}
+                      id="pin-yenile-pin"
+                      label="Kurtarma PIN'i"
+                      type="password"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      aria-required="true"
+                      autoComplete="off"
+                      error={fieldErr.pass}
+                      value={pinDeger}
+                      onChange={(e) => {
+                        setPinDeger(pinTemizle(e.target.value));
+                        if (fieldErr.pass) setFieldErr((f) => ({ ...f, pass: undefined }));
+                      }}
+                      placeholder="6 rakam"
+                      className={pinDeger ? 'tracking-[0.4em] font-semibold' : ''}
+                    />
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Button type="submit" variant="primary" disabled={isLoading} isLoading={isLoading} loadingText="Denetleniyor..." className="auth-cta flex-1">
+                      Devam
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={pinKapat} disabled={isLoading} className="auth-ghost sm:w-40">
+                      Vazgeç
+                    </Button>
+                  </div>
+                  <div className="pt-4 border-t border-line space-y-2 text-xs text-muted leading-relaxed" id="pin-yenile-diger">
+                    <p className="font-semibold text-fg-2">{kimlikYolu ? 'Başka yollar' : 'PIN\'ini hatırlamıyor musun?'}</p>
+                    <p>
+                      <button type="button" id="pin-yenile-kimlik" onClick={() => kimlikYoluAc(!kimlikYolu)} disabled={isLoading} className="auth-link-btn disabled:opacity-50">
+                        {kimlikYolu ? 'Kurtarma PIN\'im var' : 'PIN\'im yok: TC ve doğum tarihimle yenile'}
+                      </button>
+                    </p>
+                    <p>Okulda öğretmenine söyle: “Şifre yenile”den bir QR gösterir, telefonunla okutup şifreni kendin koyarsın.</p>
+                    {canBioLogin && (
+                      <p>
+                        Bu cihazda parmak izin kayıtlı:{' '}
+                        <button type="button" onClick={() => { pinKapat(); goBioLogin(); }} className="auth-link-btn">
+                          Parmak iziyle gir
+                        </button>
+                      </p>
+                    )}
+                    <button type="button" id="pin-yenile-eposta" onClick={handleOgrenciEposta} disabled={isLoading} className="auth-link-btn disabled:opacity-50">
+                      Kayıtlı e-postama bağlantı gönder
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {!bioMode && !(pinAcik && selectedRole === 'student') && (
                 <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
                   <AuthField
                     ref={usernameInputRef}

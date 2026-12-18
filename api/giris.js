@@ -20,6 +20,15 @@
 //     Girilmezse yalnız IP sınırı geçerlidir.
 //   * SMS'te ad, puan yok: yalnız kullanıcı adı / numara, saat ve site adresi.
 // Ortam değişkenleri: mevcut SUPABASE_* , VAPID_* , SMS_* (yeni zorunlu ayar yok; TURNSTILE_SECRET_KEY isteğe bağlı).
+// Aşama 765: MAİLSİZ ŞİFRE YENİLEME (oturumsuz; sql/765)
+//   POST { action: 'pin', kimlik, pin, robot? } -> okul numarası + kurtarma PIN'i doğruysa { ok, sifre: <tek kullanımlık
+//        Supabase yenileme özeti> }; istemci /?sifre= ile "Şifremi unuttum" e-postasıyla aynı yeni şifre penceresini açar.
+//        Aynı numarada 1 saatte 3 hata: 1 saat kilit + kurum yöneticilerine kilit başına BİR kez bildirim + SMS
+//        (giriş kilidiyle aynı alıcılar ve Giriş güvenliği anahtarları). Öğrencinin kendisine de telefon bildirimi gider.
+//   POST { action: 'jeton', jeton } -> yetkilinin ürettiği 15 dakikalık QR bağlantısı (bir kez) -> { ok, sifre }.
+//   POST { action: 'kimlik', kimlik, tc, dogum, veli: 'anne'|'baba', tel4, robot? } -> yalnız PIN'i OLMAYAN öğrenci:
+//        TC (parmak izi) + doğum tarihi + seçilen velinin telefonunun son 4 hanesi. Sayaç/kilit PIN ile ortak.
+//        Başarıda seçilen veliye bilgi SMS'i (ad yok) gider; öğrenci girince PIN belirlemesi zorunlu olur.
 // ============================================================================
 
 import { bildirimAdresi, pushEnv, sendToUsers } from './push.js'; // Aşama 636: bildirimAdresi ('#yonetim' hiçbir bölüme denk gelmiyordu, ana sayfa açılıyordu)
@@ -133,12 +142,17 @@ async function yoneticilereBildir(e, k) {
   const alicilar = hepsi.filter((a) => a && (typeof a.uid !== 'string' || !a.uid || acik.has(a.uid)));
   if (!alicilar.length) return;
   const kim = `${k.tur === 'ogrenci' ? 'Öğrenci' : 'Öğretmen'} hesabı "${String(k.kimlik || '').slice(0, 40)}"`;
-  const metin = `${kim}: 5 hatalı giriş denemesi (${saat()}). Hesap 15 dakika kilitlendi.`;
+  // Aşama 765: kurtarma PIN'i kilidi aynı yoldan kendi metni ve olay adıyla gider (giriş kilidi metni değişmedi)
+  const pin = k.olay === 'kurtarma-kilit';
+  const olay = pin ? 'kurtarma-kilit' : 'giris-kilit';
+  const metin = pin
+    ? `${kim}: 3 hatalı şifre kurtarma denemesi (${saat()}). PIN / kimlik ile şifre yenileme 1 saat kapatıldı.`
+    : `${kim}: 5 hatalı giriş denemesi (${saat()}). Hesap 15 dakika kilitlendi.`;
   const isler = [];
   if (k.bildirim) {
     const uids = alicilar.map((a) => a && a.uid).filter((x) => typeof x === 'string' && x);
     isler.push(
-      sendToUsers(uids, { title: 'Hatalı giriş uyarısı', body: metin, url: bildirimAdresi('#/teacher/user_management', { odak: { type: 'yonetim', id: 'guvenlik' } }) /* Aşama 668: kilit listesi Güvenlik'te */, tag: `giris-kilit-${k.kilit_id}` }, { dedupe: `giris-kilit:${k.kilit_id}`, deadline: Date.now() + 8000 }).catch(
+      sendToUsers(uids, { title: pin ? 'Hatalı PIN uyarısı' : 'Hatalı giriş uyarısı', body: metin, url: bildirimAdresi('#/teacher/user_management', { odak: { type: 'yonetim', id: 'guvenlik' } }) /* Aşama 668: kilit listesi Güvenlik'te */, tag: `${olay}-${k.kilit_id}` }, { dedupe: `${olay}:${k.kilit_id}`, deadline: Date.now() + 8000 }).catch(
         (err) => console.error('[giris] bildirim', err && err.message)
       )
     );
@@ -146,7 +160,7 @@ async function yoneticilereBildir(e, k) {
   if (k.sms) {
     const jobs = alicilar
       .filter((a) => a && a.tel)
-      .map((a) => ({ event: 'giris-kilit', refId: String(k.kilit_id), role: 'ogretmen', phone: a.tel, text: `Güvenlik uyarısı: ${metin} ${APP_URL}`, once: true }));
+      .map((a) => ({ event: olay, refId: String(k.kilit_id), role: 'ogretmen', phone: a.tel, text: `Güvenlik uyarısı: ${metin} ${APP_URL}`, once: true }));
     if (jobs.length) isler.push(dispatchSms(smsRest(e), jobs).catch((err) => console.error('[giris] sms', err && err.message)));
   }
   await Promise.all(isler);
@@ -169,6 +183,141 @@ async function actionHata(e, req, body) {
   });
   if (k && k.yeni_kilit) await yoneticilereBildir(e, k);
   return { status: 200, json: { ok: true, kilitli: !!(k && k.kilitli), dakika: (k && k.dakika) || 0 } };
+}
+
+// ----------------------------------------------------------------------------- Aşama 765: mailsiz şifre yenileme
+// Supabase'in tek kullanımlık şifre yenileme özeti (e-posta GÖNDERİLMEZ; "Şifremi unuttum" e-postasındaki /?sifre= ile aynı)
+async function yenilemeOzeti(e, email) {
+  const r = await fetch(`${e.url}/auth/v1/admin/generate_link`, {
+    method: 'POST',
+    headers: serviceHeaders(e),
+    body: JSON.stringify({ type: 'recovery', email }),
+  });
+  const d = r.ok ? await readJson(r) : null;
+  const hash = (d && (d.hashed_token || (d.properties && d.properties.hashed_token))) || '';
+  if (!hash) throw new Error(`yenileme özeti üretilemedi (${r.status})`);
+  return String(hash);
+}
+
+async function actionPin(e, req, body) {
+  const kimlik = String(body.kimlik || '').trim().slice(0, 80);
+  const pin = String(body.pin || '').trim();
+  if (!kimlik || !/^[0-9]{6}$/.test(pin)) return { status: 400, json: { ok: false, error: 'Numara ve 6 haneli PIN gerekli.' } };
+  const ip = istemciIp(req);
+  if (!(await robotGecerli(body.robot, ip))) return { status: 400, json: { ok: false, robot: true, error: 'Robot doğrulaması geçmedi.' } };
+  const ek = await ekAdresler(e, kimlik).catch(() => []);
+  const d =
+    (await rpc(e, 'kurtarma_pin_dogrula', {
+      p_kimlik: kimlik,
+      p_emails: [...adresler('ogrenci', kimlik), ...ek],
+      p_pin: pin,
+      p_ip: ip || null,
+      p_cihaz: String(req.headers['user-agent'] || '').slice(0, 160) || null,
+    })) || {};
+  if (d.yeni_kilit) await yoneticilereBildir(e, { ...d, olay: 'kurtarma-kilit' });
+  if (!d.ok) {
+    return {
+      status: 200,
+      json: { ok: false, kalan: Number(d.kalan) || 0, kilitli: !!d.kilitli, dakika: Number(d.dakika) || 0, sinir: !!d.sinir, donduruldu: !!d.donduruldu },
+    };
+  }
+  const sifre = await yenilemeOzeti(e, String(d.email || ''));
+  // Hesap sahibine haber: başkası PIN'i biliyorsa öğrenci fark etsin (bildirimi açık cihazlarına)
+  if (d.uid) {
+    await sendToUsers(
+      [String(d.uid)],
+      { title: 'Şifre yenileme', body: 'Kurtarma PIN\'inle şifre yenileme başlatıldı. Sen yapmadıysan hemen öğretmenine söyle.', url: '/', tag: `kurtarma-${Date.now()}` },
+      { deadline: Date.now() + 5000 }
+    ).catch((err) => console.error('[giris] pin bildirimi', err && err.message));
+  }
+  return { status: 200, json: { ok: true, sifre } };
+}
+
+// Aşama 765: PIN'i olmayan öğrenci — TC + doğum tarihi + seçilen velinin (anne / baba) telefonunun son 4 hanesi.
+// TC sunucuda yalnız parmak izine çevrilir (api/tc.js ile aynı HMAC); açık TC kaydedilmez, günlüğe yazılmaz.
+function tcGecerli(v) {
+  const s = String(v || '').replace(/\D/g, '');
+  if (!/^[1-9]\d{10}$/.test(s)) return '';
+  const d = s.split('').map(Number);
+  const tek = d[0] + d[2] + d[4] + d[6] + d[8];
+  const cift = d[1] + d[3] + d[5] + d[7];
+  if ((((tek * 7 - cift) % 10) + 10) % 10 !== d[9]) return '';
+  if (d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 !== d[10]) return '';
+  return s;
+}
+
+async function actionKimlik(e, req, body) {
+  const kimlik = String(body.kimlik || '').trim().slice(0, 80);
+  const tc = tcGecerli(body.tc);
+  const dogum = String(body.dogum || '').trim();
+  const veli = body.veli === 'anne' || body.veli === 'baba' ? body.veli : '';
+  const tel4 = String(body.tel4 || '').trim();
+  const tarihGecerli = /^\d{4}-\d{2}-\d{2}$/.test(dogum) && !Number.isNaN(Date.parse(`${dogum}T00:00:00Z`)) && new Date(`${dogum}T00:00:00Z`).toISOString().slice(0, 10) === dogum;
+  if (!kimlik || !tc || !tarihGecerli || !veli || !/^[0-9]{4}$/.test(tel4)) {
+    return { status: 400, json: { ok: false, error: 'Numara, geçerli TC, doğum tarihi, anne / baba seçimi ve telefonun son 4 hanesi gerekli.' } };
+  }
+  const secret = String(process.env.TC_HASH_SECRET || '');
+  if (secret.length < 32) return { status: 501, json: { ok: false, error: 'Bu yol henüz açılmadı.' } };
+  const ip = istemciIp(req);
+  if (!(await robotGecerli(body.robot, ip))) return { status: 400, json: { ok: false, robot: true, error: 'Robot doğrulaması geçmedi.' } };
+  const ek = await ekAdresler(e, kimlik).catch(() => []);
+  const d =
+    (await rpc(e, 'kurtarma_kimlik_dogrula', {
+      p_kimlik: kimlik,
+      p_emails: [...adresler('ogrenci', kimlik), ...ek],
+      p_tc_hash: createHmac('sha256', secret).update(`tc:${tc}`).digest('hex').slice(0, 40),
+      p_dogum: dogum,
+      p_veli: veli,
+      p_tel4: tel4,
+      p_ip: ip || null,
+      p_cihaz: String(req.headers['user-agent'] || '').slice(0, 160) || null,
+    })) || {};
+  if (d.yeni_kilit) await yoneticilereBildir(e, { ...d, olay: 'kurtarma-kilit' });
+  if (!d.ok) {
+    return {
+      status: 200,
+      json: { ok: false, kalan: Number(d.kalan) || 0, kilitli: !!d.kilitli, dakika: Number(d.dakika) || 0, sinir: !!d.sinir, donduruldu: !!d.donduruldu },
+    };
+  }
+  const sifre = await yenilemeOzeti(e, String(d.email || ''));
+  const isler = [];
+  if (d.uid) {
+    isler.push(
+      sendToUsers(
+        [String(d.uid)],
+        { title: 'Şifre yenileme', body: 'Kimlik bilgilerinle şifre yenileme başlatıldı. Sen yapmadıysan hemen öğretmenine söyle.', url: '/', tag: `kurtarma-${Date.now()}` },
+        { deadline: Date.now() + 5000 }
+      ).catch((err) => console.error('[giris] kimlik bildirimi', err && err.message))
+    );
+  }
+  // Seçilen veliye bilgi SMS'i (öğrenci adı yok; yalnız okul numarası)
+  if (d.veli_tel) {
+    const metin = `biliredu: ${String(kimlik).slice(0, 20)} numaralı öğrencinin şifresi TC ve doğum tarihiyle yenilendi (${saat()}). Siz ya da çocuğunuz yapmadıysa okulla görüşün. ${APP_URL}`;
+    isler.push(
+      dispatchSms(smsRest(e), [{ event: 'kurtarma-veli', refId: `${d.uid}-${Date.now()}`, role: 'veli', phone: String(d.veli_tel), text: metin, once: true }]).catch((err) =>
+        console.error('[giris] veli sms', err && err.message)
+      )
+    );
+  }
+  await Promise.all(isler);
+  return { status: 200, json: { ok: true, sifre } };
+}
+
+// QR bağlantısı: sunucu örneği başına bellekte geniş sınır (jeton 32 karakter rastgele; tahmin edilemez)
+const jetonIpSayac = new Map();
+async function actionJeton(e, req, body) {
+  const jeton = String(body.jeton || '').trim();
+  if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return { status: 200, json: { ok: false } };
+  const ip = istemciIp(req) || '-';
+  const simdi = Date.now();
+  if (jetonIpSayac.size > 5000) jetonIpSayac.clear();
+  let c = jetonIpSayac.get(ip);
+  if (!c || simdi - c.t > 10 * 60 * 1000) jetonIpSayac.set(ip, (c = { t: simdi, n: 0 }));
+  c.n += 1;
+  if (c.n > 300) return { status: 429, json: { ok: false } };
+  const d = (await rpc(e, 'sifre_jetonu_kullan', { p_jeton: jeton })) || {};
+  if (!d.ok) return { status: 200, json: { ok: false, donduruldu: !!d.donduruldu } };
+  return { status: 200, json: { ok: true, sifre: await yenilemeOzeti(e, String(d.email || '')) } };
 }
 
 // Aşama 455: öğrenci girişi — numaranın '+' ekli öteki hesapları (oturumsuz; boşsa giriş eskisi gibi)
@@ -256,6 +405,9 @@ export default async function handler(req, res) {
       : body.action === 'basari' ? await actionBasari(e, req)
       : body.action === 'adaylar' ? await actionAdaylar(e, req, body) // Aşama 455
       : body.action === 'okul' ? await actionOkul(e, req) // Aşama 455
+      : body.action === 'pin' ? await actionPin(e, req, body) // Aşama 765
+      : body.action === 'jeton' ? await actionJeton(e, req, body) // Aşama 765
+      : body.action === 'kimlik' ? await actionKimlik(e, req, body) // Aşama 765
       : { status: 400, json: { ok: false, error: 'Bilinmeyen işlem.' } };
     return res.status(r.status).json(r.json);
   } catch (err) {
