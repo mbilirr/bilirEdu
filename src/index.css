@@ -1646,3 +1646,28 @@ html[data-scrolling] .animate-beacon::after {
 /* Aşama 769: geçmiş satır (Akademik takvim). Saydamlık yazı kontrastını düşürüyordu (muted 3,3:1); renk doygunluğu
    azaltılır, parlaklık (dolayısıyla kontrast) korunur. */
 .gecmis-satir { filter: saturate(0.5); }
+
+/* Aşama 771: TELEFONDA KART TABLO. <table class="kart-tablo"> telefonda (<640 px) yana kaymaz: her satır iki sütunlu
+   bir kart olur, sütun başlığı hücrenin üstünde küçük etiket olarak yazılır (td[data-etiket]). data-genis iki sütunu
+   kaplar, data-islemler kartın altında ayrı satırdır. Masaüstü ve tablette tablo AYNI. İşlev, sıralama, düğmeler
+   değişmez; yalnız yerleşim. Yeni tablolarda da kullanılabilir. */
+@media (max-width: 639px) {
+  .kart-tablo thead { display: none; }
+  .kart-tablo, .kart-tablo tbody { display: block; width: 100%; }
+  .kart-tablo tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 0.75rem; row-gap: 0.5rem; padding: 0.875rem 1rem; }
+  .kart-tablo tbody > tr > td { display: block; min-width: 0; padding: 0 !important; text-align: left; }
+  .kart-tablo tbody > tr > td[data-genis] { grid-column: 1 / -1; }
+  .kart-tablo tbody > tr > td[data-etiket]::before {
+    content: attr(data-etiket);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .kart-tablo tbody > tr > td[data-islemler] { padding-top: 0.5rem !important; border-top: 1px solid var(--color-line); }
+  .kart-tablo tbody > tr > td[data-islemler] > div { justify-content: flex-start; flex-wrap: wrap; gap: 0.375rem; }
+  .kart-tablo tbody > tr > td[data-islemler] > div > * { margin: 0 !important; }
+}

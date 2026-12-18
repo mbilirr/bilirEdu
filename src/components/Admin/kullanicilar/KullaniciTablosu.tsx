@@ -72,7 +72,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
     <>
       <div className="bg-surface border border-line rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse kart-tablo" /* Aşama 771: telefonda her satır kart (index.css .kart-tablo) */>
             <thead>
               <tr className="border-b border-line bg-canvas/60 text-xs font-bold uppercase tracking-wider text-muted">
                 <th className="py-3.5 px-4 sm:px-6">Kullanıcı (Ad Soyad & Profil)</th>
@@ -86,7 +86,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
             <tbody className="divide-y divide-line text-xs">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted">
+                  <td colSpan={6} className="py-12 text-center text-muted" data-genis>
                     <Users className="w-10 h-10 text-subtle mx-auto mb-2 opacity-50" />
                     <p className="font-bold text-fg">Kullanıcı Bulunamadı</p>
                     <p className="text-xs text-muted mt-1">Arama veya filtre kriterlerinize uyan kayıt yok.</p>
@@ -107,7 +107,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       }`}
                     >
                       {/* Name & Avatar */}
-                      <td className="py-3.5 px-4 sm:px-6">
+                      <td className="py-3.5 px-4 sm:px-6" data-genis>
                         <div className="flex items-center space-x-3">
                           <div className="relative shrink-0">
                             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-surface-2 ring-2 ring-line overflow-hidden flex items-center justify-center">
@@ -146,7 +146,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       </td>
 
                       {/* Contact */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4" data-etiket="İletişim" data-genis>
                         <div className="space-y-0.5">
                           {u.email ? (
                             <a
@@ -172,7 +172,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       </td>
 
                       {/* Role Badge */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4" data-etiket="Rol">
                         {u.role === 'admin' ? (
                           <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-warning-soft text-warning-fg border border-warning/30">
                             <Crown className="w-3.5 h-3.5 text-warning-fg" />
@@ -205,7 +205,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       </td>
 
                       {/* Detail Unit */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4" data-etiket={u.role === 'student' ? 'Sınıf' : 'Branş'}>
                         {u.role === 'student' ? (
                           <div>
                             <span className="font-bold text-fg block">
@@ -242,7 +242,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4" data-etiket="Durum">
                         {isSuspended ? (
                           <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-xs font-bold bg-danger/20 text-danger-fg border border-danger/30">
                             <Ban className="w-3 h-3 text-danger-fg" />
@@ -266,7 +266,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right sm:pr-6">
+                      <td className="py-3.5 px-4 text-right sm:pr-6" data-genis data-islemler>
                         <div className="flex items-center justify-end space-x-1.5">
                           {/* Sınıf & Öğrenci Erişim Yetkilendirmesi (Erişim Matrisi) */}
                           {u.role !== 'student' && manageable && (isHead ? !u.kurumId : u.role === 'teacher') && (
