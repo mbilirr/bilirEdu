@@ -255,7 +255,47 @@ export async function deleteExam(id: string): Promise<void> {
 }
 
 // ----------------------------------------------------------------------------- Sonuçlar
+// Aşama 764: branş gizliliği veritabanında. Kısıtlı öğretmen (karneDersleri() !== null) deneme_results tablosunu
+// doğrudan okuyamaz; sonuçlar deneme_sonuclari_suzulu işleviyle gelir (başka branşların cevapları ve optik çıkarılmış;
+// puan, net, ders D/Y/N ve sıra aynen). SQL kurulmamışsa (işlev yok) eski doğrudan okumaya düşülür.
+const SUZULU_YOK = (e: { code?: string; message?: string } | null) =>
+  !!e && ['PGRST202', '42883'].includes(e.code || '') && /deneme_sonuclari_suzulu/.test(e.message || '');
+let suzuluKurulu = true;
+export function suzuluOkumaGerekli(): boolean {
+  return suzuluKurulu && dataService.karneDersleri() !== null;
+}
+/**
+ * Süzülmüş okuma (sayfa sayfa). İşlev kurulu değilse null döner (çağıran doğrudan okur).
+ */
+export async function suzuluSonuclar(opts: { examIds?: string[] | null; studentId?: string; classIds?: string[] }): Promise<any[] | null> {
+  const out: any[] = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const { data, error } = await supabase
+      .rpc('deneme_sonuclari_suzulu', {
+        p_exam_ids: opts.examIds ?? null,
+        p_student_id: opts.studentId || null,
+        p_class_ids: opts.classIds ?? null,
+      })
+      .order('id')
+      .range(from, from + 999);
+    if (error) {
+      if (SUZULU_YOK(error)) {
+        suzuluKurulu = false;
+        return null;
+      }
+      fail(error, 'Sonuçlar yüklenemedi.');
+    }
+    out.push(...((data as any[]) || []));
+    if (!data || (data as any[]).length < 1000) break;
+  }
+  return out;
+}
+
 export async function listResults(examId: string): Promise<DenemeResult[]> {
+  if (suzuluOkumaGerekli()) {
+    const rows = await suzuluSonuclar({ examIds: [examId] }); // Aşama 764
+    if (rows) return rows.map(resultFromRow);
+  }
   const out: DenemeResult[] = [];
   for (let from = 0; from < 20000; from += 1000) {
     const { data, error } = await supabase.from('deneme_results').select('*').eq('exam_id', examId).order('id').range(from, from + 999);
@@ -428,6 +468,10 @@ export async function listResultsFor(opts: { examIds?: string[]; studentId?: str
   const out: DenemeResult[] = [];
   const ids = opts.examIds;
   if (ids && !ids.length) return out;
+  if (suzuluOkumaGerekli()) {
+    const rows = await suzuluSonuclar({ examIds: ids ?? null, studentId: opts.studentId, classIds: opts.classId ? [opts.classId] : undefined }); // Aşama 764
+    if (rows) return rows.map(resultFromRow);
+  }
   const chunks = ids ? Array.from({ length: Math.ceil(ids.length / 40) }, (_, i) => ids.slice(i * 40, i * 40 + 40)) : [null];
   for (const part of chunks) {
     for (let from = 0; from < 50000; from += 1000) {
@@ -478,6 +522,12 @@ export async function sonDenemeler(adet = 8): Promise<Array<{ id: string; name: 
  */
 export async function listResultsLite(examIds: string[]): Promise<DenemeResult[]> {
   const out: DenemeResult[] = [];
+  if (!examIds.length) return out;
+  if (suzuluOkumaGerekli()) {
+    // Aşama 764: kısıtlı öğretmende süzülmüş satırlar; cevaplar burada da kullanılmaz (hafif okumayla aynı biçim)
+    const rows = await suzuluSonuclar({ examIds });
+    if (rows) return rows.map((r) => resultFromRow({ ...r, answers: {}, optik: {} }));
+  }
   for (let i = 0; i < examIds.length; i += 40) {
     const part = examIds.slice(i, i + 40);
     for (let from = 0; from < 50000; from += 1000) {

@@ -7739,6 +7739,17 @@ async function karneCanSend(token) {
     return (await rest('rpc/deneme_can_manage', { token, method: 'POST', body: {} })) === true;
   }
 }
+// Aşama 764: branş gizliliği veritabanında. Kısıtlı öğretmen deneme_results'ı doğrudan okuyamaz; o zaman süzülmüş yolla
+// (deneme_ogrenci_gorunur) bakılır. İşlev kurulu değilse eskisi gibi yalnız doğrudan okuma geçerlidir.
+async function denemeSonucuGorunur(token, studentId) {
+  const vis = await rest(`deneme_results?select=id&student_id=eq.${encodeURIComponent(studentId)}&limit=1`, { token });
+  if (vis && vis.length) return true;
+  try {
+    return (await rest('rpc/deneme_ogrenci_gorunur', { token, method: 'POST', body: { p_student_id: studentId } })) === true;
+  } catch {
+    return false;
+  }
+}
 async function actionDenemeKarne(caller, body, req, deadline) {
   const studentId = String(body.studentId || '');
   if (!studentId || studentId.length > 120) throw new HttpError(400, 'Eksik bilgi.');
@@ -7748,8 +7759,7 @@ async function actionDenemeKarne(caller, body, req, deadline) {
   if (!toStudent && !toVeli) throw new HttpError(400, 'Alıcı seçin (öğrenci ve/veya veli).');
   if (!(await karneCanSend(caller.token))) throw new HttpError(403, 'Deneme karnesi göndermek için yetkiniz yok.');
   // Yöneticinin bu öğrencinin sonucunu görme yetkisi var mı? (kendi oturumuyla; veritabanı kuralları denetler)
-  const vis = await rest(`deneme_results?select=id&student_id=eq.${encodeURIComponent(studentId)}&limit=1`, { token: caller.token });
-  if (!vis || !vis.length) throw new HttpError(404, 'Bu öğrencinin size açık bir deneme sonucu yok.');
+  if (!(await denemeSonucuGorunur(caller.token, studentId))) throw new HttpError(404, 'Bu öğrencinin size açık bir deneme sonucu yok.');
   const rows = await withStudentEmails(await rest(`students?select=id,name,status&id=eq.${encodeURIComponent(studentId)}`, { token: 'service' }));
   const student = rows && rows[0];
   if (!student || (student.status && student.status !== 'active')) throw new HttpError(404, 'Öğrenci bulunamadı.');
@@ -7880,8 +7890,7 @@ async function actionKarneSms(caller, body, req) {
   const examIds = Array.isArray(body.examIds) ? body.examIds.map(String).filter((x) => x && x.length <= 120).slice(0, 60) : [];
   if (!examIds.length) throw fatal(400, 'Deneme seçilmedi.');
   if (!(await karneCanSend(caller.token))) throw fatal(403, 'Karne göndermek için yetkiniz yok.');
-  const vis = await rest(`deneme_results?select=id&student_id=eq.${encodeURIComponent(studentId)}&limit=1`, { token: caller.token });
-  if (!vis || !vis.length) throw new HttpError(404, 'Bu öğrencinin size açık bir deneme sonucu yok.');
+  if (!(await denemeSonucuGorunur(caller.token, studentId))) throw new HttpError(404, 'Bu öğrencinin size açık bir deneme sonucu yok.');
   const st = (await rest(`students?select=id,status&id=eq.${encodeURIComponent(studentId)}`, { token: 'service' })) || [];
   if (!st[0] || (st[0].status && st[0].status !== 'active')) throw new HttpError(404, 'Öğrenci bulunamadı.');
   if (typeof body.pdf !== 'string' || !body.pdf) throw new HttpError(400, 'Karne PDF dosyası eksik.');

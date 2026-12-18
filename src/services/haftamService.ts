@@ -7,7 +7,7 @@
 import { supabase } from '../lib/supabase';
 import type { DersPlani } from '../lib/dersPlani/okuyucu';
 import type { PlanOzetVeri } from '../lib/dersPlani/hafta';
-import { getExamsFull, listExams } from './denemeService';
+import { getExamsFull, listExams, suzuluOkumaGerekli, suzuluSonuclar } from './denemeService'; // Aşama 764: süzülmüş okuma
 import { bankSubjectKey } from '../lib/deneme/kazanimBank';
 import { ilgiliBasari, type IlgiCevap, type IlgiSonuc } from '../lib/dersPlani/denemeIlgi';
 
@@ -258,6 +258,15 @@ export async function haftamDenemeOzeti(satir: HaftamPlanSatir, sinifIdleri: str
 }
 async function denemeCevaplari(examIds: string[], sinifIdleri: string[]): Promise<IlgiCevap[]> {
   const out: IlgiCevap[] = [];
+  if (suzuluOkumaGerekli()) {
+    // Aşama 764: kısıtlı öğretmen tabloyu doğrudan okuyamaz; yalnız kendi branşının cevapları gelir
+    const rows = await suzuluSonuclar({ examIds, classIds: sinifIdleri });
+    if (rows) {
+      for (const r of rows)
+        out.push({ examId: r.exam_id, studentId: r.student_id, studentName: r.student_name || '', classId: r.class_id, answers: r.answers && typeof r.answers === 'object' ? r.answers : {} });
+      return out;
+    }
+  }
   for (let bas = 0; bas < 20000; bas += 1000) {
     const { data, error } = await supabase
       .from('deneme_results')

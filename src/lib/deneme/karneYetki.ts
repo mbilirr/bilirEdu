@@ -7,7 +7,8 @@
 // Kısıtlı kişide bütün dersleri birlikte gösteren karneler (Genel, Tek sayfa, Öncelikli konular, Veli karnesi;
 // sınıfta Sınıf karnesi ve Birleştirilmiş karne) kapanır; branşa göre süzülebilen karneler (Kazanım takibi,
 // Çalışma planı, Branş karnesi; sınıfta Branş gelişim karnesi) yalnız izinli branşlarla açılır.
-// Not: bu ekran / PDF / e-posta / SMS katmanıdır; veritabanı deneme sonucunu satır olarak (bütün derslerle) verir.
+// Not: bu ekran / PDF / e-posta / SMS katmanıdır. Aşama 764: aynı kural veritabanında da var (deneme_ders_izni,
+// deneme_sonuclari_suzulu): kısıtlı öğretmene başka branşların cevapları ve optik satırı hiç gelmez (denemeService).
 // ============================================================================
 import { ZUMRELER, normalizeSubject } from '../subjects';
 
