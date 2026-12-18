@@ -6,7 +6,7 @@ import { fmtNet } from '../../lib/deneme/lgs';
 import { LEVEL_INFO, levelOf } from '../../lib/deneme/analiz';
 import { dateTr, examShort } from '../../lib/deneme/karneModel';
 import type { KazRow, StudySuggestion } from '../../lib/deneme/kazanimKarne';
-import { BASARI_ESIK, bransKarneData, sinifOrtAnahtari, soruNumaralari, sonGorunumOrani, type BransIsiHucre, type BransKarneData } from '../../lib/deneme/ogrenciBransKarne';
+import { BASARI_ESIK, SINIF_ALTI_FARK, adimBasari, alanGruplari, bransKarneData, dersOgretmenOzeti, ozetAltYazi, ozetSatiri, sinifOrtAnahtari, soruNumaralari, type BransIsiHucre, type BransKarneData } from '../../lib/deneme/ogrenciBransKarne';
 import { DersAd, Fark, Gidis, IsiDaire, KBolum, KNot, KT, LV_CHIP, SeviyeCubuk, SeviyeLejant, Yuzde, dersRgb } from './KarneTasarim';
 
 // ============================================================================
@@ -72,6 +72,12 @@ export const OgrenciBransKarnesiView: React.FC<{
                   {o.degisim === null ? <span className="text-muted">tek deneme</span> : <Fark v={o.degisim} bicim={fmtNet} ok={false} />}
                   {o.degisim !== null && <span className="text-muted"> son denemeye göre</span>}
                 </p>
+                {/* Aşama 763: seçilen denemelere göre (Son 3 / Son 5 / Seçerek değişince değişir) */}
+                {o.denemeSayisi >= 2 && (
+                  <p className="text-xs text-muted" title="Seçilen denemelerde ortalama net ve ilk denemeden son denemeye değişim">
+                    {ozetAltYazi(o)}
+                  </p>
+                )}
               </div>
               <Gidis degerler={o.netler} renk={renkOf(o.subject.key)} min={0} max={o.subject.count} genislik={96} />
             </div>
@@ -93,17 +99,17 @@ export const OgrenciBransKarnesiView: React.FC<{
       {/* ---------------------------------------------------------------- Başardıkların + 3 adım */}
       <KBolum>
         <div>
-          <Eyebrow>Başardıkların · son 3 denemede %{BASARI_ESIK} ve üstü</Eyebrow>
+          <Eyebrow>Başardıkların · seçilen {d.exams.length} denemede %{BASARI_ESIK} ve üstü</Eyebrow>
           {d.basardiklar.length ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {d.basardiklar.map((b) => (
-                <span key={`${b.subject.key}|${b.row.key}`} className="ui-chip ui-chip-success" title={`${b.subject.name} · ${b.row.label}`}>
-                  {b.row.short} · %{b.rate}
+                <span key={`${b.subject.key}|${b.row.key}`} className="ui-chip ui-chip-success max-w-full" title={`${b.subject.name} · ${b.row.label}`}>
+                  <span className="truncate sm:max-w-[22rem]">{b.row.short}</span> · %{b.rate}
                 </span>
               ))}
             </div>
           ) : (
-            <p className="mt-1 text-xs text-muted">Henüz son 3 denemede %{BASARI_ESIK} ve üstüne çıkan kazanım yok.</p>
+            <p className="mt-1 text-xs text-muted">Seçilen denemelerde henüz %{BASARI_ESIK} ve üstüne çıkan kazanım yok.</p>
           )}
         </div>
         <div>
@@ -111,7 +117,6 @@ export const OgrenciBransKarnesiView: React.FC<{
           {d.adimlar.length ? (
             <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
               {d.adimlar.map((a, i) => {
-                const son = sonGorunumOrani(a.row, d.exams);
                 const sorular = soruNumaralari(a.row, d.exams, 3);
                 return (
                   <div key={a.row.key} className="rounded-xl border border-line bg-surface p-3">
@@ -122,7 +127,7 @@ export const OgrenciBransKarnesiView: React.FC<{
                       {a.row.short}
                     </p>
                     <p className="mt-1 text-xs text-muted">
-                      Son 3 denemede <Yuzde v={son?.rate ?? a.row.rate} />. {sorular && <>Sorular: {sorular}. </>}Bu hafta <b className="text-fg">{a.questions} soru</b>; %70'e ulaşınca sonraki adıma geç.
+                      Seçilen denemelerde <b className="text-fg">{adimBasari(a.row)}</b>. {sorular && <>Sorular: {sorular}. </>}Bu hafta <b className="text-fg">{a.questions} soru</b>; %70'e ulaşınca sonraki adıma geç.
                     </p>
                   </div>
                 );
@@ -156,7 +161,7 @@ export const OgrenciBransKarnesiView: React.FC<{
                 ) : g.oturumlar.length ? (
                   g.oturumlar.map((o, i) => (
                     <p key={i} className={cx('rounded-r-lg border-l-[3px] bg-surface-2 px-2 py-1 text-2xs leading-snug text-fg', adimKeys.has(o.row.key) ? 'border-warning' : 'border-success')} title={o.row.label}>
-                      {o.row.short}
+                      <span className="line-clamp-3">{o.row.short}</span>
                       <span className="block text-muted">
                         {o.soru} soru · {o.subject.short}
                       </span>
@@ -186,45 +191,65 @@ export const OgrenciBransKarnesiView: React.FC<{
             baslik={<DersAd ad={`${st.subject.name} · Kazanım Takibi`} renk={renkOf(st.subject.key)} />}
             aciklama={`Doğru oranı (girmediği oturum sayılmaz)${sinifVar ? ' · çizgi: sınıf ortalaması' : ''} · soru numaraları öğrencinin kitapçığına göre`}
           >
+            <p className="px-4 pb-2 text-xs text-fg-2">{ozetSatiri(dersOgretmenOzeti(rows, d.sinifOrt, st.subject.key), sinifVar)}</p>
             <table className={cx(KT.tablo, 'min-w-[36rem]')}>
               <thead className={KT.bas}>
                 <tr>
-                  <th className={KT.th}>Kazanım</th>
+                  <th className={cx(KT.th, 'min-w-[14rem] md:w-[38%]')}>Kazanım</th>
                   <th className={cx(KT.th, 'hidden md:table-cell')}>Sorular</th>
                   <th className={KT.thc}>Başarı</th>
+                  {sinifVar && <th className={cx(KT.thc, 'hidden sm:table-cell')}>Sınıf</th>}
                   <th className={cx(KT.th, 'w-1/4')} />
                   <th className={KT.thc}>Durum</th>
                 </tr>
               </thead>
-              <tbody className={KT.govde}>
-                {rows.map((r) => {
-                  const so = d.sinifOrt.get(sinifOrtAnahtari(st.subject.key, r.key));
-                  const lv = levelOf(r.rate);
-                  return (
-                    <tr key={r.key} className={KT.satir}>
-                      <td className={cx(KT.td, 'text-fg')} title={r.label}>
-                        {r.short}
-                        {r.fewData && (
-                          <span className="text-muted" title="3'ten az soru: sonuç kesin değil">
-                            {' '}
-                            (*)
-                          </span>
-                        )}
-                      </td>
-                      <td className={cx(KT.td, 'hidden whitespace-nowrap text-2xs text-muted md:table-cell')}>{soruNumaralari(r, d.exams) || '—'}</td>
-                      <td className={cx(KT.tdc, 'whitespace-nowrap')}>
-                        <Yuzde v={r.rate} /> <TrendSimge t={r.trend} />
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <SeviyeCubuk v={r.rate} kurum={so ?? null} isaretAdi="Sınıf ort." />
-                      </td>
-                      <td className={KT.tdc}>
-                        <span className={LV_CHIP[lv]}>{LEVEL_INFO[lv].label}</span>
+              {alanGruplari(rows).map((g) => (
+                <tbody key={g.alan || '-'} className={KT.govde}>
+                  {/* Aşama 763: öğrenme alanı başlığı (Türkçe Okuma / Yazma …) */}
+                  {g.alan && (
+                    <tr className="bg-surface-2/60">
+                      <td colSpan={sinifVar ? 6 : 5} className="px-3 py-1.5 text-xs font-semibold text-fg">
+                        {g.alan} <span className="font-normal text-muted">· {g.rows.length} kazanım · başarı %{g.rate}</span>
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
+                  )}
+                  {g.rows.map((r) => {
+                    const so = d.sinifOrt.get(sinifOrtAnahtari(st.subject.key, r.key));
+                    const lv = levelOf(r.rate);
+                    const alti = so !== undefined && r.rate <= so - SINIF_ALTI_FARK;
+                    return (
+                      <tr key={r.key} className={KT.satir}>
+                        <td className={cx(KT.td, 'text-fg')} title={r.label}>
+                          <span className="line-clamp-2">
+                            {r.short}
+                            {r.fewData && (
+                              <span className="text-muted" title="3'ten az soru: sonuç kesin değil">
+                                {' '}
+                                (*)
+                              </span>
+                            )}
+                          </span>
+                        </td>
+                        <td className={cx(KT.td, 'hidden max-w-[13rem] text-2xs leading-snug text-muted md:table-cell')}>{soruNumaralari(r, d.exams) || '—'}</td>
+                        <td className={cx(KT.tdc, 'whitespace-nowrap')}>
+                          <Yuzde v={r.rate} /> <TrendSimge t={r.trend} />
+                        </td>
+                        {sinifVar && (
+                          <td className={cx(KT.tdc, 'hidden whitespace-nowrap text-xs sm:table-cell', alti ? 'font-semibold text-warning-fg' : 'text-muted')} title={alti ? `Sınıf ortalamasının ${SINIF_ALTI_FARK}+ puan altında` : undefined}>
+                            {so === undefined ? '—' : `%${so}`}
+                          </td>
+                        )}
+                        <td className="px-3 py-1.5">
+                          <SeviyeCubuk v={r.rate} kurum={so ?? null} isaretAdi="Sınıf ort." />
+                        </td>
+                        <td className={KT.tdc}>
+                          <span className={LV_CHIP[lv]}>{LEVEL_INFO[lv].label}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ))}
             </table>
           </KBolum>
         );

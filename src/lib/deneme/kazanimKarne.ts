@@ -80,6 +80,8 @@ export interface KazRow {
   short: string; // kısa ad
   text?: string; // MEB kazanım metni
   title?: string; // konu başlığı
+  /** Aşama 763: konu başlığı birçok kazanımda ortaksa (Türkçe 'Okuma', 'Yazma' gibi öğrenme alanı) o başlık; short o zaman kazanım metnidir */
+  alan?: string;
   questions: number; // sorulan soru sayısı (toplam)
   d: number;
   y: number;
@@ -272,6 +274,7 @@ export function kazanimTracking(exams: DenemeExam[], results: DenemeResult[], su
         }
       }
     }
+    alanBasliklari(list, bank);
     list.sort((a, b) => codeCompare(a.code, b.code) || a.label.localeCompare(b.label, 'tr'));
     const counts: Record<KazStatus, number> = { kazanildi: 0, gelisiyor: 0, eksik: 0, sorulmadi: 0 };
     for (const r of list) counts[r.status]++;
@@ -288,6 +291,40 @@ export function kazanimTracking(exams: DenemeExam[], results: DenemeResult[], su
     });
   }
   return out;
+}
+
+/** Aşama 763: bir başlık bu kadar ve daha çok farklı kazanım kodunda geçiyorsa konu değil öğrenme alanıdır */
+export const ALAN_ESIK = 3;
+/** Alan adındaki kazanım satırının kısa adı: kod + kazanım metni (iki satıra sığacak kadar) */
+const ALAN_KISA_EN_COK = 110;
+
+/**
+ * Aşama 763: Türkçe gibi derslerde soru anahtarındaki "konu" öğrenme alanıdır (Okuma, Yazma …) ve her kazanımda aynıdır;
+ * "T.8.3.5 Okuma" öğretmene bir şey söylemez. Aynı başlık ALAN_ESIK ve daha çok kodda geçiyorsa satırın kısa adı kazanım
+ * metnine döner, başlık row.alan'a geçer (ekranda/PDF'te grup başlığı). Metin soruda yoksa kazanım bankasından (koda göre) alınır.
+ */
+export function alanBasliklari(rows: Array<Pick<KazRow, 'code' | 'title' | 'text' | 'short' | 'alan'>>, bank?: BankRow[] | null): void {
+  const kodlar = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const t = (r.title || '').trim();
+    if (!t || !r.code) continue;
+    const k = keyOf(t);
+    if (!kodlar.has(k)) kodlar.set(k, new Set());
+    kodlar.get(k)!.add(codeKey(r.code));
+  }
+  let bankMetin: Map<string, string> | null = null;
+  for (const r of rows) {
+    const t = (r.title || '').trim();
+    if (!t || !r.code || (kodlar.get(keyOf(t))?.size ?? 0) < ALAN_ESIK) continue;
+    let metin = (r.text || '').trim();
+    if (!metin && bank?.length) {
+      bankMetin ??= new Map(bank.filter((b) => b.code && b.text).map((b) => [codeKey(b.code!), b.text!.trim()] as const));
+      metin = bankMetin.get(codeKey(r.code)) || '';
+      if (metin) r.text = metin;
+    }
+    r.alan = t;
+    if (metin) r.short = shortKazanim(r.code, undefined, metin, ALAN_KISA_EN_COK);
+  }
 }
 
 /** Bütün dersler toplamı */

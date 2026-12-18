@@ -19,6 +19,7 @@ import { supabase } from '../../lib/supabase';
 import type { IdareAlan } from '../../lib/teacherRoles'; // Aşama 434
 import { subjectsForBranch, sameSubjectName } from '../../lib/subjects';
 import { setKurumBrand } from '../../lib/kurumBrand';
+import { karneDersleri } from '../../lib/deneme/karneYetki'; // Aşama 763
 import { sunucuSaatiAyarla } from '../../lib/trSaat';
 import { loadOgrBolumCache, syncOgrBolum } from '../../lib/ogrenciBolum';
 import { isPendingPlanTarget, isPlanTopicRecord } from '../../utils/targetDays';
@@ -1011,6 +1012,20 @@ export abstract class KurumYetkiKatmani extends VeriTemeli {
     if (this.isHeadAdmin() || this.isCurrentUserAdmin() || this.canManageDeneme()) return false;
     const wide = ['mudur', 'mudur_yardimcisi', 'rehberlik', 'olcme_degerlendirme'];
     return !(this.myKurum.roles || []).some((r) => wide.includes(r));
+  }
+  /**
+   * Aşama 763: karnelerde görülebilecek deneme dersleri (null = hepsi). İdare, Rehberlik, Ölçme Değerlendirme hepsini;
+   * Zümre Başkanı zümresini; Öğretmen yalnız kendi branşını görür (sınıf sınırı getClasses'ta). Kural: lib/deneme/karneYetki.ts
+   */
+  public karneDersleri(): string[] | null {
+    if (!this.isPlainDenemeViewer()) return null;
+    const b = (this.getCurrentTeacher()?.branch || '').toLocaleLowerCase('tr');
+    return karneDersleri({
+      genis: false,
+      zumreBaskani: this.hasRole('zumre_baskani'),
+      bransDersleri: subjectsForBranch(this.getCurrentTeacher()?.branch),
+      rehberBrans: b.includes('rehber') || b.includes('psikolojik'),
+    });
   }
   /** Öğrenci düzenleyebilir mi (yönetici, Rehberlik, Ölçme Değerlendirme) */
   public canEditStudents(): boolean {

@@ -8,7 +8,7 @@
 import type { DenemeExam, DenemeResult } from '../../services/denemeService';
 import { dersSonucu, markOf, ortalamaNeti, ortalamaPuani, oturumaGirdi, round2, type ExamQuestion, type ExamSubject, subjectsOfExams } from './lgs';
 import { topicLabels } from './analiz';
-import { NO_TOPIC, codeCompare, kazKey, shortKazanim } from './kazanimKarne';
+import { NO_TOPIC, alanBasliklari, codeCompare, kazKey, shortKazanim } from './kazanimKarne';
 
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const classKeyOf = (r: DenemeResult) => r.classId || '-';
@@ -260,6 +260,10 @@ export interface KazHeatRow {
   code?: string;
   label: string;
   short: string;
+  /** Aşama 763: kazanım metni, konu başlığı ve (başlık birçok kazanımda ortaksa) öğrenme alanı — Türkçe 'Okuma' yerine metin */
+  text?: string;
+  title?: string;
+  alan?: string;
   questions: number; // farklı soru (deneme × soru)
   examCount: number;
   cells: Record<string, HeatCell | undefined>;
@@ -321,6 +325,8 @@ export function kazanimClassHeat(examsAll: DenemeExam[], results: DenemeResult[]
             code,
             label: konu,
             short: shortKazanim(code, q.konu, q.kazanim || (q.konu ? undefined : konu)),
+            text: q.kazanim,
+            title: q.konu,
             questions: 0,
             examCount: 0,
             cells: {},
@@ -335,6 +341,8 @@ export function kazanimClassHeat(examsAll: DenemeExam[], results: DenemeResult[]
         } else {
           row.label = konu;
           row.short = shortKazanim(code, q.konu, q.kazanim || (q.konu ? undefined : konu));
+          row.text = q.kazanim || row.text;
+          row.title = q.konu || row.title;
         }
         row.questions++;
         row._ex.add(ex.id);
@@ -377,6 +385,7 @@ export function kazanimClassHeat(examsAll: DenemeExam[], results: DenemeResult[]
     }
     for (const c of Object.values(classTotals)) if (c) finishCell(c);
     finishCell(kurumTotal);
+    alanBasliklari(list); // Aşama 763
     list.sort((a, b) => (a.label === NO_TOPIC ? 1 : 0) - (b.label === NO_TOPIC ? 1 : 0) || codeCompare(a.code, b.code) || a.label.localeCompare(b.label, 'tr'));
     out.push({ subject: sub, rows: list, classTotals, kurumTotal });
   }

@@ -18,7 +18,7 @@ import { dateRange, dateTr } from './karneModel';
 import { dersRengi, kisaAd } from './tekSayfaKarne';
 import { kazanimTracking, kazKey, studySuggestions, topicHeat, type KazRow, type KazSubject, type StudySuggestion } from './kazanimKarne';
 
-/** Başardıkların: son (en çok) 3 görünümde doğru oranı bu ve üstü */
+/** Başardıkların: seçilen denemelerdeki doğru oranı bu ve üstü (Aşama 763: kapsamla değişir; eskiden son 3 görünüm) */
 export const BASARI_ESIK = 85;
 /** Başardıkların listesinde en çok kaç kazanım */
 export const BASARI_EN_COK = 8;
@@ -36,6 +36,12 @@ export interface BransDersOzet {
   son: number | null;
   /** son net − bir önceki (girilen) net */
   degisim: number | null;
+  /** Aşama 763: seçilen denemelerin (girdiği oturumlar) ortalama neti — kapsam değişince değişir */
+  ort: number | null;
+  /** Aşama 763: son net − kapsamdaki ilk net (girdiği oturumlar; en az 2 deneme) */
+  ilkSon: number | null;
+  /** dersin oturumuna girdiği deneme sayısı */
+  denemeSayisi: number;
 }
 
 export interface BasariSatiri {
@@ -213,7 +219,8 @@ export function bransKarneData(inp: { exams: DenemeExam[]; results: DenemeResult
   if (!exams.length) return null;
   const subs = inp.subs.filter((s) => exams.some((e) => e.subjects.some((x) => x.key === s.key)));
   if (!subs.length) return null;
-  const tracking = kazanimTracking(exams, inp.results, subs, inp.bank);
+  // Aşama 763: banka yalnız kazanım metni için; branş karnesinde sorulmamış kazanım satırı yok (ekran ve PDF aynı)
+  const tracking = kazanimTracking(exams, inp.results, subs, inp.bank).map((st) => ({ ...st, rows: st.rows.filter((r) => r.status !== 'sorulmadi') }));
 
   const ozet: BransDersOzet[] = subs.map((subject) => {
     const netler = exams.map((e) => {
@@ -222,14 +229,23 @@ export function bransKarneData(inp: { exams: DenemeExam[]; results: DenemeResult
       return typeof n === 'number' && Number.isFinite(n) ? round2(n) : null;
     });
     const dolu = netler.filter((n): n is number => n !== null);
-    return { subject, netler, son: dolu.length ? dolu[dolu.length - 1] : null, degisim: dolu.length >= 2 ? round2(dolu[dolu.length - 1] - dolu[dolu.length - 2]) : null };
+    const son = dolu.length ? dolu[dolu.length - 1] : null;
+    return {
+      subject,
+      netler,
+      son,
+      degisim: dolu.length >= 2 ? round2(dolu[dolu.length - 1] - dolu[dolu.length - 2]) : null,
+      ort: dolu.length ? round2(dolu.reduce((a, n) => a + n, 0) / dolu.length) : null,
+      ilkSon: dolu.length >= 2 ? round2(dolu[dolu.length - 1] - dolu[0]) : null,
+      denemeSayisi: dolu.length,
+    };
   });
 
   const basardiklar: BasariSatiri[] = [];
   for (const st of tracking)
     for (const row of st.rows) {
-      const s = sonGorunumOrani(row, exams);
-      if (s && s.total >= 2 && s.rate >= BASARI_ESIK) basardiklar.push({ row, subject: st.subject, rate: s.rate });
+      // Aşama 763: seçilen bütün denemelerdeki oran (Son 3 / Son 5 / Seçerek değişince liste de değişir)
+      if (row.total >= 2 && row.rate >= BASARI_ESIK) basardiklar.push({ row, subject: st.subject, rate: row.rate });
     }
   basardiklar.sort((a, b) => b.rate - a.rate || b.row.questions - a.row.questions);
   const kisa = basardiklar.slice(0, BASARI_EN_COK);
@@ -259,6 +275,50 @@ export function bransKarneData(inp: { exams: DenemeExam[]; results: DenemeResult
   };
 }
 
+// ----------------------------------------------------------------------------- Aşama 763: öğretmen görünümü
+export interface AlanGrubu {
+  /** öğrenme alanı (Türkçe 'Okuma', 'Yazma' …); null = alan yok (konu başlıkları zaten ayırt edici) */
+  alan: string | null;
+  rows: KazRow[];
+  /** gruptaki bütün soruların doğru oranı */
+  rate: number;
+}
+/** Kazanım satırlarını öğrenme alanına göre gruplar (sıra korunur; alan yoksa tek grup) */
+export function alanGruplari(rows: KazRow[]): AlanGrubu[] {
+  const out: AlanGrubu[] = [];
+  const byAlan = new Map<string, AlanGrubu>();
+  for (const r of rows) {
+    const k = r.alan || '';
+    let g = byAlan.get(k);
+    if (!g) {
+      g = { alan: r.alan || null, rows: [], rate: 0 };
+      byAlan.set(k, g);
+      out.push(g);
+    }
+    g.rows.push(r);
+  }
+  for (const g of out) {
+    const t = g.rows.reduce((a, r) => a + r.total, 0);
+    g.rate = t ? Math.round((g.rows.reduce((a, r) => a + r.d, 0) / t) * 100) : 0;
+  }
+  return out;
+}
+/** Öğretmen için ders özeti: seviye sayıları ve sınıf ortalamasının 10 puandan çok altında kalan kazanım sayısı */
+export function dersOgretmenOzeti(rows: KazRow[], sinifOrt: Map<string, number>, subjectKey: string): { seviye: Record<ReturnType<typeof levelOf>, number>; sinifAlti: number } {
+  const seviye = { iyi: 0, tekrar: 0, etut: 0, kritik: 0 } as Record<ReturnType<typeof levelOf>, number>;
+  let sinifAlti = 0;
+  for (const r of rows) {
+    seviye[levelOf(r.rate)]++;
+    const so = sinifOrt.get(sinifOrtAnahtari(subjectKey, r.key));
+    if (so !== undefined && r.rate <= so - SINIF_ALTI_FARK) sinifAlti++;
+  }
+  return { seviye, sinifAlti };
+}
+/** Sınıf ortalamasının bu kadar puan ve daha çok altı "sınıfın altında" sayılır */
+export const SINIF_ALTI_FARK = 10;
+export const ozetSatiri = (o: ReturnType<typeof dersOgretmenOzeti>, sinifVar: boolean) =>
+  `Başarılı ${o.seviye.iyi} · Tekrar ${o.seviye.tekrar} · Takviye ${o.seviye.etut} · Kritik ${o.seviye.kritik}${sinifVar ? ` · sınıf ortalamasının ${SINIF_ALTI_FARK}+ puan altında ${o.sinifAlti}` : ''}`;
+
 /** Kazanımın soruları: "D2: 4, 11 · D5: 6" (öğrencinin kendi kitapçık numaraları, 658) */
 export function soruNumaralari(row: KazRow, exams: DenemeExam[], son?: number): string {
   const hepsi = exams.map((e, i) => (row.per[e.id]?.questions.length ? `D${i + 1}: ${row.per[e.id].questions.join(', ')}` : null)).filter(Boolean);
@@ -269,7 +329,12 @@ export function soruNumaralari(row: KazRow, exams: DenemeExam[], son?: number): 
 // ============================================================================ PDF (ekranla aynı veri)
 export const BRANS_ISI_EN_COK = 8; // ısı haritasında en çok son 8 deneme (HEAT_MAX_EXAMS ile aynı)
 const levelTone = (rate: number): PdfTone => LEVEL_INFO[levelOf(rate)].tone;
-const fark = (v: number | null) => (v === null ? 'tek deneme' : `son denemeye göre ${v > 0 ? '+' : v < 0 ? '-' : ''}${fmtNet(Math.abs(v))}`);
+/** Aşama 763: "%40 (son %20)" — seçilen denemelerin tamamı ve son sorulduğu deneme */
+export const adimBasari = (r: KazRow) => (r.lastRate !== null && r.examCount >= 2 && r.lastRate !== r.rate ? `%${r.rate} (son %${r.lastRate})` : `%${r.rate}`);
+const isaretli = (v: number) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${fmtNet(Math.abs(v))}`;
+/** Aşama 763: kutu alt yazısı kapsamla değişir: ortalama, deneme sayısı, ilk → son */
+export const ozetAltYazi = (o: BransDersOzet) =>
+  o.denemeSayisi < 2 ? 'tek deneme' : `${o.denemeSayisi} denemede ort. ${fmtNet(o.ort ?? 0)} net · ilkten sona ${isaretli(o.ilkSon ?? 0)}`;
 
 /** Isı haritası PDF verisi (Aşama 141 'isiNokta' bloğu; girmediği deneme ayrı işaretlenir) */
 export function bransIsiNoktaData(d: BransKarneData): IsiNoktaData | null {
@@ -312,25 +377,26 @@ export function ogrenciBransKarneBlocks(d: BransKarneData, opts: { studentName: 
       items: d.ozet.map((o) => ({
         label: o.subject.name,
         value: o.son === null ? '-' : `${fmtNet(o.son)} net`,
-        sub: `${o.subject.count} soruda · ${fark(o.degisim)}`,
-        tone: o.degisim === null || Math.abs(o.degisim) < 0.005 ? 'muted' : o.degisim > 0 ? 'success' : 'warning',
+        sub: `${o.subject.count} soruda · ${ozetAltYazi(o)}`,
+        tone: o.ilkSon === null || Math.abs(o.ilkSon) < 0.005 ? 'muted' : o.ilkSon > 0 ? 'success' : 'warning',
       })),
     },
     { kind: 'callout', title: 'Değerlendirme', tone: 'success', lines: [d.mesaj.map((p) => p.t).join('')] },
-    { kind: 'heading', text: 'Başardıkların', sub: `Son 3 denemede %${BASARI_ESIK} ve üstü doğru`, minFollow: 10 },
+    { kind: 'heading', text: 'Başardıkların', sub: `Seçilen ${d.exams.length} denemede %${BASARI_ESIK} ve üstü doğru`, minFollow: 10 },
   ];
   if (d.basardiklar.length) {
     blocks.push({ kind: 'rates', items: d.basardiklar.map((b) => ({ label: b.row.short, sub: b.subject.name, rate: b.rate, tone: 'success' })) });
   } else {
-    blocks.push({ kind: 'text', tone: 'muted', text: `Henüz son 3 denemede %${BASARI_ESIK} ve üstüne çıkan kazanım yok. Aşağıdaki adımlarla başlanabilir.` });
+    blocks.push({ kind: 'text', tone: 'muted', text: `Seçilen denemelerde henüz %${BASARI_ESIK} ve üstüne çıkan kazanım yok. Aşağıdaki adımlarla başlanabilir.` });
   }
   blocks.push({ kind: 'heading', text: `Önce bunlara çalış: ${d.adimlar.length || ''} adım`.replace(': adım', ''), sub: 'Deneme başına en çok puan kaybettiren kazanımlar (soru ağırlığı × eksik)', minFollow: 14 });
   if (d.adimlar.length) {
     blocks.push({
       kind: 'table',
-      head: ['Adım', 'Ders', 'Kazanım', 'Son başarı', 'Sorular', 'Bu hafta', 'Ne yapmalı?'],
-      rows: d.adimlar.map((s, i) => [i + 1, s.subject.short, s.row.label, `%${s.row.lastRate ?? s.row.rate}`, soruNumaralari(s.row, d.exams, 3) || '-', `${s.questions} soru`, s.advice]),
-      cellTones: d.adimlar.map((s) => [null, null, null, levelTone(s.row.lastRate ?? s.row.rate), null, null, null]),
+      // Aşama 763: başarı seçilen denemelerin tamamından (kapsamla değişir), son deneme ayrıca yazılır
+      head: ['Adım', 'Ders', 'Kazanım', 'Başarı', 'Sorular', 'Bu hafta', 'Ne yapmalı?'],
+      rows: d.adimlar.map((s, i) => [i + 1, s.subject.short, s.row.label, adimBasari(s.row), soruNumaralari(s.row, d.exams, 3) || '-', `${s.questions} soru`, s.advice]),
+      cellTones: d.adimlar.map((s) => [null, null, null, levelTone(s.row.rate), null, null, null]),
       align: ['center', 'left', 'left', 'center', 'left', 'center', 'left'],
       widths: [10, 12, 'auto', 15, 26, 15, 44],
       fontSize: 7.2,
@@ -364,28 +430,37 @@ export function ogrenciBransKarneBlocks(d: BransKarneData, opts: { studentName: 
   for (const st of d.tracking) {
     const rows = st.rows.filter((r) => r.status !== 'sorulmadi');
     if (!rows.length) continue;
-    blocks.push({ kind: 'heading', text: st.subject.name, minFollow: 20 });
+    blocks.push({ kind: 'heading', text: st.subject.name, sub: ozetSatiri(dersOgretmenOzeti(rows, d.sinifOrt, st.subject.key), sinifVar), minFollow: 20 });
     const head = ['#', 'Kazanım', 'Sorular', 'Başarı', ...(sinifVar ? ['Sınıf ort.'] : []), 'Gidiş', 'Durum'];
-    blocks.push({
-      kind: 'table',
-      head,
-      rows: rows.map((r, i) => {
-        const so = d.sinifOrt.get(sinifOrtAnahtari(st.subject.key, r.key));
-        return [
-          i + 1,
-          r.label + (r.fewData ? ' (*)' : ''),
-          soruNumaralari(r, d.exams) || '-',
-          `%${r.rate}`,
-          ...(sinifVar ? [so === undefined ? '-' : `%${so}`] : []),
-          r.trend === 'up' ? 'Yükseliyor' : r.trend === 'down' ? 'Düşüyor' : r.trend === 'flat' ? 'Sabit' : '-',
-          LEVEL_INFO[levelOf(r.rate)].label,
-        ];
-      }),
-      cellTones: rows.map((r) => [null, null, null, levelTone(r.rate), ...(sinifVar ? [null] : []), r.trend === 'up' ? 'success' : r.trend === 'down' ? 'warning' : null, levelTone(r.rate)]),
-      align: ['center', 'left', 'left', 'center', ...(sinifVar ? (['center'] as const) : []), 'center', 'center'],
-      widths: [7, 'auto', 30, 14, ...(sinifVar ? [15] : []), 18, 16],
-      fontSize: 7,
-    });
+    const gruplar = alanGruplari(rows);
+    let no = 0;
+    // Aşama 763: öğrenme alanı varsa (Türkçe Okuma/Yazma …) her alan kendi başlığıyla; satırda kazanım metni
+    for (const g of gruplar) {
+      if (g.alan) blocks.push({ kind: 'text', text: `${g.alan} · ${g.rows.length} kazanım · başarı %${g.rate}` });
+      blocks.push({
+        kind: 'table',
+        head,
+        rows: g.rows.map((r) => {
+          const so = d.sinifOrt.get(sinifOrtAnahtari(st.subject.key, r.key));
+          return [
+            ++no,
+            (r.alan ? r.short : r.label) + (r.fewData ? ' (*)' : ''),
+            soruNumaralari(r, d.exams) || '-',
+            `%${r.rate}`,
+            ...(sinifVar ? [so === undefined ? '-' : `%${so}`] : []),
+            r.trend === 'up' ? 'Yükseliyor' : r.trend === 'down' ? 'Düşüyor' : r.trend === 'flat' ? 'Sabit' : '-',
+            LEVEL_INFO[levelOf(r.rate)].label,
+          ];
+        }),
+        cellTones: g.rows.map((r) => {
+          const so = d.sinifOrt.get(sinifOrtAnahtari(st.subject.key, r.key));
+          return [null, null, null, levelTone(r.rate), ...(sinifVar ? [so !== undefined && r.rate <= so - SINIF_ALTI_FARK ? ('warning' as const) : null] : []), r.trend === 'up' ? 'success' : r.trend === 'down' ? 'warning' : null, levelTone(r.rate)];
+        }),
+        align: ['center', 'left', 'left', 'center', ...(sinifVar ? (['center'] as const) : []), 'center', 'center'],
+        widths: [7, 'auto', 30, 14, ...(sinifVar ? [15] : []), 18, 16],
+        fontSize: 7,
+      });
+    }
   }
   blocks.push({ kind: 'text', tone: 'muted', text: '(*) 3\'ten az soru sorulan kazanımda sonuç kesin değildir. Başarılı %70+ · Tekrar %50-69 · Takviye %30-49 · Kritik %30 altı.' });
   const isi = bransIsiNoktaData(d);
