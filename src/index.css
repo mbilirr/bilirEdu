@@ -1626,3 +1626,14 @@ html[data-scrolling] .animate-beacon::after {
 }
 .icerige-gec:focus-visible { transform: none; outline-offset: 2px; }
 #ana-icerik:focus, .ak-main:focus { outline: none; }
+
+/* Aşama 767: GENİŞ EKRANDA PUNTO TABANI. Kök ölçü 14–15 px olduğu için xs 10,5–11,25 px, 2xs 9,6–10,3 px,
+   3xs 8,75–9,4 px kalıyordu. Bilgisayar ve yatay tablette (≥1024 px) en küçük yazı 11 px; yer bol olduğundan kayma
+   olmaz. Telefon ve dar tablet (<1024 px) bilinçli olarak DEĞİŞMEZ (Mustafa: küçük ekranda kayma olmasın). */
+@media (min-width: 1024px) {
+  :root {
+    --text-xs: max(11.5px, 0.75rem);
+    --text-2xs: max(11px, 0.6875rem);
+    --text-3xs: max(11px, 0.625rem);
+  }
+}
