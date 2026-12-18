@@ -195,7 +195,7 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
 
             <div className="flex items-center space-x-2">
               <span className="text-muted">Durum:</span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-bold bg-success/15 text-success-fg border border-success/30">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-bold bg-success-soft text-success-fg border border-success/30">
                 ✓ Başarıyla Teslim Edildi
               </span>
             </div>

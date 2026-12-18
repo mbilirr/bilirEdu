@@ -415,7 +415,7 @@ export function computeWeeklyAnalytics(
   } else if (weeklyDifference > 20 || weeklyGrowthRate >= 15) {
     trend = 'up';
     badgeText = `Yükselen Başarı (+%${weeklyGrowthRate})`;
-    badgeClass = 'bg-success/15 text-success-fg border-success/30';
+    badgeClass = 'bg-success-soft text-success-fg border-success/30';
     reportSummary = `Öğrenci bu hafta önceki haftaya göre ${Math.abs(weeklyDifference)} soru (+%${weeklyGrowthRate}) daha fazla çözdü. Soru çözme temposu yükseliyor.`;
   } else if (weeklyDifference < -20 || weeklyGrowthRate <= -15) {
     trend = 'down';
@@ -632,7 +632,7 @@ export function computeMonthlyAnalytics(
   } else if (monthlyDifference > 80 || monthlyGrowthRate >= 15) {
     trend = 'up';
     badgeText = `Aylık Artış (+%${monthlyGrowthRate})`;
-    badgeClass = 'bg-success/15 text-success-fg border-success/30';
+    badgeClass = 'bg-success-soft text-success-fg border-success/30';
     reportSummary = `Öğrenci bu ay önceki aya göre ${Math.abs(monthlyDifference)} soru (+%${monthlyGrowthRate}) daha fazla çözdü. Soru çözme temposu yükseliyor.`;
   } else if (monthlyDifference < -80 || monthlyGrowthRate <= -15) {
     trend = 'down';

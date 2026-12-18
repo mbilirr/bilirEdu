@@ -359,12 +359,12 @@ export const StudentNotificationCenterModal: React.FC<StudentNotificationCenterM
                       <div
                         className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
                           notif.type === 'praise'
-                            ? 'bg-warning/20 text-warning-fg border border-warning/40 ring-2 ring-warning/20'
+                            ? 'bg-warning-soft text-warning-fg border border-warning/40 ring-2 ring-warning/20'
                             : notif.type === 'new_homework'
                             ? 'bg-brand/15 text-brand-fg border border-brand/30'
                             : notif.type === 'new_etut'
                             ? 'bg-info/15 text-info-fg border border-info/30'
-                            : 'bg-warning/15 text-warning-fg border border-warning/30'
+                            : 'bg-warning-soft text-warning-fg border border-warning/30'
                         }`}
                       >
                         {notif.type === 'praise' ? (

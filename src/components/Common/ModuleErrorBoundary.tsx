@@ -36,7 +36,7 @@ export class ModuleErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="bg-surface border border-line rounded-2xl p-6 sm:p-8 text-center shadow-xl space-y-4 my-4 max-w-lg mx-auto animate-in fade-in duration-200">
-          <div className="w-12 h-12 rounded-2xl bg-warning/15 border border-warning/30 text-warning-fg flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-warning-soft border border-warning/30 text-warning-fg flex items-center justify-center mx-auto">
             <AlertTriangle className="w-6 h-6" />
           </div>
           <div className="space-y-1">

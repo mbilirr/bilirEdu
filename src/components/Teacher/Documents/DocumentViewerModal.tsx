@@ -79,7 +79,7 @@ const DocumentViewerModalContent: React.FC<DocumentViewerModalProps & { document
     },
     xlsx: {
       label: 'Excel Çalışma Kitabı (.xlsx)',
-      badgeColor: 'bg-success/20 text-success-fg border-success/30',
+      badgeColor: 'bg-success-soft text-success-fg border-success/30',
       icon: FileSpreadsheet,
       iconColor: 'text-success-fg',
     },

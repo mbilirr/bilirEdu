@@ -338,7 +338,7 @@ export const TeacherAnnouncements: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`text-2xs font-bold px-1.5 py-0.5 rounded ${
-                      g.kind === 'announcement' ? 'bg-warning/15 text-warning-fg' : 'bg-brand/15 text-brand-fg'
+                      g.kind === 'announcement' ? 'bg-warning-soft text-warning-fg' : 'bg-brand/15 text-brand-fg'
                     }`}
                   >
                     {g.kind === 'announcement' ? 'Duyuru' : 'Not'}

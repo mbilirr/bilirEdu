@@ -268,14 +268,14 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
         <div className="px-6 py-3 bg-canvas/70 border-b border-line flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center space-x-2 text-xs">
             <span className="text-muted">Katılım Durumu:</span>
-            <span className="px-2 py-0.5 rounded-lg bg-success/15 text-success-fg font-bold border border-success/20">
+            <span className="px-2 py-0.5 rounded-lg bg-success-soft text-success-fg font-bold border border-success/20">
               {presentCount} Geldi
             </span>
             <span className="px-2 py-0.5 rounded-lg bg-danger/15 text-danger-fg font-bold border border-danger/20">
               {absentCount} Gelmedi
             </span>
             {lateCount > 0 && (
-              <span className="px-2 py-0.5 rounded-lg bg-warning/15 text-warning-fg font-bold border border-warning/20">
+              <span className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-fg font-bold border border-warning/20">
                 {lateCount} Geç
               </span>
             )}
@@ -290,7 +290,7 @@ export const EtutAttendanceModal: React.FC<EtutAttendanceModalProps> = ({
             <button
               type="button"
               onClick={() => setAllStatus('present')}
-              className="ui-btn ui-btn-sm w-28 bg-success/20 hover:bg-success/30 text-success-fg border border-success/30"
+              className="ui-btn ui-btn-sm w-28 bg-success-soft hover:bg-success/30 text-success-fg border border-success/30"
               title="Bütün öğrencileri 'Geldi' yap"
             >
               ✓ Hepsi geldi

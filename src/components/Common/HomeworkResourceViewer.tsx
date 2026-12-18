@@ -522,7 +522,7 @@ export const HomeworkResourceViewer: React.FC<HomeworkResourceViewerProps> = ({
                     <button
                       type="button"
                       onClick={() => setActivePdfModal(res)}
-                      className="ui-btn ui-btn-sm bg-warning/20 hover:bg-warning/30 text-warning-fg border border-warning/30 min-w-24"
+                      className="ui-btn ui-btn-sm bg-warning-soft hover:bg-warning/30 text-warning-fg border border-warning/30 min-w-24"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>{res.type === 'image' ? 'Fotoğrafı Gör' : 'PDF İncele'}</span>

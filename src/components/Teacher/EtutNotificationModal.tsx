@@ -234,7 +234,7 @@ biliredu`.trim();
                     className="p-2.5 bg-canvas/60 border border-line rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:border-line transition-colors"
                   >
                     <div className="flex items-center space-x-2.5">
-                      <div className="w-8 h-8 rounded-full bg-success/20 border border-success/40 flex items-center justify-center text-success-fg font-bold text-xs shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-success-soft border border-success/40 flex items-center justify-center text-success-fg font-bold text-xs shrink-0">
                         {std.name.substring(0, 2).toLocaleUpperCase('tr-TR')}
                       </div>
                       <div>

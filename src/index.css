@@ -86,7 +86,7 @@
   --color-fg: #0f172a;
   --color-fg-2: #334155;
   --color-muted: #5b6679;
-  --color-subtle: #667184; /* Aşama 463: okunur en soluk yazı (zeminde 4,5:1; eski #94a0b4 2,6:1) */
+  --color-subtle: #5f6a7d; /* Aşama 463: okunur en soluk yazı (eski #94a0b4 2,6:1) · Aşama 769: #667184 iç kutuda (surface-2) 4,24:1 idi; şimdi zemin 5,0 · kart 5,46 · surface-2 4,69. surface-3 üstünde muted kullanılır */
 
   /* Aşama 638 (Mustafa: "mavi mor renk hiç istemiyorum, lacivert olabilir"): RENKLERİN TEK YERİ burası.
      Vurgu = lacivert mürekkep (ana düğme, seçili menü/sekme, bağlantı, odak); seçili zemin nötr gri-lacivert;
@@ -96,7 +96,7 @@
   --color-brand-soft: #e6eaf2;
   --color-brand-fg: #1f2a44;
 
-  --color-success: #0f8a5f;
+  --color-success: #0b7a53; /* Aşama 769: yeşil dolgu üstünde beyaz yazı 5,35:1 (eski #0f8a5f 4,36:1) */
   --color-success-soft: #dff5ec;
   --color-success-fg: #0f7a54;
   --color-warning: #b45309; /* Aşama 602: Odak uyarı rengi (eski #d97706 beyaz yazıyla 3,2:1; şimdi 5,0:1) */
@@ -208,6 +208,11 @@
 :root {
   --gorev-disi: var(--seri-9);
   --gorev-disi-fg: color-mix(in oklab, var(--seri-9) 82%, var(--color-fg));
+}
+:root[data-theme="light"] .soru-paleti {
+  /* Aşama 769: Soru Takibi yeşil dolgusu ("35 Soru" hapı) beyaz yazıyla 3,77:1 idi; dolguda bir ton koyu yeşil (5,48:1).
+     Grafik seri rengi --seri-3 DEĞİŞMEZ (Ders Payları paleti). */
+  --color-success: #047857;
 }
 .soru-paleti {
   /* Aşama 638: vurgu ve grafik ana rengi sitenin laciverti (mavi-mor yok); burada yalnız durum renkleri eşlenir */
@@ -1637,3 +1642,7 @@ html[data-scrolling] .animate-beacon::after {
     --text-3xs: max(11px, 0.625rem);
   }
 }
+
+/* Aşama 769: geçmiş satır (Akademik takvim). Saydamlık yazı kontrastını düşürüyordu (muted 3,3:1); renk doygunluğu
+   azaltılır, parlaklık (dolayısıyla kontrast) korunur. */
+.gecmis-satir { filter: saturate(0.5); }

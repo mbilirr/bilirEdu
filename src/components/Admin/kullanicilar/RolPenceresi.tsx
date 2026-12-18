@@ -46,7 +46,7 @@ export function RolPenceresi() {
                     : 'bg-canvas border-line text-fg-2 hover:border-line'
                 }`}
               >
-                <div className="w-8 h-8 rounded-xl bg-warning/20 text-warning-fg flex items-center justify-center shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-xl bg-warning-soft text-warning-fg flex items-center justify-center shrink-0 mt-0.5">
                   <Crown className="w-4 h-4" />
                 </div>
                 <div className="flex-1">

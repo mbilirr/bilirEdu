@@ -201,7 +201,7 @@ export function EtutYoklamaGorunumu() {
                     <button
                       type="button"
                       onClick={() => handleBulkEtutAttendance('present')}
-                      className="ui-btn ui-btn-sm bg-success/20 hover:bg-success/30 border border-success/30 text-success-fg min-w-24"
+                      className="ui-btn ui-btn-sm bg-success-soft hover:bg-success/30 border border-success/30 text-success-fg min-w-24"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Tümü geldi</span>

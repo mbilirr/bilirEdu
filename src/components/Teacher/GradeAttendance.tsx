@@ -355,7 +355,7 @@ export const GradeAttendance: React.FC<GradeAttendanceProps> = ({
             <div
               className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl border text-xs font-semibold ${
                 selectedClassId
-                  ? 'bg-success/30 text-success-fg border-success/30'
+                  ? 'bg-success-soft text-success-fg border-success/30'
                   : 'bg-canvas text-fg-2 border-line'
               }`}
             >
@@ -368,7 +368,7 @@ export const GradeAttendance: React.FC<GradeAttendanceProps> = ({
             <div
               className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl border text-xs font-semibold ${
                 selectedSubject
-                  ? 'bg-success/30 text-success-fg border-success/30'
+                  ? 'bg-success-soft text-success-fg border-success/30'
                   : 'bg-canvas text-fg-2 border-line'
               }`}
             >
@@ -736,7 +736,7 @@ export const GradeAttendance: React.FC<GradeAttendanceProps> = ({
                           </td>
                           <td className="px-4 py-3 text-right">
                             {hasEntered ? (
-                              <span className="px-2 py-0.5 rounded text-2xs font-bold bg-warning/20 text-warning-fg border border-warning/30">
+                              <span className="px-2 py-0.5 rounded text-2xs font-bold bg-warning-soft text-warning-fg border border-warning/30">
                                 Kaydedilmedi
                               </span>
                             ) : (
@@ -754,7 +754,7 @@ export const GradeAttendance: React.FC<GradeAttendanceProps> = ({
               <div className="p-4 bg-canvas/90 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center space-x-2 text-xs">
                   {batchEnteredCount > 0 ? (
-                    <span className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-warning/15 text-warning-fg border border-warning/30 font-semibold animate-pulse">
+                    <span className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-warning-soft text-warning-fg border border-warning/30 font-semibold animate-pulse">
                       <AlertTriangle className="w-3.5 h-3.5 text-warning-fg" />
                       <span>{batchEnteredCount} öğrenci için not girildi</span>
                     </span>

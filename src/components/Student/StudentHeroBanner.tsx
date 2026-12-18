@@ -79,9 +79,9 @@ interface Duyuru {
 
 const KIND_STYLE: Record<DuyuruKind, { icon: React.ComponentType<{ className?: string }>; box: string; label: string }> = {
   etut: { icon: Clock, box: 'bg-info/15 text-info-fg', label: 'Etüt' },
-  odev: { icon: BookOpen, box: 'bg-warning/15 text-warning-fg', label: 'Ödev' },
-  yeni_odev: { icon: BookOpen, box: 'bg-warning/15 text-warning-fg', label: 'Yeni ödev' },
-  hedef: { icon: Target, box: 'bg-success/15 text-success-fg', label: 'Soru hedefi' },
+  odev: { icon: BookOpen, box: 'bg-warning-soft text-warning-fg', label: 'Ödev' },
+  yeni_odev: { icon: BookOpen, box: 'bg-warning-soft text-warning-fg', label: 'Yeni ödev' },
+  hedef: { icon: Target, box: 'bg-success-soft text-success-fg', label: 'Soru hedefi' },
   not: { icon: Award, box: 'bg-brand/15 text-brand-fg', label: 'Not' },
   duyuru: { icon: Megaphone, box: 'bg-danger/15 text-danger-fg', label: 'Öğretmen duyurusu' },
   ogretmen_notu: { icon: StickyNote, box: 'bg-brand/15 text-brand-fg', label: 'Öğretmen notu' },
@@ -340,7 +340,7 @@ export const StudentHeroBanner: React.FC<StudentHeroBannerProps> = ({
         <div id="student-announcements" className="min-w-0 bg-canvas/70 border border-line rounded-2xl p-3 flex flex-col shadow-lg">
           <div className="flex items-center justify-between pb-2 border-b border-line mb-2">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-warning/15 border border-warning/30 flex items-center justify-center text-warning-fg">
+              <div className="w-7 h-7 rounded-lg bg-warning-soft border border-warning/30 flex items-center justify-center text-warning-fg">
                 <Megaphone className="w-3.5 h-3.5" />
               </div>
               <h3 className="text-sm font-bold text-fg flex items-center gap-2">

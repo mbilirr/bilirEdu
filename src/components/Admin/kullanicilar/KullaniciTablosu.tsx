@@ -174,7 +174,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                       {/* Role Badge */}
                       <td className="py-3.5 px-4">
                         {u.role === 'admin' ? (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-warning/15 text-warning-fg border border-warning/30">
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-warning-soft text-warning-fg border border-warning/30">
                             <Crown className="w-3.5 h-3.5 text-warning-fg" />
                             <span>Yönetici</span>
                           </span>
@@ -184,7 +184,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                             <span>Öğretmen</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-success/15 text-success-fg border border-success/30">
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-success-soft text-success-fg border border-success/30">
                             <School className="w-3.5 h-3.5 text-success-fg" />
                             <span>Öğrenci</span>
                           </span>
@@ -249,7 +249,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                             <span>Askıya Alındı</span>
                           </span>
                         ) : u.status === 'pending' ? (
-                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-xs font-bold bg-warning/20 text-warning-fg border border-warning/30">
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-xs font-bold bg-warning-soft text-warning-fg border border-warning/30">
                             <AlertTriangle className="w-3 h-3 text-warning-fg" />
                             <span>Onay Bekliyor</span>
                           </span>
@@ -258,7 +258,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                             <span>Reddedildi</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-lg text-xs font-bold bg-success/15 text-success-fg border border-success/30">
+                          <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-lg text-xs font-bold bg-success-soft text-success-fg border border-success/30">
                             <span className="w-1.5 h-1.5 rounded-full bg-success/40 animate-pulse" />
                             <span>Aktif</span>
                           </span>
@@ -367,7 +367,7 @@ function KullaniciTablosuIc({ ikiAdim, ikiAdimYonetir, onSifirla }: { ikiAdim: S
                             disabled={isProtectedAdmin}
                             className={`p-1.5 rounded-lg border transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
                               isSuspended
-                                ? 'bg-success/15 hover:bg-success/25 text-success-fg border-success/30'
+                                ? 'bg-success-soft hover:bg-success/25 text-success-fg border-success/30'
                                 : 'bg-surface-2 hover:bg-danger/20 text-fg-2 hover:text-danger-fg border-line'
                             }`}
                             title={isSuspended ? 'Hesabı Yeniden Aktifleştir' : 'Hesabı Geçici Olarak Dondur (Askıya Al)'}

@@ -397,7 +397,7 @@ export const AkademikTakvim: React.FC = () => {
             {tarihCoz(g.tarih).getDate()} {AY_ADLARI[tarihCoz(g.tarih).getMonth()]} · çakışma
           </li>
         )}
-        <li className={cx('flex items-center gap-3 py-1.5', gecti && !secim.has(g.key) && 'opacity-80')} /* Aşama 623: geçmiş etkinlik ayırt edilir ama okunur */>
+        <li className={cx('flex items-center gap-3 py-1.5', gecti && !secim.has(g.key) && 'gecmis-satir')} /* Aşama 623: geçmiş etkinlik ayırt edilir ama okunur · Aşama 769: saydamlık yerine soluk renk (opacity-80 yazıları 3,3:1'e düşürüyordu) */>
           {yonetir && gorunum === 'liste' && <SecKutusu durum={secim.has(g.key)} onClick={() => sec(g.key)} etiket={`${baslik(g.ad)} seç`} />}
           <button
             type="button"

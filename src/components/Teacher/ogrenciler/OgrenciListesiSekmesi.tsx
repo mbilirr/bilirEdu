@@ -28,7 +28,7 @@ export function OgrenciListesiSekmesi() {
           {/* Duplicate Students System Warning Banner */}
           {duplicateStudentGroups.totalDuplicates > 0 && (
             <div className="mx-4 sm:mx-5 mt-4 p-4 rounded-2xl bg-warning-soft border border-warning/30 text-warning-fg flex items-start gap-3 shadow-xs">
-              <div className="p-2.5 bg-warning/20 text-warning-fg rounded-xl shrink-0 mt-0.5">
+              <div className="p-2.5 bg-warning-soft text-warning-fg rounded-xl shrink-0 mt-0.5">
                 <AlertTriangle className="w-5 h-5 text-warning-fg" />
               </div>
               <div className="flex-1 min-w-0">
