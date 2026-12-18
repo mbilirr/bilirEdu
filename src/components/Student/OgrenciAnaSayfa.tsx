@@ -2,7 +2,7 @@ import React, { Suspense, startTransition, useCallback, useEffect, useMemo, useR
 import { IlkAdimlar } from '../Home/IlkAdimlar'; // Aşama 616
 import { gezildiMi } from '../../lib/gezilen'; // Aşama 616
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 370: yeni sürümde eksik parça → sayfa bir kez yenilenir
-import { ArrowRight, Award, BarChart3, Bell, BookOpen, Calendar, Check, Flame, Gamepad2, HelpCircle, Home, MessageSquare, Plus, Trophy } from 'lucide-react';
+import { ArrowRight, Award, BarChart3, Bell, BookOpen, Calendar, Check, Flame, Gamepad2, HelpCircle, Home, ListChecks, MessageSquare, Plus, Trophy } from 'lucide-react';
 import type { Etut, Homework, HomeworkSubmission, Student, StudentMessage, StudentNotification, StudentQuestionLog } from '../../types';
 import type { StudentTabType } from './StudentHeroBanner';
 import type { OgrBolum } from '../../lib/ogrenciBolum';
@@ -66,7 +66,7 @@ const HaftamOgrenciKarti = lazyNamed<React.ComponentProps<typeof import('./Hafta
 const KoclukHaftaKarti = lazyNamed<React.ComponentProps<typeof import('./KoclukHaftaKarti').KoclukHaftaKarti>>(() => import('./KoclukHaftaKarti'), 'KoclukHaftaKarti'); // Aşama 504
 const StudentTodayPlan = lazyNamed<React.ComponentProps<typeof import('./StudentTodayPlan').StudentTodayPlan>>(() => import('./StudentTodayPlan'), 'StudentTodayPlan');
 
-type Hub = 'odev' | 'etut' | 'oyun' | 'mesaj' | 'bild';
+type Hub = 'bugun' | 'odev' | 'etut' | 'oyun' | 'mesaj' | 'bild'; // Aşama 777: bugun = bütün bekleyenler tek listede
 
 interface Props {
   student: Student;
@@ -479,6 +479,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   };
 
   const yeni = {
+    bugun: [] as string[], // Aşama 777: "Bugün" sekmesi kendi başına görüldü işaretlemez (satırlar diğer sekmelerin)
     oyun: oyunlar.filter((o) => o.token && !o.deneme && !seen.has(`o:${o.id}`) && tazeMi(o.olusturma)).map((o) => `o:${o.id}`),
     odev: acikOdev.filter((x) => !seen.has(`h:${x.hw.id}`) && tazeMi(x.hw.assignedDate || x.hw.createdAt)).map((x) => `h:${x.hw.id}`),
     etut: gelecekEtut.filter((e) => !seen.has(`e:${e.id}`) && tazeMi(e.createdAt)).map((e) => `e:${e.id}`),
@@ -487,6 +488,7 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
   };
   const sekmeler = (
     [
+      { id: 'bugun', ad: 'Bugün', icon: ListChecks, on: true, n: 0 }, // Aşama 777: sayı aşağıda (bugunIsler)
       { id: 'odev', ad: 'Ödev', icon: BookOpen, on: can.odev, n: acikOdev.length },
       { id: 'etut', ad: 'Etüt', icon: Calendar, on: can.etut, n: gelecekEtut.length },
       { id: 'oyun', ad: 'Oyun', icon: Gamepad2, on: oyunVar, n: oynanabilir },
@@ -718,13 +720,41 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
     return d ? GUN[d.getDay()] : '';
   };
 
+  // Aşama 777: "Bugün" sekmesi — beklenen işler tek listede, en acili üstte; her satırda tek düğme.
+  // Satırlar öbür sekmelerin verisinden (yeni okuma yok): gecikmiş / bugün / yarın teslim ödev, bugün / yarın etüt,
+  // yeni öğretmen cevabı, oynanmamış yeni oyun, okunmamış bildirimler (tek satır).
+  type BugunIs = { k: string; sira: number; bar: string; ad: string; alt: string; cip: string; cipc: string; btn: string; koyu?: boolean; yaz?: boolean; on: () => void };
+  const bugunIsler: BugunIs[] = [];
+  if (can.odev)
+    for (const { hw, st } of acikOdev) {
+      const c = dueChip(hw, st);
+      if (c.c !== 'bad' && c.c !== 'warn') continue;
+      bugunIsler.push({ k: `h:${hw.id}`, sira: st === 'overdue' ? 0 : c.c === 'bad' ? 1 : 3, bar: c.c, ad: hw.title || 'Ödev', alt: ['Ödev', hw.subject].filter(Boolean).join(' · '), cip: c.t, cipc: c.c, btn: 'Teslim et', koyu: true, yaz: true, on: () => onTeslim(hw) });
+    }
+  if (can.etut)
+    for (const e of gelecekEtut) {
+      if (e.date !== bugun && e.date !== yarin) continue;
+      bugunIsler.push({ k: `e:${e.id}`, sira: e.date === bugun ? 2 : 4, bar: 'info', ad: [e.subject || 'Etüt', e.topic].filter(Boolean).join(' · '), alt: ['Etüt', e.time, e.location].filter(Boolean).join(' · '), cip: etutChip(e), cipc: 'info', btn: 'Gör', on: () => go('etuts') });
+    }
+  if (can.mesaj)
+    for (const m of cevaplar) {
+      if (!yeni.mesaj.includes(`m:${m.id}:${m.repliedAt || ''}`)) continue;
+      bugunIsler.push({ k: `m:${m.id}`, sira: 5, bar: 'hi', ad: `${kisaAd(m.repliedByName || m.toTeacherName || 'Öğretmenin')} cevap yazdı`, alt: ['Mesaj', m.subject].filter(Boolean).join(' · '), cip: 'Yeni', cipc: 'hi', btn: 'Oku', on: () => go('messages') });
+    }
+  for (const o of oyunlar)
+    if (o.token && !o.deneme && yeni.oyun.includes(`o:${o.id}`))
+      bugunIsler.push({ k: `o:${o.id}`, sira: 6, bar: 'hi', ad: o.ad, alt: ['Oyun', MOD_AD[o.mod]].filter(Boolean).join(' · '), cip: `${kalanYazi(o.bitis) || '1 dk'} kaldı`, cipc: 'info', btn: 'Oyna', yaz: true, on: () => setOyunAcik(o) });
+  if (yeni.bild.length)
+    bugunIsler.push({ k: 'bild', sira: 7, bar: '', ad: `${yeni.bild.length} yeni bildirim`, alt: 'Bildirim', cip: 'Yeni', cipc: 'hi', btn: 'Gör', on: onOpenNotifications });
+  bugunIsler.sort((a, b) => a.sira - b.sira);
+
   const hubKart = sekmeler.length > 0 && (
     <section className="kl-card" aria-label="Bana gelenler" id="ogr-bana-gelenler">
       <div className="kl-card-h">
         <div>
           <h3>Bana Gelenler</h3>
           {/* Aşama 404: alt yazı ne olduğunu anlatmaz, yeni gelenleri sayar */}
-          <p>{sayiOzeti(sekmeler.map((s) => [yeni[s.id as Hub].length, s.ad.toLocaleLowerCase('tr-TR')] as [number, string])).replace(/^(.+)$/, '$1 yeni') || 'Yeni gelen yok'}</p>
+          <p>{sayiOzeti(sekmeler.filter((s) => s.id !== 'bugun').map((s) => [yeni[s.id as Hub].length, s.ad.toLocaleLowerCase('tr-TR')] as [number, string])).replace(/^(.+)$/, '$1 yeni') || 'Yeni gelen yok'}</p>
         </div>
       </div>
       <div className="kl-hubtabs" role="tablist" aria-label="Bölüm" style={{ ['--n' as string]: sekmeler.length }}>
@@ -744,11 +774,44 @@ export const OgrenciAnaSayfa: React.FC<Props> = ({
             >
               <Icon />
               {s.ad}
-              <span className="n tnum">{s.n /* Aşama 719 (B11-05): her zaman toplam; yeni olduğunu sekmenin rengi söyler */}</span>
+              <span className="n tnum">{s.id === 'bugun' ? bugunIsler.length : s.n /* Aşama 719 (B11-05): her zaman toplam; yeni olduğunu sekmenin rengi söyler */}</span>
             </button>
           );
         })}
       </div>
+
+      {hub === 'bugun' && (
+        <div className="kl-hp" role="tabpanel" id="ogr-bugun">
+          <div className="kl-body">
+            {bugunIsler.length ? (
+              bugunIsler.slice(0, 6).map((x) => (
+                <div className="kl-hw" key={x.k}>
+                  <span className={'bar ' + x.bar} />
+                  <div>
+                    <b>
+                      <span>{x.ad}</span>
+                    </b>
+                    <small>{x.alt}</small>
+                    <small className={'when-tel ' + x.cipc}>{x.cip}</small>
+                  </div>
+                  <span className={'when kl-chip ' + x.cipc}>{x.cip}</span>
+                  <button type="button" className={'ak-btn sm' + (x.koyu ? ' dark' : '')} data-yazma={x.yaz || undefined} onClick={x.on}>
+                    {x.btn}
+                  </button>
+                </div>
+              ))
+            ) : (
+              <div className="kl-empty">
+                <i>✓</i> Bugün için bekleyen işin yok.
+              </div>
+            )}
+            {bugunIsler.length > 6 && <div className="kl-more">+{bugunIsler.length - 6} iş daha · kendi sekmesinde</div>}
+          </div>
+          <div className="kl-foot">
+            <span>Bitirdiğin iş listeden kendiliğinden düşer</span>
+          </div>
+        </div>
+      )}
 
       {hub === 'odev' && can.odev && (
         <div className="kl-hp" role="tabpanel">
