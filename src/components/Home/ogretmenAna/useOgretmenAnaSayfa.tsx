@@ -13,6 +13,7 @@ import { takvimdeGoster } from '../AktEtkinlikPencere';
 import { sayiOzeti, type HaftaGun, type HaftaOlay, type HaftaTur } from '../HaftaSeridi'; // Aşama 404
 import { dakika } from '../../../lib/dersKisa';
 import { etutEndTime, isEtutAttendanceMissing } from '../../../lib/etutTiming';
+import { bekleyenDersYaz, useYoklamaIstekNo, yoklamaIstegiAl } from '../../../lib/bekleyenYoklama';
 import { useSeenIds } from '../../../lib/useSeenIds';
 import { givenNamesOf } from '../../../lib/greeting';
 import { setQuickFocus } from '../../../lib/quickFocus';
@@ -113,6 +114,7 @@ export function useOgretmenAnaSayfa({
       const [h, b] = await Promise.all([haftaOku(pzt), bekleyenlerim().catch(() => [] as Bekleyen[])]);
       setHafta(h);
       setBekleyen(b);
+      bekleyenDersYaz(b); // Aşama 776: sol menüdeki Yoklama sayısı aynı listeyi kullanır (ikinci okuma yok)
       // bu hafta dersim kalmadıysa "sıradaki ders" için gelecek hafta da okunur
       if (h.ayar?.kayitli && !h.hucreler.some((x) => x.tarih > bugun)) setGelecek(await haftaOku(gunEkle(pzt, 7)).catch(() => null));
       else setGelecek(null);
@@ -445,6 +447,21 @@ export function useOgretmenAnaSayfa({
     }
     return l.sort((a, b) => Number(a.uyari) - Number(b.uyari) || b.yas - a.yas);
   }, [veliOzet, veliToplanti, can, bekleyen, bugun, bugunTatil, simdiSira, saatOf, benimEtut, simdi, yerelBugun, students.length, benimOdev, odevDurum, okunmamis, go]);
+
+  // Aşama 776: sol menüdeki "Yoklama" düğmesi → en eski bekleyen ders / etüt yoklamasının penceresi açılır.
+  // Liste henüz okunmadıysa istek bekler; okunduğu hâlde yoklama kalmadıysa istek kapanır, "Sizi bekleyenler"e gidilir.
+  const yoklamaIstekNo = useYoklamaIstekNo();
+  useEffect(() => {
+    if (!yoklamaIstekNo) return;
+    const y = isler.filter((x) => x.k.startsWith('d|') || x.k.startsWith('e|'));
+    if (!y.length) {
+      if ((can.ders && !hafta) || !yoklamaIstegiAl()) return;
+      document.getElementById('og-h-bek')?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (!yoklamaIstegiAl()) return;
+    y.reduce((a, b) => (b.yas > a.yas ? b : a)).on();
+  }, [yoklamaIstekNo, isler, can.ders, hafta]);
   const [tumIsler, setTumIsler] = useState(false);
   const isKarti = can.ders || can.etut || can.odev || can.mesaj || !!veliOzet?.ogretmen || veliToplanti.length > 0; // 409: veli araması · 412: toplantı
 

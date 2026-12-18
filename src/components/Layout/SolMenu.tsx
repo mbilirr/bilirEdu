@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ClipboardList } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { teacherNavFor, MENU_GRUPLARI, MENU_SIRASI, type MenuGrupId, type TeacherNavItem } from './navItems';
 import type { Tone } from '../ui/kit';
@@ -38,6 +38,20 @@ export interface AkMenuOge {
   alt?: () => AkAltGrup | null; // Aşama 448: iki ve daha çok alt sayfası varsa
   aciklama?: string; // Aşama 457: telefon "Diğer" levhasında alt yazı
   tone?: Tone; // Aşama 457: telefon "Diğer" levhasında simge rengi
+  uyari?: boolean; // Aşama 776: bekleyen iş düğmesi (turuncu simge kutusu)
+  rozetAd?: string; // Aşama 776: ekran okuyucuda rozetin anlamı (varsayılan "yeni")
+}
+
+/** Aşama 776: alınmamış yoklama varsa "Ders"in hemen altına "Yoklama" düğmesi (yalnız masaüstü sol menü ve ana sayfa
+ *  şeridi; tablet üst sırası ve telefon alt menüsü değişmez). Sayı 0 iken düğme yok. */
+export function yoklamaOgesiEkle(ogeler: AkMenuOge[], sayi: number, onClick: () => void): AkMenuOge[] {
+  if (sayi <= 0) return ogeler;
+  const oge: AkMenuOge = { id: 'yoklama', title: 'Yoklama al', kisa: 'Yoklama', icon: ClipboardList, badge: sayi, rozetAd: 'bekliyor', uyari: true, onClick };
+  let i = ogeler.findIndex((o) => o.id === 'g_ders' || o.id === 'grades' || o.id === 'haftam');
+  if (i < 0) i = ogeler.findIndex((o) => o.id === 'home');
+  const out = ogeler.slice();
+  out.splice(i + 1, 0, oge);
+  return out;
 }
 
 /** Aşama 448: öğretmen sekmesinin alt sayfa grubu (menü, tablet üst sırası ve telefon alt menüsü ortak) */
@@ -188,8 +202,9 @@ export const SolMenuDugmeleri: React.FC<{ ogeler: AkMenuOge[]; idOnEk?: string }
             <button
               type="button"
               id={`${idOnEk}-${m.id}`}
-              aria-label={badge ? `${m.title} (${badge} yeni)` : m.title}
+              aria-label={badge ? `${m.title} (${badge} ${m.rozetAd || 'yeni'})` : m.title}
               aria-current={m.current ? 'page' : undefined}
+              data-uyari={m.uyari || undefined}
               aria-haspopup={altVar ? 'true' : undefined}
               aria-expanded={altVar ? acik === m.id : undefined}
               title={m.kisa && m.kisa !== m.title ? m.title : undefined}
@@ -481,7 +496,8 @@ const SolMenuGenis: React.FC<{ ogeler: AkMenuOge[]; ilkGrup: string; idOnEk: str
                   aria-current={m.current && !g ? 'page' : undefined}
                   aria-expanded={g ? acikMi : undefined}
                   aria-controls={g ? `smg-alt-${idOnEk}-${m.id}` : undefined}
-                  aria-label={badge ? `${m.title} (${badge} yeni)` : m.title}
+                  aria-label={badge ? `${m.title} (${badge} ${m.rozetAd || 'yeni'})` : m.title}
+                  data-uyari={m.uyari || undefined}
                   onClick={() => satirTikla(m)}
                 >
                   <span className="smg-sol">

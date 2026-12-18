@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Check, Minus } from 'lucide-react';
 import { dataService } from '../../services/dataService';
-import { ogretmenMenuOgeleri, SolMenuDugmeleri, type AkMenuOge } from '../Layout/SolMenu'; // Aşama 260: ortak sol menü
+import { ogretmenMenuOgeleri, SolMenuDugmeleri, yoklamaOgesiEkle, type AkMenuOge } from '../Layout/SolMenu';
+import { useBekleyenYoklamaSayisi, yoklamaIste } from '../../lib/bekleyenYoklama'; // Aşama 776 // Aşama 260: ortak sol menü
 import type { Teacher, TeacherTabType } from '../../types';
 import { baslikYaz } from '../../lib/baslik'; // Aşama 331
 import { useEverTrue } from '../../lib/lazyLoad'; // Aşama 689
@@ -115,7 +116,9 @@ export const AnaSayfaKabuk: React.FC<Props> = ({ currentTeacher, menu, unreadMes
   }, []);
 
   // Aşama 260: menü öğeleri bütün sayfalardaki sol menüyle aynı kaynaktan
-  const ogeler = menu || ogretmenMenuOgeleri(currentTeacher, 'home', onNavigate, unreadMessages);
+  // Aşama 776: alınmamış yoklama varsa "Ders"in altında Yoklama (yalnız öğretmen ana sayfasında sayı > 0 olur)
+  const yoklamaSayisi = useBekleyenYoklamaSayisi();
+  const ogeler = menu || yoklamaOgesiEkle(ogretmenMenuOgeleri(currentTeacher, 'home', onNavigate, unreadMessages), yoklamaSayisi, yoklamaIste);
 
   return (
     <div className={(tema === 'odak' ? 'ak ak-odak' : 'ak') + (sinif ? ' ' + sinif : '')} ref={rootRef} id="ana-sayfa-kabuk">

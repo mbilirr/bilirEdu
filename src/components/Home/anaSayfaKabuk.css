@@ -70,6 +70,7 @@
 .ak-rail [aria-current="page"] { color: #fff; }
 .ak-rail [aria-current="page"]:not([aria-haspopup]) { cursor: default; } /* Aşama 570: alt sayfası olan seçili düğme tıklanır */
 .ak-rail [aria-current="page"] .ikon { background: rgb(255 255 255 / .08); box-shadow: inset calc(0.1875 * var(--ak-rem)) 0 0 var(--copper); }
+.ak-rail [data-uyari] .ikon, .ak-rail [data-uyari]:hover .ikon { background: var(--warning-soft, var(--color-warning-soft)); color: var(--warning-fg, var(--color-warning-fg)); } /* Aşama 776: bekleyen yoklama */
 .ak-rail .badge { position: absolute; top: calc(0.25 * var(--ak-rem)); right: calc(0.25 * var(--ak-rem)); min-width: calc(1 * var(--ak-rem)); height: calc(1 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)); border-radius: calc(62.4375 * var(--ak-rem)); background: var(--red); color: var(--on-fill, #fff); font-size: max(var(--ak-fs-min), calc(0.625 * var(--ak-rem))); font-weight: 700; line-height: calc(1 * var(--ak-rem)); text-align: center; } /* Aşama 602: gece dolgu üstü koyu yazı */
 .ak .ak-rail :focus-visible { outline: none; }
 .ak .ak-rail :focus-visible .ikon { outline: calc(0.125 * var(--ak-rem)) solid var(--copper); outline-offset: calc(0.125 * var(--ak-rem)); }

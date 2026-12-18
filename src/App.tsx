@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, startTransition } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, startTransition } from 'react';
 import { GraduationCap, ArrowLeft, Eye, ShieldCheck } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { AramaPaleti } from './components/Layout/aramaPaleti'; // Aşama 597: pencere tembel
@@ -11,7 +11,8 @@ import { findTeacherNav } from './components/Layout/navItems';
 import { AuthPortal } from './components/Auth/AuthPortal';
 import { acikKalBitti, acikKalDinle, acikKalGeciste, acikKalSekmesi } from './lib/acikKal';
 import { PortalSecimi } from './components/Auth/PortalSecimi'; // Aşama 243
-import { SolMenu, ogretmenMenuOgeleri } from './components/Layout/SolMenu'; // Aşama 260
+import { SolMenu, ogretmenMenuOgeleri, yoklamaOgesiEkle } from './components/Layout/SolMenu'; // Aşama 260
+import { eksikEtutSay, useBekleyenYoklamaKaynagi, useBekleyenYoklamaSayisi, yoklamaIste } from './lib/bekleyenYoklama'; // Aşama 776
 import { PasswordRecoveryModal } from './components/Auth/PasswordRecoveryModal';
 import { UnattendedEtutBanner } from './components/Admin/UnattendedEtutBanner';
 import { ModuleErrorBoundary } from './components/Common/ModuleErrorBoundary';
@@ -568,6 +569,14 @@ export default function App() {
   const belgeSayisi = useVeriSecici(['belge'], () => dataService.getTeacherDocuments().length);
   // Aşama 244: yeni tasarımlı (kabuklu) ana sayfa: menü solda, üst menünün bölüm satırı gizli
   const kabukluAnaSayfa = authSession?.role === 'teacher' && role === 'teacher' && teacherTab === 'home' ? anaSayfaTuru() : null;
+  // Aşama 776: öğretmen ana sayfası olan oturumda alınmamış yoklama sayısı (sol menüde "Yoklama" düğmesi; 0 iken yok)
+  const yoklamaAcik = authSession?.role === 'teacher' && role === 'teacher' && anaSayfaTuru() === 'ogretmen';
+  const yoklamaEtut = useMemo(
+    () => (yoklamaAcik && dataService.canUseTab('etuts') ? eksikEtutSay(etuts, (e) => dataService.isMyEtut(e)) : 0),
+    [yoklamaAcik, etuts, teacherTab]
+  );
+  useBekleyenYoklamaKaynagi(yoklamaAcik, yoklamaAcik && dataService.canUseTab('grades'), yoklamaEtut, teacherTab);
+  const yoklamaSayisi = useBekleyenYoklamaSayisi();
   // Aşama 349b: açık sayfa (sayfaKonulari.ts'teki adla). Sayfa değişince, beklerken çizilmemiş değişiklik varsa
   // listeler ilk çizimden ÖNCE yenilenir (React'in "önceki çizimden bilgi" kalıbı: yeni sayfa bayat veriyle hiç çizilmez).
   const sayfaAnahtari = !authSession ? 'giris' : role === 'student' ? 'ogrenci' : kabukluAnaSayfa ? `ana:${kabukluAnaSayfa}` : `sekme:${teacherTab}`;
@@ -905,7 +914,12 @@ export default function App() {
       {/* Aşama 260: ana sayfa dışındaki her öğretmen / idare / yönetici sayfasında solda simge menü (ana sayfa kabuğu kendi
           menüsünü aynı öğelerle çizer; öğrenci portalı kendi menüsünü kurar) */}
       {showTeacherChrome && teacherTab !== 'home' && (
-        <SolMenu ogeler={ogretmenMenuOgeleri(currentTeacher, teacherTab, selectTeacherTab, unreadMessagesCount)} />
+        <SolMenu
+          ogeler={yoklamaOgesiEkle(ogretmenMenuOgeleri(currentTeacher, teacherTab, selectTeacherTab, unreadMessagesCount), yoklamaAcik ? yoklamaSayisi : 0, () => {
+            yoklamaIste();
+            selectTeacherTab('home');
+          })}
+        />
       )}
 
       {/* Aşama 260: içerik ve alt bilgi sol menünün sağından başlar (menü yoksa boşluk yok) */}

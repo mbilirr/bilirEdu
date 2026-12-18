@@ -82,6 +82,7 @@
   /* Aşama 570: alt sayfası olan seçili düğme tıklanır (alt menüyü açar); ok imleci yalnız tıklanmayan seçili düğmede */
   .sol-menu [aria-current="page"]:not([aria-haspopup]) { cursor: default; }
   .sol-menu [aria-current="page"] .ikon { background: var(--color-brand-soft); color: var(--color-brand-fg); }
+  .sol-menu [data-uyari] .ikon, .sol-menu [data-uyari]:hover .ikon { background: var(--color-warning-soft); color: var(--color-warning-fg); } /* Aşama 776: bekleyen yoklama */
   .sol-menu button:focus-visible { outline: none; }
   .sol-menu button:focus-visible .ikon { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 
@@ -285,3 +286,6 @@ html[data-theme="dark"] .smg { --smg-perde: rgb(0 0 0 / .35); }
 .smg .smg-alt .smg-tek button { font-weight: 600; color: var(--smg-fg); }
 .smg .smg-alt .smg-tek button::before,
 .smg .smg-alt li:first-child.smg-tek button::before { display: none; }
+
+/* Aşama 776: genişleyen menüde de bekleyen iş düğmesi turuncu */
+.smg [data-uyari] .ikon { background: var(--color-warning-soft); color: var(--color-warning-fg); }
