@@ -9,15 +9,10 @@
   --r-xl: calc(1.75 * var(--ak-rem));
 }
 :root[data-theme="dark"] .ak.ak-ogrt { --info: #22d3ee; --ink: #1c2a4a; --ink-2: #273a62; } /* Aşama 638: gece lacivert kahraman kartı (eski doygun indigo) */
-.ak-ogrt .tnum { font-variant-numeric: tabular-nums; }
 
 /* düğmeler: birincil (lacivert, Aşama 602) ve koyu kart üstünde beyaz */
-.ak-ogrt .ak-btn.primary { background: var(--fg); border-color: var(--fg); color: var(--canvas); box-shadow: 0 calc(0.375 * var(--ak-rem)) calc(1 * var(--ak-rem)) calc(-0.5 * var(--ak-rem)) rgb(15 23 42 / .35); } /* Aşama 602: ana düğme sitenin her yerinde lacivert (Kural 10.4); indigo yalnız seçili/vurgu */
 .ak-ogrt .ak-btn.on-ink { background: #fff; border-color: #fff; color: #16213a; }
-:root[data-theme="dark"] .ak-ogrt .ak-btn.primary { box-shadow: none; } /* Aşama 602 */
-.ak-ogrt .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); }
 @media (hover: hover) and (pointer: fine) {
-  .ak-ogrt .ak-btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 86%, var(--brand)); border-color: var(--fg); } /* Aşama 602 */
   .ak-ogrt .ak-btn.on-ink:not(:disabled):hover { border-color: #fff; background: #e6eaf2; }
 }
 .og-acts { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); flex-wrap: wrap; }

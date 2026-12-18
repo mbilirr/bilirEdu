@@ -60,6 +60,16 @@
   .ak-odak .ak-btn:not(:disabled):hover { transform: translateY(-1px); border-color: var(--subtle); }
   .ak-odak .ak-btn.dark:not(:disabled):hover { filter: none; background: color-mix(in srgb, var(--fg) 86%, var(--brand)); border-color: var(--fg); }
 }
+/* Aşama 775: ODAK SAYFALARININ ORTAK DÜĞME PARÇALARI. Önceden öğretmen, rehberlik ve kalan (etüt, ölçme,
+   öğrenci) sayfalarında birebir aynı satırlar tekrar ediyordu; tek yerde toplandı (görünüm aynı).
+   Yeni bir odak sayfası birincil düğme isterse yalnız aşağıdaki :is() listesine kendi sınıfını ekler.
+   .ak .tnum anaSayfaKabuk.css içinde; sayfa dosyalarında tekrar yazılmaz. */
+:is(.ak-ogrt, .ak-rhb) .ak-btn.primary { background: var(--fg); border-color: var(--fg); color: var(--canvas); box-shadow: 0 calc(0.375 * var(--ak-rem)) calc(1 * var(--ak-rem)) calc(-0.5 * var(--ak-rem)) rgb(15 23 42 / .35); } /* Aşama 602: ana düğme sitenin her yerinde lacivert (Kural 10.4); indigo yalnız seçili/vurgu */
+:root[data-theme="dark"] :is(.ak-ogrt, .ak-rhb) .ak-btn.primary { box-shadow: none; }
+:is(.ak-kl, .ak-ogrt, .ak-rhb) .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); }
+@media (hover: hover) and (pointer: fine) {
+  :is(.ak-ogrt, .ak-rhb) .ak-btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 86%, var(--brand)); border-color: var(--fg); }
+}
 .ak-odak .ak-sheet .x, .ak-odak .ak-x2 { border-radius: 50%; }
 .ak-odak .ak-sel, .ak-odak .ak-inp { background-color: var(--surface); }
 

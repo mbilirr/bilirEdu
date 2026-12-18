@@ -12,9 +12,8 @@
 :root[data-theme="dark"] .ak-kl { --kl-ink: #1c2a4a; --kl-ink-2: #273a62; } /* Aşama 638: gece kahraman kartı zeminden ayrışan lacivert (eski doygun indigo) */
 :root[data-theme="dark"] .kl-ink { background: radial-gradient(120% 140% at 0% 0%, var(--kl-ink-2) 0%, var(--kl-ink) 55%); box-shadow: inset 0 0 0 1px rgb(34 211 238 / .22), var(--shadow-pop); } /* Aşama 602 */
 :root[data-theme="dark"] .kl-ink::after { background: radial-gradient(closest-side, rgb(34 211 238 / .4), transparent); } /* Aşama 602 */
-.ak-kl .tnum { font-variant-numeric: tabular-nums; }
 .ak-kl .kl-acts { display: flex; gap: calc(0.5 * var(--ak-rem)); align-items: center; flex-wrap: wrap; }
-.ak-kl .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); flex-shrink: 0; }
+.ak-kl .ak-btn svg { flex-shrink: 0; } /* Aşama 775: ölçü odakKabuk.css ortak düğme bölümünde */
 .ak-kl .ak-btn.sm { height: calc(1.75 * var(--ak-rem)); width: calc(5.5 * var(--ak-rem)); font-size: max(var(--ak-fs-min), calc(0.71875 * var(--ak-rem))); }
 .ak-kl .ak-btn.auto { width: auto; min-width: calc(6 * var(--ak-rem)); padding: 0 calc(0.875 * var(--ak-rem)); }
 

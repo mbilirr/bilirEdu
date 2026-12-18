@@ -6,16 +6,9 @@
    ============================================================================ */
 .ak.ak-rhb { --heat: #1e2a4a; --heat-on: #fff; --r-xl: calc(1.5 * var(--ak-rem)); }
 :root[data-theme="dark"] .ak.ak-rhb { --heat: #c7d0e6; --heat-on: #0b0f18; }
-.ak-rhb .tnum { font-variant-numeric: tabular-nums; }
 
 /* düğmeler */
 .ak-rhb .ak-btn { text-decoration: none; }
-.ak-rhb .ak-btn.primary { background: var(--fg); border-color: var(--fg); color: var(--canvas); box-shadow: 0 calc(0.375 * var(--ak-rem)) calc(1 * var(--ak-rem)) calc(-0.5 * var(--ak-rem)) rgb(15 23 42 / .35); } /* Aşama 602: ana düğme sitenin her yerinde lacivert (Kural 10.4); indigo yalnız seçili/vurgu */
-:root[data-theme="dark"] .ak-rhb .ak-btn.primary { box-shadow: none; } /* Aşama 602 */
-.ak-rhb .ak-btn svg { width: calc(0.875 * var(--ak-rem)); height: calc(0.875 * var(--ak-rem)); }
-@media (hover: hover) and (pointer: fine) {
-  .ak-rhb .ak-btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 86%, var(--brand)); border-color: var(--fg); } /* Aşama 602 */
-}
 .rh-hacts { display: flex; align-items: center; gap: calc(0.5 * var(--ak-rem)); flex-wrap: wrap; }
 
 /* bölüm başlığı */
