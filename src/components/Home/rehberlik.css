@@ -46,7 +46,7 @@
 .rh-heat .ch { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(0.125 * var(--ak-rem)); padding: 0 calc(0.25 * var(--ak-rem)) calc(0.75 * var(--ak-rem)); border-bottom: 1px solid var(--line); position: relative; min-width: 0; }
 .rh-heat .ch b { font: 400 calc(2.125 * var(--ak-rem))/1 var(--serif); color: var(--fg); }
 .rh-heat .ch span { font-size: calc(0.6875 * var(--ak-rem)); font-weight: 600; color: var(--muted); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
-.rh-heat .ch::after { content: ""; position: absolute; left: calc(0.25 * var(--ak-rem)); bottom: -1px; width: calc(1.125 * var(--ak-rem)); height: calc(0.125 * var(--ak-rem)); border-radius: 1px; background: var(--sig); transition: width .35s var(--out); }
+.rh-heat .ch::after { content: ""; position: absolute; left: calc(0.25 * var(--ak-rem)); bottom: -1px; width: calc(1.125 * var(--ak-rem)); height: calc(0.125 * var(--ak-rem)); border-radius: 1px; background: var(--sig); } /* Aşama 766: width geçişi kaldırıldı */
 .rh-heat .ch.on::after { width: calc(100% - calc(0.5 * var(--ak-rem))); }
 .rh-heat .ch.on span { color: var(--fg); }
 .rh-heat .ch.tot b { font-size: calc(1.25 * var(--ak-rem)); color: var(--muted); }
@@ -65,7 +65,7 @@
 @media (hover: hover) and (pointer: fine) { .rh-heat .hc:not(.z):hover { transform: translateY(-0.125rem); box-shadow: 0 0.5rem 1.125rem -0.625rem rgb(15 23 42 / .45); z-index: 2; } }
 .rh-heat .rt { display: grid; grid-template-columns: minmax(0, 1fr) calc(1.75 * var(--ak-rem)); align-items: center; gap: calc(0.625 * var(--ak-rem)); padding-left: calc(0.5 * var(--ak-rem)); }
 .rh-heat .rt i { height: calc(0.375 * var(--ak-rem)); border-radius: calc(0.1875 * var(--ak-rem)); background: var(--surface-2); overflow: hidden; position: relative; }
-.rh-heat .rt i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: calc(0.1875 * var(--ak-rem)); background: var(--heat); opacity: .85; transform-origin: left; animation: rh-fill 1s var(--out) both; transition: width .5s var(--out); }
+.rh-heat .rt i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: calc(0.1875 * var(--ak-rem)); background: var(--heat); opacity: .85; transform-origin: left; animation: rh-fill 1s var(--out) both; }
 .rh-heat .rt b { font-size: calc(0.75 * var(--ak-rem)); font-weight: 600; color: var(--fg-2); text-align: right; }
 .rh-heat-note { display: flex; gap: calc(0.75 * var(--ak-rem)); flex-wrap: wrap; align-items: center; margin-top: calc(1.25 * var(--ak-rem)); padding-top: calc(1 * var(--ak-rem)); border-top: 1px solid var(--line); font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); }
 .rh-heat-note .scale { display: inline-flex; gap: calc(0.1875 * var(--ak-rem)); }
@@ -144,7 +144,7 @@
 .rh-mini .k { font-size: calc(0.6875 * var(--ak-rem)); color: var(--muted); }
 .rh-spark { width: 100%; height: calc(2.25 * var(--ak-rem)); display: block; margin-top: calc(0.375 * var(--ak-rem)); }
 .rh-meter { height: calc(0.5 * var(--ak-rem)); border-radius: calc(0.25 * var(--ak-rem)); background: var(--surface-3); overflow: hidden; margin: calc(0.375 * var(--ak-rem)) 0 calc(0.25 * var(--ak-rem)); }
-.rh-meter i { display: block; height: 100%; border-radius: calc(0.25 * var(--ak-rem)); background: var(--success); transform-origin: left; animation: rh-fill 1.1s var(--out) both; transition: width .6s var(--out); }
+.rh-meter i { display: block; height: 100%; border-radius: calc(0.25 * var(--ak-rem)); background: var(--success); transform-origin: left; animation: rh-fill 1.1s var(--out) both; }
 .rh-meter i.bad { background: var(--danger); }
 .rh-veli { display: flex; align-items: center; gap: calc(0.75 * var(--ak-rem)); padding: calc(0.75 * var(--ak-rem)); border-radius: var(--r-md); border: 1px solid var(--line); }
 .rh-veli .rh-av { width: calc(2.25 * var(--ak-rem)); height: calc(2.25 * var(--ak-rem)); font-size: calc(0.9375 * var(--ak-rem)); }

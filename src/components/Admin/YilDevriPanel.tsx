@@ -215,7 +215,7 @@ export const YilDevriPanel: React.FC = () => {
             </h2>
             <p className="text-xs text-muted mt-1">Sınıflar bir üst sınıfa taşınır, son sınıflar mezun olur, geçen yılın kayıtları arşive geçer.</p>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold" aria-label={`${durum.eskiYil} yılından ${durum.yeniYil} yılına`}>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold" role="img" aria-label={`${durum.eskiYil} yılından ${durum.yeniYil} yılına`}>
             <span className="ui-chip ui-chip-neutral tabular-nums">{durum.eskiYil}</span>
             <ArrowRight className="w-3.5 h-3.5 text-muted" aria-hidden />
             <span className="ui-chip ui-chip-brand tabular-nums">{durum.yeniYil}</span>

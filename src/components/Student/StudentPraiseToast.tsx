@@ -74,8 +74,8 @@ export const StudentPraiseToast: React.FC<{
       {/* kalan süre */}
       <div className="h-1 bg-warning-soft">
         <div
-          className="h-full bg-warning ease-linear"
-          style={{ width: run ? '0%' : '100%', transition: run ? `width ${SHOW_MS}ms linear` : 'none' }}
+          className="h-full w-full origin-left bg-warning ease-linear"
+          style={{ transform: run ? 'scaleX(0)' : 'scaleX(1)', transition: run ? `transform ${SHOW_MS}ms linear` : 'none' }} /* Aşama 766: width yerine transform */
         />
       </div>
     </div>

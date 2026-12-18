@@ -371,7 +371,7 @@ function devamKart(d, hf) {
   if (!d.ders) return `<p class="bos">${hf} alınmış ders yoklaması yok.</p>`;
   // Aşama 603: kutular yalnız renkle değil, simge (✕ gelmedi, ! geç, i izinli) ve okunur adla; altında küçük lejant
   const AD = { present: 'Geldi', absent: 'Gelmedi', late: 'Geç', excused: 'İzinli' };
-  const gun = d.gunler.map((g) => `<div class="gun">${esc(g.gun)}<i>${g.dersler.map((s) => `<u class="${esc(s)}" title="${esc(AD[s] || s)}" aria-label="${esc(AD[s] || s)}"></u>`).join('')}</i></div>`).join('');
+  const gun = d.gunler.map((g) => `<div class="gun">${esc(g.gun)}<i>${g.dersler.map((s) => `<u class="${esc(s)}" role="img" title="${esc(AD[s] || s)}" aria-label="${esc(AD[s] || s)}"></u>`).join('')}</i></div>`).join('');
   const lejant = `<p class="lejant" aria-hidden="true"><span><u></u>geldi</span><span><u class="absent"></u>gelmedi</span><span><u class="late"></u>geç</span>${d.izinli ? '<span><u class="excused"></u>izinli</span>' : ''}</p>`;
   return `<div class="sayilar"><div class="sayi"><b>${d.ders}</b><small>derste</small></div><div class="sayi${d.gelmedi ? ' bad' : ''}"><b>${d.gelmedi}</b><small>gelmedi</small></div><div class="sayi${d.gec ? ' warn' : ''}"><b>${d.gec}</b><small>geç</small></div></div><div class="gunler">${gun}</div>${lejant}${d.izinli ? `<p class="not">${d.izinli} derste izinli.</p>` : ''}`;
 }

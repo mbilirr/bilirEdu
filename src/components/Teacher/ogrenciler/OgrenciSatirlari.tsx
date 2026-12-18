@@ -80,7 +80,8 @@ export const OgrenciKarti = memo(function OgrenciKarti({
         <button
           type="button"
           onClick={() => islem.sifre(std)}
-          className={`ui-chip cursor-pointer ${std.auth_user_id ? 'ui-chip-neutral' : 'ui-chip-warning'}`}
+          data-dokun /* Aşama 766: dokunmatikte geniş alan */
+          className={`ui-chip cursor-pointer min-h-6 ${std.auth_user_id ? 'ui-chip-neutral' : 'ui-chip-warning'}`}
           title={std.auth_user_id ? 'Yeni şifre belirle' : 'Şifre belirleyip giriş hesabı aç'}
         >
           <Key className="w-3 h-3" />
@@ -128,6 +129,7 @@ export const OgrenciTabloSatiri = memo(function OgrenciTabloSatiri({
           checked={isSelected}
           onChange={() => islem.sec(std.id)}
           className="w-4 h-4 rounded border-line-strong text-brand-fg focus:ring-brand cursor-pointer"
+          aria-label={`${std.name} seç`}
         />
       </td>
 

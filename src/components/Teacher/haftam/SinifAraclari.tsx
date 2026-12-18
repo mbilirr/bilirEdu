@@ -215,7 +215,7 @@ const ElSayisi: React.FC = () => {
           <div key={h} className="flex flex-col items-center gap-1.5">
             <div className="text-3xl sm:text-5xl font-bold tabular-nums text-fg">{say[i]}</div>
             <div className="w-full h-24 sm:h-32 flex items-end rounded-xl bg-surface-2 overflow-hidden" aria-hidden="true">
-              <div className="w-full rounded-xl bg-brand transition-[height] duration-300" style={{ height: `${(say[i] / en) * 100}%` }} />
+              <div className="w-full rounded-xl bg-brand" style={{ height: `${(say[i] / en) * 100}%` }} />
             </div>
             <div className="text-lg font-bold text-fg">
               {h} <span className="text-xs font-medium text-muted tabular-nums">%{yuz[i]}</span>

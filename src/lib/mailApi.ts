@@ -104,8 +104,8 @@ async function postOnce(action: MailAction, payload: Record<string, any>): Promi
       gecici: res.status >= 500 || res.status === 429, // Aşama 717
       error:
         res.status === 404
-          ? 'E-posta servisi bu sürümde bulunamadı (sunucu dosyası api/mail.js yüklenmemiş).'
-          : `E-posta servisi beklenmeyen yanıt verdi (${res.status}).`,
+          ? 'E-posta şu an gönderilemiyor. Biraz sonra tekrar deneyin; sürerse sistem yöneticisine haber verin.' // Aşama 766: teknik ayrıntı kullanıcıya gösterilmez
+          : `E-posta şu an gönderilemiyor. Biraz sonra tekrar deneyin (kod ${res.status}).`,
     };
   }
   if (!res.ok) return { ok: false, ...data, gecici: res.status >= 500 || res.status === 429, error: data.error || `E-posta servisi hata verdi (${res.status}).` }; // Aşama 717: gecici

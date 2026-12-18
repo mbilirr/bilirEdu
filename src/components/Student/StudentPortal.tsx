@@ -28,6 +28,7 @@ import { getStudentNote } from '../Teacher/SubmissionViewModal';
 import { ilkTeslimZamani, kontroldenSonraTeslim, ogrenciTeslimEtti, teslimGuncellendi, teslimIcerigiVar } from '../../lib/odevTeslimZamani'; // Aşama 708
 import { removeStoredFiles, safeHttpUrl, storedPathsOf } from '../../lib/fileStorage';
 import { WeeklyEtutCalendar } from '../Teacher/WeeklyEtutCalendar';
+import { MoreMenu } from '../ui/MoreMenu';
 import { StudentNotificationCenterModal, bildirimAcik } from './StudentNotificationCenterModal';
 import { StudentAvatarModal } from './StudentAvatarModal';
 import type { StudentTabType } from './StudentHeroBanner';
@@ -912,36 +913,33 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                       <span>{ogrenciTeslimEtti(mySubmission) ? 'Teslimi Güncelle' : 'Ödevi Teslim Et'}</span>
                     </button>
 
-                    <a
-                      href={createGoogleCalendarUrlForHomework(hw)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ui-btn ui-btn-secondary ui-btn-icon"
-                      title="Google Takvime ekle"
-                      aria-label="Google Takvime ekle"
-                    >
-                      <CalendarCheck className="w-3.5 h-3.5" />
-                    </a>
-
-                    <button
-                      disabled={!Number.isFinite(sonTeslimMs(hw.dueDate))}
-                      onClick={() =>
-                        downloadIcsFile(
-                          `odev-${hw.id}`,
-                          `[ÖDEV] ${hw.subject}: ${hw.title}`,
-                          `${hw.description}\nKazanımlar:\n${outcomes.join('\n')}`,
-                          // Aşama 713 (B10-04): eskiden kayıtlı tarihe ikinci kez saat ekleniyor, dosya hiç inmiyordu.
-                          // Takvim kaydı son teslimden 1 saat önce başlar, son teslimde biter.
-                          new Date(sonTeslimMs(hw.dueDate) - 3600000).toISOString(),
-                          60
-                        )
-                      }
-                      className="ui-btn ui-btn-secondary ui-btn-icon"
-                      title="Takvim dosyası indir"
-                      aria-label="Takvim dosyası indir"
-                    >
-                      <Calendar className="w-3.5 h-3.5" />
-                    </button>
+                    {/* Aşama 766: iki benzer takvim simgesi yerine tek yazılı "Takvim ⋯" menüsü (Google Takvim / .ics) */}
+                    <MoreMenu
+                      label="Takvim"
+                      ariaLabel="Takvime ekle"
+                      sheetTitle="Takvime ekle"
+                      items={[
+                        {
+                          label: 'Google Takvim',
+                          icon: CalendarCheck,
+                          onClick: () => window.open(createGoogleCalendarUrlForHomework(hw), '_blank', 'noopener,noreferrer'),
+                        },
+                        {
+                          label: 'Takvim dosyası indir (.ics)',
+                          icon: Calendar,
+                          disabled: !Number.isFinite(sonTeslimMs(hw.dueDate)),
+                          onClick: () =>
+                            downloadIcsFile(
+                              `odev-${hw.id}`,
+                              `[ÖDEV] ${hw.subject}: ${hw.title}`,
+                              `${hw.description}\nKazanımlar:\n${outcomes.join('\n')}`,
+                              // Aşama 713 (B10-04): takvim kaydı son teslimden 1 saat önce başlar, son teslimde biter.
+                              new Date(sonTeslimMs(hw.dueDate) - 3600000).toISOString(),
+                              60
+                            ),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               );

@@ -127,13 +127,14 @@ export const AnaSayfaKabuk: React.FC<Props> = ({ currentTeacher, menu, unreadMes
       </nav>
       {tema !== 'odak' && (
         <aside className="ak-panel" aria-label={panelLabel}>
-          <div className="ak-panel-in">
+          <div className="ak-panel-in" tabIndex={0}>
             <AkHalkalar />
             {panel}
           </div>
         </aside>
       )}
-      <main className="ak-main">{children}</main>
+      {/* Aşama 766: dıştaki <main> (App) yeterli; iç içe main olmasın */}
+      <div className="ak-main" tabIndex={-1}>{children}</div>
       {overlay}
     </div>
   );

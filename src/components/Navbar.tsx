@@ -562,7 +562,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-expanded={altGrubu(item.id) ? altAcik?.tab === item.id : undefined}
                     title={item.kisa && item.kisa !== item.title ? item.title : undefined}
                     className={cx(
-                      'relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-2xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer',
+                      'relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[length:max(11px,0.6875rem)] font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer',
                       active ? 'border-brand text-fg' : 'border-transparent text-muted hover:text-fg hover:border-line-strong'
                     )}
                   >

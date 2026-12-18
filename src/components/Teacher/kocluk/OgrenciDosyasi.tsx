@@ -207,7 +207,7 @@ export const SoruSekmesi: React.FC<{ d: KoclukDosya }> = ({ d }) => {
             return (
               <span key={g.t} className="flex-1 h-full flex flex-col justify-end min-w-0" title={`${kisaTarih(g.t)} ${gunAdi(g.t)}: ${g.s} soru`}>
                 <span
-                  className={cx('block w-full rounded-t-[3px] transition-[height] duration-500', g.t === d.bugun ? 'bg-brand' : plan ? 'bg-brand/70' : 'bg-brand/30', g.s === 0 && 'bg-line')}
+                  className={cx('block w-full rounded-t-[3px]', g.t === d.bugun ? 'bg-brand' : plan ? 'bg-brand/70' : 'bg-brand/30', g.s === 0 && 'bg-line')}
                   style={{ height: `${g.s ? Math.max(6, Math.round((g.s / azami) * 100)) : 3}%` }}
                 />
               </span>

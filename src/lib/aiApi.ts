@@ -102,12 +102,12 @@ async function post(payload: Record<string, unknown>): Promise<AiResult> {
       code: res.status === 413 ? 'size' : res.status === 504 ? 'timeout' : 'provider',
       error:
         res.status === 404
-          ? 'Yapay zekâ servisi bu sürümde bulunamadı (sunucu dosyası api/ai.js yüklenmemiş).'
+          ? 'Yapay zekâ şu an kullanılamıyor. Biraz sonra tekrar deneyin; sürerse sistem yöneticisine haber verin.' // Aşama 766
           : res.status === 413
             ? 'Gönderilen içerik sunucu için çok büyük.'
             : res.status === 504
               ? 'Yapay zekâ zamanında yanıt vermedi.'
-              : `Yapay zekâ servisi beklenmeyen yanıt verdi (${res.status}).`,
+              : `Yapay zekâ şu an yanıt veremedi. Biraz sonra tekrar deneyin (kod ${res.status}).`,
     };
   }
   if (!res.ok) return { ok: false, ...data, error: data.error || `Yapay zekâ servisi hata verdi (${res.status}).` };

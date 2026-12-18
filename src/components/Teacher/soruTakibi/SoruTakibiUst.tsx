@@ -137,6 +137,7 @@ export function SoruTakibiUst() {
             <div className="relative">
             <select
               id="looker-filter-class"
+              aria-label="Sınıf"
               value={selectedClassId}
               onChange={(e) => handleSelectClass(e.target.value)}
               className="ui-field w-full appearance-none font-semibold pl-3 pr-8 cursor-pointer truncate"

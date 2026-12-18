@@ -605,7 +605,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
 
       {/* ===== Gün sekmeleri (Gün görünümünde) ===== */}
       {mode === 'day' && (
-        <div className="flex flex-wrap items-stretch gap-1.5 pb-1">
+        <div className="grid grid-cols-7 items-stretch gap-1 sm:gap-1.5 pb-1">
           {weekDays.map((day) => {
             const count = (etutsByDay[day.dateKey] || []).length;
             const sel = day.dateKey === selectedDay.dateKey;
@@ -614,7 +614,7 @@ export const WeeklyEtutCalendar: React.FC<WeeklyEtutCalendarProps> = ({
                 key={day.dateKey}
                 type="button"
                 onClick={() => setSelectedKey(day.dateKey)}
-                className={`flex-1 min-w-[56px] py-1.5 px-1 rounded-xl text-center flex flex-col items-center cursor-pointer transition ${
+                className={`min-w-0 py-1.5 px-0.5 rounded-xl text-center flex flex-col items-center cursor-pointer transition ${
                   sel
                     ? 'bg-brand text-white shadow-md'
                     : day.isToday

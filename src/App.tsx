@@ -829,6 +829,18 @@ export default function App() {
     <div
       className={`min-h-screen text-fg flex flex-col overflow-x-clip w-full max-w-full ${showTeacherChrome || (role === 'student' && currentStudent) ? 'has-bottom-nav' : ''}`}
     >
+      {/* Aşama 766: klavye kullanıcısı için "İçeriğe geç" (yalnız Tab ile odaklanınca görünür; adres çubuğuna dokunmaz) */}
+      <a
+        href="#ana-icerik"
+        className="icerige-gec"
+        onClick={(e) => {
+          e.preventDefault();
+          // ana sayfa kabuğunda menü de <main> içinde: doğrudan içerik sütununa (.ak-main) gidilir
+          ((document.querySelector('.ak-main') as HTMLElement | null) ?? document.getElementById('ana-icerik'))?.focus();
+        }}
+      >
+        İçeriğe geç
+      </a>
       {/* Aşama 252: kullanıcı gözüyle bakarken üstte şerit — Aşama 702: bu düzende üst menünün (Navbar) içinde */}
       <NetworkSyncStatusBanner />
       <GeriAlCubugu /> {/* Aşama 306 */}
@@ -900,7 +912,7 @@ export default function App() {
       <div className="sol-menu-alan flex-1 flex flex-col min-w-0">
       {/* Main Container */}
       {/* Aşama 253: öğrenci portalı kendi kabını kurar (ana sayfası tam genişlik kabuk, diğer bölümler app-container) */}
-      <main className={kabukluAnaSayfa || (role === 'student' && currentStudent) ? 'flex-1' : 'flex-1 app-container py-4 sm:py-6'}>
+      <main id="ana-icerik" tabIndex={-1} className={`${kabukluAnaSayfa || (role === 'student' && currentStudent) ? 'flex-1' : 'flex-1 app-container py-4 sm:py-6'}`}>
         {anaSayfaBekliyor ? (
           kurumGecikti && !kurumDeneniyor ? (
             <div className="ui-card p-8 text-center space-y-3 max-w-md mx-auto mt-10" id="ana-sayfa-bekleme" role="status">

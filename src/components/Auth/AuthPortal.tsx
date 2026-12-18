@@ -1096,7 +1096,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                       type="button"
                       onClick={handleForgotPassword}
                       disabled={isLoading}
-                      className="auth-link-btn ml-auto text-sm lg:text-sm disabled:opacity-50"
+                      data-dokun /* Aşama 766: en az 24 px, dokunmatikte geniş alan */
+                      className="auth-link-btn ml-auto inline-flex items-center min-h-6 text-sm lg:text-sm disabled:opacity-50"
                     >
                       Şifremi unuttum
                     </button>

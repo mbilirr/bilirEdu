@@ -1608,3 +1608,21 @@ html[data-scrolling] .animate-beacon::after {
   .oyun-alani .ui-btn { min-height: 44px; }
   .oyun-alani .ui-btn-icon { min-width: 44px; }
 }
+
+/* Aşama 766: "İçeriğe geç" bağlantısı — yalnız klavye odağında sol üstte görünür; ana içerik kabının kendisine
+   programla odaklanınca çerçeve çizilmez (içerik zaten ekranda). */
+.icerige-gec {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: var(--z-kritik);
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--color-fg);
+  color: var(--color-canvas);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+.icerige-gec:focus-visible { transform: none; outline-offset: 2px; }
+#ana-icerik:focus, .ak-main:focus { outline: none; }

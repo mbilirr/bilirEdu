@@ -92,6 +92,7 @@ export function OgrenciListesiSekmesi() {
                 <span className="hidden lg:inline text-xs text-muted font-semibold whitespace-nowrap">Sınıf:</span>
                 <select
                   value={selectedClassFilter}
+                  aria-label="Sınıfa göre süz"
                   onChange={(e) => setSelectedClassFilter(e.target.value)}
                   className="ui-field w-full md:w-auto min-w-0 text-fg-2 font-semibold cursor-pointer"
                 >
@@ -133,6 +134,7 @@ export function OgrenciListesiSekmesi() {
                 </span>
                 <select
                   value={sortOrder}
+                  aria-label="Sıralama"
                   onChange={(e) => setSortOrder(e.target.value as any)}
                   className="ui-field w-full md:w-auto min-w-0 text-fg-2 font-semibold cursor-pointer"
                 >
@@ -259,6 +261,7 @@ export function OgrenciListesiSekmesi() {
                         }}
                         onChange={handleToggleSelectAll}
                         title={allFilteredSelected ? 'Tümünün Seçimini Kaldır' : 'Hepsini Seç'}
+                        aria-label={allFilteredSelected ? 'Tümünün seçimini kaldır' : 'Hepsini seç'}
                         className="w-4 h-4 rounded border-line-strong text-brand-fg focus:ring-brand cursor-pointer"
                       />
                     </div>

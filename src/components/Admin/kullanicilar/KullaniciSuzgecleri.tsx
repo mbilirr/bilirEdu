@@ -34,6 +34,7 @@ export function KullaniciSuzgecleri() {
             <div className={`w-[calc(50%-0.25rem)] sm:w-auto ${roleLock ? 'hidden' : ''}`}>
               <select
                 value={roleFilter}
+                aria-label="Role göre süz"
                 onChange={(e) => setRoleFilter(e.target.value as any)}
                 className="ui-field w-full sm:w-40 text-xs font-semibold"
               >
@@ -48,6 +49,7 @@ export function KullaniciSuzgecleri() {
             <div className="w-[calc(50%-0.25rem)] sm:w-auto">
               <select
                 value={statusFilter}
+                aria-label="Duruma göre süz"
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 className="ui-field w-full sm:w-40 text-xs font-semibold"
               >
