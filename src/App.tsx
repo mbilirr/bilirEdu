@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, Suspense, startTransition } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense, startTransition } from 'react';
 import { GraduationCap, ArrowLeft, Eye, ShieldCheck } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { AramaPaleti } from './components/Layout/aramaPaleti'; // Aşama 597: pencere tembel
@@ -258,7 +258,10 @@ export default function App() {
 
   // role/teacherTab her değiştiğinde URL hash'ine yaz (geri tuşu için geçmiş kaydı oluşturur,
   // sayfa yenilenince de aynı sekmede kalınmasını sağlar)
-  useEffect(() => {
+  // Aşama 782: useLayoutEffect — yeni bölümün geçmiş kaydı, açılan sayfanın alt sayfa seçimini (menüden
+  // istenen sekme, useHistoryState) yazmasından ÖNCE açılır. useEffect'te sıra tersti: sayfa seçimi bir önceki
+  // bölümün kaydına yazıyor, ardından boş yeni kayıt açılıyordu; yenileyince sekme (ör. Kişiler › Koçluk) kayboluyordu.
+  useLayoutEffect(() => {
     if (!authSession) return;
     const hash = `#/${role}${role === 'teacher' ? '/' + teacherTab : ''}`;
     const current = window.location.hash;
