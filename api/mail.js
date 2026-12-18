@@ -7373,7 +7373,9 @@ function planDowIndex(weekStart, day) {
 }
 const planDayName = (weekStart, day) => PLAN_DAY_NAMES[planDowIndex(weekStart, day)];
 const planDayShort = (weekStart, day) => PLAN_DAY_SHORT[planDowIndex(weekStart, day)];
-const PLAN_REPORT_MINUTE = 20 * 60; // görev verilen son gün saat 20:00
+// Aşama 779 (Mustafa, 18 Ara): sonuç raporu planın SON GÜNÜNDEN (hafta başı + 6) sonraki gün sabah 08:00'de gider.
+// Eskiden görev verilen son gün 20:00'de gidiyordu (öğrencinin son gün akşam işaretledikleri rapora girmiyordu).
+const PLAN_REPORT_MINUTE = 8 * 60;
 const PLAN_LINK_EXTRA_DAYS = 21; // işaretleme bağlantısı hafta bittikten sonra 3 hafta daha açılır
 const PLAN_PDF_MAX_BYTES = 3 * 1024 * 1024;
 const PLAN_MAX_STUDENTS = 80;
@@ -8480,7 +8482,7 @@ function planReportMail(group, students, plans, items) {
         ['Öğrenci', `${clean(r.student.name)}${r.student.class_name ? ` (${clean(r.student.class_name)})` : ''}`],
         ['Hafta', week],
         ['Tamamlanan', `${r.done} / ${r.total} görev (%${r.pct})`],
-        ['E-posta', r.plan.mailed_at ? 'Plan öğrenciye e-postayla gönderildi' : 'Öğrencinin e-posta adresi yok; plan yalnız uygulamada görüldü'],
+        ['E-posta', r.plan.mailed_at ? 'Plan öğrenciye e-postayla gönderildi' : group.mail_students ? 'Öğrencinin e-posta adresi yok; plan yalnız uygulamada görüldü' : 'Plan uygulamadan gönderildi'], // Aşama 779
       ],
       extraHtml: block.html,
       extraText: block.text,
@@ -8599,15 +8601,99 @@ async function planRaporuGonder(g, items, live, deadline, veliyeDe) {
   return { ogretmen, veli };
 }
 
+// Aşama 779: e-posta penceresi kullanılmadan ("Gönder", Planlarım'dan gönder, Planı yenile, Deneme'den plana aktar)
+// gönderilen planların gönderim grubu yoktu; sonuç raporu hiç hazırlanmıyordu (koçluk öğrencilerinde teşhis: 11 ve 18 Ara
+// haftaları grup_var=false). Grubu olmayan gönderilmiş görevler için öğretmen + hafta başına bir grup açılır (öğrenciye ve
+// veliye e-posta seçilmemiş: rapor yalnız öğretmene gider). Var olan grubu olan görevlere dokunulmaz.
+async function planGrubuAc(authId, weekStart, satirlar) {
+  const planlar = new Map();
+  for (const r of satirlar) if (r.plan_id && r.student_id) planlar.set(r.plan_id, r.student_id);
+  if (!authId || !planlar.size) return null;
+  const tr = await rest(`teachers?select=id,name&auth_user_id=eq.${encodeURIComponent(authId)}&limit=1`, { token: 'service' });
+  const t = (tr && tr[0]) || null;
+  const ogrIds = [...new Set(planlar.values())];
+  let label = `Seçili öğrenciler (${ogrIds.length})`;
+  if (ogrIds.length === 1) {
+    const st = await studentsByIds(ogrIds, 'service');
+    label = clean((st && st[0] && st[0].name) || 'Öğrenci').slice(0, 120);
+  }
+  const groupId = `pg-${crypto.randomUUID()}`;
+  await rest('study_plan_groups', {
+    token: 'service',
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id: groupId,
+      week_start: weekStart,
+      kind: ogrIds.length === 1 ? 'student' : 'students',
+      class_id: null,
+      label,
+      teacher_id: t ? t.id : null,
+      teacher_auth_id: authId,
+      teacher_name: clean((t && t.name) || '').slice(0, 120),
+      mail_students: false,
+      mail_parents: false,
+    },
+  });
+  const ids = [...planlar.keys()];
+  for (let i = 0; i < ids.length; i += 60) {
+    await rest(
+      `study_plan_items?plan_id=in.${inList(ids.slice(i, i + 60))}&week_start=eq.${encodeURIComponent(weekStart)}&sent_at=not.is.null&group_id=is.null&created_by=eq.${encodeURIComponent(authId)}`,
+      { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { group_id: groupId } },
+    );
+  }
+  return groupId;
+}
+// Raporu gelmiş (son günü geçmiş) haftalarda grubu olmayan gönderilmiş görevler; saatte bir bakılır (tablo taraması hafif kalsın)
+async function grupsuzPlanlariGrupla(now, deadline) {
+  const out = { acilan: 0 };
+  const enGec = addDaysYmd(now.date, now.minutes >= PLAN_REPORT_MINUTE ? -7 : -8); // raporu gelmiş en yeni hafta başı
+  const enErken = addDaysYmd(now.date, -14); // daha eskisi gönderilmez (kurulumda geçmiş haftalar yığılmasın)
+  if (enGec < enErken) return out;
+  const rows =
+    (await rest(
+      `study_plan_items?select=plan_id,student_id,week_start,created_by&sent_at=not.is.null&group_id=is.null&created_by=not.is.null&week_start=gte.${enErken}&week_start=lte.${enGec}&limit=5000`,
+      { token: 'service' },
+    )) || [];
+  const kume = new Map();
+  for (const r of rows) {
+    const k = `${r.created_by}|${r.week_start}`;
+    if (!kume.has(k)) kume.set(k, []);
+    kume.get(k).push(r);
+  }
+  for (const [k, list] of kume) {
+    if (Date.now() > deadline) break;
+    const [authId, ws] = k.split('|');
+    // PLAN_MAX_STUDENTS'tan fazla öğrenci tek rapora sığmaz: 80'erlik gruplara bölünür
+    const planIds = [...new Set(list.map((r) => r.plan_id))];
+    for (let i = 0; i < planIds.length; i += PLAN_MAX_STUDENTS) {
+      const parca = new Set(planIds.slice(i, i + PLAN_MAX_STUDENTS));
+      try {
+        if (await planGrubuAc(authId, ws, list.filter((r) => parca.has(r.plan_id)))) out.acilan++;
+      } catch (err) {
+        console.error('[plan-grup-779]', err && err.message);
+      }
+    }
+  }
+  return out;
+}
+
 async function actionPlanReports(req, deadline) {
   const now = istanbulNow();
   const out = { groups: 0, due: 0, sent: 0, failed: 0 };
+  // Aşama 779: e-postasız gönderilen planlara grup aç (saatin ilk 10 dakikası; zamanlayıcı 10 dakikada bir çağırır)
+  if (now.minutes % 60 < 10 || (req && req.query && req.query.task === 'reminders')) {
+    try {
+      await grupsuzPlanlariGrupla(now, deadline);
+    } catch (err) {
+      if (!/study_plan_groups|does not exist|schema cache/i.test(String(err && err.message))) console.error('[plan-grup-779]', err && err.message);
+    }
+  }
   let groups;
   try {
-    // Aşama 546: yalnız "Velilere de e-posta" ile (öğrenciye e-posta seçilmeden) gönderilen planlar da taranır.
-    // Eskiden yalnız mail_students=true aranıyordu; bu planların sonucu ne veliye ne öğretmene gidiyordu.
+    // Aşama 779: bütün gönderim grupları taranır (yalnız WhatsApp ile ya da e-postasız gönderilenler dahil)
     groups = await rest(
-      `study_plan_groups?select=*&or=(mail_students.is.true,mail_parents.is.true)&report_sent_at=is.null&week_start=gte.${addDaysYmd(now.date, -21)}&week_start=lte.${now.date}&limit=200`,
+      `study_plan_groups?select=*&report_sent_at=is.null&week_start=gte.${addDaysYmd(now.date, -21)}&week_start=lte.${now.date}&limit=200`,
       { token: 'service' },
     );
   } catch (err) {
@@ -8617,15 +8703,14 @@ async function actionPlanReports(req, deadline) {
   }
   for (const g of groups || []) {
     if (Date.now() > deadline) break;
+    // Aşama 779: planın son günü hafta başı + 6; rapor ertesi gün 08:00 (görevlere bakmadan önce: okuma azalır)
+    const lastDate = addDaysYmd(g.week_start, 6);
+    const raporGunu = addDaysYmd(lastDate, 1);
+    const due = now.date > raporGunu || (now.date === raporGunu && now.minutes >= PLAN_REPORT_MINUTE);
+    if (!due) continue;
     out.groups++;
     const { items, live } = await planGrubuGorevleri(g.id);
-    // öğrenciye e-posta gitmediyse rapor yok · Aşama 441: velilere gönderilen planın raporu her durumda gider
-    if (!live.length || (!live.some((p) => p.mailed_at) && !g.mail_parents)) continue;
-    if (!items.length) continue;
-    const lastDay = Math.max(...items.map((i) => Number(i.day) || 0));
-    const lastDate = addDaysYmd(g.week_start, lastDay);
-    const due = now.date > lastDate || (now.date === lastDate && now.minutes >= PLAN_REPORT_MINUTE);
-    if (!due) continue;
+    if (!live.length || !items.length) continue;
     if (now.date > addDaysYmd(lastDate, 7)) {
       // çok eski: artık gönderilmez
       await rest(`study_plan_groups?id=eq.${encodeURIComponent(g.id)}`, { token: 'service', method: 'PATCH', prefer: 'return=minimal', body: { report_sent_at: new Date().toISOString() } });
@@ -8681,7 +8766,21 @@ async function actionPlanRapor(caller, body, deadline) {
     groupIds = (rows || []).map((r) => r.id);
   }
   const out = { ok: true, groups: 0, ogretmen: { sent: 0, skipped: 0, failed: 0 }, veli: { sent: 0, skipped: 0, failed: 0, noParentEmail: 0 }, remaining: 0, errors: [] };
-  if (!groupIds.length) throw new HttpError(404, 'Bu hafta e-postayla gönderilmiş planınız bulunamadı. Sonuç raporu yalnız "E-posta / WhatsApp ile gönder" yapılmış planlar için çıkar.');
+  // Aşama 779: e-postasız gönderilen planlar (grubu yok) da elle raporlanır: gönderim grubu burada açılır
+  if (!groupIds.length) {
+    const q = ids.length ? `&plan_id=in.${inList(ids.map((sid) => planIdOf(sid, weekStart)))}` : '';
+    const satir = await rest(
+      `study_plan_items?select=plan_id,student_id&week_start=eq.${encodeURIComponent(weekStart)}&sent_at=not.is.null&group_id=is.null&created_by=eq.${encodeURIComponent(caller.authId)}${q}&limit=5000`,
+      { token: caller.token },
+    );
+    const planIds = [...new Set((satir || []).map((r) => r.plan_id))];
+    for (let i = 0; i < planIds.length; i += PLAN_MAX_STUDENTS) {
+      const parca = new Set(planIds.slice(i, i + PLAN_MAX_STUDENTS));
+      const gid = await planGrubuAc(caller.authId, weekStart, (satir || []).filter((r) => parca.has(r.plan_id)));
+      if (gid) groupIds.push(gid);
+    }
+  }
+  if (!groupIds.length) throw new HttpError(404, 'Bu hafta gönderilmiş planınız bulunamadı. Önce görevlerinizi öğrenciye gönderin.');
   for (const gid of groupIds) {
     if (Date.now() > deadline) {
       out.remaining++;

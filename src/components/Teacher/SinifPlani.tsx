@@ -43,6 +43,7 @@ import { ConfirmDeleteModal } from '../Common/ConfirmDeleteModal';
 import { FieldLabel, chipCls, classLevel, inputCls } from './FormParts';
 import { StudyPlanTaskModal, SaveDaysError } from './StudyPlanTaskModal';
 import { StudyPlanSendModal } from './StudyPlanSendModal';
+import type { TopluDegisim } from './PlanTopluDuzenle'; // Aşama 779
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
 import { MultiCheckSelect } from './MultiCheckSelect';
 import { subjectTone } from './StudyPlanManager';
@@ -389,6 +390,48 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
       await gorevEkle(plan, { day, subject, book: '', note: '', questionCount: n }, [day], null);
     }
     await sonraYukle(alanlar, !!plan.gonderildiAt);
+  };
+
+  // ---- Aşama 779: sürükle-bırak, Seç › Sil, Seç › Toplu Düzenle (sınıf planı; öğrencilere veritabanı yansıtır)
+  const gorevTasi = async (key: string, day: number) => {
+    const g = gorevler.find((x) => x.id === key);
+    if (!plan || !g || g.day === day) return;
+    try {
+      await gorevGuncelle(g.id, { day, subject: g.subject, book: g.book, note: g.note, questionCount: g.questionCount }, g.kime);
+      await sonraYukle(alanlar, !!plan.gonderildiAt);
+    } catch (e: any) {
+      say('danger', e?.message || 'Görev taşınamadı.');
+    }
+  };
+  const topluSil = async (keys: string[]) => {
+    if (!plan) return;
+    let n = 0;
+    try {
+      for (const k of keys) {
+        await gorevSil(k);
+        n++;
+      }
+    } finally {
+      if (n) await sonraYukle(alanlar, !!plan.gonderildiAt);
+    }
+    say('success', `${n} görev plandan ve öğrencilerden kaldırıldı.`);
+  };
+  const topluDuzenle = async (keys: string[], d: TopluDegisim) => {
+    if (!plan) return;
+    let n = 0;
+    try {
+      for (const g of gorevler.filter((x) => keys.includes(x.id))) {
+        await gorevGuncelle(
+          g.id,
+          { day: g.day, subject: d.subject ?? g.subject, book: d.book ?? g.book, note: d.note ?? g.note, questionCount: d.questionCount ?? g.questionCount },
+          g.kime
+        );
+        n++;
+      }
+    } finally {
+      if (n) await sonraYukle(alanlar, !!plan.gonderildiAt);
+    }
+    say('success', `${n} görev güncellendi.`);
   };
 
   const gorevKarti = (g: DersPlaniGorev) => {
@@ -763,6 +806,9 @@ export const SinifPlani: React.FC<Props> = ({ students, classes, weekStart, onWe
           dersler={dersler}
           dersYetkili={canSubject}
           onSoru={soruYaz}
+          onTasi={gorevTasi}
+          onTopluSil={topluSil}
+          onTopluDuzenle={topluDuzenle}
         />
       )}
 

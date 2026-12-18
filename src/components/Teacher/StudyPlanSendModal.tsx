@@ -27,7 +27,7 @@ import { PlanTargetPicker, usePlanTarget } from './PlanTargetPicker';
 //  * Plan her zaman öğrencinin uygulamasında görünür ("Bugün yapılması gerekenler").
 //  * İsteğe bağlı: e-posta (plan gövdede + PDF eki + kişisel işaretleme bağlantısı).
 //  * İsteğe bağlı: WhatsApp (tıklayınca hazır mesaj açılır, öğretmen gönderir).
-//  * E-posta gönderilirse planın son görev günü 20:00'de öğretmene rapor gelir
+//  * Aşama 779: gönderilen her planın sonucu, son gününden sonraki sabah 08:00'de öğretmene (velilere de seçildiyse) gelir
 //    (tek öğrenci: öğrenci raporu; sınıf / seçili öğrenciler: toplu karne).
 // Aşama 164:
 //  * Yalnız GÖNDERENİN kendi görevleri gönderilir (tek veritabanı çağrısı); diğer öğretmenlerin görevleri onların gönderimine bağlıdır.
@@ -325,7 +325,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
               {mail && (
                 <span className="mt-2 flex items-start gap-1.5 rounded-lg bg-info-soft text-info-fg px-2.5 py-1.5 text-xs font-semibold" id="plan-send-report-note">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  Planın son görev günü saat 20:00'de size {groupLabel} e-postayla gelir.
+                  Planın son gününden sonraki sabah 08:00'de size {groupLabel} e-postayla gelir.
                 </span>
               )}
             </span>
@@ -350,7 +350,7 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
                 <Users className="w-4 h-4" /> Velilere de e-posta gönder
               </span>
               <span className="flex items-center gap-1 text-xs text-muted">
-                Plan şimdi, sonucu planın son günü 20:00'de veliye gider.
+                Plan şimdi, sonucu planın son gününden sonraki sabah 08:00'de veliye gider.
                 <InfoTip text="Her veliye yalnız kendi çocuğunun planı gider; kayıtlı veli e-postası olmayanlara gitmez. İşaretlemezseniz veliye hiçbir şey gitmez. Unutursanız sonra 'E-posta / WhatsApp ile gönder'den yalnız bu kutuyu işaretleyip gönderebilirsiniz." />
               </span>
             </span>
@@ -390,7 +390,8 @@ export const StudyPlanSendModal: React.FC<StudyPlanSendModalProps> = ({
               {transferred > 0 ? ` Görevler ${transferred} öğrencinin Soru Kaydet bölümüne de aktarıldı.` : ''}
               {transferredQ > 0 ? ` Plandaki ${transferredQ} soru, öğrencilerin gün gün soru hedeflerine eklendi.` : ''}
               {mail ? ` ${sentCount} öğrenciye e-posta gitti.` : ''}
-              {(mail && sentCount > 0) || (veliSonuc && veliSonuc.sent > 0) ? ' Rapor, planın son görev günü 20:00\'de size gelecek.' : ''}
+              {/* Aşama 779: e-postasız gönderilen planın sonucu da gelir */}
+              {' Sonuç raporu, planın son gününden sonraki sabah 08:00\'de size gelecek.'}
               {veliSonuc && !veliSonuc.error ? ` ${veliSonuc.sent} veliye e-posta gitti${veliSonuc.noParentEmail ? `; ${veliSonuc.noParentEmail} öğrencinin kayıtlı veli e-postası yok` : ''}.` : ''}
             </div>
           )}

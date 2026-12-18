@@ -21,7 +21,8 @@ test('yazım farkı rengi değiştirmez', () => {
 test('listede olmayan ders her zaman aynı renk, Diğer gri', () => {
   const a = dersRenk('Görsel Sanatlar');
   assert.equal(a, dersRenk('Görsel Sanatlar'));
-  assert.ok((DERS_RENKLERI as readonly string[]).includes(a));
+  // Aşama 779: bilinmeyen ders ana derslerin renginden ayrı bir renge düşer
+  assert.ok(!(DERS_RENKLERI as readonly string[]).includes(a));
   assert.equal(dersRenk('Diğer'), DIGER_RENK);
   assert.equal(dersRenk(''), DIGER_RENK);
   assert.equal(dersRenkSirasi(null), -1);

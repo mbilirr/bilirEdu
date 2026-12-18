@@ -19,6 +19,7 @@ import {
   planItemOwnership,
   setPlanItemsSent,
   updatePlanItem,
+  deletePlanItems, // Aşama 779
   weekRangeLabel,
   weekStartOf,
   weekStartDayOf,
@@ -49,7 +50,8 @@ import { SinifPlani } from './SinifPlani'; // Aşama 538: sınıf planı tek kay
 import { dersStil } from '../../lib/dersRenk'; // Aşama 637
 import { planAta, planGonder, planiAcIste, planOlustur, planSil } from '../../services/dersPlaniService';
 import { StudyPlanBooksModal } from './StudyPlanBooksModal';
-import { KitapGorevAktar, yapilmayanKitapGorevleri } from './KitapGorevAktar'; // Aşama 670
+import { KitapGorevAktar, yapilmayanGorevler } from './KitapGorevAktar'; // Aşama 670 · 779: bütün yapılmayan görevler
+import type { TopluDegisim } from './PlanTopluDuzenle'; // Aşama 779
 import { PlanHaftaDuzenleyici } from './PlanHaftaDuzenleyici'; // Aşama 531
 import { StudyPlanWeekBar, planMainBtnCls, planTileCls, type PlanWeekBarSlots } from './StudyPlanWeekBar';
 import { User as UserIcon, School, Lock, History } from 'lucide-react';
@@ -569,8 +571,9 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
   }, [loading, shownItems]);
   const [booksOpen, setBooksOpen] = useState(false);
   // Aşama 670: yapılmayan kitap görevleri (yoksa düğme hiç görünmez; araç çubuğu eskisi gibi)
-  const [aktarAcik, setAktarAcik] = useState(false);
-  const aktarilacak = useMemo(() => yapilmayanKitapGorevleri(plan.items, books, canSubject), [plan.items, books, canSubject]);
+  // Aşama 779: kitap görevleriyle sınırlı değil; Seç › Aktar seçilen görevlerle açar (secimden)
+  const [aktarAcik, setAktarAcik] = useState<false | { secimden: string[] | null }>(false);
+  const aktarilacak = useMemo(() => yapilmayanGorevler(plan.items, canSubject), [plan.items, canSubject]);
 
   // Aşama 593: öğrenci planında ileri / geri: o haftanın planı (başlangıç günü farklı olsa da) açılır, başlangıç günü
   // planınkine geçer; plan yoksa düz bir hafta. Hızlı art arda basışta en son basışın sonucu geçerli olur.
@@ -605,7 +608,15 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     const editable = canSubject(it.subject) && !it.kaynakGorev; // Aşama 538: sınıf planındaki görev sınıf planından değişir
     return (
       // Aşama 637: kart solunda ders renginde ince şerit; "Yaptı" alt satıra indi (ders adı artık kesilmiyor: "Matema…")
-      <article key={it.id} data-plan-item={it.id} data-subject={it.subject} className="ders-serit rounded-xl border border-line bg-surface p-2.5 pl-3 space-y-1.5" style={dersStil(it.subject)}>
+      // Aşama 779: öğrencinin yaptığı görev gri (ders rengi çekilir; yapılan / yapılmayan plan üzerinden ayırt edilir)
+      <article
+        key={it.id}
+        data-plan-item={it.id}
+        data-subject={it.subject}
+        data-yapildi={it.doneAt ? '1' : undefined}
+        className={cx('ders-serit rounded-xl border border-line p-2.5 pl-3 space-y-1.5', it.doneAt ? 'bg-surface-2' : 'bg-surface')}
+        style={it.doneAt ? undefined : dersStil(it.subject)}
+      >
         <div className="flex items-start justify-between gap-2">
           <span className={cx('inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold min-w-0 truncate', subjectTone())} title={it.subject}>{it.subject}</span>
           <span className="flex items-center gap-0.5 shrink-0">
@@ -643,7 +654,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
               <span />
             )}
             {it.doneAt && (
-              <span className="inline-flex items-center gap-0.5 text-2xs font-bold text-success-fg" data-done title="Öğrenci yaptı olarak işaretledi">
+              <span className="inline-flex items-center gap-0.5 text-2xs font-bold text-muted" data-done title="Öğrenci yaptı olarak işaretledi">
                 <Check className="w-3 h-3" /> Yaptı
               </span>
             )}
@@ -682,6 +693,57 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
     autoSync();
   };
 
+
+  // ---- Aşama 779: sürükle-bırak ile gün değiştir (gün sonuna eklenir; "Yaptı" işareti korunur)
+  const gorevTasi = async (key: string, day: number) => {
+    const it = plan.items.find((i) => i.id === key);
+    if (!it || it.day === day) return;
+    try {
+      const u = await updatePlanItem(it.id, { day, subject: it.subject, book: it.book, note: it.note, questionCount: it.questionCount });
+      const position = plan.items.filter((i) => i.day === day && i.id !== it.id).reduce((m, i) => Math.max(m, i.position + 1), 0);
+      setPlan((p) => ({ ...p, items: p.items.map((i) => (i.id === u.id ? { ...u, doneAt: i.doneAt, position } : i)) }));
+      say({ tone: 'success', text: `Görev ${planDayName(weekStart, day)} gününe taşındı.` }, 2500);
+      autoSync();
+    } catch (e: any) {
+      say({ tone: 'danger', text: e?.message || 'Görev taşınamadı.' });
+    }
+  };
+  // ---- Aşama 779: Seç › Sil (yalnız yetkili olduğum görevler seçilebilir)
+  const topluSil = async (keys: string[]) => {
+    const n = await deletePlanItems(keys);
+    const silinen = new Set(keys);
+    setPlan((p) => ({ ...p, items: p.items.filter((i) => !silinen.has(i.id)) }));
+    say({ tone: 'success', text: `${n} görev silindi.` }, 3000);
+    autoSync();
+  };
+  // ---- Aşama 779: Seç › Toplu Düzenle: boş bırakılan alan her görevde kendi değerinde kalır
+  const topluDuzenle = async (keys: string[], d: TopluDegisim) => {
+    const list = plan.items.filter((i) => keys.includes(i.id));
+    const guncel: PlanItem[] = [];
+    let hata = '';
+    for (let i = 0; i < list.length; i += 6) {
+      const sonuc = await Promise.allSettled(
+        list.slice(i, i + 6).map((it) =>
+          updatePlanItem(it.id, {
+            day: it.day,
+            subject: d.subject ?? it.subject,
+            book: d.book ?? it.book,
+            note: d.note ?? it.note,
+            questionCount: d.questionCount ?? it.questionCount,
+          })
+        )
+      );
+      for (const r of sonuc) {
+        if (r.status === 'fulfilled') guncel.push(r.value);
+        else hata = hata || r.reason?.message || 'Görev güncellenemedi.';
+      }
+    }
+    const yeni = new Map(guncel.map((u) => [u.id, u]));
+    setPlan((p) => ({ ...p, items: p.items.map((i) => (yeni.has(i.id) ? { ...yeni.get(i.id)!, doneAt: i.doneAt } : i)) }));
+    if (guncel.length) autoSync();
+    if (hata) throw new Error(guncel.length ? `${guncel.length} görev güncellendi; ${list.length - guncel.length} görev güncellenemedi (${hata})` : hata);
+    say({ tone: 'success', text: `${guncel.length} görev güncellendi.` }, 3000);
+  };
 
   // Hafta + işlem paneli: öğrenci ve sınıf görünümü sağ sütuna kendi durum/işlem düğmelerini verir.
   const renderWeekNav = (slots: PlanWeekBarSlots = {}) => (
@@ -910,7 +972,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
                 </span>
               )}
               {sent && plan.header?.mailedAt && (
-                <span className="ui-chip ui-chip-info" id="plan-status-mailed" title="Son görev günü 20:00'de size rapor e-postası gelir">
+                <span className="ui-chip ui-chip-info" id="plan-status-mailed" title="Planın son gününden sonraki sabah 08:00'de size sonuç e-postası gelir" /* Aşama 779 */>
                   E-postayla gönderildi
                 </span>
               )}
@@ -996,8 +1058,8 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
                 <Copy className="text-info-fg" /> Başkalarına / başka haftaya uygula
               </button>
               {aktarilacak.length > 0 && dataService.canEditPlans() && (
-                <button type="button" id="plan-kitap-aktar-ac" className={planTileCls} onClick={() => setAktarAcik(true)} title="Gönderilmiş, yapılmamış kayıtlı kitap görevlerini gelecek haftaya ekler">
-                  <CalendarPlus className="text-warning-fg" /> Yapılmayan Kitap Görevlerini Aktar
+                <button type="button" id="plan-kitap-aktar-ac" className={planTileCls} onClick={() => setAktarAcik({ secimden: null })} title="Gönderilmiş ve yapılmamış görevlerden seçtiklerinizi başka haftaya ekler">
+                  <CalendarPlus className="text-warning-fg" /> Yapılmayanları Aktar
                   <span className="ui-chip ui-chip-brand px-1.5 py-0 text-2xs leading-4">{aktarilacak.length}</span>
                 </button>
               )}
@@ -1054,7 +1116,7 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         weekStart={weekStart}
         todayStr={todayStr}
         loading={loading}
-        gorevler={shownItems.map((it) => ({ key: it.id, day: it.day, subject: it.subject, book: it.book, note: it.note, questionCount: it.questionCount, editable: canSubject(it.subject) && !it.kaynakGorev }))}
+        gorevler={shownItems.map((it) => ({ key: it.id, day: it.day, subject: it.subject, book: it.book, note: it.note, questionCount: it.questionCount, editable: canSubject(it.subject) && !it.kaynakGorev, done: !!it.doneAt }))}
         kart={(key) => {
           const it = shownItems.find((x) => x.id === key);
           return it ? gorevKarti(it) : null;
@@ -1063,6 +1125,10 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         dersler={subjectOptions}
         dersYetkili={canSubject}
         onSoru={soruYaz}
+        onTasi={dataService.canEditPlans() && !planKapali ? gorevTasi : undefined}
+        onTopluSil={dataService.canEditPlans() && !planKapali ? topluSil : undefined}
+        onTopluDuzenle={dataService.canEditPlans() && !planKapali ? topluDuzenle : undefined}
+        onAktar={dataService.canEditPlans() && student ? (keys) => setAktarAcik({ secimden: keys }) : undefined}
       />
       )}
 
@@ -1123,7 +1189,8 @@ export const StudyPlanManager: React.FC<Props> = ({ students, classes, odakOgren
         <KitapGorevAktar
           student={student}
           weekStart={weekStart}
-          items={aktarilacak}
+          items={aktarAcik.secimden ? plan.items.filter((i) => (aktarAcik.secimden as string[]).includes(i.id)) : aktarilacak}
+          secimden={!!aktarAcik.secimden}
           canSubject={canSubject}
           senderName={teacherName}
           onClose={(r) => {
@@ -1294,7 +1361,7 @@ const ApplyPlanModal: React.FC<{
               {/* Aşama 185: kısaltıldı, ayrıntı ⓘ içinde */}
               <p className="text-xs text-muted flex items-center gap-1">
                 E-posta (PDF ekli) ya da WhatsApp ile de gönderebilirsiniz.
-                <InfoTip text={`E-postayla gönderilirse son görev günü 20:00'de size${classIds.length === 1 ? ' sınıfın toplu karnesi' : ' rapor'} gelir.`} />
+                <InfoTip text={`Planın son gününden sonraki sabah 08:00'de size${classIds.length === 1 ? ' sınıfın toplu karnesi' : ' sonuç raporu'} gelir.`} /* Aşama 779 */ />
               </p>
               <button type="button" id="plan-apply-dispatch" className="ui-btn ui-btn-primary ui-btn-sm" onClick={openDispatch}>
                 <Send className="w-3.5 h-3.5" /> E-posta / WhatsApp ile gönder

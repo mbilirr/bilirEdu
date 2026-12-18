@@ -27,30 +27,57 @@ const katla = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-// ders adının içinde geçen anahtar → renk sırası
-const SABIT: Array<[RegExp, number]> = [
-  [/\bmatematik\b|\bgeometri\b/, 0],
-  [/\bfen\b|\bfizik\b|\bkimya\b|\bbiyoloji\b/, 1],
-  [/\bdin\b|\bdegerler\b|\bahlak\b/, 2],
-  [/\binkilap\b|\bsosyal\b|\btarih\b|\bcografya\b|\bfelsefe\b/, 3],
-  [/\bturkce\b|\bedebiyat\b|\bparagraf\b/, 4],
-  [/\bingilizce\b|\balmanca\b|\barapca\b|\bfransizca\b|\byabanci\b/, 5],
-];
+// Aşama 779 (Mustafa, 18 Ara: "bütün derslerin renkleri birbirinden farklı olsun"): bir haftalık planda iki ders aynı
+// renkte görünmez. Eskiden 'Her Ders' adına göre pembeye (Türkçe) düşüyordu; lise dersleri (Fizik/Kimya/Biyoloji,
+// Tarih/Coğrafya/Felsefe) aynı rengi paylaşıyordu. Ortaokul LGS derslerinin rengi DEĞİŞMEDİ. Sosyal Bilgiler ile İnkılap
+// aynı kalır (aynı sınıfta birlikte okutulmaz, 637 kararı). Renk her ekranda bu dosyadan gelir (Soru Takibi dahil).
+const EK = {
+  arduvaz: 'var(--seri-1)',
+  gul: 'var(--seri-2)',
+  limon: 'var(--seri-8)',
+  turuncu: 'var(--seri-9)',
+  camYesili: 'var(--seri-11)',
+  tas: 'var(--seri-12)',
+} as const;
 
-/** Dersin renk sırası (0–5); 'Diğer' / boş için -1 */
+// ders adının içinde geçen anahtar → renk (sıra önemli: ilk eşleşen)
+const SABIT: Array<[RegExp, string]> = [
+  [/^her ders$/, EK.turuncu], // Aşama 779
+  [/\bmatematik\b/, DERS_RENKLERI[0]],
+  [/\bgeometri\b/, EK.arduvaz], // Aşama 779
+  [/\bkimya\b/, EK.gul], // Aşama 779
+  [/\bbiyoloji\b/, EK.limon], // Aşama 779
+  [/\bfen\b|\bfizik\b/, DERS_RENKLERI[1]],
+  [/\bdin\b|\bdegerler\b|\bahlak\b/, DERS_RENKLERI[2]],
+  [/\bcografya\b/, EK.camYesili], // Aşama 779
+  [/\bfelsefe\b|\bpsikoloji\b|\bsosyoloji\b|\bmantik\b/, EK.tas], // Aşama 779
+  [/\binkilap\b|\bsosyal\b|\btarih\b/, DERS_RENKLERI[3]],
+  [/\bturkce\b|\bedebiyat|\bparagraf\b/, DERS_RENKLERI[4]],
+  [/\bingilizce\b|\balmanca\b|\barapca\b|\bfransizca\b|\byabanci\b/, DERS_RENKLERI[5]],
+];
+// Listede olmayan ders (Görsel Sanatlar, Müzik…): ana derslerin renginden AYRI 5 renkten biri (her zaman aynısı)
+const BILINMEYEN = [EK.arduvaz, EK.gul, EK.limon, EK.camYesili, EK.tas] as const;
+
+/** Dersin renk sırası: ana ders 0–5 (DERS_RENKLERI), ek renkli ders 6+; 'Diğer' / boş için -1 */
 export function dersRenkSirasi(ders: string | null | undefined): number {
+  const r = dersRenkHam(ders);
+  if (!r) return -1;
+  const i = (DERS_RENKLERI as readonly string[]).indexOf(r);
+  return i >= 0 ? i : DERS_RENKLERI.length + Object.values(EK).indexOf(r as (typeof EK)[keyof typeof EK]);
+}
+
+function dersRenkHam(ders: string | null | undefined): string | null {
   const k = katla(String(ders || ''));
-  if (!k || k === 'diger') return -1;
-  for (const [re, i] of SABIT) if (re.test(k)) return i;
+  if (!k || k === 'diger') return null;
+  for (const [re, renk] of SABIT) if (re.test(k)) return renk;
   let h = 0;
   for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h % (DERS_RENKLERI.length - 1); // Aşama 638b: bilinmeyen ders mora düşmez (mor çok az kullanılır)
+  return BILINMEYEN[h % BILINMEYEN.length];
 }
 
 /** Dersin rengi (CSS değeri) */
 export function dersRenk(ders: string | null | undefined): string {
-  const i = dersRenkSirasi(ders);
-  return i < 0 ? DIGER_RENK : DERS_RENKLERI[i];
+  return dersRenkHam(ders) || DIGER_RENK;
 }
 
 /** `.ders-renk` sınıfıyla birlikte verilir: etiket/çip/çubuk rengini --ders değişkeninden alır (index.css) */
