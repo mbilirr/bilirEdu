@@ -9,10 +9,13 @@ export interface KurumBrand {
   logo: string;
 }
 
+import { uygulamaAdiniUygula } from './uygulamaAdi'; // Aşama 762
+
 let current: KurumBrand = { name: '', logo: '' };
 
 export function setKurumBrand(next: Partial<KurumBrand> | null): void {
   current = { name: String(next?.name || ''), logo: String(next?.logo || '') };
+  uygulamaAdiniUygula(current.name); // Aşama 762: ana ekrana eklenen uygulamanın adı kurum adı
 }
 
 export function getKurumBrand(): KurumBrand {

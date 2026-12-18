@@ -1600,6 +1600,28 @@ function cleanSubscription(sub) {
   return { endpoint, p256dh: keys.p256dh, auth: keys.auth };
 }
 
+// ----------------------------------------------------------------------------- Aşama 762: kuruma göre uygulama tanımı
+// public/manifest.json ile aynı içerik, yalnız ad kurumun adı. id '/' aynı kalır: eklenmiş uygulama yeni bir uygulama sayılmaz.
+// Ad istemciden gelir (src/lib/uygulamaAdi.ts; GET /api/push?uygulama=<ad>); veritabanı okunmaz, yalnız yazı temizlenir.
+export function uygulamaTanimiIcerik(ad) {
+  const temiz = String(ad || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'biliredu';
+  return {
+    short_name: temiz,
+    name: temiz,
+    icons: [
+      { src: '/icon-192.png?v=166', type: 'image/png', sizes: '192x192', purpose: 'any' },
+      { src: '/icon-512.png?v=166', type: 'image/png', sizes: '512x512', purpose: 'any' },
+      { src: '/favicon.svg?v=166', type: 'image/svg+xml', sizes: 'any', purpose: 'any' },
+    ],
+    start_url: '/',
+    background_color: '#17302a',
+    theme_color: '#17302a',
+    display: 'standalone',
+    id: '/',
+    lang: 'tr',
+  };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const deadline = Date.now() + TIME_BUDGET_MS;
@@ -1608,6 +1630,12 @@ export default async function handler(req, res) {
     const q = (req.query && Object.keys(req.query).length ? req.query : Object.fromEntries(new URL(req.url, 'http://x').searchParams)) || {};
 
     if (req.method === 'GET') {
+      // Aşama 762: ana ekrandaki uygulama adı kurumun adı (girişsiz okunur, yalnız verilen adı yazar)
+      if (q.uygulama != null) {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.status(200).send(JSON.stringify(uygulamaTanimiIcerik(String(q.uygulama))));
+      }
       if (q.action === 'key') {
         const e = pushEnv();
         return res.status(200).json({ ok: true, configured: pushConfigured(), publicKey: e.vapidPublic || null });
