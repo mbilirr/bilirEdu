@@ -305,7 +305,7 @@ export const HesapSecPencere: React.FC<{ open: boolean; onClose: () => void; onP
     }
   };
   return (
-    <Modal
+    <Modal size="md"
       open={open}
       onClose={() => !busy && onClose()}
       id="hesap-degistir"

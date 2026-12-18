@@ -83,7 +83,7 @@ export const AnahtarDuzelt: React.FC<{ oyunId: string; savunma?: boolean; soru: 
   const d = onizleme?.dagilim;
   const secimSayisi = d ? [d.A, d.B, d.C, d.D] : null;
   return (
-    <Modal
+    <Modal size="md"
       open
       onClose={onClose}
       icon={KeyRound}

@@ -136,7 +136,7 @@ export const EtkinlikPenceresi: React.FC<{
 
   const hataCls = (bad: boolean) => cx('ui-field w-full', denendi && bad && 'border-danger');
   return (
-    <Modal
+    <Modal size="md"
       open={acik}
       onClose={onClose}
       icon={CalendarRange}

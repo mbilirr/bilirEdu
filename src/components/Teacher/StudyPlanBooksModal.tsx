@@ -254,7 +254,7 @@ export const StudyPlanBooksModal: React.FC<{
   const iconBtn = 'ui-btn ui-btn-ghost ui-btn-icon text-muted'; // Aşama 352: ortak simge düğmesi
 
   return (
-    <Modal
+    <Modal size="md"
       open
       onClose={onClose}
       id="plan-books-modal"

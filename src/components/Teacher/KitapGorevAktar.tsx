@@ -52,7 +52,7 @@ export const KitapGorevAktar: React.FC<{
   };
 
   return (
-    <Modal
+    <Modal size="md"
       open
       onClose={() => onClose(null)}
       id="plan-kitap-aktar"

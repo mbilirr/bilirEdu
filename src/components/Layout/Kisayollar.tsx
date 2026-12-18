@@ -117,7 +117,7 @@ export const Kisayollar: React.FC<{ isAdmin: boolean; onNavigate: (tab: TeacherT
   const sayfalar = TEACHER_NAV.filter((n) => SAYFA_HARF[n.id] && kullanilir(n.id));
 
   return (
-    <Modal open={acik} onClose={() => setAcik(false)} id="klavye-kisayollari" icon={Keyboard} title="Klavye kısayolları" description="Yazı alanında değilken çalışır.">
+    <Modal size="md" open={acik} onClose={() => setAcik(false)} id="klavye-kisayollari" icon={Keyboard} title="Klavye kısayolları" description="Yazı alanında değilken çalışır.">
       <div className="space-y-4">
         <section>
           <p className="ui-eyebrow px-1 pb-1.5">Genel</p>

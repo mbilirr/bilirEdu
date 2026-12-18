@@ -12,7 +12,7 @@ export function SinifFormPenceresi() {
   const { NO_BRANCH, subesizMi, branchValue, subeOnerileri, isAddClassOpen, setIsAddClassOpen, editingClass, className, setClassName, classSchoolLevel, setClassSchoolLevel, classGradeLevel, setClassGradeLevel, classBranch, setClassBranch, classAcademicYear, setClassAcademicYear, classDescription, setClassDescription, classFormError, isSavingClass, classExcelStudents, setClassExcelStudents, classExcelFileName, isReadingClassExcel, classExcelError, showExcelStudentList, setShowExcelStudentList, classExcelValidRows, classExcelInvalidCount, validateClassExcelRows, resetClassExcelState, downloadSampleClassExcel, handleClassExcelFile, handleSaveClass } = useOgrenciBaglam();
   return (
     <>
-      <Modal
+      <Modal size="md"
         open={isAddClassOpen}
         onClose={() => {
           if (!isSavingClass) setIsAddClassOpen(false);

@@ -79,7 +79,7 @@ export const PortalDegistirPencere: React.FC<{ open: boolean; onClose: () => voi
     onSec(p);
   };
   return (
-    <Modal open={open} onClose={onClose} id="portal-degistir" icon={Repeat} title="Portal değiştir" description="Çalışmak istediğiniz portalı seçin.">
+    <Modal size="md" open={open} onClose={onClose} id="portal-degistir" icon={Repeat} title="Portal değiştir" description="Çalışmak istediğiniz portalı seçin.">
       <PortalKartlari onSec={sec} aktif={aktif} />
       <label className="mt-4 flex items-center justify-center gap-2 text-xs text-muted cursor-pointer select-none">
         <input

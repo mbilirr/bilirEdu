@@ -7,7 +7,7 @@ export function CakisanOgrenciPenceresi() {
   const { duplicateWarning, setDuplicateWarning, handleDuplicateReplace } = useOgrenciBaglam();
   return (
     <>
-      <Modal
+      <Modal size="md"
         open={!!duplicateWarning}
         onClose={() => setDuplicateWarning(null)}
         closeOnBackdrop={false}

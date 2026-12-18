@@ -344,7 +344,7 @@ export const StudyPlanTaskModal: React.FC<TaskModalProps> = ({ open, mode, weekS
   };
 
   return (
-    <Modal
+    <Modal size="md"
       open={open}
       onClose={onClose}
       id="plan-task-modal"

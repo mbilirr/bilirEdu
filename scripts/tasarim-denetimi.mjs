@@ -98,6 +98,21 @@ function dugmeDenetimi(rel, metin, hatalar) {
   }
 }
 
+// Aşama 772: her pencere boyunu açıkça söyler (size="sm|md|lg|xl|full"; tamEkran / yan kendi boyunu verir).
+// Böylece yeni pencerede "varsayılan neydi" sorusu kalmaz; boy seçimi gözden geçirilmiş olur.
+function pencereBoyuDenetimi(rel, metin, hatalar) {
+  if (rel.split('\\').join('/') === 'src/components/ui/kit.tsx') return;
+  const t = yorumsuz(metin);
+  for (const m of t.matchAll(/<Modal\b/g)) {
+    const son = etiketSonu(t, m.index + 6);
+    if (son < 0) continue;
+    const etiket = t.slice(m.index, son + 1);
+    if (/\bsize=/.test(etiket) || /\s(tamEkran|yan)(?=[\s=/>])/.test(etiket)) continue;
+    const satir = t.slice(0, m.index).split('\n').length;
+    hatalar.push(`${rel}:${satir}  pencere boyu yok  → <Modal size="sm|md|lg|xl|full"> (form: sm/md, tablo: lg/xl)`);
+  }
+}
+
 // Aşama 353: kendi geçici şeridini tutmasına izin verilen dosyalar (gerekçeli)
 const GECICI_YAZI_IZINLI = new Set([
   'src/components/Admin/bildirim/SmsKutusu.tsx', // Aşama 377 (eski NotificationPolicyPanel) SMS deneme sonucu: ham sağlayıcı yanıtı 90 sn ekranda kalır
@@ -111,6 +126,7 @@ for (const p of dosyalar(join(KOK, 'src'))) {
   const rel = relative(KOK, p);
   const metin = readFileSync(p, 'utf8');
   if (p.endsWith('.tsx')) dugmeDenetimi(rel, metin, hatalar);
+  if (p.endsWith('.tsx')) pencereBoyuDenetimi(rel, metin, hatalar);
   const satirlar = metin.split('\n');
   satirlar.forEach((satir, i) => {
     if (/^\s*(\/\/|\*|\/\*)/.test(satir)) return; // açıklama satırları
