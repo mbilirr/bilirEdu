@@ -95,7 +95,7 @@
     border-radius: 999px;
     background: var(--color-danger);
     color: var(--on-fill, #fff); /* Aşama 602: gece açık kırmızı zeminde koyu yazı */
-    font-size: 0.625rem;
+    font-size: var(--text-3xs); /* Aşama 770 */
     font-weight: 700;
     line-height: 1rem;
     text-align: center;
@@ -279,7 +279,7 @@ html[data-theme="dark"] .smg { --smg-perde: rgb(0 0 0 / .35); }
 }
 
 /* Aşama 457: menü grubunda bölüm başlığı ve alt sayfası olmayan bölüm satırı */
-.smg .smg-alt .smg-bas { padding: 0.5rem 0.625rem 0.125rem calc(var(--smg-en) - 0.875rem); font-size: 0.625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--smg-muted); opacity: .8; }
+.smg .smg-alt .smg-bas { padding: 0.5rem 0.625rem 0.125rem calc(var(--smg-en) - 0.875rem); font-size: var(--text-3xs); /* Aşama 770 */ font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--smg-muted); opacity: .8; }
 .smg .smg-alt .smg-bas:first-child { padding-top: 0.25rem; }
 .smg .smg-alt .smg-tek:not(:first-child) { margin-top: 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--smg-line); }
 .smg .smg-alt .smg-tek button { font-weight: 600; color: var(--smg-fg); }

@@ -224,7 +224,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                       )}
                       <span className="flex items-center gap-1.5 text-xs text-muted min-w-0">
                         <span className="truncate">{u.brans || '—'}</span>
-                        {u.baskan && <span className="ui-chip ui-chip-neutral shrink-0 px-1.5 py-0 text-[0.6875rem]">Zümre bşk.</span>}
+                        {u.baskan && <span className="ui-chip ui-chip-neutral shrink-0 px-1.5 py-0 text-2xs">Zümre bşk.</span>}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1 min-w-0">
@@ -232,7 +232,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                         <span className="text-xs text-subtle">Ders ataması yok</span>
                       ) : (
                         u.dersler.slice(0, 10).map((d) => (
-                          <span key={`${d.sinif}|${d.ders}`} className="ui-chip ui-chip-neutral px-1.5 py-0 text-[0.6875rem] tabular-nums" title={`${d.sinif} · ${d.ders}`}>
+                          <span key={`${d.sinif}|${d.ders}`} className="ui-chip ui-chip-neutral px-1.5 py-0 text-2xs tabular-nums" title={`${d.sinif} · ${d.ders}`}>
                             {d.sinif} {dersKisa(d.ders)}
                           </span>
                         ))
@@ -349,7 +349,7 @@ export const ZumrelerSekmesi: React.FC<{ onNavigate?: (tab: TeacherTabType) => v
                 {Object.entries(evrak.tur)
                   .sort((a, b) => b[1] - a[1])
                   .map(([t, c]) => (
-                    <span key={t} className="ui-chip ui-chip-neutral px-1.5 py-0 text-[0.6875rem]">
+                    <span key={t} className="ui-chip ui-chip-neutral px-1.5 py-0 text-2xs">
                       {EVRAK_TUR[t] || t} <b className="tabular-nums">{c}</b>
                     </span>
                   ))}
