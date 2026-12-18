@@ -3,6 +3,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import type { ClassGroup, Student, Teacher } from '../../types';
 import { dataService } from '../../services/dataService';
 import { cx } from '../ui/kit';
+import { useMediaQuery } from '../../lib/listPaging';
 
 // ============================================================================
 // Aşama 336: Yönetim › kurum üst kartları (kurum yöneticisi / kuruma geçmiş sistem sahibi)
@@ -156,6 +157,87 @@ export const KurumOzetKartlari: React.FC<{
   const mailIsi = mailBagli === false;
   const isSayisi = isler.length + (mailIsi ? 1 : 0);
 
+  // Aşama 768: Yapılacaklar listesi hem kartta hem telefondaki açılır alanda aynı
+  const isListesi = (
+    <span className="flex flex-col gap-1">
+      {isler.map((x) => (
+        <button data-serbest="liste satırı"
+          key={x.id}
+          type="button"
+          id={`yonetim-is-${x.id}`}
+          onClick={() => onGit(x.hedef)}
+          className="h-7 flex items-center gap-2 px-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-fg-2 hover:text-fg text-left min-w-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
+          <span className="truncate">{x.yazi}</span>
+          <span className="ml-auto min-w-6 h-[18px] px-1.5 rounded-lg grid place-items-center text-xs tabular-nums bg-warning-soft text-warning-fg">{x.n}</span>
+        </button>
+      ))}
+      {mailBagli !== undefined && mailBagli !== null && (
+        <button data-serbest="liste satırı"
+          type="button"
+          id="yonetim-is-mail"
+          onClick={() => onGit('genel')}
+          className="h-7 flex items-center gap-2 px-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-fg-2 hover:text-fg text-left min-w-0"
+        >
+          <span className={cx('w-1.5 h-1.5 rounded-full shrink-0', mailBagli ? 'bg-success' : 'bg-warning')} />
+          <span className="truncate">{mailBagli ? 'Kurum e-postası bağlı' : 'Kurum e-postası bağlı değil'}</span>
+          <span
+            className={cx(
+              'ml-auto min-w-6 h-[18px] px-1.5 rounded-lg grid place-items-center text-xs',
+              mailBagli ? 'bg-success-soft text-success-fg' : 'bg-warning-soft text-warning-fg'
+            )}
+          >
+            {mailBagli ? <Check className="w-3 h-3" /> : '!'}
+          </span>
+        </button>
+      )}
+    </span>
+  );
+
+  // Aşama 768: telefonda (<640 px) dört büyük kart her alt sayfanın başında ≈450 px yer kaplıyordu; alt sayfa içeriği
+  // ilk ekranın altında kalıyordu. Telefonda tek satır sayı şeridi; sayıya dokununca ilgili alt sayfa açılır, "İş"
+  // Yapılacaklar listesini şeridin altında açar/kapatır. Masaüstü ve tablet değişmez.
+  const telefon = useMediaQuery('(max-width: 639px)');
+  const [isAcik, setIsAcik] = useState(false);
+  if (telefon) {
+    const Hucre: React.FC<{ id: string; n: React.ReactNode; yazi: string; onClick: () => void; uyari?: boolean; extra?: Record<string, unknown> }> = ({ id, n, yazi, onClick, uyari, extra }) => (
+      <button
+        type="button"
+        id={id}
+        onClick={onClick}
+        {...extra}
+        className="flex flex-col items-center justify-center min-w-0 min-h-11 px-1 py-1.5 rounded-lg hover:bg-surface-2 active:bg-surface-2"
+      >
+        <b className={cx('text-base leading-tight font-bold tabular-nums', uyari ? 'text-warning-fg' : 'text-fg')}>{n}</b>
+        <span className="text-xs text-muted truncate max-w-full">{yazi}</span>
+      </button>
+    );
+    return (
+      <div className="flex flex-col gap-2" id="yonetim-kurum-kartlari">
+        <div className="ui-card p-1 grid grid-cols-4 gap-0.5" id="yonetim-kurum-serit" role="group" aria-label="Kurum özeti">
+          <Hucre id="yonetim-sayi-ogretmen" n={o.ogretmen} yazi="Öğretmen" onClick={() => onGit('ogretmen')} />
+          <Hucre id="yonetim-sayi-ogrenci" n={o.ogrenci} yazi="Öğrenci" onClick={() => onGit('ogrenci')} />
+          <Hucre id="yonetim-sayi-sinif" n={o.sinif} yazi="Sınıf" onClick={() => onGit('bolumler')} />
+          <Hucre
+            id="yonetim-serit-is"
+            n={isSayisi || <Check className="w-4 h-4 my-0.5 text-success-fg" aria-hidden="true" />}
+            yazi="İş"
+            uyari={isSayisi > 0}
+            onClick={() => setIsAcik((v) => !v)}
+            extra={{ 'aria-expanded': isAcik, 'aria-controls': 'yonetim-yapilacaklar', 'aria-label': isSayisi ? `Yapılacaklar: ${isSayisi} iş` : 'Yapılacaklar: her şey tamam' }}
+          />
+        </div>
+        {isAcik && (
+          <div className="ui-card p-2 flex flex-col gap-1.5 min-w-0" id="yonetim-yapilacaklar">
+            {isListesi}
+            {!isSayisi && <span className="ui-chip ui-chip-success self-start">Her şey tamam</span>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-stretch" id="yonetim-kurum-kartlari">
       <Kart id="yonetim-sayi-ogretmen" baslik="Öğretmenler" onClick={() => onGit('ogretmen')}>
@@ -229,40 +311,7 @@ export const KurumOzetKartlari: React.FC<{
           <span className="text-xs font-bold tracking-wide uppercase text-muted">Yapılacaklar</span>
           <span className="text-xs font-semibold text-subtle tabular-nums">{isSayisi ? `${isSayisi} iş` : ''}</span>
         </span>
-        <span className="flex flex-col gap-1">
-          {isler.map((x) => (
-            <button data-serbest="liste satırı"
-              key={x.id}
-              type="button"
-              id={`yonetim-is-${x.id}`}
-              onClick={() => onGit(x.hedef)}
-              className="h-7 flex items-center gap-2 px-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-fg-2 hover:text-fg text-left min-w-0"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
-              <span className="truncate">{x.yazi}</span>
-              <span className="ml-auto min-w-6 h-[18px] px-1.5 rounded-lg grid place-items-center text-xs tabular-nums bg-warning-soft text-warning-fg">{x.n}</span>
-            </button>
-          ))}
-          {mailBagli !== undefined && mailBagli !== null && (
-            <button data-serbest="liste satırı"
-              type="button"
-              id="yonetim-is-mail"
-              onClick={() => onGit('genel')}
-              className="h-7 flex items-center gap-2 px-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-fg-2 hover:text-fg text-left min-w-0"
-            >
-              <span className={cx('w-1.5 h-1.5 rounded-full shrink-0', mailBagli ? 'bg-success' : 'bg-warning')} />
-              <span className="truncate">{mailBagli ? 'Kurum e-postası bağlı' : 'Kurum e-postası bağlı değil'}</span>
-              <span
-                className={cx(
-                  'ml-auto min-w-6 h-[18px] px-1.5 rounded-lg grid place-items-center text-xs',
-                  mailBagli ? 'bg-success-soft text-success-fg' : 'bg-warning-soft text-warning-fg'
-                )}
-              >
-                {mailBagli ? <Check className="w-3 h-3" /> : '!'}
-              </span>
-            </button>
-          )}
-        </span>
+        {isListesi}
         {!isSayisi && (
           <Alt>
             <span className="ui-chip ui-chip-success">Her şey tamam</span>
