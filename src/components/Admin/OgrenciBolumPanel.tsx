@@ -35,6 +35,16 @@ const SHORT: Record<OgrBolum, string> = {
   deneme: 'Deneme',
 };
 const DEF_ID = '__varsayilan__';
+// Aşama 778: kapatınca ne olur (bölüm ipuçlarıyla aynı anlam; Kaydet'ten önce özet satırında yazılır)
+const KAPANINCA: Record<OgrBolum, string> = {
+  homework: 'öğrenci Ödevlerim bölümünü görmez, öğretmen bu sınıfa ödev veremez',
+  etut: 'öğrenci Etütlerim bölümünü görmez, etüde eklenemez',
+  questions: 'öğrenci Soru Takibi bölümünü görmez, soru hedefi verilemez',
+  plan: 'ana sayfadaki plan görevleri görünmez, görev eklenemez',
+  grades: 'yalnız öğrenciden gizlenir, öğretmen girmeye devam eder',
+  messages: 'öğrenci öğretmene soru gönderemez',
+  deneme: 'yalnız öğrenciden gizlenir',
+};
 
 const full = (base: OgrBolumAyar | undefined, fallback?: OgrBolumAyar): Record<OgrBolum, boolean> =>
   Object.fromEntries(
@@ -98,6 +108,34 @@ export const OgrenciBolumPanel: React.FC<{
   const defFull = full(defNow);
   const classOverride = (cid: string): OgrBolumAyar | undefined => (draft[cid] !== undefined ? draft[cid] || undefined : ogrSinifAyari(cid));
   const dirty = Object.keys(draft).length > 0;
+
+  // Aşama 778: "ne etkilenir" özeti — kayıtlı hâl ile taslak sınıf sınıf karşılaştırılır; yalnız değişen bölümler yazılır.
+  // Öğrenci sayısı ekranda zaten yüklü listeden (ek okuma yok).
+  const etkiler = useMemo(() => {
+    if (!dirty) return [] as Array<{ k: string; kapanir: boolean; metin: string; ogr: number }>;
+    const savedDefFull = full(savedDef);
+    const ogrSay = new Map<string, number>();
+    for (const st of dataService.getStudents()) if (st.classId) ogrSay.set(st.classId, (ogrSay.get(st.classId) || 0) + 1);
+    const grup = new Map<string, { b: OgrBolum; kapanir: boolean; siniflar: string[]; ogr: number }>();
+    for (const c of sorted) {
+      const once = full(ogrSinifAyari(c.id), savedDefFull);
+      const sonra = full(classOverride(c.id), defFull);
+      for (const b of OGR_BOLUMLER) {
+        if (capped(b) || once[b.key] === sonra[b.key]) continue;
+        const k = `${b.key}|${sonra[b.key] ? 'ac' : 'kapa'}`;
+        const g = grup.get(k) || { b: b.key, kapanir: !sonra[b.key], siniflar: [], ogr: 0 };
+        g.siniflar.push(c.name);
+        g.ogr += ogrSay.get(c.id) || 0;
+        grup.set(k, g);
+      }
+    }
+    return [...grup.entries()].map(([k, g]) => {
+      const kim = g.siniflar.length > 3 ? `${g.siniflar.length} sınıf` : g.siniflar.join(', ');
+      const ad = OGR_BOLUMLER.find((x) => x.key === g.b)!.title;
+      return { k, kapanir: g.kapanir, ogr: g.ogr, metin: g.kapanir ? `${kim}: ${ad} kapanır; ${KAPANINCA[g.b]}.` : `${kim}: ${ad} açılır.` };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, draft, savedDef, sorted, defFull, mods]);
 
   // Aşama 265: "Tüm sınıflar" satırındaki kutu o sütunu BÜTÜN sınıflarda açar / kapatır. Özel ayarlı sınıfların da
   // o bölümü aynı değere çekilir; özel ayarı varsayılanla birebir aynı kalan sınıf "Varsayılan"a döner.
@@ -264,6 +302,21 @@ export const OgrenciBolumPanel: React.FC<{
         <p className="flex items-center gap-1.5 text-xs text-muted" id="ogrenci-bolum-sinif-yok">
           <Info className="w-3.5 h-3.5 shrink-0" /> {classesNote || 'Bu alanda sınıf yok; varsayılan bütün öğrencilere uygulanır.'}
         </p>
+      )}
+      {canEdit && etkiler.length > 0 && (
+        <div role="status" id="ogrenci-bolum-etki" className="flex items-start gap-2 rounded-xl bg-warning-soft text-warning-fg px-3 py-2 text-xs">
+          <Info className="w-4 h-4 shrink-0 mt-px" aria-hidden />
+          <div className="space-y-0.5">
+            <b>Kaydederseniz:</b>
+            {etkiler.slice(0, 4).map((e) => (
+              <p key={e.k}>
+                {e.metin}
+                {e.ogr > 0 && <span className="font-semibold"> ({e.ogr} öğrenci)</span>}
+              </p>
+            ))}
+            {etkiler.length > 4 && <p>+{etkiler.length - 4} değişiklik daha</p>}
+          </div>
+        </div>
       )}
       {canEdit && (
         <div className="flex flex-wrap items-center justify-end gap-2">
