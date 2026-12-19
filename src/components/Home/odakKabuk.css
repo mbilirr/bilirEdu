@@ -25,7 +25,7 @@
   --red: var(--danger); --red-soft: var(--danger-soft); --green: var(--success); --green-soft: var(--success-soft); --blue: var(--brand-fg);
   --ink: var(--fg); --btn-dark: var(--fg); --on-ink-btn: var(--canvas);
   --shadow: var(--shadow-card); --pop: var(--shadow-pop);
-  background: var(--canvas);
+  background: transparent; /* Aşama 786: zemin sitenin ortak kareli katmanından gelir (eskiden düz var(--canvas)) */
   grid-template-columns: calc(4.75 * var(--ak-rem)) minmax(0, 1fr);
 }
 :root[data-theme="dark"] .ak.ak-odak {

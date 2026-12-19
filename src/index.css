@@ -91,6 +91,11 @@
   /* Aşama 638 (Mustafa: "mavi mor renk hiç istemiyorum, lacivert olabilir"): RENKLERİN TEK YERİ burası.
      Vurgu = lacivert mürekkep (ana düğme, seçili menü/sekme, bağlantı, odak); seçili zemin nötr gri-lacivert;
      bilgi = camgöbeği. Tamam yeşil, eksik kehribar, hata kırmızı. Sayfa dosyalarında ham renk yazılmaz. */
+  /* Aşama 786 (Mustafa: "mavi mor ışık olmasın, en az iki renk"): sayfa zemini renk geçişi turkuaz + limon yeşili.
+     Yalnız sabit zemin katmanında (body::before) kullanılır; kart ve yazı renklerini etkilemez. */
+  --color-zemin-1: #14b8a6;
+  --color-zemin-2: #a3e635;
+  --color-zemin-cizgi-gece: #f43f5e; /* Aşama 786: gece modunda kare çizgileri mercan kırmızısı (Mustafa seçimi) */
   --color-brand: #1f2a44;
   --color-brand-hover: #151d31;
   --color-brand-soft: #e6eaf2;
@@ -207,7 +212,7 @@
 /* Aşama 640: Soru Takibi Başarı Tablosu — öğretmenin görevi dışında çözülen soru TURUNCU (şerit ve ders dağılımı) */
 :root {
   --gorev-disi: var(--seri-9);
-  --gorev-disi-fg: color-mix(in oklab, var(--seri-9) 82%, var(--color-fg));
+  --gorev-disi-fg: color-mix(in oklab, var(--seri-9) 70%, var(--color-fg)); /* Aşama 786: 82% açık lacivert zeminde 4,5 altındaydı (soluk) */
 }
 :root[data-theme="light"] .soru-paleti {
   /* Aşama 769: Soru Takibi yeşil dolgusu ("35 Soru" hapı) beyaz yazıyla 3,77:1 idi; dolguda bir ton koyu yeşil (5,48:1).
@@ -252,17 +257,26 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
+    /* Aşama 786: kareli defter + iki renkli köşe geçişi (turkuaz sol üst/sağ alt, limon sağ üst/sol alt).
+       Desen aşağıya doğru biraz silinir. Tek sabit katman: kaydırırken yeniden boyanmaz, resim indirmez. */
     background-image:
-      radial-gradient(1200px 420px at 50% -120px, color-mix(in oklab, var(--color-brand) 9%, transparent), transparent 70%),
-      radial-gradient(color-mix(in oklab, var(--color-fg) 5%, transparent) 1px, transparent 1px);
-    background-size: 100% 100%, 22px 22px;
+      radial-gradient(1100px 620px at 0% 0%, color-mix(in oklab, var(--color-zemin-1) 34%, transparent), transparent 68%),
+      radial-gradient(1000px 600px at 100% 0%, color-mix(in oklab, var(--color-zemin-2) 34%, transparent), transparent 68%),
+      radial-gradient(1000px 620px at 100% 100%, color-mix(in oklab, var(--color-zemin-1) 24%, transparent), transparent 68%),
+      radial-gradient(900px 560px at 0% 100%, color-mix(in oklab, var(--color-zemin-2) 24%, transparent), transparent 68%),
+      linear-gradient(var(--zemin-cizgi) 1px, transparent 1px),
+      linear-gradient(90deg, var(--zemin-cizgi) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 55%, rgb(0 0 0 / 0.6) 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 55%, rgb(0 0 0 / 0.6) 100%);
     transform: translateZ(0);
   }
-  /* Aşama 602: gece sayfa üstü ışığı görünür olsun (%9 koyu zeminde 1,08 ayrımla kayboluyordu) */
-  :root[data-theme="dark"] body::before {
-    background-image:
-      radial-gradient(1200px 420px at 50% -120px, color-mix(in oklab, var(--color-brand) 15%, transparent), transparent 70%),
-      radial-gradient(color-mix(in oklab, var(--color-fg) 5%, transparent) 1px, transparent 1px);
+  /* Aşama 786: kare çizgisi gündüz gri, gece mercan kırmızısı */
+  :root {
+    --zemin-cizgi: color-mix(in oklab, var(--color-fg) 7%, transparent);
+  }
+  :root[data-theme="dark"] {
+    --zemin-cizgi: color-mix(in oklab, var(--color-zemin-cizgi-gece) 22%, transparent);
   }
   @media print {
     body::before {
