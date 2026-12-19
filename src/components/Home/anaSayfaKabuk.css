@@ -15,8 +15,8 @@
 .ak {
   --paper: #f4f1ea; --paper-2: #fffdf8; --paper-3: #ebe5d6; --line: #e6e1d4; --line-2: #d8d1c0;
   --ink: #0f241b; --ink-2: #0a1a13; --ink-line: rgb(255 255 255 / .09); --ink-fg: #e9efe9; --ink-muted: #8fb3a2; --ink-soft: #c9d8cf;
-  --fg: #1c2a24; --fg-2: #3c4a43; --muted: #5f675c; --subtle: #9a9584; /* Aşama 602: muted kâğıtta 5,2:1 (eski #6b7468 4,3:1) */
-  --copper: #d9a066; --copper-fg: #a4652c; --copper-soft: #f6e7d4;
+  --fg: #1c2a24; --fg-2: #3c4a43; --muted: #5f675c; --subtle: #69655a; /* Aşama 602: muted kâğıtta 5,2:1 (eski #6b7468 4,3:1) · Aşama 783: subtle #9a9584 (2,4:1 soluk) → #69655a, en koyu zemin paper-3 üstünde 4,6:1 */
+  --copper: #d9a066; --copper-fg: #935a26; /* Aşama 783: #a4652c bakır çipte 3,9:1 → 4,6:1 */ --copper-soft: #f6e7d4;
   --red: #b4442f; --red-soft: #f7e2dc; --green: #346a47; /* Aşama 602: yeşil çipte 5,3:1 (eski 4,3:1) */ --green-soft: #e1eee4; --blue: #0e7490; --blue-soft: #e2f3f6; /* Aşama 638: camgöbeği */
   --on-ink: #fff; --btn-dark: var(--ink);
   --shadow: 0 1px calc(0.125 * var(--ak-rem)) rgb(28 42 36 / .05), 0 calc(0.5 * var(--ak-rem)) calc(1.5 * var(--ak-rem)) calc(-0.875 * var(--ak-rem)) rgb(28 42 36 / .18); --pop: 0 calc(1.5 * var(--ak-rem)) calc(3.75 * var(--ak-rem)) calc(-1.125 * var(--ak-rem)) rgb(15 36 27 / .4);

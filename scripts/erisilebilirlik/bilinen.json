@@ -1,9 +1,5 @@
 {
   "aciklama": "Bilinen ve henüz düzeltilmemiş bulgular. Buraya yalnız gerekçesiyle ve kararla eklenir; düzeltilince satırı silin.",
-  "bulgular": {
-    "sistem/home/masa-acik": ["color-contrast"]
-  },
-  "gerekce": {
-    "sistem/home/masa-acik": "Kurum kartındaki 'Kapalı' (2,4:1) ve 'Donduruldu' (3,9:1) etiketleri 4,5:1 altında. Renk değişikliği tasarım kararı; taslak onayı bekliyor (Aşama 781 notu)."
-  }
+  "bulgular": {},
+  "gerekce": {}
 }
