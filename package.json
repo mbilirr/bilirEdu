@@ -16,7 +16,8 @@
     "test:veritabani": "node --import tsx --test tests/veritabani/*.test.ts",
     "veritabani:kur": "node tests/veritabani/kur.mjs",
     "denetim:tasarim": "node scripts/tasarim-denetimi.mjs",
-    "denetim:konu": "node scripts/sayfa-konulari.mjs"
+    "denetim:konu": "node scripts/sayfa-konulari.mjs",
+    "denetim:erisilebilirlik": "node scripts/erisilebilirlik/denetim.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
@@ -40,6 +41,8 @@
     "@types/node": "^24.10.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.63.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
