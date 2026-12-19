@@ -6,7 +6,7 @@ import { otomatikAlanlar } from '../../../lib/deneme/optikOtomatik';
 import { HAZIR_FORMATLAR, hazirMi } from '../../../lib/deneme/hazirFormatlar';
 import { checkBlocksWithKey, fixSessionSubjects, remapFields, remapRows, suggestionMap, type KeySuggestion } from '../../../lib/deneme/oturum';
 import { aliasKeyOf, applyMerge, findSessionPairs, groupRows, matchGroups, nameSimilarity, resultNumber, type MatchItem, type SessionPair } from '../../../lib/deneme/eslestir';
-import { LGS_VARSAYILAN_YIL, lgsScoring, computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
+import { LGS_VARSAYILAN_YIL, OKULISTIK_YONTEM, okulistikMi, puanYontemiOf, scoringForYontem, computeResult, examScoring, kitapcikOf, isLgsGrade, scoringFor, sinifNo, type ExamSubject, normalizeQuestions, rankAndSummarize, recomputeFromAnswers, type ExamQuestions } from '../../../lib/deneme/lgs';
 import { listFormats, listResults, loadAliases, saveAliases, saveExam, kaydetDeneme, saveFormat, deleteFormat, listStudentTcHashes, deleteExam, type DenemeDraft, type DenemeFormat, type DenemeResult, type DraftFile } from '../../../services/denemeService';
 import { newId } from '../../../lib/ids';
 import { anahtarSupheleri, kitapcikSupheliler } from '../../../lib/deneme/olcmeKontrol'; // Aşama 699
@@ -26,8 +26,15 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
   // 8'de LGS puanı (değişmez); 5-7'de yanlış etkisi yayınevine göre seçilir (Excel'de yazıyorsa oradan)
   const [yanlis, setYanlis] = useState<number>(() => examScoring(src).wrongPerCorrect);
   // Aşama 700: 8. sınıfta puan, seçilen LGS yılının ders katsayılarıyla (0 = eski yöntem: tek katsayı). Kayıtlı denemede değişmez.
-  const [puanYili, setPuanYili] = useState<number>(() => (src ? examScoring(src).yil || 0 : LGS_VARSAYILAN_YIL));
-  const scoring = existing ? examScoring(existing) : lgs && puanYili ? lgsScoring(puanYili) : scoringFor(subjects, lgs ? 3 : yanlis);
+  // Aşama 784: bütün sınıflarda puan yöntemi ('2026' … yıl katsayıları, 'okulistik', '0' eski). 5-7'de yıl katsayıları soru
+  // sayısına göre ölçeklenir. Taslakta kayıtlı yöntem korunur; yeni denemede 2026. Okulistik denemesinde kendiliğinden Okulistik.
+  const [puanYontemi, setPuanYontemiHam] = useState<string>(() => (src ? puanYontemiOf(examScoring(src)) : String(LGS_VARSAYILAN_YIL)));
+  const [puanElle, setPuanElle] = useState<boolean>(() => !!src);
+  const setPuanYontemi = (v: string) => {
+    setPuanElle(true);
+    setPuanYontemiHam(v);
+  };
+  const scoring = existing ? examScoring(existing) : scoringForYontem(puanYontemi, grade, subjects, lgs ? 3 : yanlis);
   const [countNote, setCountNote] = useState<string | null>(null);
   const draftData: DenemeDraft | undefined = draft?.draft;
   const [step, setStep] = useState<Step>(() => (draft ? (Math.min(3, Math.max(1, draftData?.step || draft.draftInfo?.step || 1)) as Step) : startStep));
@@ -48,6 +55,11 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
   const [formatName, setFormatName] = useState('');
   const [formatMsg, setFormatMsg] = useState<string | null>(null);
   const [txtFiles, setTxtFiles] = useState<TxtSrc[]>(() => (draftData?.files || []).map((f) => ({ name: f.name, fmt: '__kayit', rows: f.rows, fmtName: f.fmtName })));
+  // Aşama 784: yayınevi Okulistik ya da Okulistik optiği seçildiyse puan yöntemi kendiliğinden Okulistik (elle seçilmediyse)
+  const okulistikFmt = okulistikMi(publisher, [formatId, ...txtFiles.map((f) => f.fmt)]);
+  useEffect(() => {
+    if (!existing && !puanElle && okulistikFmt && puanYontemi !== OKULISTIK_YONTEM) setPuanYontemiHam(OKULISTIK_YONTEM);
+  }, [existing, puanElle, okulistikFmt, puanYontemi]);
   const txtRef = useRef<HTMLInputElement | null>(null);
 
   // 3) Eşleştirme
@@ -1009,8 +1021,8 @@ export function useSihirbaz({ students, classes, existing, draft, startStep = 1,
     subjectsRef,
     yanlis,
     setYanlis,
-    puanYili,
-    setPuanYili,
+    puanYontemi,
+    setPuanYontemi,
     scoring,
     countNote,
     setCountNote,

@@ -1,5 +1,5 @@
 import React, { Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Building2, ChevronDown, ChevronRight, GraduationCap, ListOrdered, Pencil, Plus, Save, ShieldCheck, Undo2 } from 'lucide-react';
+import { BarChart3, Building2, Calculator, ChevronDown, ChevronRight, GraduationCap, ListOrdered, Pencil, Plus, Save, ShieldCheck, Undo2 } from 'lucide-react';
 import { EmptyState, Modal, PageHeader, cx } from '../ui/kit';
 import { IskeletListe, Yukleniyor } from '../ui/Durum'; // Aşama 305
 import { lazyNamed } from '../../lib/lazyLoad'; // Aşama 366b
@@ -74,6 +74,7 @@ const sinifEtiketi = (g: string) => (/^\d+$/.test(g) ? `${g}. sınıf` : g);
 // Aşama 92: denemeleri başka kuruma aktarma penceresi (genel yönetici; yalnızca açılınca yüklenir)
 const KurumAktarModal = lazyNamed<React.ComponentProps<typeof import('./KurumAktarModal').KurumAktarModal>>(() => import('./KurumAktarModal'), 'KurumAktarModal');
 // Aşama 115: ortalama sıralama penceresi (Son 3 / Son 5 / seçerek; Excel). Öğretmen / Zümre / Etüt Öğretmeni göremez.
+const YenidenPuanlaModal = lazyNamed<React.ComponentProps<typeof import('./YenidenPuanlaModal').YenidenPuanlaModal>>(() => import('./YenidenPuanlaModal'), 'YenidenPuanlaModal'); // Aşama 784
 const OrtalamaSiralamaModal = lazyNamed<React.ComponentProps<typeof import('./OrtalamaSiralamaModal').OrtalamaSiralamaModal>>(() => import('./OrtalamaSiralamaModal'), 'OrtalamaSiralamaModal');
 // Aşama 363: sihirbaz ayrı parça; yalnız Yeni deneme, taslak ya da optik yükleme açılınca iner
 const DenemeWizardParca = lazyNamed<DenemeWizardProps>(() => import('./DenemeWizard'), 'DenemeWizard');
@@ -205,6 +206,7 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
   const pagedExams = usePagedList(shownExams, `${sinif}|${fYear}|${fPub}|${fTerm}`, DENEME_PAGE);
   const [aktarOpen, setAktarOpen] = useState<false | 'aktar' | 'geri'>(false);
   const [siralamaOpen, setSiralamaOpen] = useState(false); // Aşama 115
+  const [puanlaOpen, setPuanlaOpen] = useState(false); // Aşama 784
   const gecis = dataService.isKurumGecis(); // Aşama 98: genel yönetici kuruma geçmiş
   const setAktarMsg = useBildirimKanali(); // Aşama 353: ortak bildirim
   const isHead = dataService.isHeadAdmin();
@@ -330,6 +332,12 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
                 <ListOrdered /> Ortalama sıralama
               </button>
             )}
+            {/* Aşama 784: denemeleri yeniden puanla — yönetici ve Ölçme Değerlendirme (deneme yönetebilen) */}
+            {!readOnly && sinifExams.length > 0 && (
+              <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" onClick={() => setPuanlaOpen(true)} id="deneme-yeniden-puanla">
+                <Calculator /> Yeniden puanla
+              </button>
+            )}
             {!readOnly && isHead && sinifExams.length > 0 && (
               <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" onClick={() => setAktarOpen('aktar')} id="deneme-kurum-aktar">
                 <Building2 /> Kuruma aktar
@@ -417,6 +425,12 @@ export const DenemeAnalizi: React.FC<{ students: Student[]; classes: ClassGroup[
               void reload();
             }}
           />
+        </Suspense>
+      )}
+
+      {puanlaOpen && !readOnly && (
+        <Suspense fallback={null}>
+          <YenidenPuanlaModal onClose={() => setPuanlaOpen(false)} onDone={() => void reload()} exams={sinifExams} />
         </Suspense>
       )}
 

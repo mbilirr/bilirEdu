@@ -120,6 +120,13 @@ export interface ScoringSettings {
   dersPuan?: Record<string, number>;
   /** Aşama 700: katsayıların alındığı LGS yılı (yalnız bilgi ve açıklama için) */
   yil?: number;
+  /** Aşama 784: 'okulistik' = Okulistik'in puan formülü (yayınevi karnesiyle birebir) */
+  yontem?: 'okulistik';
+  /**
+   * Aşama 784: puanın alt sınırı. Gerçek LGS'de (ve Okulistik'te) netleri eksi olan öğrenci 0 net puanının altına iner
+   * (en düşük 100). Yoksa eski kural: puan 0 net puanının altına inmez (eski kayıtlar değişmesin diye).
+   */
+  altSinir?: number;
 }
 
 export interface SubjectStat {
@@ -196,11 +203,19 @@ export const LGS_SCORING: ScoringSettings = { base: 194.752082, perWeighted: 305
 // Aşağıdaki değerler o yılın sonuçlarından geriye doğru hesaplanmış, yaygın kullanılan değerlerdir (kaynak:
 // denetim/deneme-asama2-arastirma-2026-12-14.md, [3]). Tam net tam 500 olsun diye ders puanları aynı oranla ölçeklenir
 // (2024'te toplam 499,96 → 500). Yeni yıl gelince yalnız bu tabloya bir satır eklenir.
+// Aşama 784 (Mustafa 19 Ara): 2025 ve 2026 eklendi. Kaynaklar (MEB yayımlamaz; sonuçlardan hesaplanmış değerler):
+//   2025: Salim Ünsal (egitim.net.tr "2025 LGS'de 1 soru kaç puan getirdi"); 2026: lgsfencepte.com "LGS'de 1 net kaç puan".
+//   Taban, tam net 500 olacak biçimde değerlerden hesaplandı (500 − Σ soru × 1 net puanı); 2 haneli kaynak: ±0,5 puan.
+//   Yöntem MEB 2026 Merkezî Sınav Raporu ile aynı: ders neti → standart puan (ort. 50, ss 10) → ×4/×1 → 100-500.
 export const LGS_YIL_KATSAYILARI: Record<number, { taban: number; puan: Record<string, number> }> = {
+  2026: { taban: 187.4, puan: { tr: 4.19, mat: 4.99, fen: 3.83, sos: 1.7, din: 1.92, ing: 1.62 } },
+  2025: { taban: 177.8, puan: { tr: 4.53, mat: 4.65, fen: 4.12, sos: 1.94, din: 1.99, ing: 1.69 } },
   2024: { taban: 196.62, puan: { tr: 4.107, mat: 4.632, fen: 3.889, sos: 1.729, din: 1.818, ing: 1.531 } },
   2023: { taban: 194.752, puan: { tr: 4.348, mat: 4.253, fen: 4.123, sos: 1.666, din: 1.899, ing: 1.507 } },
 };
-export const LGS_VARSAYILAN_YIL = 2024;
+export const LGS_VARSAYILAN_YIL = 2026; // Aşama 784 (eskiden 2024)
+/** Aşama 784: 2025 ve sonrası yeni kural (alt sınır 100); 2023-2024 kayıtları eski kuralla aynı kalsın */
+const YENI_KURAL_YILI = 2025;
 export const lgsYillari = (): number[] => Object.keys(LGS_YIL_KATSAYILARI).map(Number).sort((a, b) => b - a);
 
 /** O yılın LGS katsayılarıyla puan ayarı (yalnız 8. sınıf LGS dersleri). Yıl tabloda yoksa eski yöntem. */
@@ -210,8 +225,78 @@ export function lgsScoring(yil: number, wrongPerCorrect = 3): ScoringSettings {
   const tam = LGS_SUBJECTS.reduce((a, s) => a + (k.puan[s.key] || 0) * s.count, 0);
   const f = tam > 0 ? (500 - k.taban) / tam : 1;
   const dersPuan = Object.fromEntries(LGS_SUBJECTS.map((s) => [s.key, Math.round((k.puan[s.key] || 0) * f * 1e6) / 1e6]));
-  return { base: k.taban, perWeighted: (500 - k.taban) / maxWeighted(LGS_SUBJECTS), wrongPerCorrect, dersPuan, yil };
+  return { base: k.taban, perWeighted: (500 - k.taban) / maxWeighted(LGS_SUBJECTS), wrongPerCorrect, dersPuan, yil, ...(yil >= YENI_KURAL_YILI ? { altSinir: 100 } : {}) };
 }
+
+/**
+ * Aşama 784: dersin 1 netinin puanı soru sayısına göre ölçeklenir (8. sınıfta 20 soruluk dersin 1 neti, 15 soruluk
+ * derste 20/15 katı). Böylece tam net her sınıfta 500, 0 net puanı 8. sınıfla aynı olur (Okulistik de böyle yapar).
+ */
+function soruSayisinaGore(dp: Record<string, number>, subjects: ExamSubject[]): Record<string, number> {
+  const lgsSayi = Object.fromEntries(LGS_SUBJECTS.map((s) => [s.key, s.count]));
+  return Object.fromEntries(
+    subjects.map((s) => [s.key, Math.round(((dp[s.key] || 0) * (lgsSayi[s.key] || s.count)) / Math.max(1, s.count) * 1e6) / 1e6])
+  );
+}
+
+/** Aşama 784: 5-6-7 (ve soru sayısı farklı 8) denemesi için o yılın LGS katsayılarıyla puan ayarı */
+export function yilScoring(yil: number, subjects: ExamSubject[], wrongPerCorrect = 3): ScoringSettings {
+  const sc = lgsScoring(yil, wrongPerCorrect);
+  if (!sc.dersPuan) return scoringFor(subjects, wrongPerCorrect);
+  return { ...sc, perWeighted: (500 - sc.base) / Math.max(1, maxWeighted(subjects)), dersPuan: soruSayisinaGore(sc.dersPuan, subjects) };
+}
+
+// ----------------------------------------------------------------------------- Aşama 784: Okulistik puanı
+// Okulistik'in sıralama Excel'lerinden (2 deneme, 342 + 336 öğrenci; deneme analiz/okulistik-ornek) doğrusal uyumla
+// çıkarıldı: puan = taban + Σ ders neti × 1 net puanı, sapma 0,000. İki denemede de aynı (Türkiye ortalamaları farklıyken):
+// Okulistik sabit formül kullanıyor. 5-6 aynı tablo; 7 ayrı tablo; 8 ayrı tablo. Netlerde açık uçlu puan (0 / 0,5 / 1) dahil.
+export const OKULISTIK_KATSAYILARI: Record<'56' | '7' | '8', { taban: number; puan: Record<string, number>; sayi: Record<string, number> }> = {
+  '56': { taban: 142.19489, puan: { tr: 6.673219, sos: 1.968861, din: 2.320227, ing: 1.761855, mat: 7.113903, fen: 6.03259 }, sayi: { tr: 15, sos: 10, din: 10, ing: 10, mat: 15, fen: 15 } },
+  '7': { taban: 142.077771, puan: { tr: 5.227565, sos: 1.542336, din: 1.817584, ing: 1.380175, mat: 5.572781, fen: 4.725718 }, sayi: { tr: 20, sos: 10, din: 10, ing: 10, mat: 20, fen: 20 } },
+  '8': { taban: 142.136401, puan: { tr: 5.003491, sos: 1.96939, din: 2.32085, ing: 1.762328, mat: 5.340009, fen: 4.523396 }, sayi: { tr: 20, sos: 10, din: 10, ing: 10, mat: 20, fen: 20 } },
+};
+
+/** Aşama 784: Okulistik puan ayarı. Soru sayısı tablodakinden farklıysa (iptal / farklı yapı) tam net yine 500 olur. */
+export function okulistikScoring(grade: unknown, subjects: ExamSubject[], wrongPerCorrect = 3): ScoringSettings {
+  const g = sinifNo(grade);
+  const t = OKULISTIK_KATSAYILARI[g === '5' || g === '6' ? '56' : g === '7' ? '7' : '8'];
+  const ham = Object.fromEntries(subjects.map((s) => [s.key, ((t.puan[s.key] || 0) * (t.sayi[s.key] || s.count)) / Math.max(1, s.count)]));
+  const tam = subjects.reduce((a, s) => a + (ham[s.key] || 0) * s.count, 0);
+  const f = tam > 0 ? (500 - t.taban) / tam : 1;
+  const dersPuan = Object.fromEntries(subjects.map((s) => [s.key, Math.round((ham[s.key] || 0) * f * 1e6) / 1e6]));
+  return { base: t.taban, perWeighted: (500 - t.taban) / Math.max(1, maxWeighted(subjects)), wrongPerCorrect, dersPuan, yontem: 'okulistik', altSinir: 100 };
+}
+
+/** Aşama 784: puan yöntemi seçimi ('2026', '2025' …, 'okulistik', '0' = eski yöntem) */
+export type PuanYontemi = string;
+export const OKULISTIK_YONTEM = 'okulistik';
+export function puanYontemiOf(sc: Partial<ScoringSettings> | null | undefined): PuanYontemi {
+  if (sc?.yontem === 'okulistik') return OKULISTIK_YONTEM;
+  return sc?.dersPuan && sc.yil ? String(sc.yil) : '0';
+}
+/** Aşama 784 (Mustafa 19 Ara): yeni denemede seçilebilenler: 2026 ve 2025 LGS katsayıları, Okulistik (2023-2024 ve eski yöntem kaldırıldı) */
+export const SECILEBILIR_YONTEMLER: PuanYontemi[] = ['2026', '2025', OKULISTIK_YONTEM];
+/**
+ * Seçenek listesi. Eski yıl katsayıları ve eski yöntem yeni denemede SEÇİLEMEZ; kayıtlı deneme onlardan biriyle
+ * hesaplanmışsa (mevcut) listede "(eski)" olarak görünür ki puan değişmeden kalsın.
+ */
+export function puanYontemiSecenekleri(mevcut?: PuanYontemi): Array<{ v: PuanYontemi; label: string }> {
+  const ad = (v: PuanYontemi) => (v === OKULISTIK_YONTEM ? 'Okulistik puanı' : v === '0' ? 'Eski yöntem (tek katsayı)' : `${v} LGS ders katsayıları`);
+  const list = SECILEBILIR_YONTEMLER.map((v) => ({ v, label: ad(v) }));
+  if (mevcut && !SECILEBILIR_YONTEMLER.includes(mevcut)) list.push({ v: mevcut, label: mevcut === '0' ? ad(mevcut) : `${ad(mevcut)} (eski)` });
+  return list;
+}
+/** Aşama 784: seçilen yöntemin puan ayarı (8. sınıf LGS dersleriyle aynıysa lgsScoring ile birebir) */
+export function scoringForYontem(yontem: PuanYontemi, grade: unknown, subjects: ExamSubject[], wrongPerCorrect = 3): ScoringSettings {
+  if (yontem === OKULISTIK_YONTEM) return okulistikScoring(grade, subjects, wrongPerCorrect);
+  const yil = Number(yontem) || 0;
+  const ayni = subjects.length === LGS_SUBJECTS.length && LGS_SUBJECTS.every((l) => subjects.some((s) => s.key === l.key && s.count === l.count && s.coef === l.coef));
+  if (yil && LGS_YIL_KATSAYILARI[yil]) return ayni ? lgsScoring(yil, wrongPerCorrect) : yilScoring(yil, subjects, wrongPerCorrect);
+  return isLgsGrade(grade) && ayni ? { ...LGS_SCORING, wrongPerCorrect } : scoringFor(subjects, wrongPerCorrect);
+}
+/** Okulistik denemesi mi (yayınevi adı ya da Okulistik optik formatı) */
+export const okulistikMi = (publisher?: string | null, formatIds: string[] = []) =>
+  /okulistik/i.test(publisher || '') || formatIds.some((x) => /okulistik/i.test(x));
 
 /** Bir dersin 1 netinin puanı (yıl katsayısı varsa o, yoksa katsayı × ağırlıklı net başına puan) */
 export const netPuani = (sub: Pick<ExamSubject, 'key' | 'coef'>, s: ScoringSettings = LGS_SCORING): number =>
@@ -270,6 +355,8 @@ export const examScoring = (exam: { scoring?: Partial<ScoringSettings> | null } 
         // Aşama 700: yıl katsayıları korunur
         ...(exam.scoring.dersPuan && typeof exam.scoring.dersPuan === 'object' ? { dersPuan: exam.scoring.dersPuan } : {}),
         ...(typeof exam.scoring.yil === 'number' ? { yil: exam.scoring.yil } : {}),
+        ...(exam.scoring.yontem === 'okulistik' ? { yontem: 'okulistik' as const } : {}), // Aşama 784
+        ...(typeof exam.scoring.altSinir === 'number' ? { altSinir: exam.scoring.altSinir } : {}),
       }
     : LGS_SCORING;
 
@@ -293,7 +380,9 @@ export function puanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettin
   const w = examScoring(exam).wrongPerCorrect;
   const ceza = w > 0 ? `${w} yanlış 1 doğruyu götürür` : 'yanlış doğruyu götürmez';
   const sc = examScoring(exam);
+  if (sc.yontem === 'okulistik') return `Puan Okulistik'in puan formülüyle hesaplanır (${ceza}; Okulistik karnesindeki puanla aynı; tam net 500).`; // Aşama 784
   if (isLgsGrade(exam?.grade) && sc.dersPuan && sc.yil) return `Puanlar yaklaşık LGS puanıdır (${ceza}; ${sc.yil} LGS ders katsayılarıyla, tam net 500).`;
+  if (sc.dersPuan && sc.yil) return `Puan LGS yöntemiyle hesaplanır (${ceza}; ${sc.yil} LGS ders katsayıları soru sayısına göre; bütün sorular doğruysa 500). MEB'in bu sınıf için resmî puanı yoktur.`; // Aşama 784
   if (isLgsGrade(exam?.grade)) return `Puanlar yaklaşık LGS puanıdır (${ceza}; ağırlıklı net × 1,13 + 194,75).`;
   return `Puan LGS yöntemiyle hesaplanır (${ceza}; Türkçe, Matematik ve Fen ×4, diğer dersler ×1; bütün sorular doğruysa 500). MEB'in bu sınıf için resmî puanı yoktur.`;
 }
@@ -305,6 +394,7 @@ export function puanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettin
 export function karnePuanNotu(exam: { grade?: string; scoring?: Partial<ScoringSettings> | null } | null | undefined): string {
   const w = examScoring(exam).wrongPerCorrect;
   const ceza = w > 0 ? `${w} yanlış 1 doğruyu götürür` : 'yanlış doğruyu götürmez';
+  if (examScoring(exam).yontem === 'okulistik') return `Puan, Okulistik puan yöntemiyle hesaplanmıştır (${ceza}).`; // Aşama 784
   return `Puan, LGS puan yöntemiyle hesaplanmıştır (${ceza}).`;
 }
 
@@ -390,7 +480,11 @@ export function scoreOf(stats: Record<string, SubjectStat>, subjects: ExamSubjec
     if (s.dersPuan) puan += netPuani(sub, s) * net;
   }
   weighted = Math.max(0, weighted);
-  const score = Math.min(500, Math.max(0, s.base + (s.dersPuan ? Math.max(0, puan) : weighted * s.perWeighted)));
+  // Aşama 784: altSinir varsa (2025+ LGS katsayıları, Okulistik) eksi net 0 net puanının altına indirir (en az altSinir)
+  const score =
+    s.dersPuan && typeof s.altSinir === 'number'
+      ? Math.min(500, Math.max(s.altSinir, s.base + puan))
+      : Math.min(500, Math.max(0, s.base + (s.dersPuan ? Math.max(0, puan) : weighted * s.perWeighted)));
   return { weighted: round2(weighted), score: Math.round(score * 1000) / 1000, totalNet: round2(totalNet) };
 }
 

@@ -6,7 +6,7 @@ import { Modal, Segmented, StatCard, cx } from '../ui/kit';
 import { Yukleniyor, YuklemeHatasi } from '../ui/Durum'; // Aşama 305
 import { geriAlGoster } from '../../lib/geriAl'; // Aşama 306
 import { getExam, listResults, kaydetDeneme, setExamPublished, deleteExam, type DenemeExam, type DenemeResult } from '../../services/denemeService';
-import { LGS_SCORING, OZET_SURUM, isLgsGrade, lgsScoring, lgsYillari, fmtNet, fmtScore, kitapcikEtiketi, normalizeQuestions, oturumKitapciklari, rankAndSummarize, recomputeFromAnswers, tamOturum, type ExamQuestions } from '../../lib/deneme/lgs';
+import { LGS_SCORING, OZET_SURUM, puanYontemiOf, puanYontemiSecenekleri, scoringForYontem, fmtNet, fmtScore, kitapcikEtiketi, normalizeQuestions, oturumKitapciklari, rankAndSummarize, recomputeFromAnswers, tamOturum, type ExamQuestions } from '../../lib/deneme/lgs';
 import { dateTr } from '../../lib/deneme/karneModel';
 import { AnahtarEditor } from './AnahtarEditor';
 import { MaddeAnalizi } from './MaddeAnalizi';
@@ -315,18 +315,25 @@ export const DenemeSonuclar: React.FC<{
 
   // Aşama 700: 8. sınıf denemesinde puan katsayıları (yıl) değiştirilir; bütün puanlar ve sıralar yeniden hesaplanıp kaydedilir.
   // Netler değişmez. Eski yönteme dönmek aynı listeden yapılır.
-  const puanYontemi = async (yil: number) => {
+  // Aşama 784: bütün sınıflarda; yöntem '2026' … yıl katsayıları, 'okulistik' ya da '0' (eski yöntem)
+  const puanYontemi = async (yontem: string) => {
     setBusy(true);
     setNotice(null);
     try {
       const wpc = exam.scoring && typeof exam.scoring.wrongPerCorrect === 'number' ? exam.scoring.wrongPerCorrect : 3;
-      const sc = yil ? lgsScoring(yil, wpc) : { ...LGS_SCORING, wrongPerCorrect: wpc };
+      const sc = scoringForYontem(yontem, exam.grade, subs, wpc);
       const plan = planBRemap(subs, exam.questions, exam.questions, results, sc);
       const summary = rankAndSummarize(plan.next, subs, exam.questions);
       const saved = await kaydetDeneme({ ...exam, scoring: sc, summary }, plan.next, { beklenen: exam.updatedAt }); // Aşama 703: tek işlem + çakışma kontrolü
       setExam(saved);
       setResults(plan.next);
-      setNotice(yil ? `Puanlar ${yil} LGS ders katsayılarıyla yeniden hesaplandı.` : 'Puanlar eski yöntemle (tek katsayı) yeniden hesaplandı.');
+      setNotice(
+        sc.yontem === 'okulistik'
+          ? "Puanlar Okulistik'in puan formülüyle yeniden hesaplandı."
+          : sc.yil
+            ? `Puanlar ${sc.yil} LGS ders katsayılarıyla yeniden hesaplandı.`
+            : 'Puanlar eski yöntemle (tek katsayı) yeniden hesaplandı.'
+      );
     } catch (e: any) {
       setNotice(e?.message || 'Puanlar yeniden hesaplanamadı.');
     } finally {
@@ -491,25 +498,23 @@ export const DenemeSonuclar: React.FC<{
         <button type="button" className="ui-btn ui-btn-secondary ui-btn-sm" onClick={() => setKeyView(true)} id="anahtar-goster">
           <KeySquare /> A / B anahtarı
         </button>
-        {isLgsGrade(exam.grade) && (
-          <label className="inline-flex items-center gap-1.5 text-xs text-muted" title="Her dersin 1 netinin kaç puan ettiği (MEB yayımlamaz; o yılın sonuçlarından hesaplanmış değerler)">
-            Puan:
-            <select
-              id="deneme-puan-yili"
-              className="ui-input h-8 max-sm:h-11 w-auto text-xs cursor-pointer"
-              value={exam.scoring?.dersPuan ? exam.scoring.yil || 0 : 0}
-              disabled={busy}
-              onChange={(e) => void puanYontemi(Number(e.target.value))}
-            >
-              {lgsYillari().map((y) => (
-                <option key={y} value={y}>
-                  {y} katsayıları
-                </option>
-              ))}
-              <option value={0}>Eski yöntem</option>
-            </select>
-          </label>
-        )}
+        {/* Aşama 784: puan yöntemi bütün sınıflarda (yıl katsayıları / Okulistik / eski) */}
+        <label className="inline-flex items-center gap-1.5 text-xs text-muted" title="Her dersin 1 netinin kaç puan ettiği (MEB yayımlamaz; o yılın sonuçlarından hesaplanmış değerler) ya da Okulistik'in puan formülü">
+          Puan:
+          <select
+            id="deneme-puan-yili"
+            className="ui-input h-8 max-sm:h-11 w-auto text-xs cursor-pointer"
+            value={puanYontemiOf(exam.scoring)}
+            disabled={busy}
+            onChange={(e) => void puanYontemi(e.target.value)}
+          >
+            {puanYontemiSecenekleri(puanYontemiOf(exam.scoring)).map((o) => (
+              <option key={o.v} value={o.v}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="button" className="ui-btn ui-btn-danger-soft ui-btn-sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
           <Trash2 /> Denemeyi sil
         </button>
