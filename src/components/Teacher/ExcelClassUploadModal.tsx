@@ -356,7 +356,7 @@ export const ExcelClassUploadModal: React.FC<ExcelClassUploadModalProps> = ({ is
             className="ui-btn ui-btn-success ui-btn-sm"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{isSaving ? 'Yükleniyor...' : `${pendingCount} Sınıfı Sisteme Yükle`}</span>
+            <span>{isSaving ? 'Yükleniyor…' : `${pendingCount} Sınıfı Sisteme Yükle`}</span>
           </button>
         </>
       }

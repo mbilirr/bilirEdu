@@ -8,6 +8,7 @@ import { EtutStatusLegend } from '../EtutStatusLegend';
 import { EtutTakipView, DatePreset, DATE_PRESETS, TeacherPicker } from './ortak';
 import { useEtutBaglam } from './useEtutYonetimi';
 import { altSayfaAdi } from '../../Layout/altSayfalar'; // Aşama 571: alt sayfa adları tek kaynak
+import { Yukleniyor } from '../../ui/Durum'; // Aşama 780: ortak yükleniyor görünümü
 
 // Aşama 448: görünüm düğmeleri kaldırıldı (alt sayfalar sol menüde); başlık bulunulan alt sayfanın adı
 
@@ -98,7 +99,7 @@ export function EtutlerUst() {
       {/* Süzgeç çubuğu: Ders + Öğretmen açılır listeleri (Aşama 28) her görünümde; tarih süzgeci yalnız Liste ve Yoklama'da.
           Haftalık Takvim'in kendi hafta okları olduğu için orada tarih süzgeci gösterilmez. */}
       {viewMode === 'takip' && isAdminView && (
-        <Suspense fallback={<div className="ui-card p-8 text-center text-sm text-muted">Yükleniyor…</div>}>
+        <Suspense fallback={<div className="ui-card p-8 text-center"><Yukleniyor /></div>}>
           <EtutTakipView etuts={etuts} students={students} classes={classes} onOpenEtut={setViewEtut} />
         </Suspense>
       )}

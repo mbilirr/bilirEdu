@@ -1143,14 +1143,12 @@ export abstract class OdevEtutKatmani extends IletisimKatmani {
       saveData(STORAGE_KEYS.DELETED_ETUTS, Array.from(this.deletedEtutIds));
       this.notify();
 
-      const errMsg =
-        err?.message ||
-        (err?.code === '42501'
-          ? 'Etüt silme yetkiniz bulunmamaktadır (RLS kuralı).'
-          : 'Etüt bulut veritabanından silinemedi.');
-
-      this.showFloatingErrorToast(`Hata: ${errMsg} Değişiklikler geri alındı.`);
-      throw new Error(`[deleteEtut] Etüt buluttan silinemedi: ${errMsg}`);
+      // Aşama 780: sunucunun teknik (İngilizce) metni öne geçiyordu; ödev silmedeki gibi tek, sade mesaj (Aşama 716)
+      const errMsg = err?.code === '42501' ? 'Bu etüdü silme yetkiniz yok.' : 'İnternet bağlantısını kontrol edip yeniden deneyin.';
+      this.showFloatingErrorToast(`Etüt silinemedi. ${errMsg} Etüt yerinde.`);
+      const hata = new Error(`Etüt silinemedi. ${errMsg}`);
+      (hata as any).gosterildi = true;
+      throw hata;
     }
   }
 

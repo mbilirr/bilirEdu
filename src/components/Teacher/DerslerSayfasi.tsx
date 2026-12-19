@@ -10,6 +10,7 @@ import { DersProgramim } from './DersProgramim';
 import { TakvimAboneligi } from './TakvimAboneligi'; // Aşama 656
 import { GecmisYillarSeridi } from '../Common/GecmisYillarSeridi'; // Aşama 639
 import { dataService } from '../../services/dataService';
+import { Yukleniyor } from '../ui/Durum'; // Aşama 780: ortak yükleniyor görünümü
 
 // ============================================================================
 // Aşama 220: DERSLER SAYFASI (eski "Not & Yoklama").
@@ -92,7 +93,7 @@ export const DerslerSayfasi: React.FC<{
         }
       />
       {bolum === 'okul' ? (
-        <Suspense fallback={<p className="text-xs text-muted">Yükleniyor…</p>}>
+        <Suspense fallback={<Yukleniyor />}>
           <DersOkulGeneli students={students} classes={classes} />
           {/* Aşama 652: vekil masası (vekil yazma yetkisi: Ders programı görev alanı) */}
           {dataService.idareAlan('ders') && <VekilMasasi />}
@@ -107,7 +108,7 @@ export const DerslerSayfasi: React.FC<{
         <>
           {/* Aşama 639: eski eğitim yılının not ve yoklamaları (varsa) */}
           <GecmisYillarSeridi tablolar={['grades', 'attendance']} id="ders-gecmis-yillar" />
-          <Suspense fallback={<p className="text-xs text-muted">Yükleniyor…</p>}>
+          <Suspense fallback={<Yukleniyor />}>
             <GradeAttendance students={students} classes={classes} grades={grades} attendance={attendance} />
           </Suspense>
         </>

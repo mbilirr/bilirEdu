@@ -16,6 +16,7 @@ import {
 import { HomeworkResource } from '../../types';
 import { Modal } from '../ui/kit'; // Aşama 351: ortak pencere
 import { getSignedFileUrl, isStoredFileUrl, safeBlobMime, safeHttpUrl, storagePathFromUrl } from '../../lib/fileStorage';
+import { Yukleniyor } from '../ui/Durum'; // Aşama 780: ortak yükleniyor görünümü
 
 // Aşama 713 (B7-02): tarayıcı PDF'i sayfa içinde gösterebiliyor mu? Android Chrome / WebView göstermez; tarayıcı
 // "PDF görüntüleyici yok" diyorsa (navigator.pdfViewerEnabled === false) da gösterilmez.
@@ -234,7 +235,7 @@ const FileViewerModal: React.FC<{ res: HomeworkResource; onClose: () => void }> 
               {error}
             </div>
           ) : !frameSrc ? (
-            <div className="w-full h-full flex items-center justify-center text-xs text-muted">Yükleniyor…</div>
+            <div className="w-full h-full flex items-center justify-center"><Yukleniyor /></div>
           ) : isImage ? (
             <div className="w-full h-full flex items-center justify-center overflow-auto">
               <img src={frameSrc} alt={res.title} className="max-w-full max-h-full object-contain rounded-xl" />
@@ -275,7 +276,7 @@ const FileViewerModal: React.FC<{ res: HomeworkResource; onClose: () => void }> 
 const StoredVideo: React.FC<{ res: HomeworkResource }> = ({ res }) => {
   const { url, error } = useViewableUrl(res.url);
   if (error) return <div className="text-sm text-danger-fg p-6 text-center">{error}</div>;
-  if (!url) return <div className="text-xs text-muted p-6">Yükleniyor…</div>;
+  if (!url) return <Yukleniyor className="p-6" />;
   return (
     <video controls autoPlay className="w-full max-h-[60vh] rounded-xl shadow-lg border border-line" src={url}>
       Tarayıcınız video oynatmayı desteklemiyor.

@@ -310,7 +310,7 @@ export function useEtutYonetimi({ etuts, students, classes }: EtutManagementProp
       await dataService.deleteEtut(etut.id);
       setMailNotice({ tone: mailText.includes('gönderilemedi') ? 'warning' : 'success', text: `Etüt silindi.${mailText}` });
     } catch (err: any) {
-      setMailNotice({ tone: 'danger', text: (err?.message || 'Etüt silinemedi.').replace(/^\[\w+\]\s*/, '') });
+      if (!err?.gosterildi) setMailNotice({ tone: 'danger', text: (err?.message || 'Etüt silinemedi.').replace(/^\[\w+\]\s*/, '') }); // Aşama 780: mesaj bir kez
     }
   };
 

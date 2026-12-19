@@ -57,6 +57,7 @@ import { kurtarmaPinDurum } from '../../services/kurtarmaService'; // Aşama 765
 
 // Aşama 15: soru modülü (grafik kütüphanesiyle birlikte) yalnız Sorular sekmesi açılınca yüklenir
 const StudentQuestionModule = lazyNamed(() => import('./StudentQuestionModule'), 'StudentQuestionModule');
+import { Yukleniyor } from '../ui/Durum'; // Aşama 780: ortak yükleniyor görünümü
 // Aşama 47: deneme sonuçları (grafik ve PDF kütüphaneleriyle) yalnız bu bölüm açılınca yüklenir
 const StudentDenemeSonuclari = lazyNamed(() => import('./StudentDenemeSonuclari'), 'StudentDenemeSonuclari');
 const StudentDersDevamsizlik = lazyNamed(() => import('./StudentDersDevamsizlik'), 'StudentDersDevamsizlik'); // Aşama 223
@@ -731,7 +732,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           />
           {/* Aşama 253: yeni öğrenci ana sayfası (taslak kalan-roller › Öğrenci): sol menü, Bugün, Bana gelenler,
               bugünkü ders programı, Bu hafta ve Son denemem. Yalnız öğrenciye açık bölümler. */}
-          <Suspense fallback={<div className="app-container py-10 text-center text-sm text-muted">Yükleniyor…</div>}>
+          <Suspense fallback={<div className="app-container py-10 text-center"><Yukleniyor /></div>}>
             <OgrenciAnaSayfa
               student={currentStudent}
               homeworks={myHomeworks}

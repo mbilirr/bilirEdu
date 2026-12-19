@@ -8,6 +8,7 @@ import { dataService } from '../../../services/dataService';
 import { bildir } from '../../../lib/bildirim';
 import { sonTeslimYazisi } from '../../../lib/sonTeslim';
 import type { SilinenOdev } from '../../../types';
+import { Yukleniyor } from '../../ui/Durum'; // Aşama 780: ortak yükleniyor görünümü
 
 const kalanGun = (iso: string) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000));
 
@@ -64,7 +65,7 @@ export function SilinenOdevler({ onClose }: { onClose: () => void }) {
     <Modal open yan onClose={onClose} title="Silinenler" description="Silinen ödevler 30 gün burada durur; sonra dosyalarıyla birlikte kalıcı silinir.">
       <div id="hw-silinenler" className="space-y-2 text-sm">
         {hata && <p className="text-danger-fg text-xs" role="alert">{hata}</p>}
-        {!hata && liste === null && <p className="text-muted text-xs">Yükleniyor…</p>}
+        {!hata && liste === null && <Yukleniyor satir={3} />}
         {liste && liste.length === 0 && <p className="text-muted text-xs">Son 30 günde silinen ödev yok.</p>}
         {(liste || []).map((o) => (
           <div key={o.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5">
