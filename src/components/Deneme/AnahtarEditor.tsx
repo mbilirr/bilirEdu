@@ -45,8 +45,10 @@ export const AnahtarEditor: React.FC<{
   onChange: (qs: ExamQuestions) => void;
   onExcelMeta?: (r: ExcelKeyResult) => void;
   examDate?: string; // Aşama 129: yıllık plan süzgeci için deneme tarihi
-  grade?: string; // Aşama 271: sınıf düzeyi (banka, yıllık plan ve yapay zekâ bu sınıfa göre)
-}> = ({ subjects, questions, onChange, onExcelMeta, examDate, grade = '8' }) => {
+  // Aşama 271: sınıf düzeyi (banka, yıllık plan ve yapay zekâ bu sınıfa göre)
+  // Aşama 785: zorunlu. Varsayılan '8' yüzünden Denemeler › Cevap Anahtarı penceresinde 5-7 kazanımları süzülüyordu.
+  grade: string;
+}> = ({ subjects, questions, onChange, onExcelMeta, examDate, grade }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -859,7 +859,8 @@ export const DenemeSonuclar: React.FC<{
           </>
         }
       >
-        <AnahtarEditor subjects={subs} questions={draftKey} examDate={exam.examDate} onChange={(q) => setDraftKey(normalizeQuestions(subs, q))} />
+        {/* Aşama 785: denemenin sınıfı verilir (yoksa banka 8. sınıfa süzülüyor, ara sınıflarda kazanım eşleşmiyordu) */}
+        <AnahtarEditor subjects={subs} grade={exam.grade} questions={draftKey} examDate={exam.examDate} onChange={(q) => setDraftKey(normalizeQuestions(subs, q))} />
       </Modal>
 
       {keyView && (
